@@ -1,0 +1,37 @@
+20:47:32.024 info: Bytex.Core.Engines.MarketDataService[0] Registered data client KRAKEN
+20:47:32.102 info: Bytex.Core.Engines.OrderCoordinator[0] Registered execution client KRAKEN-SANDBOX for KRAKEN
+20:47:32.204 info: Bytex.Core.Trading.ModuleHost[0] Registered strategy EmaCross-001
+20:47:32.209 info: Bytex.Live.TradingNode[0] Starting trading node SANDBOX-001 (Sandbox)
+20:47:32.806 info: Bytex.Adapters.Kraken.KrakenDataClient[0] WebSocket connected to wss://ws.kraken.com/v2
+20:47:32.814 info: Bytex.Core.Engines.MarketDataService[0] Data client KRAKEN connected
+20:47:32.833 info: Bytex.Live.Sandbox.SandboxExecutionClient[0] Asked KRAKEN for the book of bx-market:v2/KRAKEN/BTC-USD: this node's paper venue matches against it
+20:47:32.848 info: Bytex.Core.Portfolios.Portfolio[0] Initialized account CashAccount(id=KRAKEN-SANDBOX, type=Cash, base=None, balances=[100000.00 USD, 1.00000000 BTC])
+20:47:32.858 info: Bytex.Core.Engines.OrderCoordinator[0] Execution client KRAKEN-SANDBOX connected
+20:47:32.859 info: Bytex.Core.TradingRuntime.TradingRuntime[0] Starting tradingRuntime SANDBOX-001 (Sandbox, instance 50829992c5024361990ff5113f0c1340)
+20:47:32.870 info: Bytex.Core.TradingRuntime.TradingRuntime[0] TradingRuntime SANDBOX-001 running
+20:47:32.873 info: Bytex.Live.TradingNode[0] Trading node SANDBOX-001 running with 1 strategies
+20:48:32.877 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 4544 processed, orders open 0, positions open 0, data 4536, events 1
+20:49:32.874 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 8356 processed, orders open 0, positions open 0, data 8347, events 1
+20:50:32.873 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 12826 processed, orders open 0, positions open 0, data 12816, events 1
+20:51:00.018 info: Bytex.Core.Engines.OrderCoordinator[0] OrderSubmitted(O-20261214-205059-001-001-1)
+20:51:00.023 info: Bytex.Core.Engines.OrderCoordinator[0] OrderAccepted(O-20261214-205059-001-001-1)
+20:51:00.037 info: Bytex.Core.Engines.OrderCoordinator[0] OrderFilled(O-20261214-205059-001-001-1, Buy 0.00100000 @ 46551.9, commission=0.12 USD, Taker)
+20:51:00.037 info: Bytex.Examples.Strategies.EmaCross[0] Filled Buy 0.00100000 @ 46551.9 (Taker)
+20:51:32.876 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 17051 processed, orders open 0, positions open 1, data 17040, events 6
+20:52:00.001 info: Bytex.Core.Engines.OrderCoordinator[0] OrderSubmitted(O-20261214-205200-001-001-2)
+20:52:00.002 info: Bytex.Core.Engines.OrderCoordinator[0] OrderAccepted(O-20261214-205200-001-001-2)
+20:52:00.004 info: Bytex.Core.Engines.OrderCoordinator[0] OrderFilled(O-20261214-205200-001-001-2, Sell 0.00100000 @ 46588.4, commission=0.12 USD, Taker)
+20:52:00.004 info: Bytex.Examples.Strategies.EmaCross[0] Filled Sell 0.00100000 @ 46588.4 (Taker)
+20:52:08.031 info: Bytex.Live.TradingNode[0] Stopping trading node SANDBOX-001
+
+Log of the run recorded above, on a Linux x64 host, BYTEX 0.11.0 (source a0e400c),
+.NET SDK 10.0.405, with:
+
+  dotnet run --project src/Bytex.Cli -- --plugins <dir with Bytex.Examples.dll> \
+      run --config examples/configs/sandbox-kraken-ema-cross.json
+
+It ran for 4 minutes 40 seconds against Kraken's public websocket
+(wss://ws.kraken.com/v2), was stopped with SIGTERM, and shut down on its own.
+Two minute bars closed in that window and the 2/3 EMA cross placed one entry and
+one exit, both filled by the sandbox venue against the live book:
+0.001 BTC bought at 46 551.9 and sold at 46 588.4, 0.12 USD commission each way.
