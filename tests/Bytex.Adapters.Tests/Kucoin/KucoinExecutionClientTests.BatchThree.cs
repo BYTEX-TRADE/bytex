@@ -43,6 +43,30 @@ public sealed partial class KucoinExecutionClientTests
         Assert.Equal(trigger ? 3 : 2, rig.Sink.AllOrderEvents.Count);
     }
 
+    [Theory]
+    [InlineData("triggered")]
+    [InlineData("TRIGGERED")]
+    public async Task Spot_stop_that_fails_when_triggered_is_closed_with_the_venues_reason(string eventType)
+    {
+        await using Rig rig = new();
+        var stop = rig.Track(rig.Orders.StopMarket(rig.Instrument.Id, OrderSide.Sell, rig.Qty(.02m), rig.Px(80000m)));
+        rig.Routes.On("POST", "/api/v1/stop-order", KucoinPayloads.Envelope("""{"orderId":"783"}"""));
+        await rig.SubmitAsync(stop);
+        foreach (var e in rig.Sink.AllOrderEvents) { stop.Apply(e); }
+        Assert.Equal(OrderStatus.Accepted, stop.Status);
+
+        OfflineVenue.Delegate<Action<JsonElement>>(rig.Client, "HandleStopOrder")(JsonSerializer.SerializeToElement(new
+        {
+            type = eventType, orderId = "783", clientOid = stop.ClientOrderId.Value,
+            triggerSuccess = false, error = "error.createOrder.accountBalanceInsufficient",
+        }));
+
+        var rejected = Assert.IsType<OrderRejected>(rig.Sink.AllOrderEvents[^1]);
+        Assert.Equal("error.createOrder.accountBalanceInsufficient", rejected.Reason);
+        stop.Apply(rejected);
+        Assert.True(stop.IsClosed);
+    }
+
     [Fact]
     public async Task Issue5073_BatchThree_SpotCorrectedTradeIsNotSuppressedByInvalidRows()
     {

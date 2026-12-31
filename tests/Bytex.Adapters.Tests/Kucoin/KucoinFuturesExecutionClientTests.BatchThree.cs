@@ -65,6 +65,29 @@ public sealed partial class KucoinFuturesExecutionClientTests
     }
 
     [Fact]
+    public async Task Futures_stop_that_fails_when_triggered_is_closed_with_the_venues_reason()
+    {
+        await using Rig rig = new();
+        await rig.Client.Instruments.LoadAllAsync(default);
+        var stop = rig.Track(rig.Orders.StopMarket(rig.Contract.Id, OrderSide.Sell, rig.Qty(.02m), rig.Px(80000m)));
+        rig.Routes.On("POST", "/api/v1/orders", KucoinPayloads.Envelope("""{"orderId":"783"}"""));
+        await rig.SubmitAsync(stop);
+        foreach (var e in rig.Sink.AllOrderEvents) { stop.Apply(e); }
+        Assert.False(stop.IsClosed);
+
+        OfflineVenue.Delegate<Action<JsonElement>>(rig.Client, "HandleStopOrder")(JsonSerializer.SerializeToElement(new
+        {
+            type = "triggered", orderId = "783", clientOid = stop.ClientOrderId.Value,
+            triggerSuccess = false, error = "error.createOrder.accountBalanceInsufficient",
+        }));
+
+        var rejected = Assert.IsType<OrderRejected>(rig.Sink.AllOrderEvents[^1]);
+        Assert.Equal("error.createOrder.accountBalanceInsufficient", rejected.Reason);
+        stop.Apply(rejected);
+        Assert.True(stop.IsClosed);
+    }
+
+    [Fact]
     public async Task Issue5073_BatchThree_FuturesCorrectedTradeIsNotSuppressedByInvalidRows()
     {
         await using Rig rig = new();

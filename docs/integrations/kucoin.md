@@ -192,7 +192,9 @@ both markets.
 - Events arrive on the private stream: `/contractMarket/tradeOrders`,
   `/contractAccount/wallet`, `/contract/positionAll` and
   `/contractMarket/advancedOrders` for stops. Matches are de-duplicated by
-  trade id. The order stream carries no fee, so a fill's commission is worked
+  trade id. A stop whose order the venue cannot place when it triggers
+  (`triggerSuccess: false`) is reported as rejected with the venue's error. The
+  order stream carries no fee, so a fill's commission is worked
   out from the instrument's maker or taker rate; fill reports from REST carry
   the venue's own figure.
 - Balances come from `/api/v1/account-overview`, which answers for one
@@ -296,7 +298,8 @@ letters, digits, `_` and `-`; a longer id is rejected before anything is sent.
 
 Events arrive on the private stream, opened with a `bullet-private` token:
 `/spotMarket/tradeOrdersV2` (received, open, match, update, canceled),
-`/account/balance` and `/spotMarket/advancedOrders` (stop orders). The initial
+`/account/balance` and `/spotMarket/advancedOrders` (stop orders). A stop that
+triggers with `triggerSuccess: false` is reported as rejected. The initial
 account state comes from `accounts?type=trade`. Matches are de-duplicated by
 order and trade id.
 
