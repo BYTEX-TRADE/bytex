@@ -30,6 +30,16 @@ public sealed class BatchThreeNumericsTests
     }
 
     [Fact]
+    public void RejectedRegressionSlopeDoesNotChangeNextWindow()
+    {
+        // A two-point slope of 1e29 cannot be represented. The next valid slope must still be positive.
+        Compare(() => new LinearRegression(2), a => Prices(a, 0m, -5e28m),
+            a => Assert.Throws<OverflowException>(() => a.UpdateRaw(5e28m)),
+            a => (a.Slope, a.Intercept, a.Value, a.RSquared),
+            a => a.UpdateRaw(0m), a => a.UpdateRaw(1m));
+    }
+
+    [Fact]
     public void Issue3553_Flat_and_rising_histories_are_distinct()
     {
         RelativeStrengthIndex flat = new(3), rising = new(3);
