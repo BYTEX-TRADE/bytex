@@ -1146,24 +1146,36 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             (false, false) => SpotOrderHistoryPath,
         };
 
-        List<OrderStatusReport> reports = [];
+        Dictionary<(MarketKey, VenueOrderId), OrderStatusReport> reports = [];
+        // A later live observation cannot reopen a terminal order.
+        static (bool Terminal, long Updated, decimal Filled) Rank(OrderStatusReport r) =>
+            (!r.IsOpen, r.TsLast.Value, r.FilledQuantity.Value);
+
+        void Merge(OrderStatusReport report)
+        {
+            if (!openOnly && (report.TsLast < start || report.TsLast > end)) { return; }
+            var key = (report.MarketKey, report.VenueOrderId);
+            if (!reports.TryGetValue(key, out var previous) || Rank(report).CompareTo(Rank(previous)) > 0)
+            {
+                reports[key] = report;
+            }
+        }
+
         await foreach (JsonElement o in ReportRows(path, parameters, "orderId", ct).ConfigureAwait(false))
         {
-            if (ParseOrder(o, openOnly) is { } report && (openOnly || !(report.TsLast < start || report.TsLast > end)))
-            {
-                reports.Add(report);
-            }
+            if (ParseOrder(o, openOnly) is { } report) { Merge(report); }
         }
 
         if (!openOnly)
         {
-            var known = reports.Select(r => r.VenueOrderId).ToHashSet();
             var active = await GenerateOrderStatusReportsAsync(marketKey, null, null, true, ct).ConfigureAwait(false);
-            reports.AddRange(active.Where(r => r.IsOpen && !(r.TsLast < start || r.TsLast > end)
-                && known.Add(r.VenueOrderId)));
+            foreach (var report in active)
+            {
+                Merge(report);
+            }
         }
 
-        return reports;
+        return [.. reports.Values];
     }
 
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)
