@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "guojian2023-swing-reversion-dca",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["1000000 USDT", "10 BTC"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Swing Reversion with Bounded ATR Safety Orders (DCA + Average-Entry Exit)",
+      "payload": {
+        "documentPath": "examples/community/guojian2023-swing-reversion-safety-dca/strategy.json",
+        "strategyId": "SwingRevDca-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
