@@ -169,6 +169,31 @@ public sealed partial class HyperliquidExecutionClientTests
         Assert.Equal(3m, state.Leverages[rig.Sol.Id]);
     }
 
+    [Theory]
+    [InlineData("unifiedAccount", "40921.25", "4237.85")]
+    [InlineData("disabled", "3835.33", "3636.28")]
+    public async Task The_balance_is_read_from_the_state_the_account_mode_keeps_it_in(string mode, string total, string locked)
+    {
+        await using var rig = new Rig();
+        rig.Server.Handler = request => StubResponse.Json(
+            request.Path == HyperliquidVenue.ExchangePath ? HyperliquidPayloads.ExchangeOrderAccepted
+            : request.Body.Contains("userAbstraction", StringComparison.Ordinal) ? $"\"{mode}\""
+            : request.Body.Contains("spotClearinghouseState", StringComparison.Ordinal)
+                ? """{"balances":[{"coin":"HYPE","token":150,"total":"3","hold":"0"},{"coin":"USDC","token":0,"total":"40921.25","hold":"4237.85"}]}"""
+            : request.Body.Contains("clearinghouseState", StringComparison.Ordinal)
+                ? """{"marginSummary":{"accountValue":"3835.33","totalMarginUsed":"3636.28"},"assetPositions":[]}"""
+            : HyperliquidPayloads.Meta);
+
+        await rig.ConnectAsync();
+
+        AccountBalance balance = Assert.Single((await rig.Sink.NextAccountStateAsync()).Balances);
+        decimal expectedTotal = decimal.Parse(total, System.Globalization.CultureInfo.InvariantCulture);
+        decimal expectedLocked = decimal.Parse(locked, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(expectedTotal, balance.Total.Amount);
+        Assert.Equal(expectedLocked, balance.Locked.Amount);
+        Assert.Equal(expectedTotal - expectedLocked, balance.Free.Amount);
+    }
+
     [Fact]
     public async Task Issue4067_BatchTwo_AllOrdersIncludeClosedHistoryExactlyOnce()
     {

@@ -506,6 +506,10 @@ public static class HyperliquidReads
 
     internal const string UserFillsByTime = "userFillsByTime";
 
+    internal const string SpotClearinghouseState = "spotClearinghouseState";
+
+    internal const string UserAbstraction = "userAbstraction";
+
     /// <summary>What became of one order, by the venue's own id.</summary>
     public const string OrderStatus = "orderStatus";
 

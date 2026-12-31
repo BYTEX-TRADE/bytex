@@ -54,6 +54,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     private readonly Dictionary<ClientOrderId, VenueOrderId> _venueIds = new();
     private readonly HashSet<(ClientOrderId Order, string Trade)> _seenTrades = new();
     private readonly object _gate = new();
+    private bool? _unified;
     private WebSocketClient? _ws;
 
     public HyperliquidExecutionClient(ClientId clientId, HyperliquidExecutionClientConfig config, TradingRuntimeServices services)
@@ -120,6 +121,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 _credentials.Account);
         }
 
+        _unified = null;
         await PublishAccountStateAsync(ct).ConfigureAwait(false);
         await ApplyLeverageAsync(ct).ConfigureAwait(false);
 
@@ -255,6 +257,14 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             decimal used = summary.Dec(TotalMarginUsed);
             decimal maintenance = state.Dec(CrossMaintenanceMarginUsed);
 
+            decimal total = equity;
+            decimal locked = Math.Max(0m, used);
+            if (await IsUnifiedAccountAsync(ct).ConfigureAwait(false))
+            {
+                (total, decimal hold) = await SpotCollateralAsync(ct).ConfigureAwait(false);
+                locked = Math.Clamp(hold, 0m, Math.Max(0m, total));
+            }
+
             // The margins go in the info rather than in the margin balances, and that is a shape mismatch rather
             // than a shortcut. A MarginBalance is per INSTRUMENT, and this venue's cross margin is one pool for the
             // whole account: the collateral behind a BTC position and an ETH position is the same collateral, and
@@ -278,7 +288,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
 
 
             GenerateAccountState(
-                [AccountBalance.Of(new Money(equity, currency), new Money(Math.Max(0m, used), currency))],
+                [AccountBalance.Of(new Money(total, currency), new Money(locked, currency))],
                 [],
                 reported: true,
                 state.Has(Time) ? state.Ms(Time) : Clock.Timestamp,
@@ -294,6 +304,42 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         {
             Log.LogError(e, "Failed to load the Hyperliquid account state for {Account}", _credentials.Account);
         }
+    }
+
+    /// <summary>
+    /// A unified account keeps its balance and holds in the spot state; the perpetual account only shows what is
+    /// backing positions. Asked once per <see cref="ConnectAsync"/>.
+    /// </summary>
+    private async Task<bool> IsUnifiedAccountAsync(CancellationToken ct)
+    {
+        if (_unified is null)
+        {
+            JsonElement mode = await _http.InfoAsync(
+                HyperliquidReads.UserAbstraction,
+                new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = _credentials.Account },
+                ct).ConfigureAwait(false);
+            _unified = mode.ValueKind == JsonValueKind.String && mode.GetString() == "unifiedAccount";
+        }
+
+        return _unified.Value;
+    }
+
+    private async Task<(decimal Total, decimal Hold)> SpotCollateralAsync(CancellationToken ct)
+    {
+        JsonElement spot = await _http.InfoAsync(
+            HyperliquidReads.SpotClearinghouseState,
+            new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = _credentials.Account },
+            ct).ConfigureAwait(false);
+
+        foreach (JsonElement balance in spot.GetProperty("balances").EnumerateArray())
+        {
+            if (balance.Str(HyperliquidChannels.Coin) == HyperliquidVenue.QuoteCurrency)
+            {
+                return (balance.Dec("total"), balance.Dec("hold"));
+            }
+        }
+
+        return (0m, 0m);
     }
 
     /// <summary>
