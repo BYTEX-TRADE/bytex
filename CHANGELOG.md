@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Signed requests
+
+- KuCoin, Gate and Bitget requests are signed when they leave the rate limiter, and again when a read, a cancel or an amendment is retried; a retried POST keeps its first signature, so an order is not replayed with a fresh one. A burst held back by the limiter, or a read retried after a timeout, carried the timestamp taken before the wait and was refused by the venue once that was older than its window (five seconds on KuCoin).
+
 ## [1.0.3]
 
 ### Node control on macOS

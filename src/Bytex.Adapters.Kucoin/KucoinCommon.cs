@@ -328,12 +328,39 @@ public sealed class KucoinHttp : IDisposable
     {
         // The signature covers the path with its query exactly as it is sent, so the query is put into the path here.
         string endpoint = query is { Count: > 0 } ? path + "?" + HttpClientWrapper.BuildQuery(query) : path;
-        Dictionary<string, string>? headers = signed ? Sign(method.Method, endpoint, json ?? string.Empty, version) : null;
-        StringContent? content = string.IsNullOrEmpty(json) ? null : new StringContent(json, Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
+
+        // The venue checks the timestamp on arrival, so the request is signed when it leaves the rate limiter, and again
+        // for every retry. A POST is the exception: it places orders, so a retry keeps the signature of the first
+        // attempt, and a replay that arrives too late is refused rather than accepted.
+        Dictionary<string, string>? headers = null;
+        HttpRequestMessage AtDispatch()
+        {
+            HttpRequestMessage request = new(method, endpoint);
+            if (signed)
+            {
+                if (headers is null || method != HttpMethod.Post)
+                {
+                    headers = Sign(method.Method, endpoint, json ?? string.Empty, version);
+                }
+
+                foreach ((string key, string value) in headers)
+                {
+                    request.Headers.TryAddWithoutValidation(key, value);
+                }
+            }
+
+            if (!string.IsNullOrEmpty(json))
+            {
+                request.Content = new StringContent(json, Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
+            }
+
+            return request;
+        }
+
         string text;
         try
         {
-            text = await _http.SendAsync(method, endpoint, null, content, headers, 1, ct).ConfigureAwait(false);
+            text = await _http.SendAsync(AtDispatch, 1, ct).ConfigureAwait(false);
         }
         catch (VenueHttpException e) when (TryError(e.Body) is { } error)
         {
