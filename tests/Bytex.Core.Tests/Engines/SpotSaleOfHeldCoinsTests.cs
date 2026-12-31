@@ -39,6 +39,18 @@ public sealed class SpotSaleOfHeldCoinsTests
         Assert.Equal(4m, Assert.IsType<SubmitOrder>(Assert.Single(risk.Forwarded)).Order.Quantity.Value);
     }
 
+    [Fact]
+    public void A_further_sale_of_more_than_is_left_is_cut_to_what_is_left()
+    {
+        RiskHarness risk = Harness(btc: 4m);
+        risk.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Sell, "1.000", "100.00");
+        risk.Engine.SetTradingState(TradingState.Reducing);
+
+        risk.Submit(TestOrders.Market("rest", TestIds.BtcUsdt, OrderSide.Sell, "5.000"));
+
+        Assert.Equal(4m, Assert.IsType<SubmitOrder>(Assert.Single(risk.Forwarded)).Order.Quantity.Value);
+    }
+
     private static RiskHarness Harness(decimal btc)
     {
         var risk = new RiskHarness(new OrderPolicyConfig());
