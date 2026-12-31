@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Bytex.Backtest;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
@@ -110,6 +111,17 @@ internal sealed class Scenario
 
     private static UnixNanos At(int minute, int seconds = 0) => UnixNanos.FromDateTimeOffset(Start.AddMinutes(minute).AddSeconds(seconds));
 
+    private string GuardSettings()
+    {
+        JsonObject settings = new() { ["lookback"] = Lookback, ["fast"] = 2, ["fundingWindow"] = 4, ["fundingHours"] = 1, ["cooldownBars"] = 5 };
+        foreach ((string name, JsonNode? value) in JsonNode.Parse($"{{{Settings}}}")!.AsObject())
+        {
+            settings[name] = value?.DeepClone();
+        }
+
+        return settings.ToJsonString();
+    }
+
     // Funding intervals are an hour, the shortest the node allows, so a scenario that needs funding spans hours of bars.
     private StrategyDocument Document() => DocumentJson.Deserialize($$"""
         {
@@ -120,7 +132,7 @@ internal sealed class Scenario
           "nodes": [
             { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
             { "id": "funding", "type": "data.funding" },
-            { "id": "guard", "type": "cascade.guard", "params": { "lookback": {{Lookback}}, "fast": 2, "fundingWindow": 4, "fundingHours": 1, "cooldownBars": 5 {{Settings}} } },
+            { "id": "guard", "type": "cascade.guard", "params": {{GuardSettings()}} },
             { "id": "always", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
             { "id": "gate", "type": "flow.gate" },
             { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "1" }, "onlyWhenFlat": true } },

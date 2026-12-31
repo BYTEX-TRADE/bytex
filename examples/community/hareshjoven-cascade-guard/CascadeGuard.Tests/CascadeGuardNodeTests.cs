@@ -92,7 +92,7 @@ public sealed class CascadeGuardNodeTests
     [Fact]
     public void Protecting_shorts_watches_the_other_side()
     {
-        const string shorts = ", \"protect\": \"short\"";
+        const string shorts = "\"protect\": \"short\"";
 
         Assert.Equal(1, Trips(new Scenario { Settings = shorts }.Calm(20).Move(20m).Run()));
         Assert.Equal(0, Trips(new Scenario { Settings = shorts }.Calm(20).Move(-20m).Run()));
@@ -102,7 +102,7 @@ public sealed class CascadeGuardNodeTests
     [Fact]
     public void Four_warnings_can_never_agree_so_four_switches_it_off()
     {
-        DocumentStrategy strategy = new Scenario { Settings = ", \"minSignals\": 4" }.Calm(20).Move(-20m).Move(-20m).Run();
+        DocumentStrategy strategy = new Scenario { Settings = "\"minSignals\": 4" }.Calm(20).Move(-20m).Move(-20m).Run();
 
         Assert.Equal(0, Trips(strategy));
         Assert.Equal(true, Out(strategy, "safe"));
@@ -139,7 +139,7 @@ public sealed class CascadeGuardNodeTests
     {
         decimal[] rising = [0.0001m, 0.0002m, 0.0003m, 0.0004m, 0.0005m];
         decimal[] falling = [0.0005m, 0.0004m, 0.0003m, 0.0002m, -0.0001m];
-        const string shorts = ", \"protect\": \"short\"";
+        const string shorts = "\"protect\": \"short\"";
 
         Assert.Equal(1m, Out(Hourly(new Scenario(), rising).Run(), "signals"));
         Assert.Equal(0m, Out(Hourly(new Scenario(), falling).Run(), "signals"));
@@ -162,7 +162,7 @@ public sealed class CascadeGuardNodeTests
         Assert.Equal(false, Out(before, "safe"));
 
         DocumentStrategy fresh = new Scenario().Funding(0.0006m).Calm(Scenario.Lookback).Run();
-        DocumentStrategy after = new Scenario { State = before.Save(), Settings = ", \"cooldownBars\": 50" }.Funding(0.0006m).Calm(Scenario.Lookback).Run();
+        DocumentStrategy after = new Scenario { State = before.Save(), Settings = "\"cooldownBars\": 50" }.Funding(0.0006m).Calm(Scenario.Lookback).Run();
 
         Assert.Equal(true, Out(fresh, "safe"));
         Assert.Null(Out(fresh, "fundingPercentile"));
@@ -174,7 +174,7 @@ public sealed class CascadeGuardNodeTests
     [Fact]
     public void A_recent_window_as_long_as_the_lookback_stops_the_strategy()
     {
-        DocumentStrategy strategy = new Scenario { Settings = ", \"fast\": 10", ExpectFault = true }.Calm(20).Run();
+        DocumentStrategy strategy = new Scenario { Settings = "\"fast\": 10", ExpectFault = true }.Calm(20).Run();
 
         Assert.Empty(strategy.Decisions);
     }
