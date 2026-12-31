@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the Choppiness Index (`ChoppinessIndex`, factory key `CHOP`).
+
 ## [1.0.3]
 
 ### Node control on macOS
