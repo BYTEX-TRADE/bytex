@@ -1,0 +1,260 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Buys a bullish pin bar, but only while the close sits above the exponential moving average (50). A pin bar is one bar arguing with itself: price was sold well below the open, most of the bar's range is the lower wick, and the close came back near the top. On its own that shape shows up everywhere, including halfway down a slide, where the wick is just the first bounce that gets sold again. The EMA check is what separates the two cases here. An EMA weights the newest bars heaviest, so close above EMA(50) means the recent trend, not the average of the last hour, is still pointing up, and the pin bar then reads as a dip inside that trend that buyers already rejected once. The wick and body ratios are the catalog defaults (wick at least 0.66 of the range, body at most 0.3), so the pattern has to be a clear rejection rather than any bar with a tail.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atrRisk:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "pin:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveEma:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "aboveEma:b"
+    },
+    {
+      "from": "pin:out",
+      "to": "signal:a"
+    },
+    {
+      "from": "aboveEma:out",
+      "to": "signal:b"
+    },
+    {
+      "from": "signal:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atrRisk:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "sobarkemat-ema-pin-bar-rejection",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "moderate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "ema",
+      "pin-bar",
+      "rejection",
+      "trend",
+      "pullback",
+      "community"
+    ]
+  },
+  "name": "Bullish pin bar rejection above the EMA trend",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "pin",
+      "params": {
+        "bodyMax": {
+          "$param": "bodyMax"
+        },
+        "direction": "bullish",
+        "wickRatio": {
+          "$param": "wickRatio"
+        }
+      },
+      "type": "cond.pattern.pinBar"
+    },
+    {
+      "id": "atrRisk",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "aboveEma",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": true,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "signal",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": 480,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "EMA period (bars)",
+      "max": "200",
+      "min": "5",
+      "name": "emaPeriod",
+      "step": "5",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "Minimum lower wick share of the bar range",
+      "max": "0.95",
+      "min": "0.3",
+      "name": "wickRatio",
+      "step": "0.01",
+      "type": "decimal",
+      "value": "0.66"
+    },
+    {
+      "label": "Maximum body share of the bar range",
+      "max": "0.6",
+      "min": "0.05",
+      "name": "bodyMax",
+      "step": "0.01",
+      "type": "decimal",
+      "value": "0.3"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "6",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Target (multiples of risk)",
+      "max": "10",
+      "min": "0.5",
+      "name": "targetR",
+      "step": "0.5",
+      "type": "decimal",
+      "value": "2.5"
+    },
+    {
+      "label": "Cooldown after a close (bars)",
+      "max": "500",
+      "min": "0",
+      "name": "cooldownBars",
+      "step": "10",
+      "type": "int",
+      "value": "240"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "10",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.25"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0"
+}
