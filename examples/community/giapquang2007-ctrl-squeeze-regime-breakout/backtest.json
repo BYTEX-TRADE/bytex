@@ -1,0 +1,33 @@
+{
+  "engine": {
+    "runId": "squeeze-regime-breakout-20k",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": ["1000000 USDT", "10 BTC"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Volatility squeeze breakout with linear regression and risk guard",
+      "payload": {
+        "documentPath": "examples/community/giapquang2007-ctrl-squeeze-regime-breakout/strategy.json",
+        "strategyId": "SqueezeRegime-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
