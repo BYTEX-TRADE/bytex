@@ -334,6 +334,15 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         _lastBar = null;
         _stopAfterFrame = false;
         _leverageChecked = false;
+
+        // Stopped and started again: this instance still owns the phase and the node state it had, and carries them
+        // into the new plan as a restart from a checkpoint would. A loaded checkpoint wins, and Reset drops the plan.
+        if (_pendingState is null && _plan is not null && OnSave().TryGetValue("document", out byte[]? kept))
+        {
+            _pendingState = JsonSerializer.Deserialize<JsonElement>(kept);
+        }
+
+        _frame.Clear();
         _services = new ServicesImpl(this);
         _plan = EvaluationPlan.Compile(Document, _catalog, Config.ParameterOverrides, _services);
         _barObservers.Clear();

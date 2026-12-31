@@ -266,6 +266,50 @@ public partial class DocumentFrameTests
         }
     }
 
+    [Fact]
+    public void A_stopped_strategy_started_again_goes_on_managing_its_position()
+    {
+        // Stopping leaves orders and positions as they are, so the instance that is started again has to be the one
+        // that was stopped: here its time stop still counts from the entry it made before.
+        const string Held = """
+            {
+              "schemaVersion": "2.0",
+              "id": "held-over-a-stop",
+              "name": "Buy once and leave after six bars",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "start", "type": "flow.timer", "params": { "everyBars": 100, "fireImmediately": true } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": true, "sizing": { "mode": "fixed", "value": "0.05" } } },
+                { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "percent", "offset": { "value": "40" } }, "timeStopBars": 6 } }
+              ],
+              "edges": [
+                { "from": "start:tick", "to": "buy:trigger" },
+                { "from": "buy:position", "to": "protect:position" }
+              ]
+            }
+            """;
+        StrategyDocument d = DocumentJson.Deserialize(Held);
+        IReadOnlyList<Bar> bars = Fixtures.RandomWalkBars(Fixtures.BtcUsdt(), Fixtures.MinuteBars(Fixtures.BtcUsdt()), 20);
+        using BacktestEngine engine = Engine();
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = d });
+        engine.AddStrategy(strategy);
+        engine.AddData(bars.Take(3).Cast<IData>());
+        engine.Run(streaming: true);
+        Assert.Single(engine.TradingRuntime.Cache.PositionsOpen());
+
+        strategy.Stop();
+        strategy.Start();
+        engine.AddData(bars.Skip(3).Cast<IData>());
+        engine.Run(streaming: true);
+
+        Assert.Empty(engine.TradingRuntime.Cache.PositionsOpen());
+        Assert.Empty(engine.TradingRuntime.Cache.OrdersOpen());
+        Assert.Equal(20, strategy.BarIndex);
+        engine.End();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
