@@ -1,0 +1,851 @@
+{
+  "schemaVersion": "2.0",
+  "id": "newgodev-channel-cci-stoch-rebound",
+  "name": "Regression-Channel & CCI-Stochastic Structural Rebound with Scale-Out & Supertrend Trail (3-Phase Pure Document v2.0)",
+  "description": "Long-only 3-phase finite-state-machine structural pullback-rebound strategy (washout -> rebound -> manage) in pure BYTEX Strategy Document v2.0. Detects oversold mean-reversion washouts below the 120-bar linear regression channel midline (level.channel) confirmed by Commodity Channel Index (CCI(20) <= -75) and Stochastic %K (Stoch(14,3) <= 35) inside a bullish higher-horizon regime (Supertrend(48, 3.5) > 0 and rising 120-bar regression slope). Waits up to 30 bars in the rebound phase for confirmed reversal recovery (CCI(20) > 0, Stochastic %K > %D, fast Supertrend(14, 2.5) bullish flip, close above SMA(240) and confirmed 3-bar swing support level.swing:low, aborting cleanly via flow.timer timeout or macro Supertrend bear flip). Sizes via volatility-normalized riskPercent (2.5% risked to a 3.0x ATR initial stop, capped at 90% balance), locks fee-buffered breakeven (1.005x avgEntry) at +2.0R via act.moveStop, harvests a 25% partial take-profit at +2.5R via act.scaleOut while keeping 75% as an uncapped runner, trails monotonically 0.5x ATR below the 24-bar Supertrend lower band via flow.latch-armed act.trail once profit reaches +1.25R, and flattens via act.close on a 4-bar confirmed macro Supertrend + SMA(240) breakdown.",
+  "metadata": {
+    "tags": [
+      "regression-channel",
+      "swing-support",
+      "cci",
+      "stochastics",
+      "supertrend",
+      "pullback-rebound",
+      "scale-out",
+      "state-machine",
+      "btcusdt"
+    ],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "advanced",
+    "runMode": "constant",
+    "marketRegime": "structural-pullback-rebound",
+    "author": "newgodev"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "h4",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "channelLookback",
+      "type": "int",
+      "label": "Macro linear regression channel lookback (4h bars)",
+      "value": "120",
+      "min": "40",
+      "max": "300",
+      "step": "10"
+    },
+    {
+      "name": "channelK",
+      "type": "decimal",
+      "label": "Regression channel deviation multiple",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "3.5",
+      "step": "0.25"
+    },
+    {
+      "name": "macroSmaPeriod",
+      "type": "int",
+      "label": "Macro Simple MA reclaim floor (4h bars)",
+      "value": "240",
+      "min": "60",
+      "max": "500",
+      "step": "20"
+    },
+    {
+      "name": "macroStPeriod",
+      "type": "int",
+      "label": "Macro Supertrend ATR period (4h bars)",
+      "value": "48",
+      "min": "14",
+      "max": "120",
+      "step": "6"
+    },
+    {
+      "name": "macroStMult",
+      "type": "decimal",
+      "label": "Macro Supertrend ATR multiplier",
+      "value": "3.5",
+      "min": "1.5",
+      "max": "6.5",
+      "step": "0.25"
+    },
+    {
+      "name": "fastStPeriod",
+      "type": "int",
+      "label": "Fast reversal Supertrend ATR period",
+      "value": "14",
+      "min": "5",
+      "max": "40",
+      "step": "1"
+    },
+    {
+      "name": "fastStMult",
+      "type": "decimal",
+      "label": "Fast reversal Supertrend ATR multiplier",
+      "value": "2.5",
+      "min": "1.0",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "trailStPeriod",
+      "type": "int",
+      "label": "Structural runner Supertrend ATR period",
+      "value": "24",
+      "min": "10",
+      "max": "60",
+      "step": "2"
+    },
+    {
+      "name": "trailStMult",
+      "type": "decimal",
+      "label": "Structural runner Supertrend ATR multiplier",
+      "value": "3.5",
+      "min": "1.5",
+      "max": "6.0",
+      "step": "0.25"
+    },
+    {
+      "name": "cciPeriod",
+      "type": "int",
+      "label": "Commodity Channel Index period",
+      "value": "20",
+      "min": "8",
+      "max": "50",
+      "step": "2"
+    },
+    {
+      "name": "cciWashout",
+      "type": "decimal",
+      "label": "CCI washout oversold threshold",
+      "value": "-75",
+      "min": "-200",
+      "max": "-20",
+      "step": "5"
+    },
+    {
+      "name": "stochK",
+      "type": "int",
+      "label": "Stochastic %K period",
+      "value": "14",
+      "min": "5",
+      "max": "40",
+      "step": "1"
+    },
+    {
+      "name": "stochD",
+      "type": "int",
+      "label": "Stochastic %D smoothing period",
+      "value": "3",
+      "min": "2",
+      "max": "10",
+      "step": "1"
+    },
+    {
+      "name": "stochWashout",
+      "type": "decimal",
+      "label": "Stochastic %K washout ceiling",
+      "value": "35",
+      "min": "10",
+      "max": "50",
+      "step": "5"
+    },
+    {
+      "name": "reboundTimeoutBars",
+      "type": "int",
+      "label": "Maximum bars to await reversal confirmation",
+      "value": "30",
+      "min": "6",
+      "max": "72",
+      "step": "6"
+    },
+    {
+      "name": "swingStrength",
+      "type": "int",
+      "label": "Confirmed pivot swing strength (bars each side)",
+      "value": "3",
+      "min": "1",
+      "max": "12",
+      "step": "1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtrMult",
+      "type": "decimal",
+      "label": "Initial protective stop distance (ATR multiple)",
+      "value": "3.0",
+      "min": "1.0",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "trailAfterR",
+      "type": "decimal",
+      "label": "Arm Supertrend structural trail after profit (R)",
+      "value": "1.25",
+      "min": "0.25",
+      "max": "4.0",
+      "step": "0.25"
+    },
+    {
+      "name": "trailBufferAtr",
+      "type": "decimal",
+      "label": "Trail buffer below Supertrend lower band (ATR)",
+      "value": "0.5",
+      "min": "0.0",
+      "max": "2.5",
+      "step": "0.25"
+    },
+    {
+      "name": "beLockR",
+      "type": "decimal",
+      "label": "Breakeven stop-lock threshold (R)",
+      "value": "2.0",
+      "min": "1.0",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "scaleOutR",
+      "type": "decimal",
+      "label": "Partial take-profit scale-out trigger (R)",
+      "value": "2.5",
+      "min": "1.0",
+      "max": "6.0",
+      "step": "0.25"
+    },
+    {
+      "name": "scaleOutPct",
+      "type": "decimal",
+      "label": "Partial take-profit scale-out fraction (%)",
+      "value": "25",
+      "min": "10",
+      "max": "60",
+      "step": "5"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of free balance)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "maxAllocPct",
+      "type": "decimal",
+      "label": "Max allocation cap (% of balance)",
+      "value": "90",
+      "min": "10",
+      "max": "100",
+      "step": "5"
+    },
+    {
+      "name": "dailyLossPct",
+      "type": "decimal",
+      "label": "Daily realized loss circuit breaker (%)",
+      "value": "5.0",
+      "min": "1.0",
+      "max": "15.0",
+      "step": "0.5"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Post-loss cooldown (bars)",
+      "value": "6",
+      "min": "1",
+      "max": "60",
+      "step": "2"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "h4"
+      }
+    },
+    {
+      "id": "pos",
+      "type": "data.position"
+    },
+    {
+      "id": "regChan",
+      "type": "level.channel",
+      "params": {
+        "lookback": { "$param": "channelLookback" },
+        "k": { "$param": "channelK" }
+      }
+    },
+    {
+      "id": "swing",
+      "type": "level.swing",
+      "params": {
+        "strength": { "$param": "swingStrength" }
+      }
+    },
+    {
+      "id": "smaMacro",
+      "type": "ind.sma",
+      "params": {
+        "period": { "$param": "macroSmaPeriod" }
+      }
+    },
+    {
+      "id": "stMacro",
+      "type": "ind.supertrend",
+      "params": {
+        "period": { "$param": "macroStPeriod" },
+        "multiplier": { "$param": "macroStMult" }
+      }
+    },
+    {
+      "id": "stFast",
+      "type": "ind.supertrend",
+      "params": {
+        "period": { "$param": "fastStPeriod" },
+        "multiplier": { "$param": "fastStMult" }
+      }
+    },
+    {
+      "id": "stTrail",
+      "type": "ind.supertrend",
+      "params": {
+        "period": { "$param": "trailStPeriod" },
+        "multiplier": { "$param": "trailStMult" }
+      }
+    },
+    {
+      "id": "cci",
+      "type": "ind.cci",
+      "params": {
+        "period": { "$param": "cciPeriod" }
+      }
+    },
+    {
+      "id": "stoch",
+      "type": "ind.stoch",
+      "params": {
+        "k": { "$param": "stochK" },
+        "d": { "$param": "stochD" }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": { "$param": "atrPeriod" }
+      }
+    },
+    {
+      "id": "atrStopDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": { "$param": "stopAtrMult" }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "breakevenPx",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "1.005"
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": { "$param": "dailyLossPct" },
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": { "$param": "cooldownBars" },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "riskOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "stMacroBull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "stMacroBear",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "chanSlopeUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "macroBull",
+      "type": "cond.all"
+    },
+    {
+      "id": "belowChanMid",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "cciOversold",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": { "$param": "cciWashout" }
+      }
+    },
+    {
+      "id": "stochOversold",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": { "$param": "stochWashout" }
+      }
+    },
+    {
+      "id": "washoutDip",
+      "type": "cond.all"
+    },
+    {
+      "id": "washoutArmed",
+      "type": "cond.all"
+    },
+    {
+      "id": "cciReclaimed",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "stochBull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "stFastBull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "aboveSmaMacro",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "aboveSwingLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "reboundMomentum",
+      "type": "cond.all"
+    },
+    {
+      "id": "reboundStructure",
+      "type": "cond.all"
+    },
+    {
+      "id": "reboundEntry",
+      "type": "cond.all"
+    },
+    {
+      "id": "reboundTimer",
+      "type": "flow.timer",
+      "params": {
+        "everyBars": { "$param": "reboundTimeoutBars" },
+        "fireImmediately": false
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxAllocPct" }
+        },
+        "onlyWhenFlat": true,
+        "tag": "CHANNEL_CCI_REBOUND_ENTRY"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": { "$param": "stopAtrMult" }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1.0",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "anchor": "entry",
+        "timeStopBars": 0
+      }
+    },
+    {
+      "id": "trailArmed",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "trailAfterR" }
+      }
+    },
+    {
+      "id": "trailLatch",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "stTrailBull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "trailEnable",
+      "type": "cond.all"
+    },
+    {
+      "id": "stStructTrail",
+      "type": "act.trail",
+      "params": {
+        "distance": {
+          "unit": "atr",
+          "value": { "$param": "trailBufferAtr" }
+        }
+      }
+    },
+    {
+      "id": "beReached",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "beLockR" }
+      }
+    },
+    {
+      "id": "beOnce",
+      "type": "cond.once",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "moveStopBe",
+      "type": "act.moveStop",
+      "params": {
+        "onlyImprove": true
+      }
+    },
+    {
+      "id": "tpReached",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "scaleOutR" }
+      }
+    },
+    {
+      "id": "tpOnce",
+      "type": "cond.once",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "scaleOut1",
+      "type": "act.scaleOut",
+      "params": {
+        "fraction": { "$param": "scaleOutPct" }
+      }
+    },
+    {
+      "id": "belowSmaMacro",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "macroBearFlip",
+      "type": "cond.all"
+    },
+    {
+      "id": "macroBearHeld",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": 4
+      }
+    },
+    {
+      "id": "regimeExit",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "regChan:bars" },
+    { "from": "bars:bars", "to": "swing:bars" },
+    { "from": "bars:bars", "to": "smaMacro:bars" },
+    { "from": "bars:bars", "to": "stMacro:bars" },
+    { "from": "bars:bars", "to": "stFast:bars" },
+    { "from": "bars:bars", "to": "stTrail:bars" },
+    { "from": "bars:bars", "to": "cci:bars" },
+    { "from": "bars:bars", "to": "stoch:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+
+    { "from": "atr:value", "to": "atrStopDist:a" },
+    { "from": "bars:close", "to": "stopPrice:a" },
+    { "from": "atrStopDist:value", "to": "stopPrice:b" },
+    { "from": "pos:avgEntry", "to": "breakevenPx:a" },
+
+    { "from": "dailyLoss:ok", "to": "riskOk:a" },
+    { "from": "cooldown:ok", "to": "riskOk:b" },
+    { "from": "maxPos:ok", "to": "riskOk:c" },
+
+    { "from": "stMacro:direction", "to": "stMacroBull:a" },
+    { "from": "stMacro:direction", "to": "stMacroBear:a" },
+    { "from": "regChan:slope", "to": "chanSlopeUp:a" },
+    { "from": "stMacroBull:out", "to": "macroBull:a" },
+    { "from": "chanSlopeUp:out", "to": "macroBull:b" },
+    { "from": "regChan:ready", "to": "macroBull:c" },
+    { "from": "smaMacro:ready", "to": "macroBull:d" },
+
+    { "from": "bars:close", "to": "belowChanMid:a" },
+    { "from": "regChan:mid", "to": "belowChanMid:b" },
+    { "from": "cci:value", "to": "cciOversold:a" },
+    { "from": "stoch:k", "to": "stochOversold:a" },
+    { "from": "belowChanMid:out", "to": "washoutDip:a" },
+    { "from": "cciOversold:out", "to": "washoutDip:b" },
+    { "from": "stochOversold:out", "to": "washoutDip:c" },
+    { "from": "washoutDip:out", "to": "washoutArmed:a" },
+    { "from": "macroBull:out", "to": "washoutArmed:b" },
+    { "from": "riskOk:out", "to": "washoutArmed:c" },
+
+    { "from": "cci:value", "to": "cciReclaimed:a" },
+    { "from": "stoch:k", "to": "stochBull:a" },
+    { "from": "stoch:d", "to": "stochBull:b" },
+    { "from": "stFast:direction", "to": "stFastBull:a" },
+    { "from": "bars:close", "to": "aboveSmaMacro:a" },
+    { "from": "smaMacro:value", "to": "aboveSmaMacro:b" },
+    { "from": "bars:close", "to": "aboveSwingLow:a" },
+    { "from": "swing:low", "to": "aboveSwingLow:b" },
+
+    { "from": "cciReclaimed:out", "to": "reboundMomentum:a" },
+    { "from": "stochBull:out", "to": "reboundMomentum:b" },
+    { "from": "stFastBull:out", "to": "reboundMomentum:c" },
+    { "from": "aboveSmaMacro:out", "to": "reboundStructure:a" },
+    { "from": "aboveSwingLow:out", "to": "reboundStructure:b" },
+    { "from": "macroBull:out", "to": "reboundStructure:c" },
+    { "from": "reboundMomentum:out", "to": "reboundEntry:a" },
+    { "from": "reboundStructure:out", "to": "reboundEntry:b" },
+    { "from": "riskOk:out", "to": "reboundEntry:c" },
+
+    { "from": "reboundEntry:out", "to": "buy:trigger" },
+    { "from": "stopPrice:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" },
+
+    { "from": "protect:rMultiple", "to": "trailArmed:a" },
+    { "from": "trailArmed:out", "to": "trailLatch:set" },
+    { "from": "stTrail:direction", "to": "stTrailBull:a" },
+    { "from": "trailLatch:out", "to": "trailEnable:a" },
+    { "from": "stTrailBull:out", "to": "trailEnable:b" },
+    { "from": "trailEnable:out", "to": "stStructTrail:enable" },
+    { "from": "stTrail:lower", "to": "stStructTrail:reference" },
+    { "from": "atr:value", "to": "stStructTrail:atr" },
+
+    { "from": "protect:rMultiple", "to": "beReached:a" },
+    { "from": "beReached:out", "to": "beOnce:in" },
+    { "from": "beOnce:out", "to": "moveStopBe:trigger" },
+    { "from": "breakevenPx:value", "to": "moveStopBe:price" },
+
+    { "from": "protect:rMultiple", "to": "tpReached:a" },
+    { "from": "tpReached:out", "to": "tpOnce:in" },
+    { "from": "tpOnce:out", "to": "scaleOut1:trigger" },
+
+    { "from": "bars:close", "to": "belowSmaMacro:a" },
+    { "from": "smaMacro:value", "to": "belowSmaMacro:b" },
+    { "from": "belowSmaMacro:out", "to": "macroBearFlip:a" },
+    { "from": "stMacroBear:out", "to": "macroBearFlip:b" },
+    { "from": "macroBearFlip:out", "to": "macroBearHeld:in" },
+    { "from": "macroBearHeld:out", "to": "regimeExit:trigger" }
+  ],
+  "phases": [
+    {
+      "id": "washout",
+      "name": "Detect regression-channel & CCI-Stochastic washout in macro uptrend",
+      "nodes": [
+        "belowChanMid",
+        "cciOversold",
+        "stochOversold",
+        "washoutDip",
+        "washoutArmed"
+      ],
+      "initial": true
+    },
+    {
+      "id": "rebound",
+      "name": "Await confirmed CCI zero-line reclaim, Stoch turn & fast Supertrend flip",
+      "nodes": [
+        "cciReclaimed",
+        "stochBull",
+        "stFastBull",
+        "aboveSmaMacro",
+        "aboveSwingLow",
+        "reboundMomentum",
+        "reboundStructure",
+        "reboundEntry",
+        "reboundTimer"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "Manage 25% scale-out, breakeven lock, Supertrend trail & macro exit",
+      "nodes": [
+        "trailArmed",
+        "trailLatch",
+        "stTrailBull",
+        "trailEnable",
+        "stStructTrail",
+        "beReached",
+        "beOnce",
+        "moveStopBe",
+        "tpReached",
+        "tpOnce",
+        "scaleOut1",
+        "belowSmaMacro",
+        "macroBearFlip",
+        "macroBearHeld",
+        "regimeExit"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "washout",
+      "to": "rebound",
+      "on": "washoutArmed:out"
+    },
+    {
+      "from": "rebound",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "rebound",
+      "to": "washout",
+      "on": "reboundTimer:tick"
+    },
+    {
+      "from": "rebound",
+      "to": "washout",
+      "on": "stMacroBear:out"
+    },
+    {
+      "from": "manage",
+      "to": "washout",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
