@@ -1146,24 +1146,32 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             (false, false) => SpotOrderHistoryPath,
         };
 
-        List<OrderStatusReport> reports = [];
+        Dictionary<(MarketKey, VenueOrderId), OrderStatusReport> reports = [];
         await foreach (JsonElement o in ReportRows(path, parameters, "orderId", ct).ConfigureAwait(false))
         {
             if (ParseOrder(o, openOnly) is { } report && (openOnly || !(report.TsLast < start || report.TsLast > end)))
             {
-                reports.Add(report);
+                var key = (report.MarketKey, report.VenueOrderId);
+                if (!reports.TryGetValue(key, out var previous) || report.TsLast > previous.TsLast)
+                {
+                    reports[key] = report;
+                }
             }
         }
 
         if (!openOnly)
         {
-            var known = reports.Select(r => r.VenueOrderId).ToHashSet();
             var active = await GenerateOrderStatusReportsAsync(marketKey, null, null, true, ct).ConfigureAwait(false);
-            reports.AddRange(active.Where(r => r.IsOpen && !(r.TsLast < start || r.TsLast > end)
-                && known.Add(r.VenueOrderId)));
+            foreach (var report in active)
+            {
+                if (report.IsOpen && !(report.TsLast < start || report.TsLast > end))
+                {
+                    reports.TryAdd((report.MarketKey, report.VenueOrderId), report);
+                }
+            }
         }
 
-        return reports;
+        return [.. reports.Values];
     }
 
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)

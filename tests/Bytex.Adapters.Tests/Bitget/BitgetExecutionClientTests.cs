@@ -146,6 +146,31 @@ public sealed partial class BitgetExecutionClientTests
         Assert.Equal("34", second.Query("orderId"));
     }
 
+    [Fact]
+    public async Task Order_pages_keep_one_current_report_per_venue_id()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("GET", SpotOpenOrders, request =>
+        {
+            bool first = request.Query("idLessThan") is null;
+            var rows = (first ? Enumerable.Range(2, 100).Reverse() : new[] { 2, 1 }).Select(id => new
+            {
+                symbol = "BTCUSDT", orderId = id.ToString(System.Globalization.CultureInfo.InvariantCulture), orderType = "limit", side = "buy", size = "1",
+                priceAvg = "50000", status = first ? "live" : "partially_filled",
+                baseVolume = first ? "0" : "0.2", cTime = "1700000000000",
+                uTime = first ? "1700000000000" : "1700000000100",
+            });
+            return StubResponse.Json(BitgetPayloads.Envelope(JsonSerializer.Serialize(rows)));
+        });
+
+        var orders = await rig.Client.GenerateOrderStatusReportsAsync(rig.Instrument, null, null, true, default);
+
+        Assert.Equal(101, orders.Count);
+        var updated = Assert.Single(orders, o => o.VenueOrderId.Value == "2");
+        Assert.Equal(OrderStatus.PartiallyFilled, updated.OrderStatus);
+        Assert.Equal(0.2m, updated.FilledQuantity.Value);
+    }
+
     [Theory]
     [InlineData(BitgetProductType.UsdtFutures, true)]
     [InlineData(BitgetProductType.Spot, true)]
