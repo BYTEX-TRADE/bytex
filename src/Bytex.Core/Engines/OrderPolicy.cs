@@ -1755,9 +1755,9 @@ public sealed class OrderPolicy : Component
     /// When cash is flat but the book still shows a strategy position (delayed balance / fee dust), keep the book size
     /// so Reducing closes are not denied while coins remain on the venue.
     /// </summary>
-    private decimal Holding(Instrument instrument, ClientId? clientId = null)
+    private decimal Holding(Instrument instrument, ClientId? clientId = null, AccountId? accountId = null)
     {
-        var selected = AccountFor(instrument.Id.Venue, clientId);
+        var selected = accountId is { } own ? _cache.Account(own) : AccountFor(instrument.Id.Venue, clientId);
         decimal portfolio = BookedPosition(instrument.Id, selected);
         if (instrument is CurrencyPair && instrument.BaseCurrency is { } baseCurrency
             && selected is CashAccount cash
@@ -1830,7 +1830,14 @@ public sealed class OrderPolicy : Component
     private bool WouldReduce(Order order, ClientId? clientId = null)
     {
         Instrument? instrument = _cache.Instrument(order.MarketKey);
-        decimal net = instrument is null ? _portfolio.NetPosition(order.MarketKey) : Holding(instrument, clientId);
+        // An existing order belongs to its own account, whichever one an unrouted command would use. A locally held
+        // order has no account yet, only the client it was submitted to.
+        if (order.IsEmulated)
+        {
+            clientId = order.Events.OfType<OrderEmulated>().LastOrDefault()?.ExecutionClient ?? clientId;
+        }
+
+        decimal net = instrument is null ? _portfolio.NetPosition(order.MarketKey) : Holding(instrument, clientId, order.AccountId);
         if (!Opposes(order, net))
         {
             return false;
@@ -1844,7 +1851,8 @@ public sealed class OrderPolicy : Component
         // Reducing commands are trimmed to the actual holding. A spot sale
         // sized from the fill book can require the same trim for fees.
         return TradingState == TradingState.Reducing || order.Quantity.Value <= Math.Abs(net)
-            || (instrument is CurrencyPair && order.Quantity.Value <= Math.Abs(BookedPosition(order.MarketKey, AccountFor(order.MarketKey.Venue, clientId))));
+            || (instrument is CurrencyPair && order.Quantity.Value <= Math.Abs(BookedPosition(order.MarketKey,
+                order.AccountId is { } own ? _cache.Account(own) : AccountFor(order.MarketKey.Venue, clientId))));
     }
 
     /// <summary>Shrinks a Reducing close to the held size (stepped). Returns a deny reason when nothing remains.</summary>
