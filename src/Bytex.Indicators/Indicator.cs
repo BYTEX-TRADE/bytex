@@ -140,25 +140,60 @@ public sealed class RollingWindow
 
     public bool IsFull => Count == _buffer.Length;
 
-    public decimal Sum { get; private set; }
+    public decimal Sum => Total.Divide(1);
 
     internal WindowTotal Total { get; private set; }
 
-    public void Add(decimal value)
+    public void Add(decimal value) => Prepare(value).Commit();
+
+    // A composite indicator can inspect all of its next windows before publishing
+    // any of them. Keep one incoming sample per window, without copying its history.
+    internal Pending Prepare(decimal value) => new(this, value, requireSum: true);
+
+    // CCI only needs the average. Its private window may hold a wider numerator
+    // while the public Add operation still rejects unrepresentable sums.
+    internal Pending PrepareForAverage(decimal value) => new(this, value, requireSum: false);
+
+    internal readonly struct Pending
     {
-        // Compute before committing, including the final representability check.
-        decimal evicted = IsFull ? _buffer[_head] : 0m;
-        WindowTotal next = Total.Replace(new WindowTotal(evicted), value);
-        decimal sum = next.Divide(1);
-        if (!IsFull)
+        private readonly RollingWindow _owner;
+        private readonly decimal _incoming;
+        private readonly WindowTotal _total;
+
+        internal Pending(RollingWindow owner, decimal value, bool requireSum)
         {
-            Count++;
+            _owner = owner;
+            _incoming = value;
+            WindowTotal next = owner.Total.Replace(new WindowTotal(owner.IsFull ? owner.Oldest : 0m), value);
+            _total = requireSum ? next.Compact(next.Divide(1)) : next;
         }
 
-        _buffer[_head] = value;
-        Sum = sum;
-        Total = next.Compact(sum);
-        _head = (_head + 1) % _buffer.Length;
+        internal int Count => _owner.IsFull ? _owner.Count : _owner.Count + 1;
+        internal bool IsFull => Count == _owner.Capacity;
+        internal decimal Average => _total.Divide(Count);
+        internal decimal this[int i] => i == Count - 1 ? _incoming : _owner[i + (_owner.IsFull ? 1 : 0)];
+
+        internal decimal Max()
+        {
+            decimal max = _incoming;
+            for (int i = 0; i < Count - 1; i++) { max = Math.Max(max, this[i]); }
+            return max;
+        }
+
+        internal decimal Min()
+        {
+            decimal min = _incoming;
+            for (int i = 0; i < Count - 1; i++) { min = Math.Min(min, this[i]); }
+            return min;
+        }
+
+        internal void Commit()
+        {
+            _owner.Count = Count;
+            _owner._buffer[_owner._head] = _incoming;
+            _owner.Total = _total;
+            _owner._head = (_owner._head + 1) % _owner.Capacity;
+        }
     }
 
     /// <summary>Index 0 is the oldest value.</summary>
@@ -202,17 +237,20 @@ public sealed class RollingWindow
         return min;
     }
 
-    public decimal Average => Count == 0 ? 0m : Sum / Count;
+    public decimal Average => Count == 0 ? 0m : Total.Divide(Count);
 
-    public decimal StandardDeviation()
+    public decimal StandardDeviation() => StandardDeviation(null);
+
+    internal decimal StandardDeviation(Pending? pending)
     {
-        if (Count == 0)
+        int count = pending?.Count ?? Count;
+        if (count == 0)
         {
             return 0m;
         }
 
-        decimal origin = Min();
-        decimal scale = Max() - origin;
+        decimal origin = pending?.Min() ?? Min();
+        decimal scale = (pending?.Max() ?? Max()) - origin;
         if (scale == 0m)
         {
             return 0m;
@@ -233,27 +271,26 @@ public sealed class RollingWindow
         }
 
         decimal mean = 0m;
-        for (int i = 0; i < Count; i++)
+        for (int i = 0; i < count; i++)
         {
-            mean += (this[i] - origin) / scale;
+            mean += ((pending?[i] ?? this[i]) - origin) / scale;
         }
 
-        mean /= Count;
+        mean /= count;
         decimal variance = 0m;
-        for (int i = 0; i < Count; i++)
+        for (int i = 0; i < count; i++)
         {
-            decimal d = (this[i] - origin) / scale - mean;
+            decimal d = ((pending?[i] ?? this[i]) - origin) / scale - mean;
             variance += d * d;
         }
 
-        return scale * DecimalMath.Sqrt(variance / Count);
+        return scale * DecimalMath.Sqrt(variance / count);
     }
 
     public void Clear()
     {
         Count = 0;
         _head = 0;
-        Sum = 0m;
         Total = default;
         Array.Clear(_buffer);
     }
@@ -261,6 +298,12 @@ public sealed class RollingWindow
 
 public static class DecimalMath
 {
+    internal static decimal Midpoint(decimal a, decimal b) =>
+        new WindowTotal(a).Replace(default, b).Divide(2);
+
+    internal static decimal Typical(Bar bar) =>
+        new WindowTotal(bar.High.Value).Replace(default, bar.Low.Value).Replace(default, bar.Close.Value).Divide(3);
+
     // Each side is non-negative. When both fit separately, scale before adding
     // only if their sum is too large to represent.
     internal static decimal Share(decimal positive, decimal negative, bool difference)

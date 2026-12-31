@@ -260,7 +260,12 @@ public static class GateVenue
     /// correctly.
     /// </para>
     /// </summary>
-    public static string Interval(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
+    public static string Interval(SamplingRule spec) =>
+        IntervalOrNull(spec) ?? throw new NotSupportedException(
+            $"Gate does not keep {spec} candles. It keeps 10 and 30 seconds, 1, 3, 5, 15 and 30 minutes, 1, 2, 4, 6, "
+            + "8 and 12 hours, a day, three days and a week.");
+
+    internal static string? IntervalOrNull(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
     {
         (SamplingMethod.Second, 10) => "10s",
         (SamplingMethod.Second, 30) => "30s",
@@ -278,9 +283,7 @@ public static class GateVenue
         (SamplingMethod.Day, 1) => "1d",
         (SamplingMethod.Day, 3) => "3d",
         (SamplingMethod.Week, 1) => "7d",
-        _ => throw new NotSupportedException(
-            $"Gate does not keep {spec} candles. It keeps 10 and 30 seconds, 1, 3, 5, 15 and 30 minutes, 1, 2, 4, 6, "
-            + "8 and 12 hours, a day, three days and a week."),
+        _ => null,
     };
 
     /// <summary>

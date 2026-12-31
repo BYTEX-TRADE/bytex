@@ -23,7 +23,7 @@ namespace Bytex.Adapters.Tests.Bitget;
 // other two. So a bar is closed when the next one opens AND by the clock, and both are asserted below.
 //
 // Every payload in this file is what ws.bitget.com really sent on 2026-09-25.
-public sealed class BitgetDataClientTests
+public sealed partial class BitgetDataClientTests
 {
     private static readonly MarketKey _spot = MarketKey.Parse("bx-market:v2/BITGET/BTCUSDT");
     private static readonly MarketKey _perp = MarketKey.Parse("bx-market:v2/BITGET/BTCUSDT-PERP");

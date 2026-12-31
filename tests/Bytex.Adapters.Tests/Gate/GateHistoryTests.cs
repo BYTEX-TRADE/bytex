@@ -21,7 +21,7 @@ namespace Bytex.Adapters.Tests.Gate;
 // [open time, quote volume, CLOSE, HIGH, LOW, OPEN, base volume, window closed], the perpetual market answers named
 // objects with contract volumes, and the delivery market answers those objects minus two fields. Reading one with
 // another's layout gives four real prices in the wrong slots, with no error anywhere.
-public sealed class GateHistoryTests
+public sealed partial class GateHistoryTests
 {
     /// <summary>The first candle in every recorded payload opens here: 2026-09-25T17:26:00Z.</summary>
     private const long FirstOpen = 1790349960;

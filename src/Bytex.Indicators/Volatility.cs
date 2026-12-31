@@ -15,6 +15,7 @@ public sealed class AverageTrueRange : Indicator
     private readonly int _period;
     private decimal _lastClose;
     private int _count;
+    private WindowTotal _rangeTotal;
 
     public AverageTrueRange(int period = DefaultPeriod)
         : base($"ATR({period})")
@@ -31,7 +32,11 @@ public sealed class AverageTrueRange : Indicator
 
     public override void UpdateRaw(decimal value) => Update(value, value, value);
 
-    public void Update(decimal high, decimal low, decimal close)
+    public void Update(decimal high, decimal low, decimal close) => Commit(Preview(high, low, close));
+
+    internal readonly record struct Step(WindowTotal Total, decimal Value, decimal Close, bool Ready);
+
+    internal Step Preview(decimal high, decimal low, decimal close)
     {
         decimal trueRange = high - low;
         if (HasInputs)
@@ -39,18 +44,28 @@ public sealed class AverageTrueRange : Indicator
             trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
         }
 
-        _lastClose = close;
-        HasInputs = true;
-        _count++;
-        Value += (trueRange - Value) / Math.Min(_count, _period);
+        // Keep the unrounded numerator so repeated small changes can accumulate.
+        WindowTotal total = _rangeTotal.Replace(new WindowTotal(IsInitialized ? Value : 0m), trueRange);
+        int divisor = IsInitialized ? _period : _count + 1;
+        decimal next = total.Divide(divisor);
+        return new Step(total.Compact(next, divisor), next, close, divisor == _period);
+    }
 
-        IsInitialized = _count >= _period;
+    internal void Commit(Step step)
+    {
+        _rangeTotal = step.Total;
+        _lastClose = step.Close;
+        Value = step.Value;
+        HasInputs = true;
+        if (_count < _period) { _count++; }
+        IsInitialized = step.Ready;
     }
 
     public override void Reset()
     {
         base.Reset();
         _lastClose = 0m;
+        _rangeTotal = default;
         _count = 0;
         Value = 0m;
     }
@@ -167,16 +182,20 @@ public sealed class BollingerBands : Indicator
 
     public decimal Width => Middle == 0m ? 0m : (Upper - Lower) / Middle;
 
-    public override void Update(Bar bar) => UpdateRaw((bar.High.Value + bar.Low.Value + bar.Close.Value) / 3m);
+    public override void Update(Bar bar) => UpdateRaw(DecimalMath.Typical(bar));
 
     public override void UpdateRaw(decimal value)
     {
-        _window.Add(value);
+        var window = _window.Prepare(value);
+        decimal middle = window.Average;
+        decimal deviation = _window.StandardDeviation(window) * _k;
+        decimal upper = middle + deviation;
+        decimal lower = middle - deviation;
+        window.Commit();
         HasInputs = true;
-        Middle = _window.Average;
-        decimal deviation = _window.StandardDeviation() * _k;
-        Upper = Middle + deviation;
-        Lower = Middle - deviation;
+        Middle = middle;
+        Upper = upper;
+        Lower = lower;
         IsInitialized = _window.IsFull;
     }
 
@@ -218,26 +237,22 @@ public sealed class KeltnerChannel : Indicator
 
     public decimal Lower { get; private set; }
 
-    public override void Update(Bar bar)
-    {
-        decimal typical = (bar.High.Value + bar.Low.Value + bar.Close.Value) / 3m;
-        _ema.UpdateRaw(typical);
-        _atr.Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
-        Compute();
-    }
+    public override void Update(Bar bar) =>
+        Compute(DecimalMath.Typical(bar), _atr.Preview(bar.High.Value, bar.Low.Value, bar.Close.Value));
 
-    public override void UpdateRaw(decimal value)
-    {
-        _ema.UpdateRaw(value);
-        _atr.Update(value, value, value);
-        Compute();
-    }
+    public override void UpdateRaw(decimal value) => Compute(value, _atr.Preview(value, value, value));
 
-    private void Compute()
+    private void Compute(decimal price, AverageTrueRange.Step range)
     {
-        Middle = _ema.Value;
-        Upper = Middle + _k * _atr.Value;
-        Lower = Middle - _k * _atr.Value;
+        decimal middle = _ema.Preview(price);
+        decimal width = _k * range.Value;
+        decimal upper = middle + width;
+        decimal lower = middle - width;
+        _ema.Commit(middle);
+        _atr.Commit(range);
+        Middle = middle;
+        Upper = upper;
+        Lower = lower;
         HasInputs = true;
         IsInitialized = _ema.IsInitialized && _atr.IsInitialized;
     }
@@ -288,32 +303,20 @@ public sealed class DonchianChannel : Indicator
 
     public void Update(decimal high, decimal low)
     {
-        if (_excludeCurrent)
+        var highs = _highs.Prepare(high);
+        var lows = _lows.Prepare(low);
+        bool ready = _excludeCurrent ? _highs.IsFull : highs.IsFull;
+        if (!_excludeCurrent || _highs.Count > 0)
         {
-            // Read the bands from the bars already in the window, then let this bar in: the values a caller sees
-            // describe the period before the bar it just passed, which is what a breakout is measured against.
-            bool ready = _highs.IsFull;
-            if (_highs.Count > 0)
-            {
-                Upper = _highs.Max();
-                Lower = _lows.Min();
-                Middle = (Upper + Lower) / 2m;
-            }
-
-            _highs.Add(high);
-            _lows.Add(low);
-            HasInputs = true;
-            IsInitialized = ready;
-            return;
+            Upper = _excludeCurrent ? _highs.Max() : highs.Max();
+            Lower = _excludeCurrent ? _lows.Min() : lows.Min();
+            Middle = DecimalMath.Midpoint(Upper, Lower);
         }
 
-        _highs.Add(high);
-        _lows.Add(low);
-        Upper = _highs.Max();
-        Lower = _lows.Min();
-        Middle = (Upper + Lower) / 2m;
+        highs.Commit();
+        lows.Commit();
         HasInputs = true;
-        IsInitialized = _highs.IsFull;
+        IsInitialized = ready;
     }
 
     public override void Reset()
@@ -379,31 +382,26 @@ public sealed class AverageDirectionalIndex : Indicator
         decimal minusDm = downMove > upMove && downMove > 0m ? downMove : 0m;
         decimal tr = Math.Max(high - low, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
 
+        int count = _count + 1;
+        decimal range = Smooth(_smoothedTr, tr);
+        decimal positive = Smooth(_smoothedPlusDm, plusDm);
+        decimal negative = Smooth(_smoothedMinusDm, minusDm);
+        decimal Smooth(decimal previous, decimal increment) =>
+            count <= _period ? previous + increment : previous - previous / _period + increment;
+
+        // A flat bar leaves both ratios unchanged while Wilder weights decay.
+        bool update = tr != 0m || _period == 1 || count <= _period;
+        decimal plus = !update ? PlusDi : range == 0m ? 0m : positive / range * Scales.Percent;
+        decimal minus = !update ? MinusDi : range == 0m ? 0m : negative / range * Scales.Percent;
         _lastHigh = high;
         _lastLow = low;
         _lastClose = close;
-        _count++;
-
-        if (_count <= _period)
-        {
-            _smoothedTr += tr;
-            _smoothedPlusDm += plusDm;
-            _smoothedMinusDm += minusDm;
-        }
-        else
-        {
-            _smoothedTr = _smoothedTr - _smoothedTr / _period + tr;
-            _smoothedPlusDm = _smoothedPlusDm - _smoothedPlusDm / _period + plusDm;
-            _smoothedMinusDm = _smoothedMinusDm - _smoothedMinusDm / _period + minusDm;
-        }
-
-        // A flat bar leaves both ratios unchanged while Wilder weights decay. The period-one
-        // case forgets the preceding bar entirely. Zero range contributes a zero DX to the seed.
-        if (tr != 0m || _period == 1 || _count <= _period)
-        {
-            PlusDi = _smoothedTr == 0m ? 0m : _smoothedPlusDm / _smoothedTr * Scales.Percent;
-            MinusDi = _smoothedTr == 0m ? 0m : _smoothedMinusDm / _smoothedTr * Scales.Percent;
-        }
+        _count = count;
+        _smoothedTr = range;
+        _smoothedPlusDm = positive;
+        _smoothedMinusDm = negative;
+        PlusDi = plus;
+        MinusDi = minus;
 
         if (_count < _period)
         {
@@ -472,8 +470,10 @@ public sealed class AroonOscillator : Indicator
 
     public void Update(decimal high, decimal low)
     {
-        _highs.Add(high);
-        _lows.Add(low);
+        var highs = _highs.Prepare(high);
+        var lows = _lows.Prepare(low);
+        highs.Commit();
+        lows.Commit();
         HasInputs = true;
 
         int periodsSinceHigh = 0;

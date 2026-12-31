@@ -304,6 +304,11 @@ public static class BacktestSearchPlanner
     public static void Validate(BacktestSearchConfig search)
     {
         ArgumentNullException.ThrowIfNull(search);
+        if (search.MaxParallel < 1)
+        {
+            throw new InvalidOperationException("Search MaxParallel must be positive.");
+        }
+
         if (search.Space.Count == 0)
         {
             throw new InvalidOperationException("A search with nothing to vary is a single run; give it a space.");
@@ -350,7 +355,12 @@ public static class BacktestSearchPlanner
         HashSet<string> paths = new(StringComparer.Ordinal);
         foreach (BacktestSearchParameter parameter in search.Space)
         {
-            if (parameter.Choices.Count > 0 && parameter.IsRange)
+            if (string.IsNullOrWhiteSpace(parameter.Path) || parameter.Strategy < 0)
+            {
+                throw new InvalidOperationException("Each search parameter needs a nonblank path and a nonnegative strategy index.");
+            }
+
+            if (parameter.Choices.Count > 0 && (parameter.Min is not null || parameter.Max is not null))
             {
                 throw new InvalidOperationException($"'{parameter.Path}' is given both choices and a range, and a search cannot draw from both.");
             }

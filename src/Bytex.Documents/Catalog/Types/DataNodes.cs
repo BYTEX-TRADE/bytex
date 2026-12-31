@@ -149,6 +149,12 @@ internal static class DataNodes
         public PositionNode(NodeBuildContext ctx)
             : base(ctx)
         {
+            if (Services.Cache.PositionsOpen(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId).FirstOrDefault() is { } adopted)
+            {
+                _tracked = adopted.Id;
+                _previousSize = adopted.Quantity.Value;
+                _adds = 1;
+            }
         }
 
         public void OnPositionEvent(PositionEvent e)
@@ -242,7 +248,7 @@ internal static class DataNodes
                 if (_openedAtIndex < 0)
                 {
                     // A position this node never saw open: adopted at start, or restored with the node's state gone.
-                    _openedAtIndex = ctx.Index;
+                    if (!ctx.Frame.IsWarmup) { _openedAtIndex = ctx.Index; }
                     _adds = Math.Max(_adds, 1);
                 }
 
@@ -253,7 +259,7 @@ internal static class DataNodes
                 ctx.Set("quantity", position.Quantity);
                 ctx.Set("avgEntry", RequireInstrument().MakePrice(entry));
                 ctx.Set("adds", (decimal)_adds);
-                ctx.Set("barsHeld", (decimal)(ctx.Index - _openedAtIndex));
+                ctx.Set("barsHeld", _openedAtIndex < 0 ? 0m : (decimal)(ctx.Index - _openedAtIndex));
                 if (entry != 0m && mark is { } last)
                 {
                     decimal move = (last - entry) / entry * Scales.Percent;
@@ -352,7 +358,7 @@ internal static class DataNodes
             decimal bid = q.Value.Bid.Value, ask = q.Value.Ask.Value;
             ctx.Set("bid", bid);
             ctx.Set("ask", ask);
-            ctx.Set("mid", (bid + ask) / 2m);
+            ctx.Set("mid", BarMath.Midpoint(bid, ask));
             ctx.Set("spread", ask - bid);
         }
     }
@@ -404,8 +410,14 @@ internal static class DataNodes
 
             if (book.BestBidSize is { } bidSize && book.BestAskSize is { } askSize)
             {
-                decimal total = bidSize.Value + askSize.Value;
-                ctx.Set("imbalance", total == 0m ? 0m : (bidSize.Value - askSize.Value) / total);
+                decimal bidVolume = bidSize.Value, askVolume = askSize.Value;
+                if (bidVolume > decimal.MaxValue - askVolume)
+                {
+                    bidVolume /= 2m;
+                    askVolume /= 2m;
+                }
+                decimal total = bidVolume + askVolume;
+                ctx.Set("imbalance", total == 0m ? 0m : (bidVolume - askVolume) / total);
             }
         }
     }

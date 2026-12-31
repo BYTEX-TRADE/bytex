@@ -47,10 +47,43 @@ public static class DocumentJson
         JsonSerializer.Serialize(document, indented ? IndentedOptions : Options);
 
     public static StrategyDocument Deserialize(string json) =>
-        JsonSerializer.Deserialize<StrategyDocument>(json, Options) ?? throw new JsonException("The document is empty.");
+        CheckReferences(JsonSerializer.Deserialize<StrategyDocument>(json, Options));
 
     public static StrategyDocument Deserialize(JsonElement element) =>
-        element.Deserialize<StrategyDocument>(Options) ?? throw new JsonException("The document is empty.");
+        CheckReferences(element.Deserialize<StrategyDocument>(Options));
+
+    private static StrategyDocument CheckReferences(StrategyDocument? document)
+    {
+        if (document is null) { throw new JsonException("The document is empty."); }
+        foreach (var node in document.Nodes ?? [])
+        {
+            if (node?.Params is { } settings) { Check(settings); }
+        }
+        return document;
+
+        static void Check(JsonElement value)
+        {
+            if (value.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in value.EnumerateArray()) { Check(item); }
+                return;
+            }
+            if (value.ValueKind != JsonValueKind.Object) { return; }
+            bool reference = value.TryGetProperty("$param", out _);
+            foreach (var property in value.EnumerateObject())
+            {
+                if (reference && !property.NameEquals("$param"))
+                {
+                    throw new JsonException($"A $param reference cannot include '{property.Name}'.");
+                }
+                Check(property.Value);
+            }
+            if (reference && ReadParamValue(value) is null)
+            {
+                throw new JsonException("Expected a single, nonblank $param reference.");
+            }
+        }
+    }
 
     internal static bool TryNumber(string? text, out decimal value)
     {
@@ -76,6 +109,7 @@ public static class DocumentJson
                 return TryNumber(element.GetString(), out decimal d) ? new ParamValue(d) : null;
             case JsonValueKind.Object:
                 return element.TryGetProperty("$param", out JsonElement p) && p.ValueKind == JsonValueKind.String
+                    && element.GetPropertyCount() == 1
                     && !string.IsNullOrWhiteSpace(p.GetString()) ? new ParamValue(p.GetString()!) : null;
             default:
                 return null;

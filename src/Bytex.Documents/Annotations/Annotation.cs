@@ -37,7 +37,11 @@ public sealed record AnnotationScope(ScopeLevel Level, string? Target = null, Cu
 
     public static AnnotationScope ForAssetClass(AssetClass assetClass) => new(ScopeLevel.AssetClass, assetClass.ToString());
 
-    public static AnnotationScope ForCurrency(string code, CurrencyRole role = CurrencyRole.Any) => new(ScopeLevel.Currency, code.ToUpperInvariant(), role);
+    public static AnnotationScope ForCurrency(string code, CurrencyRole role = CurrencyRole.Any)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(code);
+        return new(ScopeLevel.Currency, code.Trim().ToUpperInvariant(), role);
+    }
 
     public static AnnotationScope ForVenue(Venue venue) => new(ScopeLevel.Venue, venue.Value);
 
@@ -59,8 +63,9 @@ public sealed record AnnotationScope(ScopeLevel Level, string? Target = null, Cu
                 return string.Equals(Target, instrument.Id.Value, StringComparison.OrdinalIgnoreCase);
             case ScopeLevel.Currency:
                 {
-                    bool baseMatch = instrument.BaseCurrency is { } b && string.Equals(b.Code, Target, StringComparison.OrdinalIgnoreCase);
-                    bool quoteMatch = string.Equals(instrument.QuoteCurrency.Code, Target, StringComparison.OrdinalIgnoreCase);
+                    string? code = Target?.Trim();
+                    bool baseMatch = instrument.BaseCurrency is { } b && string.Equals(b.Code, code, StringComparison.OrdinalIgnoreCase);
+                    bool quoteMatch = string.Equals(instrument.QuoteCurrency.Code, code, StringComparison.OrdinalIgnoreCase);
                     return Role switch
                     {
                         CurrencyRole.Base => baseMatch,

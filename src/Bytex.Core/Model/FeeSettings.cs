@@ -82,7 +82,12 @@ public sealed record FeeSettings
             return $"fixed {p.ToString("0.####", CultureInfo.InvariantCulture)} {instrument?.QuoteCurrency.Code ?? "quote"} per fill{NoteSuffix}";
         }
 
-        return instrument is null ? "venue rates" : $"venue {Pct(instrument.MakerFee)} / {Pct(instrument.TakerFee)}";
+        if (!IsVenue)
+        {
+            return $"invalid fee mode or settings '{Mode}'{NoteSuffix}";
+        }
+
+        return instrument is null ? $"venue rates{NoteSuffix}" : $"venue {Pct(instrument.MakerFee)} / {Pct(instrument.TakerFee)}{NoteSuffix}";
     }
 
     private string NoteSuffix => string.IsNullOrWhiteSpace(Note) ? string.Empty : $" ({Note.Trim()})";
