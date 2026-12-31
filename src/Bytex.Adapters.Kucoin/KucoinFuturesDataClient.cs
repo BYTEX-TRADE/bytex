@@ -708,7 +708,7 @@ public sealed class KucoinFuturesDataClient : DataClientBase
             new Dictionary<string, string>(StringComparer.Ordinal) { ["symbol"] = Raw(request.MarketKey) },
             ct).ConfigureAwait(false);
 
-        List<TradeTick> trades = new();
+        List<(TradeTick Tick, long Sequence)> trades = new();
         if (data.ValueKind != JsonValueKind.Array)
         {
             return [];
@@ -723,17 +723,18 @@ public sealed class KucoinFuturesDataClient : DataClientBase
                 continue;
             }
 
-            trades.Add(new TradeTick(
+            var tick = new TradeTick(
                 instrument.Id,
                 instrument.MakePrice(row.Dec("price")),
                 KucoinFuturesVenue.ToQuantity(instrument, row.Dec("size")),
                 row.Str("side") == "buy" ? AggressorSide.Buyer : AggressorSide.Seller,
                 new TradeId(row.Str("tradeId")),
                 ts,
-                Clock.Timestamp));
+                Clock.Timestamp);
+            trades.Add((tick, row.Long("sequence")));
         }
 
-        var ordered = trades.OrderBy(t => t.EventTime.Value);
+        var ordered = trades.OrderBy(t => t.Tick.EventTime.Value).ThenBy(t => t.Sequence).Select(t => t.Tick);
         int limit = request.Limit ?? trades.Count;
         return [.. (request.Start.HasValue ? ordered.Take(limit) : ordered.TakeLast(limit)).Cast<IData>()];
     }

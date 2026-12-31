@@ -75,6 +75,28 @@ public sealed partial class KucoinFuturesDataClientTests
         }
 
         [Fact]
+        public async Task Futures_trade_limits_break_timestamp_ties_by_exchange_sequence()
+        {
+            await using Rig rig = await new Rig().ConnectAsync();
+            var trades = new[] { 101, 100, 99 }.Select(sequence => new
+            {
+                symbol = "XBTUSDTM", ts = 1729177117877000000L, sequence,
+                tradeId = sequence.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                price = 84000 + sequence, size = 3, side = "buy",
+            });
+            rig.Server.Handler = new Routes().On("GET", "/api/v1/trade/history",
+                KucoinPayloads.Envelope(JsonSerializer.Serialize(trades))).Handle;
+            var time = new UnixNanos(1729177117877000000L);
+
+            await rig.Client.RequestAsync(Commands.RequestTrades(_btc, time, time, 1), default);
+            var first = Assert.IsType<TradeTick>(Assert.Single((await rig.Sink.NextResponseAsync()).Data));
+            await rig.Client.RequestAsync(Commands.RequestTrades(_btc, null, time, 1), default);
+            var last = Assert.IsType<TradeTick>(Assert.Single((await rig.Sink.NextResponseAsync()).Data));
+
+            Assert.Equal(("99", "101"), (first.TradeId.Value, last.TradeId.Value));
+        }
+
+        [Fact]
         public async Task Issue5514_Trade_limit_follows_anchor_and_inclusive_nanosecond_bounds()
         {
             await using Rig rig = await new Rig().ConnectAsync();
