@@ -894,12 +894,12 @@ public sealed class OrderPolicy : Component
             // The venue reports the margin already committed as the locked part of the balance, so what is free is
             // free of it, and an order that needs more than that is one the account cannot carry. Anything that
             // reduces is let through, because closing a position gives margin back rather than asking for more.
-            bool hedgeOpening = target is null && ResolveOrderOms?.Invoke(order.StrategyId, clientId, instrument.Id.Venue) == OmsType.Hedging;
+            bool hedging = ResolveOrderOms?.Invoke(order.StrategyId, clientId, instrument.Id.Venue) == OmsType.Hedging;
             if (_config.CheckMargin && reference is { } refPx && AccountFor(order.MarketKey.Venue, clientId) is MarginAccount marginAccount
-                && !order.IsReduceOnly && (hedgeOpening || pending?.Reversal is not null || !WouldReduce(order, clientId)))
+                && !order.IsReduceOnly && (hedging || pending?.Reversal is not null || !WouldReduce(order, clientId)))
             {
                 Quantity size = Contracts(refPx);
-                Money required = AdditionalMargin(marginAccount, instrument, order, size, refPx, pending, hedgeOpening);
+                Money required = AdditionalMargin(marginAccount, instrument, order, size, refPx, pending, hedging, target);
                 required = pending?.Reserve(order.MarketKey.Venue, required) ?? required;
                 Money free = marginAccount.BalanceFree(required.Currency) ?? Money.Zero(required.Currency);
                 if (free.Amount < required.Amount)
@@ -921,15 +921,23 @@ public sealed class OrderPolicy : Component
         return null;
     }
 
-    private Money AdditionalMargin(MarginAccount account, Instrument instrument, Order order, Quantity size, Price price, Pending? pending, bool hedgeOpening)
+    private Money AdditionalMargin(MarginAccount account, Instrument instrument, Order order, Quantity size, Price price, Pending? pending,
+        bool hedging, PositionId? target)
     {
-        decimal net = BookedPosition(instrument.Id, account);
-        if (!hedgeOpening && pending?.Reversal is { } reversal)
+        // A new hedge opens its own leg. An addition can move only the selected leg into a higher tier.
+        Position? leg = hedging && target is { } id ? _cache.Position(id) : null;
+        if (hedging && (leg is null || leg.AccountId != account.Id || leg.MarketKey != instrument.Id || leg.StrategyId != order.StrategyId))
+        {
+            return account.CalculateInitialMargin(instrument, size, price);
+        }
+
+        decimal net = leg?.SignedQuantity ?? BookedPosition(instrument.Id, account);
+        if (pending?.Reversal is { } reversal)
         {
             size = Quantity.FromDecimal(reversal.Opening);
             net = 0m;
         }
-        if (!hedgeOpening && Opposes(order, net) && pending?.Orders(instrument.Id) is null or 0)
+        if (Opposes(order, net) && pending?.Orders(instrument.Id) is null or 0)
         {
             // Reserve margin for the new side without borrowing the margin
             // that will only become available after the close executes.
@@ -944,7 +952,7 @@ public sealed class OrderPolicy : Component
             if (held == 0m)
             {
                 foreach (Position position in _cache.PositionsOpen(marketKey: instrument.Id)
-                    .Where(p => p.AccountId == account.Id && !p.IsOppositeSide(order.Side)))
+                    .Where(p => p.AccountId == account.Id && (!hedging || p.Id == target) && !p.IsOppositeSide(order.Side)))
                 {
                     held += position.Quantity.Value;
                     basis += position.Quantity.Value * (instrument.IsInverse ? 1m / position.AvgPxOpen : position.AvgPxOpen);

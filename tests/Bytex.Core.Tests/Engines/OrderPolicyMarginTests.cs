@@ -1,6 +1,7 @@
 using Bytex.Core.Engines;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -231,6 +232,31 @@ public class OrderPolicyMarginTests
         {
             Assert.StartsWith("INSUFFICIENT_MARGIN", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
         }
+    }
+
+    [Theory]
+    [InlineData(false, "0.500", 1250, true)]
+    [InlineData(true, "0.500", 1250, true)]
+    [InlineData(false, "0.500", 1249, false)]
+    [InlineData(true, "0.500", 1249, false)]
+    [InlineData(false, "1.000", 2500, true)]
+    [InlineData(true, "1.000", 2500, false)]
+    public void Independent_hedge_legs_do_not_share_a_margin_tier(bool directed, string quantity, decimal free, bool approved)
+    {
+        RiskHarness h = Harness(3750m + free, 3750m, 20m);
+        h.Engine.ResolveOrderOms = (_, _, _) => OmsType.Hedging;
+        var account = Assert.IsType<MarginAccount>(h.Cache.AccountForVenue(TestIds.Binance));
+        account.MarginModel = new TieredMarginModel([new MarginTier(0, .05m, .02m), new MarginTier(100000m, .10m, .03m)]);
+        var first = h.AddPosition(Perp(), OrderSide.Buy, "1.000", "50000.00", "P-1");
+        h.AddPosition(Perp(), OrderSide.Buy, "0.500", "50000.00", "P-2");
+        var order = Buy("ADD", quantity);
+
+        // Only the full BTC directed at P-1 should reach the 100,000 tier.
+        h.Engine.Execute(new SubmitOrder(order.ModuleHostId, order.StrategyId, order,
+            directed ? first.Id : null, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Equal(approved, h.Forwarded.Count == 1);
+        Assert.Equal(!approved, h.Denied.Count == 1);
     }
 
     [Theory]
