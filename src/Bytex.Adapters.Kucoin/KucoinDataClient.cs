@@ -34,8 +34,8 @@ internal static class KucoinStream
     }
 
     /// <summary>
-    /// The venue takes 100 client messages per 10 seconds on a connection and closes it at the next one. A little
-    /// is left unused for keep-alive pings and for the two clocks not agreeing on where a window starts.
+    /// The venue takes 100 client messages per 10 seconds on a connection, pings included, and closes it at the next
+    /// one. A little is left unused for the two clocks not agreeing on where a window starts.
     /// </summary>
     public static readonly (int Capacity, TimeSpan Interval) SendWindow = (90, TimeSpan.FromSeconds(10));
 

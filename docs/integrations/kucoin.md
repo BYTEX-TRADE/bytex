@@ -238,7 +238,8 @@ both markets.
 - The venue takes 100 client messages per 10 seconds on a connection and closes
   it at the next one, so both data clients send at most 90 in any 10 seconds.
   A large set of subscriptions therefore takes a while to be asked for, at
-  start and again after a reconnection.
+  start and again after a reconnection. The venue also refuses a connection's
+  401st topic, so one data client can carry at most 400.
 - Quotes from `/spotMarket/level1`, trades from `/market/match`, bars from
   `/market/candles`, a 50-level book from `/spotMarket/level2Depth50` (every
   message is a snapshot).
