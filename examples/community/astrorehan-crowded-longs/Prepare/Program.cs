@@ -131,8 +131,8 @@ async Task<string> Fetch(string name, CancellationToken ct)
     return File.Exists(path) ? await File.ReadAllTextAsync(path, ct) : await Keep(path, await Download(name, ct), ct);
 }
 
-// The monthly files lack a few days, most of all 26 to 28 February and 1 and 2 April 2022 for about 50 coins. The daily files
-// have them. Days on which the coin did not trade are in neither.
+// The monthly files lack a few days, most of all 26 to 28 February and 1 and 2 April 2022 for 23 coins. The daily files have
+// them. A day on which the coin did not trade is in neither, or has no volume and is dropped later.
 async Task<string[]> MissingDays(Coin coin, string[] monthly, CancellationToken ct)
 {
     HashSet<long> present = [.. Rows(monthly).Select(x => Milliseconds(x) / DayMs)];

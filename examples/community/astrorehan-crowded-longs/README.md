@@ -19,7 +19,7 @@ had written down, the drawdown, and I changed two things afterwards. The column 
 | BTC | +38% | +117% | -36% |
 
 The whole-period return is the Engine's. The strategy's other figures come from [audit.py](audit.py), a second calculation that
-shares no code with the strategy and ends within 0.2% of the Engine. The BTC row is the change in its daily close.
+shares no code with the strategy and ends 0.22% above the Engine. The BTC row is the change in its daily close.
 
 Is it luck? Thirty random rankings with the same costs had a median return of -18.5% and a best Sharpe ratio of 0.58. From 2025
 alone the best of them reached 0.91, close to the strategy's 0.94, so two years prove little. The gap over the whole period is
@@ -106,7 +106,7 @@ ratios as Prepare stored them, one reading a day, so it does not check that step
 Engine's 30,060 trades on the same coin and day, 30,029 of them at the same price. Nearly all other differences are single lots,
 rounded up in one and down in the other. The six trades at another price close coins that Binance had delisted (LUNA, FTT, TOMO,
 FTM, EOS, TON). Their data has ended, so the Engine fills them inside the range of the last candle, two better and four worse than
-the last price. In the market you would have to leave before the delisting.
+the last price. The furthest off is LUNA, bought back at 1.04 when it last traded at 0.008. It was 35 coins, so it cost 36 USDT. In the market you would have to leave before the delisting.
 
 ## Year by year
 
@@ -171,7 +171,8 @@ I also repaired the input, twice. Both repairs lowered the return of the whole p
 | Five days in February and April 2022 added that Binance's monthly candle files lack | **+108.4%** | **+30.7%** |
 
 The second gap had kept SOL, XRP, LTC and others out of the universe until the summer of 2022, because a coin needs 90 full days of
-turnover. With them, 2022 made 10.6% instead of 20.3%.
+turnover. With them, 2022 made 10.6% instead of 20.3%. I did not repeat the 60 versions or the
+seven marks on the repaired data. The rule is the one I had chosen before.
 
 With the stocks removed, December to the 30th is **-1.1%**, while BTC fell 16%. That is one month and proves little. It is not in
 `result.json`, because Binance had not yet published its monthly files.
