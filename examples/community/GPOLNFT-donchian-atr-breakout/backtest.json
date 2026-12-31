@@ -1,0 +1,49 @@
+{
+  "engine": {
+    "runId": "donchian-atr-breakout-sample",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT", "0 BTC"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/15/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "GPOLNFT.Strategies.DonchianAtrBreakout",
+      "payload": {
+        "strategyId": "DonchianAtrBreakout-001",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/15/last/provider",
+        "donchianPeriod": 20,
+        "trendEmaPeriod": 50,
+        "atrPeriod": 14,
+        "minAtrRatio": 0.0025,
+        "riskPercent": 0.01,
+        "maxBalancePercent": 0.25,
+        "stopAtrMultiple": 2.0,
+        "takeProfitR": 2.5,
+        "cooldownBars": 4
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
