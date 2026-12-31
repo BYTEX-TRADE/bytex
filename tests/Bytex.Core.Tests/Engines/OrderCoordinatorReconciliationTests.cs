@@ -1,5 +1,6 @@
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
@@ -513,6 +514,40 @@ public class OrderCoordinatorReconciliationTests
 
         Assert.Empty(h.Cache.PositionsOpen());
         Assert.Empty(h.Cache.Orders());
+    }
+
+    // Why: at start-up nothing has been subscribed, and a flat row carries no price. Refusing it left a position somebody
+    // had closed by hand open in the node for good.
+    [Theory]
+    [InlineData(PositionSide.Flat, "0.000", "0.000")]
+    [InlineData(PositionSide.Long, "0.400", "0.400")]
+    [InlineData(PositionSide.Short, "0.400", "0.000")]
+    public void A_reduction_the_venue_reports_is_booked_even_when_nothing_prices_it(PositionSide side, string venue, string expected)
+    {
+        ExecHarness h = new();
+        h.FillMarket("O-1", OrderSide.Buy, "1.000", "50000.00");
+
+        h.Engine.ReconcileMassStatus(PositionsOnly(h, PositionReport(side, venue, avgPx: null)));
+
+        // New exposure still needs a price, so the short side of a reversal is left for a pass that has one.
+        Assert.Equal(Quantity.Parse(expected).Value, h.Cache.PositionsOpen().Sum(p => p.SignedQuantity));
+        Assert.Equal(side == PositionSide.Short ? 1 : 0, h.Engine.ReconciliationFailures);
+        OrderFilled booked = h.OrderEvents.Of<OrderFilled>().Single(f => f.TradeId.Value.StartsWith("RECON-POS-", StringComparison.Ordinal));
+        Assert.Equal(50_000m, booked.LastPx.Value);
+    }
+
+    [Fact]
+    public void A_reduction_with_only_a_mark_price_cached_is_booked_at_it()
+    {
+        ExecHarness h = new();
+        h.FillMarket("O-1", OrderSide.Buy, "1.000", "50000.00");
+        h.Cache.AddMarkPrice(new MarkPriceUpdate(TestIds.BtcUsdt, Price.Parse("49000.00"), At(9), At(9)));
+
+        h.Engine.ReconcileMassStatus(PositionsOnly(h, PositionReport(PositionSide.Flat, "0.000", avgPx: null)));
+
+        Assert.Empty(h.Cache.PositionsOpen());
+        OrderFilled booked = h.OrderEvents.Of<OrderFilled>().Single(f => f.TradeId.Value.StartsWith("RECON-POS-", StringComparison.Ordinal));
+        Assert.Equal(49_000m, booked.LastPx.Value);
     }
 
     [Fact]
