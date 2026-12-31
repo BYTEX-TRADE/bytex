@@ -26,6 +26,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Keltner | `KeltnerChannel(period, k, atrPeriod)` | `Upper`, `Middle`, `Lower` |
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
 | ADX | `AverageDirectionalIndex(period)` | `Value`, `PlusDi`, `MinusDi` |
+| VORTEX | `VortexIndicator(period = 14)` | `Positive` (VI+) and `Negative` (VI−) divide the sums of absolute high-to-previous-low and low-to-previous-high moves by summed true range. The first bar seeds the previous prices. Both ratios stay zero until `period + 1` bars and return zero for a full window of zero true range. |
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
