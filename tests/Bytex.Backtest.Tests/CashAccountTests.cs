@@ -14,6 +14,29 @@ namespace Bytex.Backtest.Tests;
 public sealed class CashAccountTests
 {
     [Fact]
+    public void ConvertedQuoteBudgetReductionReleasesTheCorrectCashHold()
+    {
+        using var sim = SimHarness.Spot(new SimOptions
+        {
+            BypassRisk = true,
+            StartingBalances = [new Money(100m, Currencies.USDT)],
+            FeeModel = new FixedQuoteFeeModel(0m),
+        });
+        LimitOrder? order = null;
+        decimal? locked = null;
+        sim.Quote(100, 9m, 10m, 1m)
+            .At(200, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(100), sim.Px(10), quoteQuantity: true)))
+            .At(300, s => s.Modify(order!, quantity: sim.Qty(30)))
+            .At(350, _ => locked = sim.Account.BalanceLocked(Currencies.USDT)?.Amount)
+            .Quote(400, 9m, 10m, 20m).Run();
+
+        Assert.DoesNotContain(order!.Events, e => e is OrderModifyRejected);
+        Assert.Equal(20m, locked);
+        Assert.Equal(3m, order.FilledQuantity.Value);
+        Assert.Equal(70m, sim.Balance(Currencies.USDT));
+    }
+
+    [Fact]
     public void An_equity_purchase_does_not_create_quote_cash_for_the_shares()
     {
         Equity equity = new(new InstrumentSpec

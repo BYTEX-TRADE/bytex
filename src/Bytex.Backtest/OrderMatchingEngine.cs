@@ -834,6 +834,15 @@ internal sealed class OrderMatchingEngine
         }
     }
 
+    internal Quantity? AmendedQuoteTotal(Order order, Quantity budget, Price? price)
+    {
+        decimal remaining = budget.Value - Spent(order);
+        if (remaining <= 0m) { return null; }
+        return order.QuantityInBase && (price ?? order.Price)?.Value is { } basis
+            ? _instrument.MakeQuantity(order.FilledQuantity.Value + ContractsForQuote(remaining, basis).Value)
+            : budget;
+    }
+
     private void ModifyOrder(Order order, Quantity? quantity, Price? price, Price? triggerPrice, UnixNanos ts)
     {
         _now = ts;
@@ -857,16 +866,12 @@ internal sealed class OrderMatchingEngine
         Quantity newQuantity = quantity ?? order.Quantity;
         if (order.IsQuoteQuantity && quantity is { } amendedBudget)
         {
-            decimal remaining = amendedBudget.Value - Spent(order);
-            if (remaining <= 0m)
+            if (AmendedQuoteTotal(order, amendedBudget, price) is not { } total)
             {
                 _host.OnModifyRejected(order, "amended quote budget does not exceed the executed value", ts);
                 return;
             }
-            if (order.QuantityInBase && (price ?? order.Price)?.Value is { } basis)
-            {
-                newQuantity = _instrument.MakeQuantity(order.FilledQuantity.Value + ContractsForQuote(remaining, basis).Value);
-            }
+            newQuantity = total;
         }
         if (newQuantity <= order.FilledQuantity)
         {

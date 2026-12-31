@@ -1087,6 +1087,16 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             }
 
             Quantity total = command.Quantity ?? order.Quantity;
+            if (order.IsQuoteQuantity && order.QuantityInBase && command.Quantity is { } budget)
+            {
+                // Check the same remaining contracts that the matching engine will reserve.
+                if (engine.AmendedQuoteTotal(order, budget, command.Price) is not { } converted)
+                {
+                    OnModifyRejected(order, "amended quote budget does not exceed the executed value", ts);
+                    return;
+                }
+                total = converted;
+            }
             if (total.Value > order.FilledQuantity.Value)
             {
                 Quantity remaining = new(total.Value - order.FilledQuantity.Value, total.Precision);
