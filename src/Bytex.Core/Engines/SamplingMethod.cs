@@ -461,6 +461,11 @@ public sealed class TimeBarAggregator : BarAggregator
         if (!bar.CandleSeries.Spec.IsTimeAggregated) { return; }
         long interval = bar.CandleSeries.Spec.IntervalNanos;
         if (interval >= _intervalNanos || _intervalNanos % interval != 0) { return; }
+        if (bar.TimestampOnOpen)
+        {
+            // Window membership and the pending final child are both keyed by the source close.
+            bar = bar with { EventTime = bar.EventTime.AddNanos(interval), TimestampOnOpen = false };
+        }
         if (!_started)
         {
             Start();
