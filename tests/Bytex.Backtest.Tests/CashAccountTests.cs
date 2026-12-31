@@ -55,6 +55,51 @@ public sealed class CashAccountTests
         Assert.Equal(accepted ? 0m : 0.01m, sim.Balance(Currencies.BTC));
     }
 
+    [Theory]
+    [InlineData(121, false)]
+    [InlineData(121.20, true)]
+    public void A_buy_stop_rechecks_the_cash_and_fee_at_its_gapped_execution_price(decimal cash, bool funded)
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(cash, Currencies.USDT), Money.Zero(Currencies.BTC)],
+            FeeModel = new RateFeeModel(0m, .01m),
+        });
+        StopMarketOrder? stop = null;
+        decimal? reserved = null;
+        sim.Quote(1000, 99m, 100m)
+            .At(1100, s => stop = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(110m))))
+            .At(1200, _ => reserved = sim.Account.BalanceLocked(Currencies.USDT)?.Amount)
+            .Quote(1300, 119m, 120m).Run();
+
+        Assert.Equal(111.10m, reserved);
+        Assert.Equal(funded ? 0m : cash, sim.Balance(Currencies.USDT));
+        Assert.Equal(funded ? 1m : 0m, sim.Balance(Currencies.BTC));
+        Assert.Equal(funded ? OrderStatus.Filled : OrderStatus.Canceled, stop!.Status);
+        Assert.Equal(0m, sim.Account.BalanceLocked(Currencies.USDT)?.Amount);
+    }
+
+    [Theory]
+    [InlineData(240, false)]
+    [InlineData(240.01, true)]
+    public void A_buy_stop_rechecks_the_cash_and_fee_at_its_gapped_execution_price_across_depth(decimal cash, bool funded)
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(cash, Currencies.USDT), Money.Zero(Currencies.BTC)],
+            FeeModel = new RateFeeModel(0m, 0m),
+        });
+        StopMarketOrder? stop = null;
+        sim.Quote(1000, 99m, 100m)
+            .At(1100, s => stop = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(110m),
+                timeInForce: TimeInForce.Fok)))
+            .BookDepth(1300, 119m, 120m, 1m, 2).Run();
+
+        Assert.Equal(funded ? 0m : cash, sim.Balance(Currencies.USDT));
+        Assert.Equal(funded ? 2m : 0m, stop!.FilledQuantity.Value);
+        Assert.Equal(funded ? OrderStatus.Filled : OrderStatus.Canceled, stop.Status);
+    }
+
     [Fact]
     public void Stop_buys_are_held_at_the_trigger_including_taker_fees()
     {

@@ -1248,15 +1248,37 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public void OnCancelRejected(Order order, string reason, UnixNanos ts) => Client.RaiseCancelRejected(order, reason, ts);
 
-    bool IMatchingEngineHost.CanFundFill(Order order, Quantity quantity, Price price, LiquiditySide side)
+    bool IMatchingEngineHost.CanFundBuyStop(Order order, IReadOnlyList<(decimal Price, decimal Size)> plan, decimal adjustment)
     {
-        if (_config.AccountType != AccountType.Cash || order.FilledQuantity.IsZero ||
-            _feeModel is not (FixedFeeModel or FixedQuoteFeeModel))
+        if (_config.AccountType != AccountType.Cash || order.TimeInForce != TimeInForce.Fok)
         {
             return true;
         }
 
-        return Unaffordable(order, quantity, price, converted: true) is null;
+        // A gap can make a stop cost more than its trigger hold. A FOK needs the
+        // funds for the complete walk before its first execution is published.
+        Instrument instrument = _instruments[order.MarketKey];
+        Dictionary<Currency, decimal> total = new();
+        foreach (var (price, size) in plan)
+        {
+            var cost = Requirement(order, instrument.MakeQuantity(size), instrument.MakePrice(price + adjustment), null, converted: true);
+            if (cost is null) { continue; }
+            foreach (var (currency, amount) in cost)
+            {
+                total[currency] = total.GetValueOrDefault(currency) + amount;
+            }
+        }
+
+        return total.All(item => item.Value <= Free(item.Key) +
+            (_reserved.GetValueOrDefault(order.ClientOrderId)?.GetValueOrDefault(item.Key) ?? 0m));
+    }
+
+    bool IMatchingEngineHost.CanFundFill(Order order, Quantity quantity, Price price, LiquiditySide side)
+    {
+        if (_config.AccountType != AccountType.Cash) { return true; }
+        bool buyStop = order.IsBuy && order.Type is OrderType.StopMarket or OrderType.TrailingStopMarket;
+        bool repeatFee = !order.FilledQuantity.IsZero && _feeModel is FixedFeeModel or FixedQuoteFeeModel;
+        return !(buyStop || repeatFee) || Unaffordable(order, quantity, price, converted: true) is null;
     }
 
     public void OnFilled(Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide, UnixNanos ts) =>

@@ -41,6 +41,8 @@ internal interface IMatchingEngineHost
 
     bool CanFundFill(Order order, Quantity quantity, Price price, LiquiditySide side) => true;
 
+    bool CanFundBuyStop(Order order, IReadOnlyList<(decimal Price, decimal Size)> plan, decimal adjustment) => true;
+
     void OnFilled(Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide, UnixNanos ts, decimal? fillReferencePrice);
 }
 
@@ -1470,7 +1472,9 @@ internal sealed class OrderMatchingEngine
             }
         }
 
-        if (order.TimeInForce == TimeInForce.Fok && planned < target)
+        if ((order.TimeInForce == TimeInForce.Fok && planned < target) ||
+            (order.IsBuy && order.Type is OrderType.StopMarket or OrderType.TrailingStopMarket &&
+                !_host.CanFundBuyStop(order, plan, adjustment)))
         {
             Close(order);
             Cancel(order);
