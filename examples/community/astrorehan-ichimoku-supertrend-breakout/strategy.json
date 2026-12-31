@@ -1,0 +1,213 @@
+{
+  "schemaVersion": "2.0",
+  "id": "astrorehan-ichimoku-supertrend-breakout",
+  "name": "Ichimoku Supertrend Breakout",
+  "description": "Long-only ETHUSDT 1h trend-continuation strategy entering on 96-hour Donchian channel breakouts confirmed by crypto-scaled Ichimoku Cloud (20/60/120), bullish Supertrend (20 x 4.0), and ADX directional strength (+DI > -DI, ADX >= 20). Uses ATR risk-based sizing with a balance cap, an uncapped ATR trailing stop, a Supertrend trend-reversal exit, and loss cooldown plus daily-loss guards.",
+  "metadata": {
+    "tags": ["trend", "breakout", "ichimoku", "supertrend", "donchian", "adx", "spot"],
+    "author": "astrorehan",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/ETHUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "ichimokuConversion", "type": "int", "label": "Ichimoku conversion (Tenkan)", "value": "20", "min": "5", "max": "60", "step": "1" },
+    { "name": "ichimokuBase", "type": "int", "label": "Ichimoku base (Kijun)", "value": "60", "min": "20", "max": "120", "step": "1" },
+    { "name": "ichimokuSpanB", "type": "int", "label": "Ichimoku span B", "value": "120", "min": "40", "max": "240", "step": "1" },
+    { "name": "donchianPeriod", "type": "int", "label": "Donchian breakout lookback (hours)", "value": "96", "min": "24", "max": "240", "step": "12" },
+    { "name": "supertrendPeriod", "type": "int", "label": "Supertrend ATR period", "value": "20", "min": "7", "max": "50", "step": "1" },
+    { "name": "supertrendMult", "type": "decimal", "label": "Supertrend ATR multiplier", "value": "4.0", "min": "1.5", "max": "6.0", "step": "0.25" },
+    { "name": "adxPeriod", "type": "int", "label": "ADX period", "value": "14", "min": "7", "max": "40", "step": "1" },
+    { "name": "adxMin", "type": "decimal", "label": "Minimum ADX", "value": "20", "min": "10", "max": "45", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "Stop and trail ATR period", "value": "20", "min": "7", "max": "50", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Initial stop distance (ATR)", "value": "4.5", "min": "1.5", "max": "8.0", "step": "0.25" },
+    { "name": "trailAfterR", "type": "decimal", "label": "Start trailing after (R)", "value": "1.5", "min": "0.5", "max": "4.0", "step": "0.25" },
+    { "name": "trailAtrMult", "type": "decimal", "label": "Trailing stop distance (ATR)", "value": "4.5", "min": "1.5", "max": "8.0", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (% of free balance)", "value": "2.0", "min": "0.25", "max": "5.0", "step": "0.25" },
+    { "name": "maxAllocPct", "type": "decimal", "label": "Maximum allocation (% of free balance)", "value": "80", "min": "10", "max": "95", "step": "5" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after loss (hours)", "value": "12", "min": "1", "max": "72", "step": "1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily realized loss cap (% of free balance)", "value": "4.0", "min": "0.5", "max": "10.0", "step": "0.5" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    {
+      "id": "ichimoku",
+      "type": "ind.ichimoku",
+      "params": {
+        "conversion": { "$param": "ichimokuConversion" },
+        "base": { "$param": "ichimokuBase" },
+        "spanB": { "$param": "ichimokuSpanB" }
+      }
+    },
+    {
+      "id": "donchian",
+      "type": "ind.donchian",
+      "params": {
+        "period": { "$param": "donchianPeriod" },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "supertrend",
+      "type": "ind.supertrend",
+      "params": {
+        "period": { "$param": "supertrendPeriod" },
+        "multiplier": { "$param": "supertrendMult" }
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": { "period": { "$param": "adxPeriod" } }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": { "period": { "$param": "atrPeriod" } }
+    },
+    {
+      "id": "stopDist",
+      "type": "ind.math",
+      "params": { "op": "multiply", "value": { "$param": "stopAtrMult" } }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": { "op": "subtract" }
+    },
+    { "id": "breakout", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "aboveCloud", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "bullCloud", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "stBull", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "adxStrong", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "adxMin" } } },
+    { "id": "diBull", "type": "cond.compare", "params": { "op": "gt" } },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" }
+    },
+    { "id": "regimeCloud", "type": "cond.all" },
+    { "id": "regimeTrend", "type": "cond.all" },
+    { "id": "guards", "type": "cond.all" },
+    { "id": "entry", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxAllocPct" }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } }
+        },
+        "target": { "unit": "none", "value": "0" },
+        "trail": {
+          "enabled": true,
+          "afterR": { "$param": "trailAfterR" },
+          "to": "atr",
+          "value": { "$param": "trailAtrMult" }
+        },
+        "timeStopBars": 0
+      }
+    },
+    { "id": "stBear", "type": "cond.compare", "params": { "op": "lt", "value": "0" } },
+    { "id": "trendExit", "type": "act.close" }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "ichimoku:bars" },
+    { "from": "bars:bars", "to": "donchian:bars" },
+    { "from": "bars:bars", "to": "supertrend:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "atr:value", "to": "stopDist:a" },
+    { "from": "bars:close", "to": "stopPrice:a" },
+    { "from": "stopDist:value", "to": "stopPrice:b" },
+    { "from": "bars:close", "to": "breakout:a" },
+    { "from": "donchian:upper", "to": "breakout:b" },
+    { "from": "bars:close", "to": "aboveCloud:a" },
+    { "from": "ichimoku:cloudTop", "to": "aboveCloud:b" },
+    { "from": "ichimoku:spanAAhead", "to": "bullCloud:a" },
+    { "from": "ichimoku:spanBAhead", "to": "bullCloud:b" },
+    { "from": "supertrend:direction", "to": "stBull:a" },
+    { "from": "adx:value", "to": "adxStrong:a" },
+    { "from": "adx:plusDi", "to": "diBull:a" },
+    { "from": "adx:minusDi", "to": "diBull:b" },
+    { "from": "aboveCloud:out", "to": "regimeCloud:a" },
+    { "from": "bullCloud:out", "to": "regimeCloud:b" },
+    { "from": "stBull:out", "to": "regimeCloud:c" },
+    { "from": "adxStrong:out", "to": "regimeTrend:a" },
+    { "from": "diBull:out", "to": "regimeTrend:b" },
+    { "from": "cooldown:ok", "to": "guards:a" },
+    { "from": "dailyLoss:ok", "to": "guards:b" },
+    { "from": "breakout:out", "to": "entry:a" },
+    { "from": "regimeCloud:out", "to": "entry:b" },
+    { "from": "regimeTrend:out", "to": "entry:c" },
+    { "from": "guards:out", "to": "entry:d" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "stopPrice:value", "to": "buy:stop" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" },
+    { "from": "supertrend:direction", "to": "stBear:a" },
+    { "from": "stBear:out", "to": "trendExit:trigger" }
+  ],
+  "phases": [
+    {
+      "id": "scan",
+      "name": "Scan for breakout",
+      "nodes": [
+        "breakout",
+        "aboveCloud",
+        "bullCloud",
+        "stBull",
+        "adxStrong",
+        "diBull",
+        "regimeCloud",
+        "regimeTrend",
+        "guards",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "Manage open trend",
+      "nodes": ["stBear", "trendExit"]
+    }
+  ],
+  "transitions": [
+    { "from": "scan", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "scan", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
