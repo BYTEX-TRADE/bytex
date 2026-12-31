@@ -75,6 +75,27 @@ public sealed class BacktestEngineTests
     }
 
     [Fact]
+    public void FlattenedBookUpdateRetainsSnapshotFlagFromLeadingRow()
+    {
+        using BacktestEngine engine = new();
+        var spot = TestInstruments.Spot();
+        engine.AddVenue(new SimulatedVenueConfig { Venue = spot.Venue });
+        engine.AddInstrument(spot);
+        var book = engine.Cache.GetOrCreateOrderBook(spot.Id, BookType.L1);
+        var time = Scripted.Ms(100);
+        var clear = OrderBookDelta.Clear(spot.Id, 7, time, time) with { Flags = RecordFlags.Snapshot };
+        OrderBookDelta Bid(decimal price, RecordFlags flags) => new(spot.Id, BookAction.Add,
+            new BookOrder(OrderSide.Buy, spot.MakePrice(price), spot.MakeQuantity(1m), 0), flags, 7, time, time);
+        engine.AddData([clear, Bid(101m, RecordFlags.None), Bid(99m, RecordFlags.Last)]);
+
+        engine.Run();
+
+        Assert.Equal(spot.MakePrice(101m), book.BestBidPrice);
+        Assert.Equal(1, book.BidLevelCount);
+        Assert.Equal(3, book.UpdateCount);
+    }
+
+    [Fact]
     public void Data_added_out_of_order_is_replayed_in_timestamp_order()
     {
         using SimHarness sim = SimHarness.Spot();
