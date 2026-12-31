@@ -46,12 +46,21 @@ public abstract class Indicator : IIndicator
 // Each update still does a fixed amount of work, independent of the window length.
 internal readonly struct WindowTotal
 {
+    private static readonly BigInteger _unitsPerWhole = (BigInteger)1e28m;
+    private static readonly BigInteger _maxExactUnits = (BigInteger)decimal.MaxValue * _unitsPerWhole;
+
     private readonly decimal _value;
     private readonly BigInteger? _exact;
 
     internal WindowTotal(decimal value) => _value = value;
 
     private WindowTotal(BigInteger exact) => _exact = exact;
+
+    internal bool IsExact => _exact is not null;
+
+    internal decimal RawValue => _value;
+
+    internal BigInteger ExactUnits => _exact ?? ToUnits(_value);
 
     internal WindowTotal Replace(WindowTotal remove, decimal value, int weight = 1)
     {
@@ -74,13 +83,13 @@ internal readonly struct WindowTotal
             }
         }
 
-        return new WindowTotal((_exact ?? Units(_value)) - (remove._exact ?? Units(remove._value)) + weight * Units(value));
+        return new WindowTotal((_exact ?? ToUnits(_value)) - (remove._exact ?? ToUnits(remove._value)) + weight * ToUnits(value));
     }
 
-    private static BigInteger Units(decimal value)
+    internal static BigInteger ToUnits(decimal value)
     {
         decimal whole = decimal.Truncate(value);
-        return (BigInteger)whole * (BigInteger)1e28m + (BigInteger)((value - whole) * 1e28m);
+        return (BigInteger)whole * _unitsPerWhole + (BigInteger)((value - whole) * 1e28m);
     }
 
     internal decimal Divide(long divisor)
@@ -116,7 +125,17 @@ internal readonly struct WindowTotal
         }
 
         decimal numerator = result * divisor;
-        return Units(numerator) == exact ? new WindowTotal(numerator) : this;
+        return ToUnits(numerator) == exact ? new WindowTotal(numerator) : this;
+    }
+
+    internal WindowTotal TryCompact()
+    {
+        if (_exact is not { } exact || BigInteger.Abs(exact) > _maxExactUnits)
+        {
+            return this;
+        }
+
+        return Compact(Divide(1));
     }
 }
 

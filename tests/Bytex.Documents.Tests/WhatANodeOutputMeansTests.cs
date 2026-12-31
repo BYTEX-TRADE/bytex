@@ -56,6 +56,8 @@ public sealed class WhatANodeOutputMeansTests
     /// </summary>
     [Theory]
     [InlineData("ind.ema", "value", PortUnit.Price)]
+    [InlineData("ind.kama", "value", PortUnit.Price)]
+    [InlineData("ind.kama", "efficiency", PortUnit.Ratio)]
     [InlineData("ind.sma", "value", PortUnit.Price)]
     [InlineData("ind.vwap", "value", PortUnit.Price)]
     [InlineData("ind.bbands", "upper", PortUnit.Price)]
@@ -77,6 +79,7 @@ public sealed class WhatANodeOutputMeansTests
     [InlineData("ind.stoch", "k", 0, 100)]
     [InlineData("ind.aroon", "value", -100, 100)]
     [InlineData("ind.linreg", "rSquared", 0, 1)]
+    [InlineData("ind.kama", "efficiency", 0, 1)]
     public void A_bounded_output_carries_its_range(string type, string port, int min, int max)
     {
         PortSpec spec = NodeCatalog.Default.Types.Single(d => d.Type == type).Outputs.Single(p => p.Name == port);
