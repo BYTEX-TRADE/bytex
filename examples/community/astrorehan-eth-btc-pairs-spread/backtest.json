@@ -1,0 +1,64 @@
+{
+  "engine": {
+    "runId": "eth-btc-pairs-spread",
+    "stopOnRuntimeModuleFault": true
+  },
+  "start": "2025-01-01T00:00:00Z",
+  "end": "2026-01-01T00:00:00Z",
+  "venues": [
+    {
+      "venue": "BYBIT",
+      "accountType": "margin",
+      "omsType": "netting",
+      "baseCurrency": "USDT",
+      "startingBalances": ["100000 USDT"],
+      "defaultLeverage": 1,
+      "feeModel": { "kind": "makerTaker" },
+      "barExecution": "closeOnly",
+      "barVolumeShare": 0.01,
+      "fillSizing": "availableSize",
+      "probSlippage": 1,
+      "fillModelSeed": 42,
+      "latency": "00:00:00.100"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./examples/community/astrorehan-eth-btc-pairs-spread/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BYBIT/ETHUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./examples/community/astrorehan-eth-btc-pairs-spread/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BYBIT/BTCUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./examples/community/astrorehan-eth-btc-pairs-spread/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BYBIT/ETHUSDT-PERP"
+    },
+    {
+      "catalogPath": "./examples/community/astrorehan-eth-btc-pairs-spread/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BYBIT/BTCUSDT-PERP"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "astrorehan.eth-btc-pairs-spread",
+      "name": "PairsSpread",
+      "payload": {
+        "strategyId": "PairsSpread-001",
+        "lookback": 84,
+        "entryZ": 2,
+        "exitZ": 0.5,
+        "stopZ": 3.5,
+        "minCorrelation": 0.70,
+        "maxHoldingBars": 42,
+        "legNotionalUsdt": 25000,
+        "flattenAt": "2025-12-31T20:00:00Z"
+      }
+    }
+  ]
+}
