@@ -84,6 +84,25 @@ public sealed partial class KrakenHistoryTests
     // ----- spot -----
 
     [Fact]
+    public async Task A_short_forming_row_keeps_the_previous_closed_candle()
+    {
+        string response = KrakenPayloads.Envelope("""
+            {"XXBTZUSD":[
+              [1790352000,"100","102","99","101","101","2",7],
+              [1790355600,"101","104","99","103","102","3",8],
+              [1790359200,"103"]],"last":1790355600}
+            """);
+        await using LoopbackServer server = new(new Routes().On("GET", "/0/public/OHLC", response).Handle);
+        using KrakenHttp http = SpotHttp(server);
+
+        var bars = await KrakenHistory.FetchBarsAsync(http, Spot(), _spotBars, null, null, 1, _spotNow);
+
+        Bar latest = Assert.Single(bars);
+        Assert.Equal(103m, latest.Close.Value);
+        Assert.Equal(UnixNanos.FromSeconds(KrakenPayloads.OhlcFormingOpenSeconds), latest.EventTime);
+    }
+
+    [Fact]
     public async Task A_spot_bar_carries_the_venues_close_price_and_is_stamped_with_its_own_close()
     {
         // The row's fifth field is the close. Every number in the fixture is distinct, so a layout read as
