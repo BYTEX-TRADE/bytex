@@ -188,8 +188,8 @@ internal static class ConditionNodes
             Factory = ctx => new AfterBarsNode(ctx),
         };
 
-        yield return Logic("cond.all", "All of", "True when every connected input is true.", "all of {a}, {b}, {c}, {d}", (a, b, c, d) => a && b && c && d, identity: true);
-        yield return Logic("cond.any", "Any of", "True when at least one connected input is true.", "any of {a}, {b}, {c}, {d}", (a, b, c, d) => a || b || c || d, identity: false);
+        yield return Logic("cond.all", "All of", "True when every connected input is true.", "all of {a}, {b}, {c}, {d}", identity: true);
+        yield return Logic("cond.any", "Any of", "True when at least one connected input is true.", "any of {a}, {b}, {c}, {d}", identity: false);
 
         yield return new NodeTypeDescriptor
         {
@@ -217,7 +217,7 @@ internal static class ConditionNodes
         };
     }
 
-    private static NodeTypeDescriptor Logic(string type, string name, string description, string face, Func<bool, bool, bool, bool, bool> combine, bool identity) => new()
+    private static NodeTypeDescriptor Logic(string type, string name, string description, string face, bool identity) => new()
     {
         Type = type,
         Kind = NodeKind.Condition,
@@ -226,7 +226,7 @@ internal static class ConditionNodes
         FaceTemplate = face,
         Inputs = [new PortSpec("a", ValueKind.Bool, Required: true), new PortSpec("b", ValueKind.Bool), new PortSpec("c", ValueKind.Bool), new PortSpec("d", ValueKind.Bool)],
         Outputs = [Out],
-        Factory = ctx => new LogicNode(ctx, combine, identity),
+        Factory = ctx => new LogicNode(ctx, identity),
     };
 
     private sealed class CrossNode : NodeBase, IStatefulNode
@@ -257,14 +257,15 @@ internal static class ConditionNodes
             // is for. Judged instantly it fires the moment the two lines meet, and may unfire before the bar ends.
             if (!ctx.IsBarClose && P.Str("confirm", "barClose") != "instant")
             {
-                ctx.Set("out", false);
+                // With nothing to compare yet there is no last answer to hold.
+                ctx.Set("out", ctx.Dec("value") is null || ctx.Dec("reference") is null ? null : false);
                 ctx.Set("above", _above);
                 return;
             }
 
             if (ctx.Dec("value") is not { } v || ctx.Dec("reference") is not { } r)
             {
-                ctx.Set("out", false);
+                ctx.Set("out", null);
                 return;
             }
 
@@ -346,7 +347,7 @@ internal static class ConditionNodes
         {
             if (ctx.Dec("value") is not { } v || ctx.Dec("lower") is not { } lo || ctx.Dec("upper") is not { } hi)
             {
-                ctx.Set("out", false);
+                ctx.Set("out", null);
                 return;
             }
 
@@ -395,7 +396,7 @@ internal static class ConditionNodes
         {
             if (ctx.Bars("bars") is not { } bar)
             {
-                ctx.Set("out", false);
+                ctx.Set("out", null);
                 return;
             }
 
@@ -447,7 +448,7 @@ internal static class ConditionNodes
         {
             if (_previous is not { } p || _current is not { } c)
             {
-                ctx.Set("out", false);
+                ctx.Set("out", null);
                 return;
             }
 
@@ -477,7 +478,7 @@ internal static class ConditionNodes
         {
             if (ctx.Dec("price") is not { } p || ctx.Dec("oscillator") is not { } o)
             {
-                ctx.Set("out", false);
+                ctx.Set("out", null);
                 return;
             }
 
@@ -497,7 +498,7 @@ internal static class ConditionNodes
 
             _price.Add(p);
             _osc.Add(o);
-            ctx.Set("out", result);
+            ctx.Set("out", ready ? result : null);
         }
     }
 
@@ -619,20 +620,39 @@ internal static class ConditionNodes
 
     private sealed class LogicNode : NodeBase
     {
-        private readonly Func<bool, bool, bool, bool, bool> _combine;
         private readonly bool _identity;
 
-        public LogicNode(NodeBuildContext ctx, Func<bool, bool, bool, bool, bool> combine, bool identity)
+        public LogicNode(NodeBuildContext ctx, bool identity)
             : base(ctx)
         {
-            _combine = combine;
             _identity = identity;
         }
 
+        // An input with no value yet is unknown, not false. It decides nothing unless another input already settles the
+        // answer: one false for "all of", one true for "any of". Otherwise the answer is unknown too, so a negation
+        // downstream cannot turn a warm-up gap into a signal.
         public override void Evaluate(EvalContext ctx)
         {
-            bool In(string port) => ctx.IsConnected(port) ? ctx.Bool(port) : _identity;
-            ctx.Set("out", _combine(In("a"), In("b"), In("c"), In("d")));
+            bool unknown = false;
+            foreach (string port in new[] { "a", "b", "c", "d" })
+            {
+                if (!ctx.IsConnected(port))
+                {
+                    continue;
+                }
+
+                if (ctx.Input(port) is null)
+                {
+                    unknown = true;
+                }
+                else if (ctx.Bool(port) != _identity)
+                {
+                    ctx.Set("out", !_identity);
+                    return;
+                }
+            }
+
+            ctx.Set("out", unknown ? null : _identity);
         }
     }
 

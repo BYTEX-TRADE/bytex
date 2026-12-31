@@ -222,10 +222,11 @@ internal static class WarmupPlan
                 continue;
             }
 
-            // The monitor has always shown a cold comparison as not met. The evaluation frame
+            // The monitor has always shown a cold condition as not met. The evaluation frame
             // retains the missing value, so a downstream negation cannot turn it into an entry.
+            // A negation of that missing value is neither met nor unmet.
             bool? output = frame.TryGet(node.Node.Id + ":out", out object? o)
-                ? o is null && node.Node.Type == "cond.compare" ? false : o as bool?
+                ? o is null && node.Node.Type != "cond.not" ? false : o as bool?
                 : null;
             Dictionary<string, string> inputs = new(StringComparer.Ordinal);
             foreach ((string port, string source) in node.Inputs)

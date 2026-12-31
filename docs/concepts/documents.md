@@ -51,6 +51,9 @@ flow, events).
   active, which is where actions and risk nodes usually belong.
 - **Fired-once** documents (`repeat.enabled = false`) finish when their first
   position closes.
+- **A comparison, pattern or `all`/`any` with no input value publishes none**,
+  not false. `cond.not` wired straight to it passes that on; `cond.all` and
+  `cond.any` do too, unless another input already settles the answer.
 - **An action node owns the orders it places.** It tags them with its own id,
   follows them to a terminal state, and publishes what happened: `act.order`
   and `act.bracket` their submission, fill and rejection, `act.close` the price
