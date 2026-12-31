@@ -152,6 +152,11 @@ internal static class LevelNodes
 
         public void OnBar(Bar bar)
         {
+            if (_current is { } current && bar.EventTime <= current.EventTime)
+            {
+                return;
+            }
+
             _current = bar;
             _highs.Add(bar.High.Value);
             _lows.Add(bar.Low.Value);
@@ -546,6 +551,7 @@ internal static class LevelNodes
         private readonly int _lookback;
         private readonly decimal _k;
         private readonly History _closes;
+        private Bar? _current;
 
         public ChannelNode(NodeBuildContext ctx)
             : base(ctx)
@@ -555,7 +561,16 @@ internal static class LevelNodes
             _closes = new History(_lookback);
         }
 
-        public void OnBar(Bar bar) => _closes.Add(bar.Close.Value);
+        public void OnBar(Bar bar)
+        {
+            if (_current is { } current && bar.EventTime <= current.EventTime)
+            {
+                return;
+            }
+
+            _current = bar;
+            _closes.Add(bar.Close.Value);
+        }
 
         public override void Evaluate(EvalContext ctx)
         {
