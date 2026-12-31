@@ -20,12 +20,7 @@ public class OrderPolicyMarginTests
     [Fact]
     public void A_zero_contract_face_cannot_convert_a_quote_budget()
     {
-        CryptoPerpetual instrument = Perp(0m);
-        RiskHarness h = new();
-        h.Cache.AddInstrument(instrument);
-        h.Submit(TestOrders.Limit("ZERO", instrument.Id, OrderSide.Buy, "1000", "2000.00", quoteQuantity: true));
-        Assert.Empty(h.Forwarded);
-        Assert.StartsWith("INVALID_QUOTE_CONVERSION", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
+        Assert.ThrowsAny<ArgumentException>(() => Perp(0m));
     }
 
     [Theory]

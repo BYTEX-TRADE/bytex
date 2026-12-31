@@ -21,7 +21,7 @@ namespace Bytex.Adapters.Tests.Hyperliquid;
 //
 // The payloads are what the venue really sent on 2026-09-25, including the forming row and the funding stamps that
 // are tens of milliseconds past the hour.
-public sealed class HyperliquidHistoryTests
+public sealed partial class HyperliquidHistoryTests
 {
     /// <summary>The open of the first recorded hourly candle, 2026-09-25T14:00Z.</summary>
     private const long FirstOpenMs = 1790344800000L;

@@ -57,6 +57,12 @@ internal sealed class SandboxDurableStore : IDisposable
         if (stream.Length is <= 0 or > MaximumBytes) { throw new InvalidDataException("Invalid sandbox checkpoint length."); }
         var document = JsonSerializer.Deserialize<SandboxDurableDocument>(stream, BytexJson.Strict)
             ?? throw new InvalidDataException("Missing sandbox checkpoint.");
+        if (document.HostOrders is null || document.HostPositions is null
+            || document.HostOrders.Any(group => group is null) || document.HostPositions.Any(group => group is null)
+            || document.Venue is not { Balances: not null, Positions: not null, Orders: not null, Owners: not null })
+        {
+            throw new InvalidDataException("A required sandbox checkpoint collection is missing.");
+        }
         if (document.Version != 1 || document.Scope != _scope || document.HostOrders.Count > 100000 || document.HostPositions.Count > 100000)
         { throw new InvalidDataException("Sandbox checkpoint scope/version/bounds mismatch."); }
         if (document.ContentSha256 is null || !StringComparer.Ordinal.Equals(document.ContentSha256, Digest(document)))
@@ -71,12 +77,14 @@ internal sealed class SandboxDurableStore : IDisposable
     internal void Save(SandboxDurableDocument document)
     {
         if (_failed) { throw new IOException("Sandbox durable owner requires recovery."); }
+        if (document.Scope != _scope || document.Version != 1 || document.HostOrders.Count > 100000 || document.HostPositions.Count > 100000)
+        { throw new InvalidDataException("Sandbox checkpoint scope/version/bounds mismatch."); }
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(document with { ContentSha256 = Digest(document) }, BytexJson.Options);
+        if (bytes.Length > MaximumBytes)
+        { throw new InvalidDataException("Sandbox checkpoint exceeds its exact scope or bounds."); }
         string temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(document with { ContentSha256 = Digest(document) }, BytexJson.Options);
-            if (bytes.Length > MaximumBytes || document.Scope != _scope || document.Version != 1)
-            { throw new InvalidDataException("Sandbox checkpoint exceeds its exact scope or bounds."); }
             using (FileStream stream = new(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.WriteThrough))
             { stream.Write(bytes); stream.Flush(flushToDisk: true); }
             for (int attempt = 0; ; attempt++)

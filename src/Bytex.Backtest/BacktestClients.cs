@@ -72,8 +72,12 @@ public sealed class BacktestExecutionClient : ExecutionClientBase
 
     internal void RaiseTriggered(Order order, UnixNanos ts) => GenerateOrderTriggered(order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, ts);
 
-    internal void RaiseUpdated(Order order, Quantity quantity, Price? price, Price? triggerPrice, UnixNanos ts) =>
-        GenerateOrderUpdated(order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, quantity, price, triggerPrice, ts);
+    internal void RaiseUpdated(Order order, Quantity quantity, Price? price, Price? triggerPrice, UnixNanos ts, bool converted = false) =>
+        Sink.OnOrderEvent(new OrderUpdated(ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            order.VenueOrderId, AccountId, quantity, price, triggerPrice, Guid.NewGuid(), ts, Clock.Timestamp)
+        {
+            QuantityInBase = converted && order.IsQuoteQuantity,
+        });
 
     internal void RaiseModifyRejected(Order order, string reason, UnixNanos ts) => GenerateOrderModifyRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, reason, ts);
 

@@ -479,7 +479,10 @@ public static class BinanceVenue
     /// <summary>Which asset a futures contract is margined and settled in; the base coin on the coin-margined family.</summary>
     public const string MarginAssetField = "marginAsset";
 
-    public static string Interval(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
+    public static string Interval(SamplingRule spec) =>
+        IntervalOrNull(spec) ?? throw new NotSupportedException($"Binance does not support bar specification {spec}.");
+
+    internal static string? IntervalOrNull(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
     {
         (SamplingMethod.Second, 1) => "1s",
         (SamplingMethod.Minute, 1) => "1m",
@@ -497,7 +500,7 @@ public static class BinanceVenue
         (SamplingMethod.Day, 3) => "3d",
         (SamplingMethod.Week, 1) => "1w",
         (SamplingMethod.Month, 1) => "1M",
-        _ => throw new NotSupportedException($"Binance does not support bar specification {spec}."),
+        _ => null,
     };
 
     public static (string Key, string Secret) Credentials(IBinanceSettings s)
@@ -633,17 +636,20 @@ public sealed class BinanceHttp : IDisposable
         }
 
         query = query is null ? new Dictionary<string, string>() : new Dictionary<string, string>(query);
-        query["timestamp"] = _clock.NowMs().ToString(CultureInfo.InvariantCulture);
-        query["recvWindow"] = _recvWindow.ToString(CultureInfo.InvariantCulture);
-        string queryString = HttpClientWrapper.BuildQuery(query);
-        string signature = HmacSigner.Sha256Hex(_apiSecret, queryString);
-        string url = $"{path}?{queryString}&signature={signature}";
+        HttpRequestMessage AtDispatch()
+        {
+            query["timestamp"] = _clock.NowMs().ToString(CultureInfo.InvariantCulture);
+            query["recvWindow"] = _recvWindow.ToString(CultureInfo.InvariantCulture);
+            string parameters = HttpClientWrapper.BuildQuery(query);
+            return new HttpRequestMessage(method, $"{path}?{parameters}&signature={HmacSigner.Sha256Hex(_apiSecret, parameters)}");
+        }
+
         HttpClientWrapper transport = method == HttpMethod.Post && (path == Prefix + "/order" || path == "/api/v3/order/cancelReplace")
             ? _placements
             : _http;
         try
         {
-            string text = await transport.SendAsync(method, url, null, null, null, weight, ct).ConfigureAwait(false);
+            string text = await transport.SendAsync(AtDispatch, weight, ct).ConfigureAwait(false);
             return JsonDocument.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text);
         }
         catch (VenueHttpException e) when (IsTimestampRefusal(e.Body))

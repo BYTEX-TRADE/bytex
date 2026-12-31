@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Bytex.Cli.Tests.Support;
+using Bytex.Live.Control;
 
 namespace Bytex.Cli.Tests;
 
@@ -374,63 +375,94 @@ public sealed class RunCommandEnvFileTests
         Assert.Contains("NOTAVENUE", result.AllOutput);
     }
 
-    [Fact]
-    public async Task The_sandbox_factory_is_built_in_so_a_sandbox_node_runs_without_credentials_or_plugins()
+    // The CLI's duration includes cold startup. Stop on observed behavior and keep the
+    // duration and process timeout only as backstops if the control channel fails.
+    private static async Task ObserveSandboxAsync(
+        string host, Func<ControlMessage, bool> observed, params string[] options)
     {
         using TempDirectory temp = new();
         string config = temp.File("node.json", JsonSerializer.Serialize(new
         {
-            tradingRuntime = new { moduleHostId = "TESTER-002", environment = "sandbox" },
+            tradingRuntime = new { moduleHostId = host, environment = "sandbox" },
             executionClients = new[] { new { factory = "SANDBOX", clientId = "BINANCE-SANDBOX", config = new { venue = "BINANCE", startingBalances = new[] { "1000 USDT" } } } },
             heartbeatInterval = "00:00:00",
         }));
 
-        CliResult result = await CliRunner.RunAsync(["run", "--config", config, "--duration", "00:00:01"]);
+        string channel = "ctl-" + Guid.NewGuid().ToString("N");
+        using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(1));
+        Task<CliResult> run = CliRunner.RunAsync(
+            ["run", "--config", config, "--duration", "00:01:30", "--control", channel, .. options],
+            timeout: TimeSpan.FromMinutes(2));
+        CliResult result;
+        bool confirmed = false;
+        try
+        {
+            await using NodeControlClient client = await NodeControlClient.ConnectAsync(
+                channel, TimeSpan.FromSeconds(60), deadline.Token);
+            try
+            {
+                await client.RequestStatusAsync().WaitAsync(deadline.Token);
+                await foreach (ControlMessage message in client.ReadAsync(deadline.Token))
+                {
+                    if (message.Type == ControlProtocol.Bye) { break; }
+                    if (!confirmed && message.Type is (ControlProtocol.Status or ControlProtocol.Heartbeat) &&
+                        message.Payload!.Value.GetProperty("running").GetBoolean() && observed(message))
+                    {
+                        await client.StopAsync().WaitAsync(deadline.Token);
+                        confirmed = true;
+                    }
+                }
+            }
+            finally
+            {
+                if (!confirmed && !run.IsCompleted)
+                {
+                    await client.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                }
+            }
+        }
+        finally
+        {
+            result = await run;
+        }
 
+        Assert.True(confirmed, result.AllOutput);
         Assert.True(result.ExitCode == 0, result.AllOutput);
-        Assert.Contains("Trading node TESTER-002 running with 0 strategies", result.StdOut);
-        Assert.Contains("Trading node TESTER-002 stopped", result.StdOut);
+        Assert.Contains($"Trading node {host} running with 0 strategies", result.StdOut);
+        Assert.Contains($"Trading node {host} stopped", result.StdOut);
+    }
+
+    [Fact]
+    public async Task The_sandbox_factory_is_built_in_so_a_sandbox_node_runs_without_credentials_or_plugins()
+    {
+        await ObserveSandboxAsync("TESTER-002", _ => true);
     }
 
     [Fact]
     public async Task A_node_checks_itself_against_its_venues_on_the_interval_it_was_given()
     {
-        // --reconcile-interval had no test. Left out, a node checks itself once at start-up; given one, it keeps
-        // checking, and a node that stopped checking would drift from its venue in silence - which is the failure
-        // continuous reconciliation exists to prevent.
-        using TempDirectory temp = new();
-        string config = temp.File("node.json", JsonSerializer.Serialize(new
+        // One sandbox venue reconciles once at startup. Require a second successful check.
+        await ObserveSandboxAsync("TESTER-003", message =>
         {
-            tradingRuntime = new { moduleHostId = "TESTER-003", environment = "sandbox" },
-            executionClients = new[] { new { factory = "SANDBOX", clientId = "BINANCE-SANDBOX", config = new { venue = "BINANCE", startingBalances = new[] { "1000 USDT" } } } },
-            heartbeatInterval = "00:00:00",
-        }));
-
-        CliResult result = await CliRunner.RunAsync(
-            ["run", "--config", config, "--duration", "00:00:02", "--reconcile-interval", "00:00:01"]);
-
-        Assert.True(result.ExitCode == 0, result.AllOutput);
-        Assert.Contains("Trading node TESTER-003 stopped", result.StdOut);
+            JsonElement checks = message.Payload!.Value.GetProperty("reconciliation");
+            Assert.Equal("00:00:01", checks.GetProperty("interval").GetString());
+            Assert.Equal(0, checks.GetProperty("failures").GetInt64());
+            return checks.GetProperty("count").GetInt64() >= 2;
+        }, "--reconcile-interval", "00:00:01");
     }
 
     [Fact]
     public async Task A_node_serving_a_control_channel_takes_the_heartbeat_interval_it_was_given()
     {
-        // --control-heartbeat had no test. The heartbeat is how a host knows a node is alive, so an interval the
-        // node quietly ignored would leave a monitor drawing a live node from stale news.
-        using TempDirectory temp = new();
-        string config = temp.File("node.json", JsonSerializer.Serialize(new
+        // A normal status reply is not a heartbeat. Use the sender's timestamps, so
+        // draining a buffered pair together cannot make the five-second default pass.
+        long? previous = null;
+        await ObserveSandboxAsync("TESTER-004", message =>
         {
-            tradingRuntime = new { moduleHostId = "TESTER-004", environment = "sandbox" },
-            executionClients = new[] { new { factory = "SANDBOX", clientId = "BINANCE-SANDBOX", config = new { venue = "BINANCE", startingBalances = new[] { "1000 USDT" } } } },
-            heartbeatInterval = "00:00:00",
-        }));
-        string channel = "ctl-" + Guid.NewGuid().ToString("N")[..8];
-
-        CliResult result = await CliRunner.RunAsync(
-            ["run", "--config", config, "--duration", "00:00:02", "--control", channel, "--control-heartbeat", "00:00:01"]);
-
-        Assert.True(result.ExitCode == 0, result.AllOutput);
-        Assert.Contains("Trading node TESTER-004 stopped", result.StdOut);
+            if (message.Type != ControlProtocol.Heartbeat) { return false; }
+            long? interval = message.Ts - previous;
+            previous = message.Ts;
+            return interval is >= 500_000_000 and < 2_000_000_000;
+        }, "--control-heartbeat", "00:00:01");
     }
 }

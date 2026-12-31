@@ -533,7 +533,12 @@ public static class BitgetVenue
     /// by <see cref="RestGranularity"/> rather than being refused a live subscription that works.
     /// </para>
     /// </summary>
-    public static string StreamGranularity(SamplingRule spec) => UtcGranularity(spec) ?? (spec.Aggregation, spec.Step) switch
+    public static string StreamGranularity(SamplingRule spec) =>
+        StreamGranularityOrNull(spec) ?? throw new NotSupportedException(
+            $"Bitget's stream does not publish {spec} candles. It publishes 1, 3, 5, 15 and 30 minutes, 1, 2, 4, 6, 8 "
+            + "and 12 hours, 1 and 3 days, a week and a month.");
+
+    internal static string? StreamGranularityOrNull(SamplingRule spec) => UtcGranularity(spec) ?? (spec.Aggregation, spec.Step) switch
     {
         (SamplingMethod.Minute, 1) => "1m",
         (SamplingMethod.Minute, 3) => "3m",
@@ -544,9 +549,7 @@ public static class BitgetVenue
         (SamplingMethod.Hour, 2) => "2H",
         (SamplingMethod.Hour, 4) => "4H",
         (SamplingMethod.Hour, 8) => "8H",
-        _ => throw new NotSupportedException(
-            $"Bitget's stream does not publish {spec} candles. It publishes 1, 3, 5, 15 and 30 minutes, 1, 2, 4, 6, 8 "
-            + "and 12 hours, 1 and 3 days, a week and a month."),
+        _ => null,
     };
 
     public static BitgetCredentials Credentials(IBitgetSettings s)

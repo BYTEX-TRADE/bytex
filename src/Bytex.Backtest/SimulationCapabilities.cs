@@ -52,6 +52,7 @@ public static class SimulationCapabilities
     public static IReadOnlyList<string> Of(SimulatedVenueConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
+        ValidateModules(config.Modules);
         List<string> capabilities = new();
         if (config.FillSizing == FillSizing.AvailableSize)
         {
@@ -89,9 +90,17 @@ public static class SimulationCapabilities
         // And whatever behaviours the run added itself, which the simulator knows nothing about beyond their names.
         foreach (ISimulationModule module in config.Modules)
         {
-            capabilities.Add(module.Name);
+            if (!capabilities.Contains(module.Name, StringComparer.Ordinal)) { capabilities.Add(module.Name); }
         }
 
         return capabilities;
+    }
+
+    internal static void ValidateModules(IReadOnlyList<ISimulationModule> modules)
+    {
+        if (modules is null || modules.Any(module => string.IsNullOrWhiteSpace(module?.Name)))
+        {
+            throw new ArgumentException("Each simulation module needs a nonblank name.", nameof(modules));
+        }
     }
 }

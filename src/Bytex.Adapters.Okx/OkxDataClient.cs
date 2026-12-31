@@ -142,11 +142,6 @@ public sealed class OkxDataClient : DataClientBase
             OnText = HandleMessageAsync,
             OnConnected = isReconnect =>
             {
-                if (!isReconnect)
-                {
-                    return Task.CompletedTask;
-                }
-
                 List<(string Channel, string InstId)> replay;
                 lock (_gate)
                 {
@@ -163,7 +158,10 @@ public sealed class OkxDataClient : DataClientBase
                     Send(channel, instId, subscribe: true);
                 }
 
-                NotifyConnected();
+                if (isReconnect)
+                {
+                    NotifyConnected();
+                }
                 return Task.CompletedTask;
             },
             OnDisconnected = reason =>
@@ -236,9 +234,10 @@ public sealed class OkxDataClient : DataClientBase
                 Add(ChannelTrades, Raw(t.MarketKey));
                 return;
 
-            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last:
+            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                && OkxVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval:
                 {
-                    string channel = ChannelCandlePrefix + OkxVenue.Interval(b.CandleSeries.Spec);
+                    string channel = ChannelCandlePrefix + interval;
                     string instId = Raw(b.CandleSeries.MarketKey);
                     lock (_gate)
                     {
@@ -315,7 +314,9 @@ public sealed class OkxDataClient : DataClientBase
         {
             UnsubscribeQuoteTicks q => (ChannelTickers, Raw(q.MarketKey)),
             UnsubscribeTradeTicks t => (ChannelTrades, Raw(t.MarketKey)),
-            UnsubscribeBars b when b.CandleSeries.Spec.PriceType == PriceType.Last => (ChannelCandlePrefix + OkxVenue.Interval(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)),
+            UnsubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                && OkxVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval =>
+                (ChannelCandlePrefix + interval, Raw(b.CandleSeries.MarketKey)),
             UnsubscribeFundingRates f => (ChannelFundingRate, Raw(f.MarketKey)),
             UnsubscribeMarkPrices m => (ChannelMarkPrice, Raw(m.MarketKey)),
             _ => null,
@@ -481,20 +482,32 @@ public sealed class OkxDataClient : DataClientBase
         foreach (JsonElement d in Rows(data))
         {
             Instrument? instrument = FindByRaw(d.Str("instId"));
-            if (instrument is null || !d.Filled("bidPx") || !d.Filled("askPx"))
+            if (instrument is null || d.Dec("bidPx") <= 0m || d.Dec("askPx") <= 0m
+                || d.Dec("bidSz") <= 0m || d.Dec("askSz") <= 0m)
             {
                 continue;
             }
 
+            var bid = instrument.MakePrice(d.Dec("bidPx"));
+            var ask = instrument.MakePrice(d.Dec("askPx"));
+            var bidSize = OkxVenue.FromVenueSize(instrument, d.Dec("bidSz"));
+            var askSize = OkxVenue.FromVenueSize(instrument, d.Dec("askSz"));
+            if (bid.Value <= 0m || ask.Value <= 0m || bidSize.Value <= 0m || askSize.Value <= 0m) { continue; }
             HandleData(new QuoteTick(
-                instrument.Id,
-                instrument.MakePrice(d.Dec("bidPx")),
-                instrument.MakePrice(d.Dec("askPx")),
-                OkxVenue.FromVenueSize(instrument, d.Dec("bidSz")),
-                OkxVenue.FromVenueSize(instrument, d.Dec("askSz")),
+                instrument.Id, bid, ask, bidSize, askSize,
                 d.Ms("ts"),
                 Clock.Timestamp));
         }
+    }
+
+    private static bool TryPrint(Instrument instrument, JsonElement row, out Price price, out Quantity quantity)
+    {
+        price = default;
+        quantity = default;
+        if (row.Dec("px") <= 0m || row.Dec("sz") <= 0m) { return false; }
+        price = instrument.MakePrice(row.Dec("px"));
+        quantity = OkxVenue.FromVenueSize(instrument, row.Dec("sz"));
+        return price.Value > 0m && quantity.Value > 0m;
     }
 
     private void HandleTrades(JsonElement data)
@@ -502,7 +515,7 @@ public sealed class OkxDataClient : DataClientBase
         foreach (JsonElement d in Rows(data))
         {
             Instrument? instrument = FindByRaw(d.Str("instId"));
-            if (instrument is null)
+            if (instrument is null || !TryPrint(instrument, d, out var price, out var size))
             {
                 continue;
             }
@@ -510,8 +523,7 @@ public sealed class OkxDataClient : DataClientBase
             // "side" is the taker's side, which is what an aggressor is.
             HandleData(new TradeTick(
                 instrument.Id,
-                instrument.MakePrice(d.Dec("px")),
-                OkxVenue.FromVenueSize(instrument, d.Dec("sz")),
+                price, size,
                 d.Str("side").Equals("buy", StringComparison.Ordinal) ? AggressorSide.Buyer : AggressorSide.Seller,
                 new TradeId(d.Str("tradeId")),
                 d.Ms("ts"),
@@ -576,10 +588,14 @@ public sealed class OkxDataClient : DataClientBase
                 foreach (JsonElement level in d.GetProperty(side).EnumerateArray())
                 {
                     decimal size = level[1].DecValue();
+                    if (level[0].DecValue() <= 0m || size < 0m || (snapshot && size == 0m)) { continue; }
+                    var price = instrument.MakePrice(level[0].DecValue());
+                    var quantity = OkxVenue.FromVenueSize(instrument, size);
+                    if (price.Value <= 0m || (size > 0m && quantity.Value <= 0m)) { continue; }
                     deltas.Add(new OrderBookDelta(
                         instrument.Id,
                         size == 0m ? BookAction.Delete : snapshot ? BookAction.Add : BookAction.Update,
-                        new BookOrder(bookSide, instrument.MakePrice(level[0].DecValue()), OkxVenue.FromVenueSize(instrument, size), ++orderId),
+                        new BookOrder(bookSide, price, quantity, ++orderId),
                         RecordFlags.None,
                         sequence,
                         ts,
@@ -616,14 +632,15 @@ public sealed class OkxDataClient : DataClientBase
         foreach (JsonElement d in Rows(data))
         {
             Instrument? instrument = FindByRaw(d.Str("instId"));
-            if (instrument is null)
+            if (instrument is null || !decimal.TryParse(d.Str("fundingRate"), NumberStyles.Float,
+                CultureInfo.InvariantCulture, out var rate))
             {
                 continue;
             }
 
             HandleData(new FundingRateUpdate(
                 instrument.Id,
-                d.Dec("fundingRate"),
+                rate,
                 d.Filled("fundingTime") ? d.Ms("fundingTime") : null,
                 d.Filled("ts") ? d.Ms("ts") : Clock.Timestamp,
                 Clock.Timestamp));
@@ -635,9 +652,9 @@ public sealed class OkxDataClient : DataClientBase
         foreach (JsonElement d in Rows(data))
         {
             Instrument? instrument = FindByRaw(d.Str("instId"));
-            if (instrument is not null)
+            if (instrument is not null && d.Dec("markPx") > 0m && instrument.MakePrice(d.Dec("markPx")) is { Value: > 0m } price)
             {
-                HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("markPx")), d.Ms("ts"), Clock.Timestamp));
+                HandleData(new MarkPriceUpdate(instrument.Id, price, d.Ms("ts"), Clock.Timestamp));
             }
         }
     }
@@ -653,6 +670,7 @@ public sealed class OkxDataClient : DataClientBase
         {
             UnixNanos ts = d.Ms("ts");
             decimal idx = d.Dec("idxPx");
+            if (idx <= 0m) { continue; }
             MarketKey[] subscribers;
             lock (_gate)
             {
@@ -660,9 +678,9 @@ public sealed class OkxDataClient : DataClientBase
             }
             foreach (MarketKey contract in subscribers)
             {
-                if (Find(contract) is { } instrument)
+                if (Find(contract) is { } instrument && instrument.MakePrice(idx) is { Value: > 0m } price)
                 {
-                    HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(idx), ts, Clock.Timestamp));
+                    HandleData(new IndexPriceUpdate(instrument.Id, price, ts, Clock.Timestamp));
                 }
             }
         }
@@ -822,10 +840,9 @@ public sealed class OkxDataClient : DataClientBase
                 continue;
             }
 
+            if (!TryPrint(instrument, row, out var price, out var size)) { continue; }
             trades.Add(new TradeTick(
-                instrument.Id,
-                instrument.MakePrice(row.Dec("px")),
-                OkxVenue.FromVenueSize(instrument, row.Dec("sz")),
+                instrument.Id, price, size,
                 row.Str("side").Equals("buy", StringComparison.Ordinal) ? AggressorSide.Buyer : AggressorSide.Seller,
                 new TradeId(row.Str("tradeId")),
                 ts,

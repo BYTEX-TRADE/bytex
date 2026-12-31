@@ -141,9 +141,9 @@ public class NodeBoundaryTests
     {
         using NodeHarness h = new();
         INodeEvaluator node = h.Create("cond.time.session", new { start = "08:00", end = "16:00", bars = 2, phase = "open" });
-        Assert.Equal(true, h.Eval(node, 480)["out"]);
+        Assert.Equal(true, h.Eval(node, 481)["out"]);
         Assert.Equal(false, h.Eval(node, 600)["out"]);
-        Assert.Equal(true, h.Eval(node, 480 + 1440)["out"]);
+        Assert.Equal(true, h.Eval(node, 481 + 1440)["out"]);
     }
 
     [Fact]

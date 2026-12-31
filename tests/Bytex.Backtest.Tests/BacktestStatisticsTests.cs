@@ -299,12 +299,9 @@ public sealed class BacktestStatisticsTests
     }
 
     [Fact]
-    public void A_day_with_no_data_is_not_in_the_series_and_a_day_with_data_always_is()
+    public void The_equity_curve_records_only_observed_dates()
     {
-        // The same four trades with an idle day between the first and the second. The idle day carries no data, so
-        // the curve has no point in it and the series has four returns, not five: a day the run never saw is not a
-        // day of zero return. What the series does have is one return for every day of data, whether or not a trade
-        // closed in it, which is the difference this fix makes.
+        // The calendar-day statistic carries equity forward. The recorded curve retains only actual observations.
         using SimHarness sim = StatisticsScenario.Run(dayA: 0, dayB: 2, dayC: 3, dayD: 4);
 
         BacktestResult result = sim.Engine.GetResult();
@@ -431,10 +428,10 @@ public sealed class BacktestStatisticsTests
         CurrencyStatistics packed = Usdt(dense.Engine.GetResult());
         CurrencyStatistics idle = Usdt(withGap.Engine.GetResult());
 
-        // The same four trades, spread over five calendar days instead of four. The returns are the same four
-        // numbers either way, because a day without data has no point on the curve - so neither ratio moves.
-        Assert.Equal(packed.SharpeRatio, idle.SharpeRatio, 6);
-        Assert.Equal(packed.SortinoRatio, idle.SortinoRatio, 6);
+        // Spreading these four trades over five calendar days inserts a flat daily return.
+        double[] r = DailyReturns();
+        StatisticsScenario.AssertDailyRatios(packed, r);
+        StatisticsScenario.AssertDailyRatios(idle, [r[0], 0, r[1], r[2], r[3]]);
     }
 
     [Fact]

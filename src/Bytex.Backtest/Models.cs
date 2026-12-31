@@ -108,6 +108,7 @@ public sealed class RateFeeModel : FeeModel
 {
     public RateFeeModel(decimal makerRate, decimal takerRate)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(takerRate);
         MakerRate = makerRate;
         TakerRate = takerRate;
     }
@@ -128,7 +129,11 @@ public sealed class RateFeeModel : FeeModel
 /// </summary>
 public sealed class FixedQuoteFeeModel : FeeModel
 {
-    public FixedQuoteFeeModel(decimal perFill) => PerFill = perFill;
+    public FixedQuoteFeeModel(decimal perFill)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(perFill);
+        PerFill = perFill;
+    }
 
     public decimal PerFill { get; }
 
@@ -152,7 +157,11 @@ public sealed class FixedFeeModel : FeeModel
 {
     private readonly Money _fee;
 
-    public FixedFeeModel(Money fee) => _fee = fee;
+    public FixedFeeModel(Money fee)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(fee.Amount, nameof(fee));
+        _fee = fee;
+    }
 
     public override Money Commission(Instrument instrument, Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide) => _fee;
 }
@@ -164,7 +173,11 @@ public sealed class PercentFeeModel : FeeModel
 {
     private readonly decimal _rate;
 
-    public PercentFeeModel(decimal rate) => _rate = rate;
+    public PercentFeeModel(decimal rate)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(rate);
+        _rate = rate;
+    }
 
     public override Money Commission(Instrument instrument, Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide)
     {
@@ -194,6 +207,7 @@ public sealed class PerContractFeeModel : FeeModel
 
     public PerContractFeeModel(Money taker, Money maker)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(taker.Amount, nameof(taker));
         if (!taker.Currency.Equals(maker.Currency))
         {
             throw new ArgumentException($"A per-contract fee cannot be charged in two currencies: {taker.Currency} for taking and {maker.Currency} for making.", nameof(maker));

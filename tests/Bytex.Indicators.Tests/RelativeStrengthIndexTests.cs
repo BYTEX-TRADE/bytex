@@ -4,8 +4,7 @@ namespace Bytex.Indicators.Tests;
 
 // Wilder RSI: the first average gain/loss is the simple mean of the first N changes (so N + 1 prices are needed),
 // then avg = (avg * (N - 1) + current) / N. RSI = 100 - 100 / (1 + avgGain / avgLoss).
-// With no losses in the look-back the engine reports 100, also on a completely flat series
-// (the TradingView rule; TA-Lib would say 0 and some libraries 50 for the 0/0 case).
+// Positive gains with no losses produce 100. No movement in either direction is neutral.
 public class RelativeStrengthIndexTests
 {
     [Fact]
@@ -108,7 +107,7 @@ public class RelativeStrengthIndexTests
     }
 
     [Fact]
-    public void A_flat_series_gives_100_because_there_are_no_losses()
+    public void A_flat_series_gives_50_without_gains_or_losses()
     {
         RelativeStrengthIndex rsi = new(5);
         for (int i = 0; i < 20; i++)
@@ -117,7 +116,7 @@ public class RelativeStrengthIndexTests
         }
 
         Assert.True(rsi.IsInitialized);
-        Assert.Equal(100m, rsi.Value);
+        Assert.Equal(50m, rsi.Value);
     }
 
     [Fact]
