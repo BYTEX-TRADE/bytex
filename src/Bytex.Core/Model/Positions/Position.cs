@@ -210,11 +210,11 @@ public sealed class Position
 
         if (fill.IsBuy)
         {
-            BuyQuantity = new Quantity(BuyQuantity.Value + lastQty, precision);
+            BuyQuantity += fill.LastQty;
         }
         else
         {
-            SellQuantity = new Quantity(SellQuantity.Value + lastQty, precision);
+            SellQuantity += fill.LastQty;
         }
 
         // A base fee may require extra digits on one fill but leave an exactly tradable total later.
