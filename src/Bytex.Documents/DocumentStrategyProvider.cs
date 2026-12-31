@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using Bytex.Core.Plugins;
 using Bytex.Core.Trading;
@@ -75,9 +76,11 @@ public sealed class DocumentStrategyProvider : IStrategyProvider
         // is gone rather than longer, and a member added to the config from now on is honoured by both shapes with
         // nobody editing this method.
         DocumentStrategyConfig config;
+        JsonElement source = payload;
         if (payload.TryGetProperty("documentPath", out JsonElement pathElement) && pathElement.ValueKind == JsonValueKind.String)
         {
-            config = Settings(WithDocumentFrom(payload, pathElement.GetString()!));
+            source = WithDocumentFrom(payload, pathElement.GetString()!);
+            config = Settings(source);
         }
         else if (payload.TryGetProperty("document", out _))
         {
@@ -118,7 +121,11 @@ public sealed class DocumentStrategyProvider : IStrategyProvider
         if (config.StrategyId is null)
         {
             string tag = new string(config.Document.Name.Where(char.IsLetterOrDigit).Take(16).ToArray());
-            string id = config.Document.Id ?? string.Empty;
+            // A document that names no id is read with a new random one every time. Taking the suffix from that would
+            // make a restart a different strategy, which finds none of its saved state, orders or positions.
+            // What the document says stands in for the name it did not give: the same document, the same identity.
+            JsonElement document = DocumentOf(source);
+            string id = NamesAnId(document) ? config.Document.Id ?? string.Empty : Fingerprint(document);
             string suffix = id[..Math.Min(6, id.Length)];
             // Preserve existing strategy identities when the document already supplies a usable suffix.
             if (!suffix.Any(char.IsLetterOrDigit) || suffix.EndsWith('-') || suffix.Any(char.IsWhiteSpace))
@@ -131,6 +138,18 @@ public sealed class DocumentStrategyProvider : IStrategyProvider
 
         return config;
     }
+
+    // Either the payload wraps the document, or it is the document.
+    private static JsonElement DocumentOf(JsonElement payload) =>
+        payload.TryGetProperty("document", out JsonElement wrapped) ? wrapped : payload;
+
+    // Of the text the document was given as, written compactly: the same on every platform, and not changed by a
+    // later engine reading more members than this one.
+    private static string Fingerprint(JsonElement document) =>
+        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(document)));
+
+    private static bool NamesAnId(JsonElement document) => document.ValueKind == JsonValueKind.Object &&
+        document.EnumerateObject().Any(property => property.Name.Equals("id", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// The payload as the inline shape: everything it said, with the document read from the file it named.

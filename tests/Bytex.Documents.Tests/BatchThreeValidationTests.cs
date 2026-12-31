@@ -236,6 +236,36 @@ public sealed class BatchThreeValidationTests
         Assert.Matches("^EMAcross-[A-Za-z0-9]+$", value);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_document_that_names_no_id_keeps_the_same_strategy_identity_every_time_it_is_loaded(bool inline)
+    {
+        var json = JsonNode.Parse(DocumentJson.Serialize(Document))!.AsObject();
+        Assert.True(json.Remove("id"));
+        var request = new StrategyDefinition(DocumentStrategyProvider.ProviderId, "test", JsonSerializer.Deserialize<JsonElement>(
+            inline ? "{\"document\":" + json.ToJsonString() + "}" : json.ToJsonString()));
+        Assert.True(new DocumentStrategyProvider().Validate(request).IsValid);
+
+        var ids = Enumerable.Range(0, 3).Select(_ => DocumentStrategyProvider.ParsePayload(request).StrategyId!.Value.Value).ToList();
+
+        Assert.Single(ids.Distinct());
+        // Two different documents are still two strategies.
+        json["description"] = "another one";
+        var other = DocumentStrategyProvider.ParsePayload(Request(new { document = json }));
+        Assert.NotEqual(ids[0], other.StrategyId!.Value.Value);
+    }
+
+    [Fact]
+    public void The_identity_of_a_document_without_an_id_is_the_same_on_every_machine()
+    {
+        const string Json = """{"schemaVersion":"2.0","name":"Pinned","instruments":[{"ref":"primary","marketKey":"bx-market:v2/SIM/BTCUSDT"}],"candleSeriesDefinitions":[{"ref":"main","instrument":"primary","step":1,"aggregation":"minute","priceType":"last","source":"provider"}],"nodes":[{"id":"bars","type":"data.bars","params":{"candleSeries":"main"}}]}""";
+        var request = new StrategyDefinition(DocumentStrategyProvider.ProviderId, "test", JsonSerializer.Deserialize<JsonElement>(Json));
+
+        // The suffix is the start of the SHA-256 of that text.
+        Assert.Equal("Pinned-5b4edb", DocumentStrategyProvider.ParsePayload(request).StrategyId!.Value.Value);
+    }
+
     [Fact]
     public void Issue4816_BadDescriptorNeverReachesCatalog()
     {
