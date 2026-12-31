@@ -130,12 +130,14 @@ public static class HyperliquidHistory
             }
 
             UnixNanos close = new((openMs * UnixNanos.NanosPerMillisecond) + interval);
+            decimal open = row.Dec(CandleOpenPrice), high = row.Dec(CandleHigh), low = row.Dec(CandleLow), last = row.Dec(CandleClose);
+            if (low <= 0m || low > Math.Min(open, last) || high < Math.Max(open, last)) { continue; }
             bars.Add(new Bar(
                 candleSeries,
-                instrument.MakePrice(row.Dec(CandleOpenPrice)),
-                instrument.MakePrice(row.Dec(CandleHigh)),
-                instrument.MakePrice(row.Dec(CandleLow)),
-                instrument.MakePrice(row.Dec(CandleClose)),
+                instrument.MakePrice(open),
+                instrument.MakePrice(high),
+                instrument.MakePrice(low),
+                instrument.MakePrice(last),
                 instrument.MakeQuantity(row.Dec(CandleVolume)),
                 close,
                 close));
