@@ -332,6 +332,36 @@ public sealed partial class BybitExecutionClientTests
         Assert.Equal(1_672_364_174_443_000_000L, first.EventTime.Value);
     }
 
+    [Theory]
+    [InlineData("Buy", false, "0.0005", "", "BTC")]
+    [InlineData("Sell", true, "12.5", "", "USDT")]
+    [InlineData("Buy", true, "-0.5", "", "USDT")]
+    [InlineData("Sell", true, "-0.00002", "", "BTC")]
+    [InlineData("Buy", false, "0.25", "USDC", "USDC")]
+    public async Task Spot_fee_currency_follows_the_asset_received_or_rebated(
+        string side, bool maker, string fee, string currency, string expected)
+    {
+        await using BybitExecRig rig = new(BybitProductType.Spot);
+        var (session, _, _) = await rig.ConnectAsync(Wallet);
+        var order = rig.Orders.Limit(rig.Instrument.Id, side == "Buy" ? OrderSide.Buy : OrderSide.Sell,
+            rig.Qty(0.5m), rig.Px(25000m), clientOrderId: new ClientOrderId("O-1"));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        var row = new
+        {
+            category = "spot", symbol = "BTCUSDT", orderId = "42", orderLinkId = "O-1", orderType = "Limit",
+            side, execId = "trade-1", execType = "Trade", execPrice = "25000", execQty = "0.5",
+            execTime = "1672364174443", isMaker = maker, execFee = fee, feeCurrency = currency,
+        };
+        rig.Routes.On("GET", "/v5/execution/list", BybitPayloads.Envelope(JsonSerializer.Serialize(new { list = new[] { row } })));
+        var report = Assert.Single(await rig.Client.GenerateFillReportsAsync(rig.Instrument.Id, null, null, null, default));
+        await session.SendTextAsync(JsonSerializer.Serialize(new { topic = "execution", creationTime = 1672364174455L, data = new[] { row } }));
+        var fill = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+
+        var commission = new Money(decimal.Parse(fee, CultureInfo.InvariantCulture), Currency.FromCode(expected));
+        Assert.Equal(commission, fill.Commission);
+        Assert.Equal(commission, report.Commission);
+    }
+
     [Fact]
     public async Task A_funding_fee_record_on_the_execution_topic_is_not_booked_as_a_fill()
     {
