@@ -256,7 +256,8 @@ wrote it, it was dropped, and they passed on the venue's default.
   orders with the same money - nor open position after position by sending each
   order after the last one filled.
   A hold is given back when the order fills, is amended, cancels, expires or is
-  rejected. Reduce-only exits hold nothing, so a stop and a target over one
+  rejected, and the account says so before the order event arrives, so an order
+  sent in answer to it can use what was released. Reduce-only exits hold nothing, so a stop and a target over one
   position cost one position's funds; on a netting venue any order that closes
   holds nothing, because closing gives margin back rather than asking for more,
   while on a hedging venue the same order opens a position of its own and pays

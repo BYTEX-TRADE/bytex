@@ -1010,8 +1010,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                     bool held = Reserve(child);
                     VenueOrderId childId = NextVenueOrderId();
                     _announcedChildren[child.ClientOrderId] = childId;
-                    Client.RaiseAccepted(child, childId, ts);
                     PublishHolds(held, ts);
+                    Client.RaiseAccepted(child, childId, ts);
                 }
 
                 // The entry can complete synchronously at admission. Release its exits together
@@ -1195,17 +1195,18 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public void OnAccepted(Order order, VenueOrderId venueOrderId, UnixNanos ts)
     {
-        bool changed = Reserve(order);
+        // The account goes out before the event that moved a hold, so that a strategy answering the event is judged
+        // against what is free now.
+        PublishHolds(Reserve(order), ts);
         Client.RaiseAccepted(order, venueOrderId, ts);
-        PublishHolds(changed, ts);
     }
 
     public void OnRejected(Order order, string reason, UnixNanos ts)
     {
         bool released = Release(order);
         _orders.Remove(order.ClientOrderId);
-        Client.RaiseRejected(order, reason, ts);
         PublishHolds(released, ts);
+        Client.RaiseRejected(order, reason, ts);
     }
 
     public void OnCanceled(Order order, UnixNanos ts)
@@ -1213,8 +1214,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         bool released = Release(order);
         _orders.Remove(order.ClientOrderId);
         _announcedChildren.Remove(order.ClientOrderId);
-        Client.RaiseCanceled(order, ts);
         PublishHolds(released, ts);
+        Client.RaiseCanceled(order, ts);
         HandleContingencyOnClose(order, ts);
     }
 
@@ -1223,8 +1224,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         bool released = Release(order);
         _orders.Remove(order.ClientOrderId);
         _announcedChildren.Remove(order.ClientOrderId);
-        Client.RaiseExpired(order, ts);
         PublishHolds(released, ts);
+        Client.RaiseExpired(order, ts);
         HandleContingencyOnClose(order, ts);
     }
 
@@ -1240,8 +1241,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     {
         Quantity remaining = new(quantity.Value - order.FilledQuantity.Value, Math.Max(quantity.Precision, order.FilledQuantity.Precision));
         bool changed = Reserve(order, remaining, price, triggerPrice, converted);
-        Client.RaiseUpdated(order, quantity, price, triggerPrice, ts, converted);
         PublishHolds(changed, ts);
+        Client.RaiseUpdated(order, quantity, price, triggerPrice, ts, converted);
     }
 
     public void OnModifyRejected(Order order, string reason, UnixNanos ts) => Client.RaiseModifyRejected(order, reason, ts);
@@ -1288,6 +1289,9 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             _orders.Remove(order.ClientOrderId);
         }
 
+        // Before anything below can call a strategy back, the withdrawal of a linked exit included.
+        Client.RaiseAccountState(BuildBalances(), _config.AccountType == AccountType.Margin ? BuildMargins() : [], reported: true, ts);
+
         // A partial execution spends some of the inventory shared by a native exit
         // pair. Protect that quantity before the first fill callback can re-enter.
         if (remaining > 0m && LinkedExit(order) is { } sibling && sibling.LeavesQuantity.Value > remaining)
@@ -1300,7 +1304,6 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         {
             CancelLinked(order, ts);
         }
-        Client.RaiseAccountState(BuildBalances(), _config.AccountType == AccountType.Margin ? BuildMargins() : [], reported: true, ts);
         Client.RaiseFilled(order, tradeId, lastQty, lastPx, commission, liquiditySide, ts, fillReferencePrice);
 
         // Activate entry children after their parent fill has been applied by the coordinator.
