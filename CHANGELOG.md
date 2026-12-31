@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- `cache.flushOnStart` now flushes the database even when `loadState` is false. A host that set both has its stored state deleted at start.
+
 ## [1.0.3]
 
 ### Node control on macOS
