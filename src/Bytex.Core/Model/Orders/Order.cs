@@ -432,7 +432,12 @@ public abstract class Order
         decimal previousFilled = FilledQuantity.Value;
         decimal newFilled = previousFilled + fill.LastQty.Value;
         decimal previousAvg = AvgPx ?? 0m;
-        AvgPx = newFilled == 0m ? null : ((previousAvg * previousFilled) + (fill.LastPx.Value * fill.LastQty.Value)) / newFilled;
+        // An inverse contract costs its face value divided by the price, so its average is harmonic, as a position's is.
+        // An execution booked without a price has no coin cost, and leaves the arithmetic mean.
+        AvgPx = newFilled == 0m ? null
+            : fill.Inverse && previousFilled > 0m && previousAvg > 0m && fill.LastPx.Value > 0m
+                ? newFilled / ((previousFilled / previousAvg) + (fill.LastQty.Value / fill.LastPx.Value))
+                : ((previousAvg * previousFilled) + (fill.LastPx.Value * fill.LastQty.Value)) / newFilled;
 
         byte precision = Math.Max(FilledQuantity.Precision, fill.LastQty.Precision);
         FilledQuantity = new Quantity(newFilled, precision);
