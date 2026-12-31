@@ -929,7 +929,9 @@ public sealed class BybitInstrumentProvider : InstrumentProviderBase
         Currency baseCurrency = Currency.FromCode(item.Str("baseCoin"), 8);
         Currency settlement = _productType == BybitProductType.Spot ? quote : Currency.FromCode(item.Has("settleCoin") ? item.Str("settleCoin") : item.Str("quoteCoin"), 8);
         decimal minQty = lotFilter.Dec("minOrderQty");
-        decimal maxQty = lotFilter.Dec("maxOrderQty");
+        decimal maxQty = _productType == BybitProductType.Spot && lotFilter.Dec("maxLimitOrderQty") is > 0m and var limitQty
+            ? limitQty
+            : lotFilter.Dec("maxOrderQty");
         // Spot reports the minimum order value as minOrderAmt; the derivative categories call it minNotionalValue.
         decimal minNotional = _productType == BybitProductType.Spot ? lotFilter.Dec("minOrderAmt") : lotFilter.Dec("minNotionalValue");
         UnixNanos now = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow);

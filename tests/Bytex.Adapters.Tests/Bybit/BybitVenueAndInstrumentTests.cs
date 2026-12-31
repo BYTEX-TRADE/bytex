@@ -135,6 +135,22 @@ public sealed class BybitVenueAndInstrumentTests
         Assert.Equal("spot", Assert.Single(server.Requests).Query("category"));
     }
 
+    [Theory]
+    [InlineData("\"maxLimitOrderQty\": \"12\", \"maxMarketOrderQty\": \"8\"", 12)]
+    [InlineData("\"maxLimitOrderQty\": \"12\", \"maxOrderQty\": \"40\"", 12)]
+    [InlineData("\"maxOrderQty\": \"40\"", 40)]
+    public async Task Spot_quantity_caps_prefer_maxLimitOrderQty_and_keep_legacy_limits(string limits, int expected)
+    {
+        string catalog = BybitPayloads.SpotInstruments.Replace("\"maxOrderQty\": \"71.73956243\"", limits, StringComparison.Ordinal);
+        await using LoopbackServer server = new(new Routes().On("GET", "/v5/market/instruments-info", catalog).Handle);
+        using BybitHttp http = Http(server, BybitProductType.Spot);
+        BybitInstrumentProvider provider = new(http, BybitProductType.Spot);
+
+        await provider.LoadAllAsync(CancellationToken.None);
+
+        Assert.Equal(new Quantity(expected, 6), Assert.Single(provider.GetAll()).MaxQuantity);
+    }
+
     [Fact]
     public async Task A_spot_instrument_takes_its_minimum_notional_from_minOrderAmt()
     {
