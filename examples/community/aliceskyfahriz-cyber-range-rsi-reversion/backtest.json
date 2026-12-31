@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "range-rsi-reversion", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Range RSI reversion (document)",
+      "payload": { "documentPath": "./examples/community/aliceskyfahriz-cyber-range-rsi-reversion/strategy.json", "strategyId": "RangeRsiReversion-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

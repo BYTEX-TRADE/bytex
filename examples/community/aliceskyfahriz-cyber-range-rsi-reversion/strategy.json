@@ -1,0 +1,387 @@
+{
+  "schemaVersion": "2.0",
+  "id": "range-rsi-reversion",
+  "name": "Range RSI reversion",
+  "description": "Mean reversion that only trades in a ranging regime: buys when RSI(14) crosses back above 30 while ADX(14) is below 25 and Bollinger bandwidth is wide enough to pay for the round trip. Stop below the lower band minus 0.5 ATR, target 1.5R, time stop 240 bars, early exit when RSI reaches 55, 60-bar cooldown after a losing close.",
+  "metadata": {
+    "tags": [
+      "mean-reversion",
+      "rsi",
+      "range"
+    ],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "simple",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rsiPeriod",
+      "type": "int",
+      "label": "RSI period",
+      "value": "14",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "oversold",
+      "type": "decimal",
+      "label": "RSI oversold reclaim level",
+      "value": "30",
+      "min": "5",
+      "max": "45",
+      "step": "1"
+    },
+    {
+      "name": "exitRsi",
+      "type": "decimal",
+      "label": "RSI early-exit level",
+      "value": "55",
+      "min": "45",
+      "max": "90",
+      "step": "1"
+    },
+    {
+      "name": "adxMax",
+      "type": "decimal",
+      "label": "Maximum ADX (range regime)",
+      "value": "25",
+      "min": "10",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "minBandwidth",
+      "type": "decimal",
+      "label": "Minimum Bollinger bandwidth (ratio)",
+      "value": "0.004",
+      "min": "0",
+      "max": "0.1",
+      "step": "0.001"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop offset below lower band (ATR)",
+      "value": "0.5",
+      "min": "0",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "bb",
+      "type": "ind.bbands",
+      "params": {
+        "period": 20,
+        "k": 2
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "oversoldLevel",
+      "type": "level.pinned",
+      "params": {
+        "price": {
+          "$param": "oversold"
+        }
+      }
+    },
+    {
+      "id": "reclaim",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "ranging",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxMax"
+        }
+      }
+    },
+    {
+      "id": "wideEnough",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "minBandwidth"
+        }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 60,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "5"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "1.5"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 240
+      }
+    },
+    {
+      "id": "pos",
+      "type": "data.position"
+    },
+    {
+      "id": "rsiDone",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "exitRsi"
+        }
+      }
+    },
+    {
+      "id": "exitNow",
+      "type": "cond.all"
+    },
+    {
+      "id": "close",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "rsi:value",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiDone:a"
+    },
+    {
+      "from": "adx:value",
+      "to": "ranging:a"
+    },
+    {
+      "from": "bb:width",
+      "to": "wideEnough:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "ranging:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "wideEnough:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "bb:lower",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "bb:lower",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "rsiDone:out",
+      "to": "exitNow:a"
+    },
+    {
+      "from": "pos:open",
+      "to": "exitNow:b"
+    },
+    {
+      "from": "exitNow:out",
+      "to": "close:trigger"
+    },
+    {
+      "from": "oversoldLevel:price",
+      "to": "reclaim:reference"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "reclaim",
+        "ranging",
+        "wideEnough",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": [
+        "rsiDone",
+        "exitNow"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "close:filled"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
