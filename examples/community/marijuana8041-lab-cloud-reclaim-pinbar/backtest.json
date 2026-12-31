@@ -1,0 +1,41 @@
+{
+  "engine": {
+    "runId": "cloud-reclaim-pinbar-sample",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "1 BTC"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Cloud reclaim pin-bar",
+      "payload": {
+        "documentPath": "examples/community/marijuana8041-lab-cloud-reclaim-pinbar/strategy.json",
+        "strategyId": "CloudReclaimPinbar-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
