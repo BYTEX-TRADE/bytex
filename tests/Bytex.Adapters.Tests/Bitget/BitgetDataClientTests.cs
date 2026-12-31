@@ -363,6 +363,23 @@ public sealed partial class BitgetDataClientTests
     }
 
     [Fact]
+    public async Task Book_snapshots_publish_only_valid_levels_and_derive_the_quote_from_them()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Book(_spot, 5), CancellationToken.None);
+        await rig.Session.SendTextAsync("""
+            {"action":"snapshot","arg":{"instType":"SPOT","channel":"books5","instId":"BTCUSDT"},
+             "data":[{"bids":[["99","0"],["98","2"]],"asks":[["0","4"],["101","3"]],"seq":25,"ts":"1790358773905"}]}
+            """);
+
+        OrderBookDeltas book = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.Equal([BookAction.Clear, BookAction.Add, BookAction.Add], book.Deltas.Select(d => d.Action));
+        QuoteTick quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(98m, quote.Bid.Value);
+        Assert.Equal(101m, quote.Ask.Value);
+    }
+
+    [Fact]
     public async Task The_whole_book_channel_removes_a_level_with_a_size_of_zero()
     {
         await using Rig rig = await new Rig().ConnectAsync();
