@@ -173,6 +173,51 @@ public sealed class BatchTwoSamplingTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BookTimeCannotMoveBackwardsWhenTheFeedSwitchesBetweenDepthAndDeltas(bool depthFirst)
+    {
+        Service service = new(new MarketDataServiceConfig { ValidateDataSequence = true });
+        var id = TestIds.BtcUsdt;
+        List<object> messages = [];
+        service.Bus.Subscribe(Topics.BookSnapshots(id), messages.Add);
+        service.Bus.Subscribe(Topics.BookDeltas(id), messages.Add);
+        OrderBookDepth Depth(int minute, decimal bid) => new(id, [new(new Price(bid, 2), Quantity.Parse("1"), 1)],
+            [], RecordFlags.Snapshot, (ulong)minute, Minute(minute), Minute(minute));
+        OrderBookDelta Delta(int minute, decimal bid) => new(id, BookAction.Add,
+            new BookOrder(OrderSide.Buy, new Price(bid, 2), Quantity.Parse("1"), 0),
+            RecordFlags.Last, (ulong)minute, Minute(minute), Minute(minute));
+
+        service.Data.Process(depthFirst ? Depth(5, 100) : Delta(5, 100));
+        service.Data.Process(depthFirst ? Delta(4, 110) : Depth(4, 110));
+        var book = service.Cache.OrderBook(id)!;
+        Assert.Equal(100m, book.BestBidPrice?.Value);
+        Assert.Equal(Minute(5), book.TsLast);
+        Assert.Single(messages);
+
+        service.Data.Process(depthFirst ? Delta(6, 101) : Depth(6, 101));
+        Assert.Equal(101m, book.BestBidPrice?.Value);
+        Assert.Equal(2, messages.Count);
+    }
+
+    [Fact]
+    public void BookTimeCannotMoveBackwardsWhenAQuoteArrivesAfterNewerDepth()
+    {
+        Service service = new(new MarketDataServiceConfig { ValidateDataSequence = true });
+        var id = TestIds.BtcUsdt;
+        service.Data.Execute(new SubscribeOrderBookDeltas(id, BookType.L1, 1, null, Guid.NewGuid(), default));
+        service.Data.Process(new OrderBookDepth(id, [new(Price.Parse("100"), Quantity.Parse("2"), 1)], [],
+            RecordFlags.Snapshot, 5, Minute(5), Minute(5)));
+        var quote = new QuoteTick(id, Price.Parse("110"), Price.Parse("111"), Quantity.Parse("1"),
+            Quantity.Parse("1"), Minute(4), Minute(6));
+        service.Data.Process(quote);
+
+        Assert.Equal(quote, service.Cache.QuoteTick(id));
+        Assert.Equal(100m, service.Cache.OrderBook(id)?.BestBidPrice?.Value);
+        Assert.Equal(Minute(5), service.Cache.OrderBook(id)?.TsLast);
+    }
+
     [Fact]
     public void Issue4375_StaleBookAndStatusInputsAreNeitherAppliedNorPublished()
     {
