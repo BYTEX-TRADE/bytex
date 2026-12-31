@@ -1,0 +1,164 @@
+{
+  "engine": {
+    "runId": "exit-pilot",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "WALLET",
+      "accountType": "cash",
+      "startingBalances": [
+        "20000000 USDT"
+      ],
+      "fillSizing": "wholeFills",
+      "modules": [
+        {
+          "name": "exitPilotTransferDesk",
+          "parameters": {
+            "desk": "exit-pilot",
+            "hours": "2",
+            "fee": "1"
+          }
+        },
+        {
+          "name": "exitPilotPayoutLock",
+          "parameters": {
+            "desk": "exit-pilot",
+            "payments": "./examples/community/mithileshofficial06-exit-pilot/lists/payments.csv"
+          }
+        }
+      ]
+    },
+    {
+      "venue": "EXCHANGE1",
+      "accountType": "margin",
+      "startingBalances": [
+        "0 USDT"
+      ],
+      "defaultLeverage": 20,
+      "modules": [
+        {
+          "name": "exitPilotTransferDesk",
+          "parameters": {
+            "desk": "exit-pilot"
+          }
+        }
+      ]
+    },
+    {
+      "venue": "EXCHANGE2",
+      "accountType": "margin",
+      "startingBalances": [
+        "0 USDT"
+      ],
+      "defaultLeverage": 20,
+      "modules": [
+        {
+          "name": "exitPilotTransferDesk",
+          "parameters": {
+            "desk": "exit-pilot"
+          }
+        }
+      ]
+    },
+    {
+      "venue": "EXCHANGE3",
+      "accountType": "margin",
+      "startingBalances": [
+        "0 USDT"
+      ],
+      "defaultLeverage": 20,
+      "modules": [
+        {
+          "name": "exitPilotTransferDesk",
+          "parameters": {
+            "desk": "exit-pilot"
+          }
+        }
+      ]
+    },
+    {
+      "venue": "ONTHEWAY",
+      "accountType": "cash",
+      "startingBalances": [
+        "0 USDT"
+      ],
+      "modules": [
+        {
+          "name": "exitPilotTransferDesk",
+          "parameters": {
+            "desk": "exit-pilot"
+          }
+        }
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/exit-pilot/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/WALLET/ETHUSDT/minute/1/last/provider",
+      "start": "2025-07-24T21:00:00Z",
+      "end": "2025-12-20T00:00:00Z"
+    },
+    {
+      "catalogPath": "./data/exit-pilot/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/EXCHANGE1/ETHUSDT/minute/1/last/provider",
+      "start": "2025-07-24T21:00:00Z",
+      "end": "2025-12-20T00:00:00Z"
+    },
+    {
+      "catalogPath": "./data/exit-pilot/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/EXCHANGE2/ETHUSDT/minute/1/last/provider",
+      "start": "2025-07-24T21:00:00Z",
+      "end": "2025-12-20T00:00:00Z"
+    },
+    {
+      "catalogPath": "./data/exit-pilot/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/EXCHANGE3/ETHUSDT/minute/1/last/provider",
+      "start": "2025-07-24T21:00:00Z",
+      "end": "2025-12-20T00:00:00Z"
+    },
+    {
+      "catalogPath": "./data/exit-pilot/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/EXCHANGE1/ETHUSDT",
+      "start": "2025-07-24T21:00:00Z",
+      "end": "2025-12-20T00:00:00Z"
+    },
+    {
+      "catalogPath": "./data/exit-pilot/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/EXCHANGE2/ETHUSDT",
+      "start": "2025-07-24T21:00:00Z",
+      "end": "2025-12-20T00:00:00Z"
+    },
+    {
+      "catalogPath": "./data/exit-pilot/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/EXCHANGE3/ETHUSDT",
+      "start": "2025-07-24T21:00:00Z",
+      "end": "2025-12-20T00:00:00Z"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "ExitPilotStrategy",
+      "payload": {
+        "strategyId": "ExitPilot-001",
+        "desk": "exit-pilot",
+        "exits": "./examples/community/mithileshofficial06-exit-pilot/lists/exits.csv",
+        "payoutLine": "./examples/community/mithileshofficial06-exit-pilot/lists/payout-line.csv",
+        "cash": 5820000,
+        "receipts": "./reports/exit-pilot/receipts.csv"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
