@@ -1110,6 +1110,7 @@ public sealed class DocumentValidator
         IReadOnlyDictionary<string, decimal> parameters = ResolveParameters(doc, null);
         IReadOnlyDictionary<string, string> texts = ResolveTextParameters(doc);
         var sources = EvaluationPlan.BarSources(doc, parameters, texts);
+        Dictionary<string, string> sizingInstruments = EvaluationPlan.SizingInstruments(doc, _catalog, sources);
         Dictionary<string, Instrument> resolved = new(StringComparer.Ordinal);
         var active = doc.Nodes.Where(n => !n.Disabled).Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
         var wired = doc.Edges.Where(e => active.Contains(EdgeDef.Split(e.From).NodeId))
@@ -1119,7 +1120,8 @@ public sealed class DocumentValidator
         {
             NodeParams p = new(n.Params, parameters, texts);
             string? source = sources[n.Id];
-            string instrumentRef = p.StrOrNull("instrument") ?? (source is null ? null : doc.CandleSeries(source)?.Instrument) ?? doc.Instruments[0].Ref;
+            string instrumentRef = p.StrOrNull("instrument") ?? sizingInstruments.GetValueOrDefault(n.Id)
+                ?? (source is null ? null : doc.CandleSeries(source)?.Instrument) ?? doc.Instruments[0].Ref;
             Instrument instrument = resolved[n.Id] = instruments[instrumentRef]!;
             string series = source ?? doc.CandleSeriesDefinitions[0].Ref;
             int lookback = WarmupPlan.Lookback(_catalog.Find(n.Type)!, p);

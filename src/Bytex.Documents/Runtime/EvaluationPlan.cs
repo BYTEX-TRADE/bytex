@@ -133,6 +133,53 @@ public sealed class EvaluationPlan
         return sources;
     }
 
+    /// <summary>
+    /// A position size with nothing wired into it says nothing about its market: it is the market of the orders its
+    /// quantity reaches, directly or through nodes that work on it. Gives the instrument ref of each such node whose
+    /// orders agree; the others stay with the first instrument.
+    /// </summary>
+    internal static Dictionary<string, string> SizingInstruments(StrategyDocument doc, NodeCatalog catalog, IReadOnlyDictionary<string, string?> sources)
+    {
+        Dictionary<string, NodeDef> nodes = doc.Nodes.Where(n => !n.Disabled).ToDictionary(n => n.Id, StringComparer.Ordinal);
+        var edges = doc.Edges.Select(e => (From: EdgeDef.Split(e.From), To: EdgeDef.Split(e.To)))
+            .Where(e => nodes.ContainsKey(e.From.NodeId) && nodes.ContainsKey(e.To.NodeId))
+            .ToLookup(e => e.From.NodeId, StringComparer.Ordinal);
+        Dictionary<string, string> result = new(StringComparer.Ordinal);
+        foreach (NodeDef size in nodes.Values.Where(n => n.Type == "risk.sizing" && sources.GetValueOrDefault(n.Id) is null))
+        {
+            HashSet<string> takers = new(StringComparer.Ordinal);
+            HashSet<string> seen = new(StringComparer.Ordinal);
+            Queue<(string NodeId, string Port)> reached = new(edges[size.Id].Where(e => e.From.Port == "quantity").Select(e => e.To));
+            while (reached.TryDequeue(out var next))
+            {
+                NodeDef node = nodes[next.NodeId];
+                if (catalog.Find(node.Type)?.Kind == NodeKind.Action)
+                {
+                    // What an action node puts out is its order's doing, not this quantity, so the walk ends here.
+                    if (next.Port == "quantity")
+                    {
+                        takers.Add(sources.GetValueOrDefault(node.Id) is { } series && doc.CandleSeries(series) is { } candles
+                            ? candles.Instrument : doc.Instruments[0].Ref);
+                    }
+                }
+                else if (seen.Add(node.Id))
+                {
+                    foreach (var edge in edges[node.Id])
+                    {
+                        reached.Enqueue(edge.To);
+                    }
+                }
+            }
+
+            if (takers.Count == 1)
+            {
+                result[size.Id] = takers.Single();
+            }
+        }
+
+        return result;
+    }
+
     public static EvaluationPlan Compile(StrategyDocument document, NodeCatalog catalog, IReadOnlyDictionary<string, decimal>? overrides, IStrategyServices services)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -225,6 +272,7 @@ public sealed class EvaluationPlan
         }
 
         var sources = BarSources(document, parameters, textParameters);
+        Dictionary<string, string> sizingInstruments = SizingInstruments(document, catalog, sources);
         List<PlannedNode> planned = new();
         foreach (string id in order)
         {
@@ -237,21 +285,8 @@ public sealed class EvaluationPlan
                 : candleSeriesDefinitions.TryGetValue(reference, out var series) ? series
                 : throw new InvalidOperationException($"{Codes.CandleSeriesInvalid}: node '{id}' refers to unknown series '{reference}'.");
 
-            MarketKey marketKey = nodeParams.StrOrNull("instrument") is { } iref && instrumentRefs.TryGetValue(iref, out MarketKey resolved) ? resolved : source?.MarketKey ?? primaryInstrument;
-
-            // A position size with nothing wired into it says nothing about its market: it is the market of the orders
-            // that take its quantity. Left to the primary instrument, it would size them at another market's price.
-            if (node.Type == "risk.sizing" && source is null)
-            {
-                MarketKey[] takers = inputs.Where(taker => taker.Value.ContainsValue(id + ":quantity"))
-                    .Select(taker => sources[taker.Key] is { } taken ? candleSeriesDefinitions[taken].MarketKey : primaryInstrument)
-                    .Distinct().ToArray();
-                if (takers.Length == 1)
-                {
-                    marketKey = takers[0];
-                }
-            }
-
+            MarketKey marketKey = (nodeParams.StrOrNull("instrument") ?? sizingInstruments.GetValueOrDefault(id)) is { } iref && instrumentRefs.TryGetValue(iref, out MarketKey resolved)
+                ? resolved : source?.MarketKey ?? primaryInstrument;
             Instrument? instrument = services.Cache.Instrument(marketKey);
             NodeBuildContext build = new(document, node, descriptor, nodeParams, instrument, marketKey, source, nodeInputs.Keys.ToHashSet(StringComparer.Ordinal), services);
             INodeEvaluator evaluator = (descriptor.Factory ?? throw new InvalidOperationException($"Node type '{node.Type}' has no runtime."))(build);
