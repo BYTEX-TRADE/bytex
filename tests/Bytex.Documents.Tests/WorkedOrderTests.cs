@@ -312,6 +312,48 @@ public sealed class WorkedOrderTests
     }
 
     [Fact]
+    public void A_piece_the_venue_would_not_cancel_is_asked_for_again_before_the_position_is_closed()
+    {
+        using NodeHarness h = new();
+        var work = TwapSchedule.DefaultOrderScheduleId;
+        Order instruction = h.OrderFactory.Limit(h.Market.Id, OrderSide.Buy, h.Market.MakeQuantity(4m), h.Market.MakePrice(100m), orderScheduleId: work);
+        h.SubmitOrder(instruction);
+        Order piece = LimitOrder.Create(new OrderParams
+        {
+            ModuleHostId = instruction.ModuleHostId,
+            StrategyId = instruction.StrategyId,
+            MarketKey = instruction.MarketKey,
+            ClientOrderId = new ClientOrderId(instruction.ClientOrderId + "-E1"),
+            Side = OrderSide.Buy,
+            Quantity = h.Market.MakeQuantity(2m),
+            OrderScheduleId = work,
+            ExecSpawnId = instruction.ClientOrderId,
+            InitId = Guid.NewGuid(),
+            CreatedTime = h.Clock.Timestamp,
+        }, h.Market.MakePrice(100m));
+        h.SubmitOrder(piece);
+        var fill = h.Fill(1m, 100m, new PositionId("P-worked"), order: piece);
+        piece.Apply(fill);
+        h.Store.UpdateOrder(piece);
+        h.Store.AddPosition(new Position(h.Market, fill));
+        INodeEvaluator close = h.Create("act.close");
+
+        h.Eval(close, 1, new() { ["trigger"] = true });
+        Assert.Equal([instruction], h.Canceled);
+        h.Cancel(close, instruction);
+
+        // The algorithm's own cancel of the piece was refused, so the piece is still resting at the venue.
+        h.Eval(close, 2);
+        h.Eval(close, 3);
+        Assert.Equal([instruction, piece, piece], h.Canceled);
+        Assert.DoesNotContain(h.Orders, o => o.IsReduceOnly);
+
+        h.Cancel(close, piece);
+        h.Eval(close, 4);
+        Assert.Single(h.Orders, o => o.IsReduceOnly);
+    }
+
+    [Fact]
     public void The_run_log_says_how_the_order_is_being_worked()
     {
         using Run run = Backtest(Document(Twap(horizonMinutes: 5m, intervalMinutes: 1m)));

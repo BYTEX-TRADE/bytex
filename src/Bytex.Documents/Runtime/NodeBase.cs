@@ -49,8 +49,20 @@ internal abstract class NodeBase : INodeEvaluator
             Services.CancelOrder(entry);
         }
 
-        // A piece already on its way to the venue can fill after the instruction is cancelled.
-        return !entry.IsClosed || Services.Cache.OrdersForExecSpawn(entry.ClientOrderId).Any(piece => !piece.IsClosed);
+        // A piece already out can fill after the instruction is cancelled, and the algorithm asks the venue to take it
+        // back only once: a refused cancel is asked for again here, as it is for an order that is not worked in pieces.
+        bool outstanding = !entry.IsClosed;
+        foreach (Order piece in Services.Cache.OrdersForExecSpawn(entry.ClientOrderId).Where(piece => !piece.IsClosed).ToArray())
+        {
+            if (entry.IsClosed && piece.Status != OrderStatus.PendingCancel)
+            {
+                Services.CancelOrder(piece);
+            }
+
+            outstanding |= !piece.IsClosed;
+        }
+
+        return outstanding;
     }
 
     // A secondary market never borrows the primary frame's price. Ignore future and forming bars.

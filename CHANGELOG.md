@@ -6,7 +6,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Strategy documents
 
-- `act.close` and the `risk.exit` time stop now cancel an entry that is still being worked in slices, so the slices left over cannot open the position again after it was closed.
+- When a position was opened by an entry worked in slices, `act.close` and the `risk.exit` time stop now cancel that entry before closing, so its remaining slices cannot open the position again.
 
 ## [1.0.3]
 
