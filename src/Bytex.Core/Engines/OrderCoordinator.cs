@@ -398,6 +398,14 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     private readonly Dictionary<ClientOrderId, SubmitOrderList> _scheduledEntries = new();
 
+    private IExecutionClient? PositionOwner(TradingCommand command, Position lot)
+    {
+        IExecutionClient? owner = command.ClientId is { } selected
+            ? ClientFor(selected, command.MarketKey.Venue) : AccountClient(lot.AccountId, command.MarketKey.Venue);
+        return owner?.AccountId == lot.AccountId && lot.MarketKey == command.MarketKey && lot.StrategyId == command.StrategyId
+            ? owner : null;
+    }
+
     private void HandleSubmitOrder(SubmitOrder command)
     {
         Order order = command.Order;
@@ -428,9 +436,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         if (command.PositionId is { } target && _cache.Position(target) is { } lot)
         {
-            IExecutionClient? owner = command.ClientId is { } selected
-                ? ClientFor(selected, command.MarketKey.Venue) : AccountClient(lot.AccountId, command.MarketKey.Venue);
-            if (owner is null || owner.AccountId != lot.AccountId || lot.MarketKey != command.MarketKey || lot.StrategyId != command.StrategyId)
+            if (PositionOwner(command, lot) is not { } owner)
             {
                 Deny(order, $"Cannot route {target} to its owning account");
                 return;
@@ -504,6 +510,20 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             }
 
             return;
+        }
+
+        if (command.PositionId is { } target && _cache.Position(target) is { } lot)
+        {
+            if (PositionOwner(command, lot) is not { } owner ||
+                command.OrderList.Orders.Any(leg => leg.MarketKey != lot.MarketKey || leg.StrategyId != lot.StrategyId))
+            {
+                foreach (Order leg in command.OrderList.Orders) { Deny(leg, $"Cannot route {target} to its owning account"); }
+                return;
+            }
+            if (command.ClientId is null && owner != ClientFor(null, command.MarketKey.Venue))
+            {
+                command = command with { ClientId = owner.ClientId };
+            }
         }
 
         _cache.AddOrderList(command.OrderList);
