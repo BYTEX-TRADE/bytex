@@ -39,6 +39,7 @@ public sealed class BinanceDataClient : DataClientBase
     private readonly HashSet<(MarketKey Id, Type Kind)> _markConsumers = [];
     private readonly HashSet<string> _streams = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CandleSeries> _klineStreams = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, UnixNanos> _lastClosed = new(StringComparer.Ordinal);
     private WebSocketClient? _ws;
     private WebSocketClient? _wsMarket;
     // Reserve room for protocol pongs on each market-data connection.
@@ -306,6 +307,7 @@ public sealed class BinanceDataClient : DataClientBase
             {
                 if (command is UnsubscribeOrderBookDeltas book) { _books.Remove(book.MarketKey); }
                 _klineStreams.Remove(stream);
+                _lastClosed.Remove(stream);
                 QueueControl(IsMarketStream(stream), [stream], subscribe: false);
             }
         }
@@ -506,8 +508,19 @@ public sealed class BinanceDataClient : DataClientBase
             return;
         }
 
-        HandleData(new Bar(candleSeries, instrument.MakePrice(k.Dec("o")), instrument.MakePrice(k.Dec("h")), instrument.MakePrice(k.Dec("l")), instrument.MakePrice(k.Dec("c")),
-            instrument.MakeQuantity(k.Dec("v")), UnixNanos.FromMilliseconds(k.Long("T") + 1), Clock.Timestamp, IsRevision: !closed));
+        decimal open = k.Dec("o"), high = k.Dec("h"), low = k.Dec("l"), close = k.Dec("c");
+        if (!decimal.TryParse(k.Str("v"), NumberStyles.Float, CultureInfo.InvariantCulture, out decimal volume)
+            || volume < 0m || low <= 0m || low > Math.Min(open, close) || high < Math.Max(open, close)) { return; }
+
+        Bar bar = new(candleSeries, instrument.MakePrice(open), instrument.MakePrice(high), instrument.MakePrice(low), instrument.MakePrice(close),
+            instrument.MakeQuantity(volume), UnixNanos.FromMilliseconds(k.Long("T") + 1), Clock.Timestamp, IsRevision: !closed);
+        if (bar.Low.Value <= 0m) { return; }
+        lock (_subscriptions)
+        {
+            if (!_klineStreams.ContainsKey(stream) || (_lastClosed.TryGetValue(stream, out var last) && bar.EventTime <= last)) { return; }
+            if (closed) { _lastClosed[stream] = bar.EventTime; }
+        }
+        HandleData(bar);
     }
 
     private void HandleDepth(JsonElement d)
