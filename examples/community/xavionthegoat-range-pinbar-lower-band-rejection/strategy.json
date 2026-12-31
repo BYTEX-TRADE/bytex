@@ -1,0 +1,371 @@
+{
+  "schemaVersion": "2.0",
+  "id": "range-pinbar-lower-band-rejection",
+  "name": "Range pin-bar rejection at the lower Bollinger band",
+  "description": "Long-only BTCUSDT 1h, mean reversion for ranging markets only: ADX(14) < 18, CCI(20) < -100, close within 0.5% of the lower Bollinger band, and a strong bullish pin bar rejecting that band. Stop below the band minus 1xATR, target the upper band, 72-bar time stop, 0.4% risk per trade, notional capped at 15% of balance. v2: v1 lost -8.57% (PF 0.25) on BTCUSDT 1h 2025-01..2026-11; v2 is stricter and smaller but still lost money in backtest - see README, do not trade this as-is.",
+  "metadata": {
+    "tags": [
+      "mean-reversion",
+      "ranging",
+      "pin-bar",
+      "community"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 60,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of balance)",
+      "value": "0.4",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "adxMax",
+      "type": "decimal",
+      "label": "Maximum ADX (ranging)",
+      "value": "18",
+      "min": "10",
+      "max": "40",
+      "step": "1"
+    },
+    {
+      "name": "cciMax",
+      "type": "decimal",
+      "label": "CCI must be below",
+      "value": "-100",
+      "min": "-200",
+      "max": "0",
+      "step": "5"
+    },
+    {
+      "name": "maxDistPct",
+      "type": "decimal",
+      "label": "Max distance close-to-lower-band (%)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop offset below lower band (ATR)",
+      "value": "1",
+      "min": "0",
+      "max": "3",
+      "step": "0.25"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "bbands",
+      "type": "ind.bbands",
+      "params": {
+        "period": 20,
+        "k": 2
+      }
+    },
+    {
+      "id": "cci",
+      "type": "ind.cci",
+      "params": {
+        "period": 20
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "nearLower",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "pin",
+      "type": "cond.pattern.pinBar",
+      "params": {
+        "direction": "bullish",
+        "wickRatio": "0.75",
+        "bodyMax": "0.25"
+      }
+    },
+    {
+      "id": "ranging",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxMax"
+        }
+      }
+    },
+    {
+      "id": "oversold",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "cciMax"
+        }
+      }
+    },
+    {
+      "id": "atBand",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "maxDistPct"
+        }
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "15"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0"
+          }
+        },
+        "target": {
+          "unit": "level",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 72
+      }
+    },
+    {
+      "id": "atrScaled",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopPx",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bbands:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "cci:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "pin:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "nearLower:value"
+    },
+    {
+      "from": "bbands:lower",
+      "to": "nearLower:reference"
+    },
+    {
+      "from": "adx:value",
+      "to": "ranging:a"
+    },
+    {
+      "from": "cci:value",
+      "to": "oversold:a"
+    },
+    {
+      "from": "nearLower:value",
+      "to": "atBand:a"
+    },
+    {
+      "from": "ranging:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "oversold:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "atBand:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "pin:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "setup:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "bbands:upper",
+      "to": "protect:targetLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrScaled:a"
+    },
+    {
+      "from": "bbands:lower",
+      "to": "stopPx:a"
+    },
+    {
+      "from": "atrScaled:value",
+      "to": "stopPx:b"
+    },
+    {
+      "from": "stopPx:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "stopPx:value",
+      "to": "protect:stopLevel"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "pin",
+        "ranging",
+        "oversold",
+        "atBand",
+        "setup",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
