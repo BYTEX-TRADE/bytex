@@ -543,7 +543,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
 
             // The side is the ACCOUNT's, spelled with the venue's one letter: B is a buy.
             f.Str(HyperliquidChannels.Side) == HyperliquidChannels.BuyAggressor ? OrderSide.Buy : OrderSide.Sell,
-            order?.Type ?? OrderType.Limit,
+            order.Type,
             quantity,
             price,
             instrument.QuoteCurrency,
