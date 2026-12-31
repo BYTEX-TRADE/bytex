@@ -327,6 +327,7 @@ public sealed class BacktestEngine : IDisposable
 
         // A streaming run continues where the last one stopped. Replaying the earlier batches sent the venue data it had
         // already matched against, so orders filled at prices that were history by the time they were placed.
+        int nextTimestamp = _dispatched;
         for (int i = _dispatched; i < _sorted.Count; i++)
         {
             IData element = _sorted[i];
@@ -344,10 +345,21 @@ public sealed class BacktestEngine : IDisposable
                 break;
             }
 
-            MarketKey? closingMarket = element is Bar closing && closing.EventTime == ts &&
-                closing.CandleSeries.Spec.IsTimeAggregated && closing.CandleSeries.Spec.PriceType != PriceType.Mark
-                ? closing.CandleSeries.MarketKey : null;
-            Advance(ts, closingMarket);
+            // A sibling market may have a final interval at the same instant. Protect all such
+            // intervals from the venue-wide expiry sweep until their own prices have been walked.
+            if (i >= nextTimestamp)
+            {
+                for (nextTimestamp = i; nextTimestamp < _sorted.Count && _sorted[nextTimestamp].CreatedTime == ts; nextTimestamp++)
+                {
+                    if (_sorted[nextTimestamp] is Bar closing && closing.EventTime == ts &&
+                        closing.CandleSeries.Spec.IsTimeAggregated && closing.CandleSeries.Spec.PriceType != PriceType.Mark &&
+                        _exchanges.TryGetValue(closing.CandleSeries.MarketKey.Venue, out var venue))
+                    {
+                        venue.ExpectBarClose(closing.CandleSeries.MarketKey, ts);
+                    }
+                }
+            }
+            Advance(ts);
             if (StoppedOnFault)
             {
                 break;
@@ -453,7 +465,7 @@ public sealed class BacktestEngine : IDisposable
         }
     }
 
-    private void Advance(UnixNanos to, MarketKey? closingMarket = null)
+    private void Advance(UnixNanos to)
     {
         // A callback can create or cancel the next timer or send an order with latency. Recompute the
         // next boundary after each instant instead of removing every future timer in one advance.
@@ -473,7 +485,7 @@ public sealed class BacktestEngine : IDisposable
 
             foreach (SimulatedExchange exchange in _exchanges.Values)
             {
-                if (exchange.NextDue(closingMarket, to) is { } due && due < at)
+                if (exchange.NextDueTime is { } due && due < at)
                 {
                     at = due < _clock.Timestamp ? _clock.Timestamp : due;
                 }
@@ -482,7 +494,7 @@ public sealed class BacktestEngine : IDisposable
             IReadOnlyList<TimeEventHandler> handlers = _clock.AdvanceTime(at);
             foreach (SimulatedExchange exchange in _exchanges.Values)
             {
-                exchange.ProcessDueCommands(at, at == to ? closingMarket : null);
+                exchange.ProcessDueCommands(at);
             }
 
             foreach (TimeEventHandler handler in handlers)
@@ -496,7 +508,7 @@ public sealed class BacktestEngine : IDisposable
 
             if (at == to && handlers.Count == 0 &&
                 !_clock.TimerNames.Any(name => _clock.NextTime(name) is { } next && next <= to) &&
-                !_exchanges.Values.Any(exchange => exchange.NextDue(closingMarket, to) is { } due && due <= to))
+                !_exchanges.Values.Any(exchange => exchange.NextDueTime is { } due && due <= to))
             {
                 return;
             }

@@ -12,6 +12,28 @@ namespace Bytex.Backtest.Tests;
 public sealed class TimeInForceTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void GtdClosingBarFillIsIndependentOfAnotherMarketsDispatchOrder(bool siblingFirst)
+    {
+        using var sim = SimHarness.Spot();
+        var sibling = TestInstruments.EthSpot();
+        sim.Engine.AddInstrument(sibling);
+        LimitOrder? order = null;
+        sim.Engine.AddData([Scripted.Bar(sim.Instrument, 60_000, 100m, 100m, 100m, 100m)]);
+        sim.At(90_000, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1), sim.Px(95),
+            TimeInForce.Gtd, Scripted.Ms(120_000))));
+        var own = Scripted.Bar(sim.Instrument, 120_000, 100m, 105m, 90m, 104m);
+        var other = Scripted.Bar(sibling, 120_000, 50m, 52m, 49m, 50m);
+        sim.Engine.AddData([siblingFirst ? other : own, siblingFirst ? own : other]);
+        sim.Run();
+
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(95m, sim.SingleFill(order).LastPx.Value);
+        Assert.DoesNotContain(order.Events, e => e is OrderExpired);
+    }
+
+    [Theory]
     [InlineData(TimeInForce.Ioc)]
     [InlineData(TimeInForce.Fok)]
     public void Immediate_order_that_cannot_fill_on_arrival_is_cancelled_and_never_rests(TimeInForce tif)
