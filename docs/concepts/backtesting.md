@@ -175,7 +175,7 @@ engine per instrument:
 | `SupportContingentOrders` | OCO/OTO/OUO handled natively by the venue |
 | `FillSizing` | `AvailableSize` (a fill is bounded by the size on offer where it happens, the default) or `WholeFills` |
 | `BarVolumeShare` | the share of a bar's volume one order may take when a run is driven by bars |
-| `BookType` | `L1` or the whole book the venue is fed |
+| `BookType` | `L1` offers the best level of a book only; `L2`, the default, the whole book the venue is fed |
 | `RefusesOrderAmends` | the venue will not amend, so a strategy has to cancel and replace |
 | `Liquidate` | a margin account below its maintenance margin is closed out by the venue (on by default) |
 | `MarginModel` | a flat rate, or tiers, per venue or per account |

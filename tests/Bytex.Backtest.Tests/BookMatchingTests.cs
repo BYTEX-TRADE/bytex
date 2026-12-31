@@ -334,4 +334,21 @@ public sealed class BookMatchingTests
         Assert.Equal(10m, fill.LastQty.Value);
         Assert.Equal(100.00m, fill.LastPx.Value);
     }
+
+    [Fact]
+    public void An_L1_venue_keeps_one_level_and_the_rest_waits_for_the_next_book()
+    {
+        // The same three levels, but the venue keeps only the best one: each state of the book offers one unit at
+        // 100.00, and the two levels behind it are not there to be taken.
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BookType = BookType.L1 });
+        LimitOrder? order = null;
+        sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 1m, levels: 3)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(3m), sim.Px(100.02m))))
+            .BookSnapshot(2000, bid: 99.99m, ask: 100.00m, size: 1m, levels: 3)
+            .Run();
+
+        Assert.Equal([100.00m, 100.00m], sim.Fills(order!).Select(f => f.LastPx.Value));
+        Assert.Equal(sim.Qty(2m), order!.FilledQuantity);
+        Assert.DoesNotContain(SimulationCapabilities.BookDepth, sim.Engine.GetResult().Applied);
+    }
 }

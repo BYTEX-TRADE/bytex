@@ -79,7 +79,7 @@ public sealed class VenueConfigCoverageTests
             Liquidate = false,
             FillSizing = FillSizing.WholeFills,
             BarVolumeShare = 0.25m,
-            BookType = BookType.L2,
+            BookType = BookType.L1,
             LiveBook = true,
             RefusesOrderAmends = true,
             SupportContingentOrders = false,
@@ -109,7 +109,7 @@ public sealed class VenueConfigCoverageTests
         Assert.False(venue.Liquidate);
         Assert.Equal(FillSizing.WholeFills, venue.FillSizing);
         Assert.Equal(0.25m, venue.BarVolumeShare);
-        Assert.Equal(BookType.L2, venue.BookType);
+        Assert.Equal(BookType.L1, venue.BookType);
         Assert.True(venue.LiveBook);
         Assert.True(venue.RefusesOrderAmends);
         Assert.False(venue.SupportContingentOrders);

@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Backtesting
+
+- A simulated venue now honours `BookType`: an `L1` venue offers takers the best level of a book only, where the setting was previously ignored and every level was walked. The default is now `L2`, so a description that leaves it out behaves as before. A description that states `"bookType": "l1"`, including one serialized with the old default, now fills from the best level only, and a run's configuration hash changes with the default.
+
 ## [1.0.3]
 
 ### Node control on macOS

@@ -95,7 +95,11 @@ public sealed record SimulatedVenueConfig
     /// <summary>Use the held depth or latest quote for taker execution across candle signals when matching available size.</summary>
     public bool LiveBook { get; init; }
 
-    public BookType BookType { get; init; } = BookType.L1;
+    /// <summary>
+    /// How much of a book an order that takes may walk: <see cref="Bytex.Core.Model.BookType.L1"/> offers the best
+    /// level only, <see cref="Bytex.Core.Model.BookType.L2"/> (the default) every level the venue is fed.
+    /// </summary>
+    public BookType BookType { get; init; } = BookType.L2;
 
     /// <summary>What bounds a fill: the size on offer at the touch, or nothing at all.</summary>
     public FillSizing FillSizing { get; init; } = FillSizing.AvailableSize;
@@ -281,7 +285,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         }
 
         _instruments[instrument.Id] = instrument;
-        _engines[instrument.Id] = new OrderMatchingEngine(instrument, this, _fillModel, _config.BarExecution, _config.RejectStopOrdersAtMarket, _config.OmsType, _config.FillSizing, _config.BarVolumeShare, _config.MaxBarWalkSteps, _config.Session, _config.LiveBook);
+        _engines[instrument.Id] = new OrderMatchingEngine(instrument, this, _fillModel, _config.BarExecution, _config.RejectStopOrdersAtMarket, _config.OmsType, _config.FillSizing, _config.BarVolumeShare, _config.MaxBarWalkSteps, _config.Session, _config.LiveBook, _config.BookType);
     }
 
     /// <summary>
@@ -305,7 +309,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         _engines.Clear();
         foreach (Instrument instrument in _instruments.Values)
         {
-            _engines[instrument.Id] = new OrderMatchingEngine(instrument, this, _fillModel, _config.BarExecution, _config.RejectStopOrdersAtMarket, _config.OmsType, _config.FillSizing, _config.BarVolumeShare, _config.MaxBarWalkSteps, _config.Session, _config.LiveBook);
+            _engines[instrument.Id] = new OrderMatchingEngine(instrument, this, _fillModel, _config.BarExecution, _config.RejectStopOrdersAtMarket, _config.OmsType, _config.FillSizing, _config.BarVolumeShare, _config.MaxBarWalkSteps, _config.Session, _config.LiveBook, _config.BookType);
         }
 
         _balances.Clear();

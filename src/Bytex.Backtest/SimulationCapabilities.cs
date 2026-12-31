@@ -1,3 +1,5 @@
+using Bytex.Core.Model;
+
 namespace Bytex.Backtest;
 
 /// <summary>
@@ -72,7 +74,7 @@ public static class SimulationCapabilities
 
         // Matching against a book is a thing a venue can always do; whether it did is what a run says for itself,
         // because it depends on the data the run was given rather than on how the venue was set up.
-        if (config.FillSizing == FillSizing.AvailableSize)
+        if (config.FillSizing == FillSizing.AvailableSize && config.BookType != BookType.L1)
         {
             capabilities.Add(BookDepth);
         }

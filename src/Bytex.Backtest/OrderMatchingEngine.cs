@@ -110,6 +110,7 @@ internal sealed class OrderMatchingEngine
     /// waiting for them.
     /// </summary>
     private OrderBook? _book;
+    private readonly int _bookLevels;
     private bool _bookFromQuote;
     private decimal? _sweptAskBelow;
     private decimal? _sweptBidAbove;
@@ -133,7 +134,7 @@ internal sealed class OrderMatchingEngine
     /// </summary>
     private readonly OwnOrderBook _queue = new();
 
-    public OrderMatchingEngine(Instrument instrument, IMatchingEngineHost host, FillModel fillModel, BarExecutionMode barMode, bool rejectStopOrdersAtMarket = true, OmsType oms = OmsType.Netting, FillSizing fillSizing = FillSizing.AvailableSize, decimal? barVolumeShare = null, int maxBarWalkSteps = 10_000, TradingSession session = default, bool liveBook = false)
+    public OrderMatchingEngine(Instrument instrument, IMatchingEngineHost host, FillModel fillModel, BarExecutionMode barMode, bool rejectStopOrdersAtMarket = true, OmsType oms = OmsType.Netting, FillSizing fillSizing = FillSizing.AvailableSize, decimal? barVolumeShare = null, int maxBarWalkSteps = 10_000, TradingSession session = default, bool liveBook = false, BookType bookType = BookType.L2)
     {
         _instrument = instrument;
         _host = host;
@@ -146,6 +147,7 @@ internal sealed class OrderMatchingEngine
         _maxBarWalkSteps = Math.Max(4, maxBarWalkSteps);
         _session = session;
         _liveBook = liveBook;
+        _bookLevels = bookType == BookType.L1 ? 1 : int.MaxValue;
     }
 
     /// <summary>How many bars were jumped between their four prices because walking them would have cost too much (R8.25).</summary>
@@ -522,7 +524,7 @@ internal sealed class OrderMatchingEngine
             yield break;
         }
 
-        foreach (BookLevel level in order.IsBuy ? _book.Asks() : _book.Bids())
+        foreach (BookLevel level in (order.IsBuy ? _book.Asks() : _book.Bids()).Take(_bookLevels))
         {
             // Only a print through a level proves it was consumed. A synthetic bar path can coexist with live depth.
             if (order.IsBuy ? level.Price.Value < _sweptAskBelow : level.Price.Value > _sweptBidAbove)
@@ -1515,7 +1517,7 @@ internal sealed class OrderMatchingEngine
                     break;
                 }
 
-                WalkedTheBook |= !_bookFromQuote;
+                WalkedTheBook |= !_bookFromQuote && _bookLevels > 1;
             }
         }
         finally
