@@ -410,6 +410,39 @@ public sealed partial class OkxRecordedTests
         Assert.Null(OfflineVenue.Delegate<Func<MarketKey, Instrument?>>(f.Client, "Find")(_btc));
     }
 
+    [Fact]
+    public async Task Only_priced_OKX_fills_reserve_a_trade_or_bill()
+    {
+        using Fixture f = new();
+        await f.Client.Instruments.LoadAllAsync(default);
+        string valid = OkxPayloads.OrderFilled(f.Add().ClientOrderId.Value);
+        await f.Account(valid.Replace("\"fillPx\":\"100\"", "\"fillPx\":\"\"", StringComparison.Ordinal));
+        await f.Account(valid);
+        await f.Account(valid);
+
+        var fill = Assert.IsType<OrderFilled>(Assert.Single(f.Sink.AllOrderEvents));
+        Assert.Equal(100m, fill.LastPx.Value);
+        Assert.Equal(1m, fill.LastQty.Value);
+    }
+
+    [Fact]
+    public async Task Only_priced_OKX_fills_reserve_a_trade_or_bill_in_history()
+    {
+        using Fixture f = new();
+        await f.Client.Instruments.LoadAllAsync(default);
+        var row = new { instId = "BTC-USDT", ordId = Ord, billId = "11", tradeId = "42", side = "buy",
+            fillSz = "1", fillPx = "100", fee = "-0.08", feeCcy = "USDT", ts = "1700000000500" };
+        f.Reply = _ => OkxPayloads.Envelope(JsonSerializer.Serialize(new[]
+        {
+            row with { fillSz = "0" }, row with { fillPx = "0" }, row, row,
+        }));
+
+        var fill = Assert.Single(await f.Client.GenerateFillReportsAsync(_btc, null, null, null, default));
+
+        Assert.Equal(1m, fill.LastQty.Value);
+        Assert.Equal(100m, fill.LastPx.Value);
+    }
+
     private static string Page(bool fills, int first, int count) =>
         OkxPayloads.Envelope(JsonSerializer.Serialize(Enumerable.Range(first, count).Select(i => new
         {

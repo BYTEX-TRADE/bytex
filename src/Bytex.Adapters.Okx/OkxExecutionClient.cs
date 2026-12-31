@@ -417,8 +417,18 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         }
     }
 
+    private static bool TryFillTerms(JsonElement row, Instrument instrument, out Quantity quantity, out Price price)
+    {
+        decimal size = row.Dec("fillSz");
+        decimal px = row.Dec("fillPx");
+        quantity = size > 0m ? OkxVenue.FromVenueSize(instrument, size) : default;
+        price = px > 0m ? instrument.MakePrice(px) : default;
+        return quantity.Value > 0m && price.Value > 0m;
+    }
+
     private void HandleFill(JsonElement o, Order? order, StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId venueOrderId, Instrument instrument, UnixNanos ts)
     {
+        if (!TryFillTerms(o, instrument, out var filled, out var price)) { return; }
         string tradeId = o.Str("tradeId");
         lock (_gate)
         {
@@ -428,8 +438,6 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             }
         }
 
-        Quantity filled = OkxVenue.FromVenueSize(instrument, o.Dec("fillSz"));
-        Price price = instrument.MakePrice(o.Dec("fillPx"));
         LiquiditySide liquidity = o.Str("execType") == MakerExecType ? LiquiditySide.Maker : LiquiditySide.Taker;
 
         // The venue reports a fee as a NEGATIVE number when it charged one and a positive number when it paid a
@@ -1032,11 +1040,13 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         }
 
         List<FillReport> fills = [];
+        HashSet<string> bills = new(StringComparer.Ordinal);
         string path = NeedsHistory(start, end, 3) ? FillsPath + "-history" : FillsPath;
         await foreach (JsonElement x in ReportRows(path, query, "billId", ct).ConfigureAwait(false))
         {
             Instrument? instrument = FindByRaw(x.Str("instId"));
-            if (instrument is null)
+            if (instrument is null || !TryFillTerms(x, instrument, out var quantity, out var price)
+                || (x.Filled("billId") && !bills.Add(x.Str("billId"))))
             {
                 continue;
             }
@@ -1048,8 +1058,8 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 new VenueOrderId(x.Str("ordId")),
                 new TradeId(x.Str("tradeId")),
                 x.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
-                OkxVenue.FromVenueSize(instrument, x.Dec("fillSz")),
-                instrument.MakePrice(x.Dec("fillPx")),
+                quantity,
+                price,
 
                 // Negated, because this venue signs a fee it charged as negative and a rebate it paid as positive,
                 // and a commission is the other way round.
@@ -1152,7 +1162,8 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             {
                 count++;
                 cursor = item.Str(cursorField);
-                if (cursor.Length == 0 || seen.Add(cursor)) { yield return item; }
+                // Fill reports reserve a bill only after converting its price and quantity.
+                if (cursorField == "billId" || cursor.Length == 0 || seen.Add(cursor)) { yield return item; }
             }
             if (count < pageSize) { yield break; }
             if (cursor.Length == 0 || !cursors.Add(cursor))
