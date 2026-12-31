@@ -70,6 +70,11 @@ which is why both are opened at connect.
 The websocket keep-alive is the plain text `ping`, answered with plain text `pong` — not
 JSON.
 
+### Paper trading on live prices
+
+`examples/configs/sandbox-okx-ema-cross.json` pairs the public spot data client with
+the sandbox execution client, ready to run with `bytex run --config`. It needs no key.
+
 ### Demo trading
 
 The demo environment is the **same REST host** with the header
