@@ -30,7 +30,14 @@ public readonly record struct QuoteTick(
 {
     MarketKey? IData.MarketKey => MarketKey;
 
-    public Price Mid => new((Bid.Value + Ask.Value) / 2m, (byte)Math.Min(Math.Max(Bid.Precision, Ask.Precision) + 1, Price.MaxPrecision));
+    public Price Mid => new(Midpoint(Bid.Value, Ask.Value), (byte)Math.Min(Math.Max(Bid.Precision, Ask.Precision) + 1, Price.MaxPrecision));
+
+    internal static decimal Midpoint(decimal bid, decimal ask)
+    {
+        try { return (bid + ask) / 2m; }
+        // Only operands of the same sign can overflow the sum, so their difference fits.
+        catch (OverflowException) { return bid + (ask - bid) / 2m; }
+    }
 
     public decimal Spread => Ask.Value - Bid.Value;
 
@@ -53,7 +60,7 @@ public readonly record struct QuoteTick(
 
     private Quantity MidSize()
     {
-        decimal value = (BidSize.Value + AskSize.Value) / 2m;
+        decimal value = Midpoint(BidSize.Value, AskSize.Value);
         byte precision = Math.Max(BidSize.Precision, AskSize.Precision);
         if (precision < Quantity.MaxPrecision && decimal.Round(value, precision) != value)
         {

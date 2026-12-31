@@ -39,7 +39,7 @@ public sealed class OrderBook
 
     public decimal? Spread => BestBidPrice is { } bid && BestAskPrice is { } ask ? ask.Value - bid.Value : null;
 
-    public decimal? MidPrice => BestBidPrice is { } bid && BestAskPrice is { } ask ? (ask.Value + bid.Value) / 2m : null;
+    public decimal? MidPrice => BestBidPrice is { } bid && BestAskPrice is { } ask ? QuoteTick.Midpoint(bid.Value, ask.Value) : null;
 
     public int BidLevelCount => _bids.Count;
 
