@@ -188,7 +188,8 @@ public static class BybitHistory
             foreach (JsonElement r in list.EnumerateArray())
             {
                 if (r.Str("symbol") is { Length: > 0 } symbol && !string.Equals(symbol, query["symbol"], StringComparison.Ordinal)) { continue; }
-                long ms = long.Parse(r.Str("fundingRateTimestamp"), CultureInfo.InvariantCulture);
+                if (!long.TryParse(r.Str("fundingRateTimestamp"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long ms)
+                    || ms <= 0) { continue; }
                 oldest = Math.Min(oldest, ms);
                 if ((startMs.HasValue && ms < startMs.Value) || (until.HasValue && ms > until.Value) || !seen.Add(ms)) { continue; }
                 UnixNanos ts = UnixNanos.FromMilliseconds(ms);
