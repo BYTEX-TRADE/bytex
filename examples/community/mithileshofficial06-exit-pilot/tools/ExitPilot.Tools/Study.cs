@@ -26,17 +26,18 @@ internal sealed class Study
     private const long Before = 2 * Hour;
 
     private readonly Minutes _minutes;
-    private readonly Guide _guide;
+    private readonly Lazy<Guide> _guide;
     private readonly IReadOnlyList<(long Milliseconds, decimal Rate)> _funding;
 
     /// <param name="data">Folder with the downloaded files.</param>
     /// <param name="more">Files that are not in lists/downloads.csv.</param>
-    public Study(string data, IReadOnlyList<(string File, string Url, string Sha256)> more)
+    /// <param name="mainOnly">Only the days of the main run, so the sets guide and study are not needed.</param>
+    public Study(string data, IReadOnlyList<(string File, string Url, string Sha256)> more, bool mainOnly = false)
     {
         List<(string File, string Url, string Sha256)> files = [.. Downloads.Files("main"), .. Downloads.Files("study"), .. more];
         _minutes = new Minutes(data, files.Where(f => f.File.StartsWith("minute/", StringComparison.Ordinal)));
-        _guide = Guide.Load(data);
-        _funding = [.. Downloads.Files("guide").Concat(files).Where(f => f.File.StartsWith("funding/", StringComparison.Ordinal)).DistinctBy(f => f.File)
+        _guide = new Lazy<Guide>(() => Guide.Load(data));
+        _funding = [.. files.Concat(mainOnly ? [] : Downloads.Files("guide")).Where(f => f.File.StartsWith("funding/", StringComparison.Ordinal)).DistinctBy(f => f.File)
             .SelectMany(f => Prices.Funding(Path.Combine(data, f.File))).OrderBy(f => f.Item1)];
     }
 
@@ -47,7 +48,7 @@ internal sealed class Study
     public (decimal Share, decimal Cash) Cash(long asked, decimal queueDays, decimal? flat = null)
     {
         long decided = asked - (asked % Minute) - Before;
-        decimal share = flat ?? _guide.Share(decided, queueDays).Share;
+        decimal share = flat ?? _guide.Value.Share(decided, queueDays).Share;
         return (share, Math.Round(share * Eth * PriceBefore(decided), 2));
     }
 
@@ -108,7 +109,9 @@ internal sealed class Study
     /// <param name="payments">File with the payments.</param>
     /// <param name="line">File with the readings of the payout line.</param>
     /// <param name="cash">Money that backs the short.</param>
-    public Receipt One(IReadOnlyList<ExitEntry> exits, Payment payout, string payments, string line, decimal cash)
+    /// <param name="plain">A plain short: this share of its value goes to one exchange at once, and nothing after that. Null: the rules of ExitPilot.</param>
+    /// <param name="fails">When an exchange stops answering: the only one of the plain short, or one of the three of ExitPilot.</param>
+    public Receipt One(IReadOnlyList<ExitEntry> exits, Payment payout, string payments, string line, decimal cash, decimal? plain = null, long? fails = null)
     {
         ExitEntry exit = exits[0];
         string name = $"study-{exit.Validator.ToString(CultureInfo.InvariantCulture)}-{Guid.NewGuid():N}";
@@ -125,6 +128,21 @@ internal sealed class Study
             perpetuals.ForEach(engine.AddInstrument);
 
             long from = exit.Asked - (exit.Asked % Hour) - (3 * Hour);
+
+            // The plain short uses the first exchange. The two others are out of order from the start.
+            Dictionary<string, string> Exchange(string venue)
+            {
+                Dictionary<string, string> settings = new() { ["desk"] = name };
+                long? end = plain is not null && venue != Markets.Exchanges[0] ? from : venue == Markets.Exchanges[0] ? fails : null;
+                if (end is { } time)
+                {
+                    settings["account"] = venue;
+                    settings["fails"] = Lists.Utc(time).Replace(' ', 'T') + "Z";
+                }
+
+                return settings;
+            }
+
             long to = payout.Time + (4 * Hour);
             IReadOnlyList<Candle> wallet = _minutes.Between("spot", from, to);
             IReadOnlyList<Candle> exchange = _minutes.Between("perp", from, to);
@@ -150,7 +168,7 @@ internal sealed class Study
                     AccountType = AccountType.Margin,
                     DefaultLeverage = 20m,
                     StartingBalances = [new Money(0m, Currencies.USDT)],
-                    Modules = [plugin.Create(TransferDesk.ModuleName, new Dictionary<string, string> { ["desk"] = name })],
+                    Modules = [plugin.Create(TransferDesk.ModuleName, Exchange(venue))],
                 });
             }
 
@@ -174,14 +192,15 @@ internal sealed class Study
                     (IData)new FundingRateUpdate(perpetual.Id, f.Rate, null, UnixNanos.FromMilliseconds(f.Milliseconds), UnixNanos.FromMilliseconds(f.Milliseconds))));
             }
 
-            ExitPilotStrategy strategy = new(new ExitPilotConfig
+            ExitPilotConfig config = new()
             {
                 StrategyId = new StrategyId("ExitPilot-001"),
                 Desk = name,
                 Exits = list,
                 PayoutLine = line,
                 Cash = cash,
-            });
+            };
+            ExitPilotStrategy strategy = new(plain is { } deposit ? config with { Deposit = deposit, LowDeposit = 0m, HighDeposit = decimal.MaxValue / 1_000_000_000m } : config);
             engine.AddStrategy(strategy);
             engine.Run();
             return engine.GetResult().FaultedStrategies.Count == 0

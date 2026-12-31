@@ -68,7 +68,22 @@ internal sealed class Check
         Console.WriteLine(_problems.Count == 0
             ? string.Create(CultureInfo.InvariantCulture, $"{name}: {receipts.Count} receipts and {_compared} amounts match Bytex's files to the cent. The accounts went from {start:N2} to {end:N2} USDT, exactly the sum of all receipts{(_unclaimed == 0m ? string.Empty : $" less {_unclaimed:N2} without a receipt")}.")
             : $"{name}: {_problems.Count} differences.");
+        Summary(receipts);
         return _problems.Count == 0 ? 0 : 1;
+    }
+
+    private static void Summary(List<Row> receipts)
+    {
+        List<Row> done = [.. receipts.Where(r => r["sold_utc"].Length > 0)];
+        if (done.Count == 0)
+        {
+            return;
+        }
+
+        List<decimal> percent = [.. done.Select(r => Lists.Number(r["difference_percent"]))];
+        double wait = done.Average(r => (Configs.Seconds(r["paid_utc"]) - Configs.Seconds(r["asked_utc"])) / 86_400.0);
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"Within 1% of the promise: {percent.Count(p => Math.Abs(p) <= 1m)} of {done.Count}, from {percent.Min():+0.00;-0.00}% to {percent.Max():+0.00;-0.00}%. Protected to the end: {done.Count(r => r["protection"] == Receipt.Kept)}. Average wait: {wait:0.0} days. Lost on a failed exchange: {done.Sum(r => Lists.Number(r["lost_on_failed_exchange"])):N2} USDT."));
     }
 
     private static int Compare(string config, string other)
