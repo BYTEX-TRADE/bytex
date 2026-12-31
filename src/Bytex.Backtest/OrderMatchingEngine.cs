@@ -1434,7 +1434,8 @@ internal sealed class OrderMatchingEngine
         }
         if (maker && order.DisplayQuantity is { } display)
         {
-            target = Math.Min(target, _displayLeft.GetValueOrDefault(order.ClientOrderId, display.Value));
+            // Quote conversion recalculates the full target at each level. Only this walk is display-limited.
+            capacity = Math.Min(capacity, _displayLeft.GetValueOrDefault(order.ClientOrderId, display.Value));
         }
         List<(decimal Price, decimal Size)> plan = new();
         foreach ((decimal price, decimal size) in Reachable(order, limit))
