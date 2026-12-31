@@ -67,6 +67,30 @@ public class SamplingMethodTests
     }
 
     [Fact]
+    public void Session_offset_provider_bars_cannot_displace_ticks_on_a_different_grid()
+    {
+        TestClock clock = new(At(600, 0));
+        List<Bar> bars = [];
+        TimeBarAggregator time = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/hour/2/last"), bars.Add, clock);
+        var hourly = Type("bx-sampling:v2/hour/1/last") with { Source = CandleOrigin.Provider };
+        time.Start();
+        // The venue closes at 10:30 and 11:30. Neither hourly candle can end the 10:00-12:00 window.
+        foreach (int minute in new[] { 630, 690 })
+        {
+            UnixNanos close = At(minute, 0);
+            clock.AdvanceAndRun(close);
+            Price p = Price.Parse("95.00");
+            time.HandleBar(new Bar(hourly, p, p, p, p, Quantity.Parse("20"), close, close));
+            clock.AdvanceAndRun(At(minute + 1, 0));
+            time.HandleTradeTick(Trade(minute == 630 ? "100" : "102", "2", clock.Timestamp, minute));
+        }
+        clock.AdvanceAndRun(At(720, 0));
+
+        AssertBar(Assert.Single(bars), "100.00", "102.00", "100.00", "102.00", "4.000", At(720, 0));
+        Assert.Equal(0, time.Incomplete);
+    }
+
+    [Fact]
     public void Provider_close_after_the_timer_finishes_its_own_window()
     {
         TestClock clock = new(At(0, 0));
