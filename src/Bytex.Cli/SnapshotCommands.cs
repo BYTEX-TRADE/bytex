@@ -56,10 +56,26 @@ internal static class SnapshotCommands
             string key = result.GetValue(series)!;
             var candle = result.GetValue(legacy) ? LegacyIdentityReader.ReadCandle(key) : CandleSeries.Parse(key);
             int size = result.GetValue(limit);
-            if (size is < 1 or > 2_000_000) { throw new ArgumentOutOfRangeException(nameof(limit)); }
+            if (size is < 1 or > 2_000_000)
+            {
+                Console.Error.WriteLine(string.Create(CultureInfo.InvariantCulture, $"--limit must be between 1 and {2_000_000}, got {size}."));
+                return 1;
+            }
+
             bool stats = result.GetValue(summary);
-            var from = ParseTime(result.GetValue(start));
-            var to = ParseTime(result.GetValue(end));
+            string? startText = result.GetValue(start);
+            if (!TryParseTime(startText, out UnixNanos? from))
+            {
+                Console.Error.WriteLine($"Invalid --start timestamp '{startText}'.");
+                return 1;
+            }
+
+            string? endText = result.GetValue(end);
+            if (!TryParseTime(endText, out UnixNanos? to))
+            {
+                Console.Error.WriteLine($"Invalid --end timestamp '{endText}'.");
+                return 1;
+            }
             if (from?.Value > to?.Value) { throw new ArgumentException("Invalid period."); }
             bool earliest = from.HasValue && !to.HasValue;
             Queue<Candle> rows = new();
@@ -101,8 +117,23 @@ internal static class SnapshotCommands
     private sealed record Candle(DateTimeOffset At, decimal Open, decimal High, decimal Low, decimal Close, decimal Volume);
     private sealed record Span(DateTimeOffset Start, DateTimeOffset End);
 
-    private static UnixNanos? ParseTime(string? text) => text is null ? null : UnixNanos.FromDateTimeOffset(
-        DateTimeOffset.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal));
+    private static bool TryParseTime(string? text, out UnixNanos? value)
+    {
+        if (text is null)
+        {
+            value = null;
+            return true;
+        }
+
+        if (!DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTimeOffset parsed))
+        {
+            value = null;
+            return false;
+        }
+
+        value = UnixNanos.FromDateTimeOffset(parsed);
+        return true;
+    }
 
     private static MarketArchive Open(string path, string revision)
     {

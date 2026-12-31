@@ -113,4 +113,36 @@ public sealed partial class SnapshotCommandTests
         Assert.NotEqual(0, damaged.ExitCode);
         Assert.True(string.IsNullOrWhiteSpace(damaged.StdOut), damaged.AllOutput);
     }
+
+    [Theory]
+    [InlineData("--start", "not-a-timestamp")]
+    [InlineData("--end", "not-a-timestamp")]
+    public async Task Bars_with_invalid_timestamp_reports_clean_error_without_stack_trace(string option, string value)
+    {
+        using TempDirectory temp = new();
+        var (snapshot, revision) = await PinAsync(temp);
+
+        CliResult result = await CliRunner.RunAsync(["catalog", "bars", "--path", snapshot, "--revision", revision, "--series", Series, option, value]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.True(string.IsNullOrWhiteSpace(result.StdOut), result.StdOut);
+        Assert.Contains($"Invalid {option} timestamp", result.StdErr, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled exception", result.StdErr, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    public async Task Bars_with_non_positive_limit_reports_clean_error_without_stack_trace(string value)
+    {
+        using TempDirectory temp = new();
+        var (snapshot, revision) = await PinAsync(temp);
+
+        CliResult result = await CliRunner.RunAsync(["catalog", "bars", "--path", snapshot, "--revision", revision, "--series", Series, "--limit", value]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.True(string.IsNullOrWhiteSpace(result.StdOut), result.StdOut);
+        Assert.Contains("--limit must be between", result.StdErr, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled exception", result.StdErr, StringComparison.OrdinalIgnoreCase);
+    }
 }
