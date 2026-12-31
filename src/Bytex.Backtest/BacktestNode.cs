@@ -808,7 +808,10 @@ public sealed partial class BacktestNode
     {
         ArgumentNullException.ThrowIfNull(run);
         ValidateWindow(run);
-        return await BuildEngineAsync(run, OpenCatalogs(run.Data), ct).ConfigureAwait(false);
+
+        // Only RunAsync feeds an engine chunk by chunk. An engine handed to the caller has nobody to feed it, so it is
+        // loaded whole, as a run without a chunk size would be.
+        return await BuildEngineAsync(run with { ChunkSize = null }, OpenCatalogs(run.Data), ct).ConfigureAwait(false);
     }
 
     private static void ValidateOutput(string? outputDirectory, string name)

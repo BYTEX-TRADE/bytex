@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Backtesting
+
+- `BacktestNode.BuildEngineAsync` loads the data of a run that sets `ChunkSize`. It used to hand back an engine with none, which `Run` then refused.
+
 ## [1.0.3]
 
 ### Node control on macOS
