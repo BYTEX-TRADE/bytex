@@ -290,6 +290,32 @@ public class RuntimeModuleTests
     }
 
     [Fact]
+    public void LateTickHistoryCannotInitializeIndicatorsWithOlderObservations()
+    {
+        Fixture f = new();
+        var module = f.Running();
+        CountingIndicator quotes = new("quotes", initializedAfter: 2);
+        CountingIndicator trades = new("trades", initializedAfter: 2);
+        module.DoRegisterForQuotes(TestIds.BtcUsdt, quotes);
+        module.DoRegisterForTrades(TestIds.BtcUsdt, trades);
+        var now = TestOrders.T0 + TimeSpan.FromSeconds(2);
+        module.HandleQuoteTick(Quote() with { EventTime = now, CreatedTime = now });
+        module.HandleTradeTick(Trade() with { EventTime = now, CreatedTime = now, TradeId = new TradeId("T-2") });
+
+        module.HandleDataResponse(new DataResponse(Guid.NewGuid(), new ClientId("BINANCE"), TestIds.Binance,
+            typeof(TradeTick), [Trade()], now, module.RuntimeModuleId));
+        module.HandleDataResponse(new DataResponse(Guid.NewGuid(), new ClientId("BINANCE"), TestIds.Binance,
+            typeof(QuoteTick), [Quote()], now, module.RuntimeModuleId));
+
+        Assert.Equal(2, module.Calls.Count(call => call == "OnHistoricalData"));
+        Assert.False(module.AllIndicatorsInitialized);
+        Assert.Equal((1, 1), (quotes.Count, trades.Count));
+        module.HandleTradeTick(Trade() with { EventTime = now, CreatedTime = now, TradeId = new TradeId("T-3") });
+        module.HandleQuoteTick(Quote() with { EventTime = now, CreatedTime = now, Bid = Price.Parse("49991") });
+        Assert.True(module.AllIndicatorsInitialized);
+    }
+
+    [Fact]
     public void Request_is_sent_with_the_runtimeModule_as_requester_and_completes_through_the_response_topic()
     {
         Fixture f = new();

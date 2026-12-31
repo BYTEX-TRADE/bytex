@@ -32,6 +32,8 @@ public abstract class RuntimeModule : Component
     private readonly List<(string Topic, Action<object> Handler, ClientId? Client, SubscribeCommand? Stream)> _subscriptions = new();
     private readonly Dictionary<MarketKey, List<IIndicator>> _quoteIndicators = new();
     private readonly Dictionary<MarketKey, List<IIndicator>> _tradeIndicators = new();
+    private readonly Dictionary<MarketKey, UnixNanos> _quoteIndicatorTimes = new();
+    private readonly Dictionary<MarketKey, UnixNanos> _tradeIndicatorTimes = new();
     private readonly Dictionary<CandleSeries, List<IIndicator>> _barIndicators = new();
     private readonly Dictionary<CandleSeries, IndicatorWindow> _indicatorWindows = new();
 
@@ -126,6 +128,8 @@ public abstract class RuntimeModule : Component
         _pendingRequests.Clear();
         _startupResponses.Clear();
         _indicatorWindows.Clear();
+        _quoteIndicatorTimes.Clear();
+        _tradeIndicatorTimes.Clear();
 
         foreach (IIndicator indicator in _indicators)
         {
@@ -315,7 +319,8 @@ public abstract class RuntimeModule : Component
 
     public void HandleQuoteTick(QuoteTick tick) => Guarded(() =>
     {
-        if (_quoteIndicators.TryGetValue(tick.MarketKey, out List<IIndicator>? indicators))
+        if (_quoteIndicators.TryGetValue(tick.MarketKey, out List<IIndicator>? indicators)
+            && AdvanceTickTime(_quoteIndicatorTimes, tick.MarketKey, tick.EventTime))
         {
             foreach (IIndicator indicator in indicators)
             {
@@ -328,7 +333,8 @@ public abstract class RuntimeModule : Component
 
     public void HandleTradeTick(TradeTick tick) => Guarded(() =>
     {
-        if (_tradeIndicators.TryGetValue(tick.MarketKey, out List<IIndicator>? indicators))
+        if (_tradeIndicators.TryGetValue(tick.MarketKey, out List<IIndicator>? indicators)
+            && AdvanceTickTime(_tradeIndicatorTimes, tick.MarketKey, tick.EventTime))
         {
             foreach (IIndicator indicator in indicators)
             {
@@ -412,6 +418,14 @@ public abstract class RuntimeModule : Component
         }
     }
 
+    private static bool AdvanceTickTime(Dictionary<MarketKey, UnixNanos> times, MarketKey market, UnixNanos time)
+    {
+        // Several distinct trades or quotes can share one exchange timestamp.
+        if (times.TryGetValue(market, out var last) && time < last) { return false; }
+        times[market] = time;
+        return true;
+    }
+
     private void UpdateBarIndicators(Bar bar, int? historyOccurrence)
     {
         if (bar.IsRevision || !_barIndicators.TryGetValue(bar.CandleSeries, out var indicators)) { return; }
@@ -451,14 +465,16 @@ public abstract class RuntimeModule : Component
                     int count = occurrences[bar] = occurrences.GetValueOrDefault(bar) + 1;
                     UpdateBarIndicators(bar, count);
                     break;
-                case QuoteTick quote when _quoteIndicators.TryGetValue(quote.MarketKey, out List<IIndicator>? qi):
+                case QuoteTick quote when _quoteIndicators.TryGetValue(quote.MarketKey, out List<IIndicator>? qi)
+                    && AdvanceTickTime(_quoteIndicatorTimes, quote.MarketKey, quote.EventTime):
                     foreach (IIndicator indicator in qi)
                     {
                         indicator.Update(quote);
                     }
 
                     break;
-                case TradeTick trade when _tradeIndicators.TryGetValue(trade.MarketKey, out List<IIndicator>? ti):
+                case TradeTick trade when _tradeIndicators.TryGetValue(trade.MarketKey, out List<IIndicator>? ti)
+                    && AdvanceTickTime(_tradeIndicatorTimes, trade.MarketKey, trade.EventTime):
                     foreach (IIndicator indicator in ti)
                     {
                         indicator.Update(trade);
