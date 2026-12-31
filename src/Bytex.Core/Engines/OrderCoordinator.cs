@@ -1183,6 +1183,13 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         {
             children.AddRange(scheduled.OrderList.Orders.Where(o => o.ParentOrderId == entry.ClientOrderId));
         }
+        else if (entry.Status != OrderStatus.Denied &&
+            _cache.OrdersForExecSpawn(entry.ClientOrderId).All(slice => slice.FilledQuantity.IsZero))
+        {
+            // Nothing was bought, so nothing was released: these are exits whose hold a restart dropped. A denied
+            // list reports its own legs, and exits sent after a fill stay Initialized until the venue answers.
+            children.AddRange(RestoredScheduledExits(entry));
+        }
 
         foreach (Order child in children.Where(o => o.Status == OrderStatus.Initialized))
         {
@@ -1190,6 +1197,27 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 null, null, Guid.NewGuid(), ts, Clock.Timestamp));
         }
     }
+
+    private void ReleaseScheduledExit(Order exit, Position position, ClientId? clientId, bool openingSplit)
+    {
+        if (openingSplit && exit.IsReduceOnly && !exit.IsQuoteQuantity)
+        {
+            exit.TrimQuantity(position.Quantity);
+        }
+
+        RecheckRelease(new SubmitOrder(exit.ModuleHostId, exit.StrategyId, exit, position.Id,
+            exit.OrderScheduleId, clientId, Guid.NewGuid(), Clock.Timestamp));
+    }
+
+    private IReadOnlyList<Order> RestoredScheduledExits(Order entry) =>
+        entry is { Contingency: ContingencyType.Oto, OrderScheduleId: not null, OrderListId: { } id } &&
+        _cache.OrderList(id) is { } list
+            ? [.. list.Orders.Where(o => o.ParentOrderId == entry.ClientOrderId && o.Status == OrderStatus.Initialized)]
+            : [];
+
+    private bool IsFirstSliceFill(Order slice, ClientOrderId root, OrderFilled fill) =>
+        slice.FilledQuantity == fill.LastQty &&
+        _cache.OrdersForExecSpawn(root).All(other => other.ClientOrderId == slice.ClientOrderId || other.FilledQuantity.IsZero);
 
     private void HandleFill(Order order, OrderFilled fill)
     {
@@ -1348,14 +1376,19 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             {
                 if (exit.ParentOrderId == root && exit.Status == OrderStatus.Initialized)
                 {
-                    if (openingSplit && exit.IsReduceOnly && !exit.IsQuoteQuantity)
-                    {
-                        exit.TrimQuantity(position.Quantity);
-                    }
-
-                    RecheckRelease(new SubmitOrder(exit.ModuleHostId, exit.StrategyId, exit, position.Id,
-                        exit.OrderScheduleId, scheduled.ClientId, Guid.NewGuid(), Clock.Timestamp));
+                    ReleaseScheduledExit(exit, position, scheduled.ClientId, openingSplit);
                 }
+            }
+        }
+        else if (order.ExecSpawnId == root && (openingSplit || IsFirstSliceFill(order, root, fill)) && _cache.Order(root) is { } worked &&
+            RestoredScheduledExits(worked) is { Count: > 0 } restoredExits)
+        {
+            // A restart drops the in-memory hold. The parent instruction never fills itself, so its first
+            // slice fill has to find the exits in the cached list.
+            ClientId? clientId = AccountClient(position.AccountId, order.MarketKey.Venue)?.ClientId;
+            foreach (Order exit in restoredExits)
+            {
+                ReleaseScheduledExit(exit, position, clientId, openingSplit);
             }
         }
         else if (firstEntryFill)
