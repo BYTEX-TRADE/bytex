@@ -1022,7 +1022,7 @@ public sealed class TradingNode : IAsyncDisposable
     }
 
     /// <summary>
-    /// What every runtimeModule and strategy knows, read on the tradingRuntime loop because that is the only thread allowed to ask
+    /// What every runtimeModule, order schedule and strategy knows, read on the tradingRuntime loop because that is the only thread allowed to ask
     /// them. Writing it is the caller's business and happens off the loop: a node must not stall because a disk is
     /// slow, which is the rule the journal already follows.
     /// </summary>
@@ -1030,7 +1030,7 @@ public sealed class TradingNode : IAsyncDisposable
     {
         List<(RuntimeModuleId, IDictionary<string, byte[]>)> collected = [];
         if (!_config.TradingRuntime.SaveState) { return collected; }
-        foreach (RuntimeModule runtimeModule in _tradingRuntime.ModuleHost.Strategies.Cast<RuntimeModule>().Concat(_tradingRuntime.ModuleHost.RuntimeModules))
+        foreach (RuntimeModule runtimeModule in _tradingRuntime.ModuleHost.AllComponents)
         {
             // A newly registered strategy has not loaded its stored checkpoint yet.
             if (runtimeModule.State == ComponentState.Ready) { continue; }
@@ -1139,7 +1139,7 @@ public sealed class TradingNode : IAsyncDisposable
     private void RestoreSavedState()
     {
         RestoreClock();
-        foreach (RuntimeModule runtimeModule in _tradingRuntime.ModuleHost.Strategies.Cast<RuntimeModule>().Concat(_tradingRuntime.ModuleHost.RuntimeModules))
+        foreach (RuntimeModule runtimeModule in _tradingRuntime.ModuleHost.AllComponents)
         {
             if (_store!.LoadState(runtimeModule.RuntimeModuleId) is not { } state)
             {
