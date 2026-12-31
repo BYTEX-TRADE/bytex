@@ -1563,6 +1563,13 @@ internal static class ActionNodes
                 return;
             }
 
+            // A market entry bounded by a share of each bar's volume may still be filling, and would reopen what this closes.
+            foreach (Order entry in Services.Cache.Orders(marketKey: instrument.Id, strategyId: Services.StrategyId)
+                .Where(o => o.Type == OrderType.Market && !o.IsReduceOnly && o.Side != side && !o.IsClosed && o.Status != OrderStatus.PendingCancel).ToArray())
+            {
+                Services.CancelOrder(entry);
+            }
+
             MarketOrder order = Services.OrderFactory.Market(instrument.Id, side, quantity, reduceOnly: true, tags: ["exit:close", "node:" + NodeId]);
             // Track before submitting: with zero latency the simulated venue fills synchronously.
             _order.Track(order, ctx.Index);
