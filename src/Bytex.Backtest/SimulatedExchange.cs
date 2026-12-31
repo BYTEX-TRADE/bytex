@@ -214,9 +214,9 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         }
 
         _services = services;
-        // Configurations can be shared across runs. Each venue owns its random stream.
+        // Config exposes this venue's stream. Resetting the supplied model cannot rewind a running venue.
         _fillModel = config.FillModel?.ForVenue() ?? new FillModel();
-        _config = config.FillModel is null || config.FillModel == _fillModel ? config : config with { FillModel = _fillModel };
+        _config = config.FillModel is null ? config : config with { FillModel = _fillModel };
         _feeModel = config.FeeModel ?? new MakerTakerFeeModel();
         _latency = config.LatencyModel ?? LatencyModel.Zero;
         _log = services.Logging.CreateLogger<SimulatedExchange>();
