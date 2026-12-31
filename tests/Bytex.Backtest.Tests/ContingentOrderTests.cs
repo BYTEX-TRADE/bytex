@@ -300,4 +300,137 @@ public sealed class ContingentOrderTests
         Assert.Equal(stopLoss.VenueOrderId, Assert.Single(atVenue, r => r.ClientOrderId == stopLoss.ClientOrderId).VenueOrderId);
         Assert.Equal(takeProfit.VenueOrderId, Assert.Single(atVenue, r => r.ClientOrderId == takeProfit.ClientOrderId).VenueOrderId);
     }
+
+    [Fact]
+    public void Amending_a_bracket_entry_up_resizes_parked_reduce_only_exits_to_match()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            FeeModel = new FixedFeeModel(Bytex.Core.Model.Primitives.Money.Zero(Bytex.Core.Model.Primitives.Currencies.USDT)),
+        });
+        OrderList? bracket = null;
+        sim.Quote(1000, 100.0m, 100.1m, size: 10m)
+            .At(1200, s => bracket = s.SubmitList(s.Orders.BracketOrder(
+                sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(95.0m), sim.Px(110.0m),
+                entryPrice: sim.Px(99.0m), entryType: OrderType.Limit)))
+            .At(1400, s => s.Modify(bracket!.First, quantity: sim.Qty(5m)))
+            .Quote(2000, 98.9m, 99.0m, size: 10m)
+            .Quote(3000, 110.1m, 110.2m, size: 10m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, bracket!.First.Status);
+        Assert.Equal(sim.Qty(5m), bracket.First.FilledQuantity);
+        Assert.Equal(sim.Qty(5m), bracket.Orders[1].Quantity);
+        Assert.Equal(OrderStatus.Canceled, bracket.Orders[1].Status);
+        Assert.Equal(OrderStatus.Filled, bracket.Orders[2].Status);
+        Assert.Equal(sim.Qty(5m), bracket.Orders[2].FilledQuantity);
+        Assert.Equal(0m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+    }
+
+    [Fact]
+    public void Amending_a_bracket_entry_up_after_partial_fill_still_protects_the_full_position()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            FeeModel = new FixedFeeModel(Bytex.Core.Model.Primitives.Money.Zero(Bytex.Core.Model.Primitives.Currencies.USDT)),
+        });
+        OrderList? bracket = null;
+        sim.Quote(1000, 100.0m, 100.1m, size: 10m)
+            .At(1200, s => bracket = s.SubmitList(s.Orders.BracketOrder(
+                sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(95.0m), sim.Px(110.0m),
+                entryPrice: sim.Px(99.0m), entryType: OrderType.Limit)))
+            .Quote(2000, 98.9m, 99.0m, size: 1m)
+            .At(2200, s => s.Modify(bracket!.First, quantity: sim.Qty(5m)))
+            .Quote(2500, 98.9m, 99.0m, size: 10m)
+            .Quote(3000, 94.0m, 94.1m, size: 10m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, bracket!.First.Status);
+        Assert.Equal(sim.Qty(5m), bracket.First.FilledQuantity);
+        Assert.Equal(OrderStatus.Filled, bracket.Orders[1].Status);
+        Assert.Equal(sim.Qty(5m), bracket.Orders[1].FilledQuantity);
+        Assert.Equal(OrderStatus.Canceled, bracket.Orders[2].Status);
+        Assert.Equal(0m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+    }
+
+    [Fact]
+    public void Amending_a_bracket_entry_up_then_partially_filling_and_canceling_protects_the_filled_size()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            FeeModel = new FixedFeeModel(Bytex.Core.Model.Primitives.Money.Zero(Bytex.Core.Model.Primitives.Currencies.USDT)),
+        });
+        OrderList? bracket = null;
+        sim.Quote(1000, 100.0m, 100.1m, size: 10m)
+            .At(1200, s => bracket = s.SubmitList(s.Orders.BracketOrder(
+                sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(95.0m), sim.Px(110.0m),
+                entryPrice: sim.Px(99.0m), entryType: OrderType.Limit)))
+            .At(1400, s => s.Modify(bracket!.First, quantity: sim.Qty(5m)))
+            .Quote(2000, 98.9m, 99.0m, size: 3m)
+            .At(2200, s => s.Cancel(bracket!.First))
+            .Quote(3000, 94.0m, 94.1m, size: 10m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Canceled, bracket!.First.Status);
+        Assert.Equal(sim.Qty(3m), bracket.First.FilledQuantity);
+        Assert.Equal(OrderStatus.Filled, bracket.Orders[1].Status);
+        Assert.Equal(sim.Qty(3m), bracket.Orders[1].FilledQuantity);
+        Assert.Equal(OrderStatus.Canceled, bracket.Orders[2].Status);
+        Assert.Equal(0m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+    }
+
+    [Fact]
+    public void Amending_an_oto_entry_up_leaves_smaller_scale_out_children_unchanged()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            FeeModel = new FixedFeeModel(Bytex.Core.Model.Primitives.Money.Zero(Bytex.Core.Model.Primitives.Currencies.USDT)),
+        });
+        OrderList? list = null;
+        sim.Quote(1000, 100.0m, 100.1m, size: 20m)
+            .At(1200, s =>
+            {
+                var entryId = s.Orders.GenerateClientOrderId();
+                var tp1Id = s.Orders.GenerateClientOrderId();
+                var tp2Id = s.Orders.GenerateClientOrderId();
+                var listId = s.Orders.GenerateOrderListId();
+                var entry = LimitOrder.Create(new OrderParams
+                {
+                    ModuleHostId = s.ModuleHostId,
+                    StrategyId = s.StrategyId,
+                    MarketKey = sim.Id,
+                    ClientOrderId = entryId,
+                    Side = OrderSide.Buy,
+                    Quantity = sim.Qty(4m),
+                    Contingency = ContingencyType.Oto,
+                    OrderListId = listId,
+                    LinkedOrderIds = [tp1Id, tp2Id],
+                    InitId = Guid.NewGuid(),
+                    CreatedTime = s.Now,
+                }, sim.Px(99.0m));
+                LimitOrder Exit(Bytex.Core.Model.Identifiers.ClientOrderId id, decimal px) => LimitOrder.Create(new OrderParams
+                {
+                    ModuleHostId = s.ModuleHostId,
+                    StrategyId = s.StrategyId,
+                    MarketKey = sim.Id,
+                    ClientOrderId = id,
+                    Side = OrderSide.Sell,
+                    Quantity = sim.Qty(2m),
+                    ReduceOnly = true,
+                    Contingency = ContingencyType.None,
+                    OrderListId = listId,
+                    ParentOrderId = entryId,
+                    InitId = Guid.NewGuid(),
+                    CreatedTime = s.Now,
+                }, sim.Px(px));
+                list = s.SubmitList(new OrderList(listId, [entry, Exit(tp1Id, 105.0m), Exit(tp2Id, 110.0m)]));
+            })
+            .At(1400, s => s.Modify(list!.First, quantity: sim.Qty(6m)))
+            .Quote(2000, 98.9m, 99.0m, size: 20m)
+            .Run();
+
+        Assert.Equal(sim.Qty(6m), list!.First.FilledQuantity);
+        Assert.Equal(sim.Qty(2m), list.Orders[1].Quantity);
+        Assert.Equal(sim.Qty(2m), list.Orders[2].Quantity);
+    }
 }
