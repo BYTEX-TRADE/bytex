@@ -1,0 +1,1 @@
+{"id":"bx-market:v2/SIM/BTCUSDT","kind":"CurrencyPair","rawSymbol":"BTCUSDT","assetClass":"Crypto","instrumentClass":"Spot","baseCurrency":"BTC","quoteCurrency":"USDT","pricePrecision":2,"sizePrecision":5,"priceIncrement":"0.01","sizeIncrement":"0.00001","minNotional":"10 USDT","makerFee":"0.001","takerFee":"0.001"}

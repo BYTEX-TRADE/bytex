@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "wrvnnull-cloud-shelf-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Cloud Shelf Pullback",
+      "payload": {
+        "documentPath": "./strategy.json",
+        "strategyId": "wrvnnull-cloud-shelf-pullback"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
