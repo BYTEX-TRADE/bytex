@@ -549,6 +549,12 @@ public sealed class TardisDataClient : DataClientBase
         string normalized = instrument.RawSymbol.Value.ToUpperInvariant().Replace('/', '-').Replace(':', '-');
         var through = end ?? Clock.Timestamp;
         if (start > through) { yield break; }
+        if (normalized is "SPOT" or "FUTURES" or "OPTIONS" or "PERPETUALS" or "COMBOS")
+        {
+            throw new InvalidOperationException(
+                $"Tardis {normalized} combines multiple instruments. Request a single symbol for {instrument.Id}.");
+        }
+
         DateOnly last = DateOnly.FromDateTime(through.ToDateTimeUtc());
         DateOnly first = start is { } from ? DateOnly.FromDateTime(from.ToDateTimeUtc()) : last.AddDays(-1);
         for (DateOnly day = first; day <= last; day = day.AddDays(1))

@@ -382,6 +382,34 @@ public sealed partial class TardisDataClientTests : IDisposable
     }
 
     [Theory]
+    [InlineData("PERPETUALS")]
+    [InlineData("futures")]
+    [InlineData("SPOT")]
+    [InlineData("OPTIONS")]
+    [InlineData("COMBOS")]
+    public async Task Grouped_archives_cannot_be_imported_as_a_single_market(string group)
+    {
+        const string rows = """
+            exchange,symbol,timestamp,local_timestamp,id,side,price,amount
+            binance-futures,BTCUSDT,1585699200245000,1585699200355684,100,buy,6409.87,0.5
+            binance-futures,ETHUSDT,1585699200490000,1585699200597389,101,sell,133.12,1
+            """;
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(rows)));
+        using TestTradingRuntime runtime = new();
+        runtime.TradingRuntime.Cache.AddInstrument(Perpetual(group));
+        TardisDataClient client = new(new ClientId("TARDIS"),
+            new TardisDataClientConfig { ApiKey = "test-key", BaseUrl = server.HttpBase + "/v1" }, runtime.Services);
+
+        try
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                client.LoadTradesAsync(_perpId, _dayStart, _dayStart.Add(TimeSpan.FromSeconds(1)), null, default));
+            Assert.Empty(server.Requests);
+        }
+        finally { client.Dispose(); }
+    }
+
+    [Theory]
     [InlineData("kraken", "BTC/USD", "XBT-USD", "BTC-USD")]
     [InlineData("kraken", "DOGE:USD", "XDG-USD", "DOGE-USD")]
     [InlineData("kraken", "ETH/BTC", "ETH-XBT", "ETH-BTC")]
