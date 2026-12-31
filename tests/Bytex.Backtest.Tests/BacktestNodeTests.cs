@@ -286,6 +286,28 @@ public sealed class BacktestNodeTests : IDisposable
     }
 
     [Fact]
+    public async Task An_engine_built_from_a_chunked_run_is_handed_over_with_its_data()
+    {
+        // Chunking is how RunAsync feeds an engine. A caller who drives the engine has no such feed, so the chunk size
+        // cannot leave the engine empty.
+        MarketArchive catalog = new(CatalogPath);
+        await catalog.WriteInstrumentsAsync([_spot]);
+        await catalog.WriteQuoteTicksAsync([Scripted.Quote(_spot, 1000, 100.00m, 100.10m), Scripted.Quote(_spot, 2000, 101.00m, 101.10m)]);
+        BacktestRunConfig run = new()
+        {
+            Engine = new BacktestEngineConfig { RunId = "chunked-build" },
+            Venues = [new BacktestVenueConfig { Venue = "SIM", StartingBalances = ["10000 USDT"] }],
+            Data = [new BacktestDataConfig { CatalogPath = CatalogPath, DataKind = "quotes", MarketKey = _spot.Id }],
+            ChunkSize = 1,
+        };
+
+        using BacktestEngine engine = await new BacktestNode().BuildEngineAsync(run);
+        engine.Run();
+
+        Assert.Equal(2, engine.Data.Count);
+    }
+
+    [Fact]
     public async Task Instrument_missing_from_every_catalog_is_reported_before_anything_runs()
     {
         MarketArchive catalog = new(CatalogPath);

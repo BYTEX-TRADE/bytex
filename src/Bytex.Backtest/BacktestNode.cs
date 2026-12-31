@@ -803,12 +803,17 @@ public sealed partial class BacktestNode
 
     /// <summary>
     /// Builds a configured engine without running it, for callers that want to inspect or drive it manually.
+    /// <see cref="BacktestRunConfig.ChunkSize"/> does not apply here: only <c>RunAsync</c> feeds an engine in chunks,
+    /// so the whole range of every data config is loaded.
     /// </summary>
     public async Task<BacktestEngine> BuildEngineAsync(BacktestRunConfig run, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(run);
         ValidateWindow(run);
-        return await BuildEngineAsync(run, OpenCatalogs(run.Data), ct).ConfigureAwait(false);
+
+        // Only RunAsync feeds an engine chunk by chunk. An engine handed to the caller has nobody to feed it, so it is
+        // loaded whole, as a run without a chunk size would be.
+        return await BuildEngineAsync(run with { ChunkSize = null }, OpenCatalogs(run.Data), ct).ConfigureAwait(false);
     }
 
     private static void ValidateOutput(string? outputDirectory, string name)
