@@ -242,6 +242,35 @@ public sealed class BatchTwoArchiveTests
         public byte SizePrecision { get; set; }
     }
 
+    [Theory]
+    [InlineData(2, 3)]
+    [InlineData(3, 2)]
+    [InlineData(19, 3)]
+    [InlineData(3, 19)]
+    public async Task BookDeltaPrecisionCannotSilentlyChangePublishedLevels(byte pricePrecision, byte sizePrecision)
+    {
+        IObjectStore storage = new MemoryObjectStore();
+        string prefix = "book_deltas/" + ObjectKeyCodec.Encode(Sample.Btc.Value);
+        ArchiveJournal journal = new(storage);
+        var row = new EarlierDelta
+        {
+            EventTime = 20, CreatedTime = 30, Action = (int)BookAction.Add, Side = (int)OrderSide.Buy,
+            Price = 100.125m, Size = 0.005m, OrderId = 1, Sequence = 1,
+            PricePrecision = pricePrecision, SizePrecision = sizePrecision,
+        };
+        var segment = await journal.StageAsync(prefix, 30, 30, 1, 0,
+            stream => ParquetSerializer.SerializeAsync(new[] { row }, stream), default);
+        await journal.PublishAsync(prefix, [segment], [], default);
+        var archive = new MarketArchive(storage);
+        var problem = Assert.Single(archive.Check());
+        Assert.Contains("row 1", problem.Detail);
+        await Assert.ThrowsAsync<InvalidDataException>(() => archive.OrderBookDeltasAsync(Sample.Btc));
+
+        await archive.WriteOrderBookDeltasAsync([Sample.Delta(1, 2)]);
+        await Assert.ThrowsAsync<InvalidDataException>(() => archive.ConsolidateAsync("book_deltas", Sample.Btc.Value));
+        Assert.Equal(2, archive.Segments("book_deltas", Sample.Btc.Value).Count);
+    }
+
     [Fact]
     public async Task Archive_accepts_existing_book_segments_without_unsigned_extension()
     {
