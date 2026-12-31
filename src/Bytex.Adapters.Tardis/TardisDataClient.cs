@@ -39,8 +39,8 @@ public sealed record TardisDataClientConfig : DataClientConfig
     /// </para>
     ///
     /// <para>
-    /// Kraken's futures are absent because the vendor publishes no dataset for them, which is a fact about the
-    /// vendor rather than a gap here. Anything this map does not name is refused by name.
+    /// Kraken's futures are <c>cryptofacilities</c>, the platform's name from before Kraken bought it, and that one
+    /// dataset holds the linear and the coin-settled contracts. Anything this map does not name is refused by name.
     /// </para>
     /// </summary>
     public IReadOnlyDictionary<string, string> ExchangeMap { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -62,6 +62,8 @@ public sealed record TardisDataClientConfig : DataClientConfig
         ["OKX:Option"] = "okex-options",
 
         ["KRAKEN:Spot"] = "kraken",
+        ["KRAKEN:Swap"] = "cryptofacilities",
+        ["KRAKEN:Future"] = "cryptofacilities",
 
         ["KUCOIN:Spot"] = "kucoin",
         ["KUCOIN:Swap"] = "kucoin-futures",

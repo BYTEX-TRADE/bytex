@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Data and calculations
+
+- Read Tardis history for Kraken perpetuals and dated futures from the `cryptofacilities` dataset. See [#6366](https://github.com/BYTEX-TRADE/bytex/issues/6366).
+
 ## [1.0.3]
 
 ### Node control on macOS
