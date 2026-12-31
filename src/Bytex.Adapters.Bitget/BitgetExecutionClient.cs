@@ -742,12 +742,12 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "The Bitget adapter cannot represent a display quantity.", Clock.Timestamp);
             return;
         }
-        if (!IsFutures && order.IsReduceOnly)
+        if (!IsFutures && order.IsReduceOnly &&
+            CashReduction.Error(Services.Cache, AccountId, order, command.PositionId, order.Quantity.Value, "Bitget") is { } reason)
         {
-            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Bitget spot has no reduce-only order.", Clock.Timestamp);
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, reason, Clock.Timestamp);
             return;
         }
-
 
         if (order.IsPostOnly && order.TimeInForce is (TimeInForce.Ioc or TimeInForce.Fok))
         {
@@ -936,6 +936,14 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             {
                 GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
                     "A spot replacement requires a quantity and a limit price.", Clock.Timestamp);
+                return;
+            }
+
+            // The replacement is placed with the whole quantity, so the whole quantity has to be held.
+            if (cached is { IsReduceOnly: true } &&
+                CashReduction.Error(Services.Cache, AccountId, cached, cached.PositionId, quantity.Value, "Bitget") is { } reason)
+            {
+                GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, reason, Clock.Timestamp);
                 return;
             }
 
