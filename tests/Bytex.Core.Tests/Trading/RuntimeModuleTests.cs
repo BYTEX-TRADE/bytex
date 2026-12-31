@@ -409,7 +409,8 @@ public class RuntimeModuleTests
 
         Assert.Same(hello, Assert.Single(english.Received));
         Assert.Equal("plain", Assert.IsType<Headline>(Assert.Single(any.Received)).Text);
-        Assert.Equal("Headline.lang=en", Assert.IsType<SubscribeData>(f.DataCommands[0]).DataType.Topic);
+        Assert.Equal(DataType.Of<Headline>().Topic + ".lang=en",
+            Assert.IsType<SubscribeData>(f.DataCommands[0]).DataType.Topic);
     }
 
     [Fact]

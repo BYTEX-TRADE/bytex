@@ -92,10 +92,10 @@ public static class DocumentSchemaExporter
                                 // Every kind the model has, because a document that names one the validator accepts and
                                 // the schema does not is a document two parts of this engine disagree about.
                                 ["enum"] = new JsonArray(
-                                    "tick", "volume", "value", "second", "minute", "hour", "day", "week", "month",
+                                    "tick", "volume", "value", "millisecond", "second", "minute", "hour", "day", "week", "month",
                                     "tickImbalance", "volumeImbalance", "valueImbalance", "tickRuns", "volumeRuns", "valueRuns"),
                             },
-                            ["priceType"] = new JsonObject { ["enum"] = new JsonArray("last", "bid", "ask", "mid") },
+                            ["priceType"] = new JsonObject { ["enum"] = new JsonArray("last", "bid", "ask", "mid", "mark") },
                             ["source"] = new JsonObject { ["enum"] = new JsonArray("provider", "computed") },
                         },
                     },
@@ -139,7 +139,11 @@ public static class DocumentSchemaExporter
                         ["allOf"] = new JsonArray(catalog.Types.Select(t => (JsonNode?)new JsonObject
                         {
                             ["if"] = new JsonObject { ["properties"] = new JsonObject { ["type"] = new JsonObject { ["const"] = t.Type } } },
-                            ["then"] = new JsonObject { ["properties"] = new JsonObject { ["params"] = new JsonObject { ["$ref"] = "#/$defs/nodeParams/" + t.Type } } },
+                            ["then"] = new JsonObject { ["properties"] = new JsonObject { ["params"] = new JsonObject
+                            {
+                                ["$ref"] = "#/$defs/nodeParams/" + Uri.EscapeDataString(t.Type
+                                    .Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal)),
+                            } } },
                         }).ToArray()),
                     },
                 },
@@ -207,7 +211,12 @@ public static class DocumentSchemaExporter
                     ["type"] = "object",
                     ["properties"] = new JsonObject
                     {
-                        ["leverage"] = new JsonObject { ["type"] = "number", ["minimum"] = 1 },
+                        ["leverage"] = new JsonObject
+                        {
+                            ["oneOf"] = new JsonArray(
+                                new JsonObject { ["type"] = "number", ["minimum"] = 1 },
+                                new JsonObject { ["type"] = "string", ["pattern"] = "^0*[1-9][0-9]*(\\.[0-9]+)?$" }),
+                        },
                     },
                 },
                 ["layout"] = new JsonObject { ["type"] = "object" },
@@ -246,7 +255,9 @@ public static class DocumentSchemaExporter
         foreach (ParamSpec spec in specs)
         {
             properties[spec.Name] = ParamSchema(spec);
-            if (spec.Required)
+            // The runtime supplies nested defaults for missing objects. Only require an
+            // object if omitting it would also omit a required leaf.
+            if (spec.Required && (spec.Type != ParamType.Object || properties[spec.Name]!["required"] is not null))
             {
                 required.Add(spec.Name);
             }
@@ -299,7 +310,9 @@ public static class DocumentSchemaExporter
             s["default"] = spec.Type switch
             {
                 ParamType.Bool => JsonValue.Create(string.Equals(spec.Default, "true", StringComparison.OrdinalIgnoreCase)),
-                ParamType.Int => JsonValue.Create(int.Parse(spec.Default, CultureInfo.InvariantCulture)),
+                ParamType.Int when int.TryParse(spec.Default, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) =>
+                    JsonValue.Create(value),
+                ParamType.Int => throw new ArgumentException($"Descriptor parameter '{spec.Name}' has an invalid Int32 default.", nameof(spec)),
                 _ => JsonValue.Create(spec.Default),
             };
         }

@@ -97,21 +97,23 @@ public sealed class BitgetDataClient : DataClientBase
             OnText = HandleMessageAsync,
             OnConnected = isReconnect =>
             {
+                List<Subscription> again;
+                lock (_gate)
+                {
+                    _bids.Clear();
+                    _asks.Clear();
+                    again = [.. _subscriptions];
+                }
+
+                if (again.Count > 0)
+                {
+                    Send("subscribe", again);
+                }
+
+                // The drop marked the client disconnected and the socket reconnects by itself: say so, or the
+                // mark stays for the life of the node while data flows.
                 if (isReconnect)
                 {
-                    List<Subscription> again;
-                    lock (_gate)
-                    {
-                        again = [.. _subscriptions];
-                    }
-
-                    if (again.Count > 0)
-                    {
-                        Send("subscribe", again);
-                    }
-
-                    // The drop marked the client disconnected and the socket reconnects by itself: say so, or the
-                    // mark stays for the life of the node while data flows.
                     NotifyConnected();
                 }
 
@@ -140,6 +142,11 @@ public sealed class BitgetDataClient : DataClientBase
             _ws = null;
         }
 
+        lock (_gate)
+        {
+            _bids.Clear();
+            _asks.Clear();
+        }
         NotifyDisconnected("disconnect requested");
     }
 
@@ -185,9 +192,10 @@ public sealed class BitgetDataClient : DataClientBase
             case SubscribeTradeTicks t:
                 Add(Channel(TradeChannel, t.MarketKey));
                 break;
-            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last:
+            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                && BitgetVenue.StreamGranularityOrNull(b.CandleSeries.Spec) is { } interval:
                 {
-                    Subscription subscription = Channel(CandleChannelPrefix + BitgetVenue.StreamGranularity(b.CandleSeries.Spec), b.CandleSeries.MarketKey);
+                    Subscription subscription = Channel(CandleChannelPrefix + interval, b.CandleSeries.MarketKey);
                     lock (_gate)
                     {
                         _candleSubscriptions[subscription] = b.CandleSeries;
@@ -234,6 +242,8 @@ public sealed class BitgetDataClient : DataClientBase
             List<Subscription> books;
             lock (_gate)
             {
+                _bids.Remove(d.MarketKey);
+                _asks.Remove(d.MarketKey);
                 books = [.. _subscriptions.Where(s => s.InstId == instId && s.Channel.StartsWith(FullBookChannel, StringComparison.Ordinal))];
                 foreach (Subscription book in books)
                 {
@@ -253,8 +263,9 @@ public sealed class BitgetDataClient : DataClientBase
         {
             UnsubscribeQuoteTicks q => Channel(TickerChannel, q.MarketKey),
             UnsubscribeTradeTicks t => Channel(TradeChannel, t.MarketKey),
-            UnsubscribeBars b when b.CandleSeries.Spec.PriceType == PriceType.Last =>
-                Channel(CandleChannelPrefix + BitgetVenue.StreamGranularity(b.CandleSeries.Spec), b.CandleSeries.MarketKey),
+            UnsubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                && BitgetVenue.StreamGranularityOrNull(b.CandleSeries.Spec) is { } interval =>
+                Channel(CandleChannelPrefix + interval, b.CandleSeries.MarketKey),
             UnsubscribeMarkPrices m => Channel(TickerChannel, m.MarketKey),
             UnsubscribeIndexPrices i => Channel(TickerChannel, i.MarketKey),
             UnsubscribeFundingRates f => Channel(TickerChannel, f.MarketKey),
@@ -461,26 +472,28 @@ public sealed class BitgetDataClient : DataClientBase
         UnixNanos now = Clock.Timestamp;
         decimal bid = d.Dec("bidPr");
         decimal ask = d.Dec("askPr");
-        if (bid > 0m && ask > 0m)
+        if (bid > 0m && ask > 0m && d.Dec("bidSz") > 0m && d.Dec("askSz") > 0m
+            && instrument.MakeQuantity(d.Dec("bidSz")) is { Value: > 0m } bidSize
+            && instrument.MakeQuantity(d.Dec("askSz")) is { Value: > 0m } askSize)
         {
             HandleData(new QuoteTick(
                 instrument.Id,
                 instrument.MakePrice(bid),
                 instrument.MakePrice(ask),
-                instrument.MakeQuantity(d.Dec("bidSz")),
-                instrument.MakeQuantity(d.Dec("askSz")),
+                bidSize,
+                askSize,
                 ts,
                 now));
         }
 
-        if (!string.IsNullOrWhiteSpace(d.Str("markPrice")))
+        if (d.Dec("markPrice") is > 0m and var mark && instrument.MakePrice(mark) is { Value: > 0m } markPrice)
         {
-            HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("markPrice")), ts, now));
+            HandleData(new MarkPriceUpdate(instrument.Id, markPrice, ts, now));
         }
 
-        if (!string.IsNullOrWhiteSpace(d.Str("indexPrice")))
+        if (d.Dec("indexPrice") is > 0m and var index && instrument.MakePrice(index) is { Value: > 0m } indexPrice)
         {
-            HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("indexPrice")), ts, now));
+            HandleData(new IndexPriceUpdate(instrument.Id, indexPrice, ts, now));
         }
 
         if (!string.IsNullOrWhiteSpace(d.Str("fundingRate")))
@@ -508,6 +521,7 @@ public sealed class BitgetDataClient : DataClientBase
 
         foreach (JsonElement t in data.EnumerateArray().Reverse().OrderBy(row => row.Long("ts")))
         {
+            if (t.Dec("price") <= 0m || t.Dec("size") <= 0m) { continue; }
             HandleData(new TradeTick(
                 instrument.Id,
                 instrument.MakePrice(t.Dec("price")),
@@ -530,6 +544,13 @@ public sealed class BitgetDataClient : DataClientBase
         if (instrument is null)
         {
             return;
+        }
+
+        lock (_gate)
+        {
+            // Only a full-book snapshot may seed the incremental channel.
+            if (deltas && (!_subscriptions.Contains(Channel(FullBookChannel, instrument.Id))
+                || (!snapshot && !_bids.ContainsKey(instrument.Id)))) { return; }
         }
 
         foreach (JsonElement d in data.EnumerateArray())
@@ -556,7 +577,7 @@ public sealed class BitgetDataClient : DataClientBase
                 ts,
                 now));
 
-            TrackTopOfBook(instrument, d, clear, ts, now);
+            TrackTopOfBook(instrument, d, clear, deltas, ts, now);
         }
     }
 
@@ -599,7 +620,7 @@ public sealed class BitgetDataClient : DataClientBase
     /// neither top level and the top of the book is still whatever the last snapshot and every delta since made it.
     /// </para>
     /// </summary>
-    private void TrackTopOfBook(Instrument instrument, JsonElement d, bool clear, UnixNanos ts, UnixNanos now)
+    private void TrackTopOfBook(Instrument instrument, JsonElement d, bool clear, bool incremental, UnixNanos ts, UnixNanos now)
     {
         decimal bid;
         decimal ask;
@@ -607,14 +628,15 @@ public sealed class BitgetDataClient : DataClientBase
         decimal askSize;
         lock (_gate)
         {
-            if (clear)
+            if (incremental && !_subscriptions.Contains(Channel(FullBookChannel, instrument.Id))) { return; }
+            if (clear && incremental)
             {
                 _bids.Remove(instrument.Id);
                 _asks.Remove(instrument.Id);
             }
 
-            Dictionary<decimal, decimal> bids = Side(_bids, instrument.Id);
-            Dictionary<decimal, decimal> asks = Side(_asks, instrument.Id);
+            Dictionary<decimal, decimal> bids = incremental ? Side(_bids, instrument.Id) : [];
+            Dictionary<decimal, decimal> asks = incremental ? Side(_asks, instrument.Id) : [];
             Apply(bids, d, "bids");
             Apply(asks, d, "asks");
             if (bids.Count == 0 || asks.Count == 0)
@@ -700,6 +722,7 @@ public sealed class BitgetDataClient : DataClientBase
 
         if (snapshot)
         {
+            if (!BitgetHistory.ValidCandle(data[length - 1])) { return; }
             Candle seed = Read(data[length - 1]);
             Candle? completed = null;
             lock (_gate)
@@ -718,7 +741,7 @@ public sealed class BitgetDataClient : DataClientBase
                         completed = current;
                         foreach (JsonElement row in data.EnumerateArray())
                         {
-                            if (row[0].LongValue() == current.OpenMs)
+                            if (BitgetHistory.ValidCandle(row) && row[0].LongValue() == current.OpenMs)
                             {
                                 completed = Read(row);
                                 break;
@@ -740,6 +763,7 @@ public sealed class BitgetDataClient : DataClientBase
 
         foreach (JsonElement row in data.EnumerateArray())
         {
+            if (!BitgetHistory.ValidCandle(row)) { continue; }
             Candle update = Read(row);
             Candle? closed = null;
             lock (_gate)
@@ -939,6 +963,7 @@ public sealed class BitgetDataClient : DataClientBase
                 continue;
             }
 
+            if (row.Dec("price") <= 0m || row.Dec("size") <= 0m) { continue; }
             trades.Add(new TradeTick(
                 instrument.Id,
                 instrument.MakePrice(row.Dec("price")),

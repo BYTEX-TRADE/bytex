@@ -18,7 +18,7 @@ namespace Bytex.Adapters.Tests.Gate;
 //
 // Every one of those was recorded off the venue's own sockets, and every one of them produces a plausible wrong
 // number rather than an error. So each has a test, per market.
-public sealed class GateDataClientTests
+public sealed partial class GateDataClientTests
 {
     private static readonly SamplingRule _oneMinute = new(1, SamplingMethod.Minute, PriceType.Last);
 
@@ -38,7 +38,9 @@ public sealed class GateDataClientTests
         Routes routes = product switch
         {
             GateProductType.Futures => new Routes().On("GET", "/api/v4/futures/usdt/contracts", GatePayloads.FuturesContracts),
-            GateProductType.Delivery => new Routes().On("GET", "/api/v4/delivery/usdt/contracts", GatePayloads.DeliveryContracts),
+            GateProductType.Delivery => new Routes().On("GET", "/api/v4/delivery/usdt/contracts", GatePayloads.DeliveryContracts)
+                .On("GET", "/api/v4/delivery/usdt/candlesticks",
+                    """[{"t":1790360040,"o":"84112.5","h":"84181.7","l":"84100.8","c":"84181.7","v":31}]"""),
             _ => new Routes().On("GET", "/api/v4/spot/currency_pairs", GatePayloads.CurrencyPairs),
         };
 
@@ -464,9 +466,7 @@ public sealed class GateDataClientTests
     [Fact]
     public async Task A_delivery_candle_closes_on_the_arrival_of_the_next_one()
     {
-        // The delivery socket sends no window-closed flag at all, where the perpetual one does - so an interval
-        // here is closed by a later one arriving, which is the only signal every market gives. The recorded
-        // message carries the previous interval alongside the forming one, so one bar comes out of two rows.
+        // Delivery has no close flag. Rollover prompts a read of the completed candle.
         await using Rig rig = await ConnectAsync(GateProductType.Delivery);
         CandleSeries candleSeries = new(MarketKey.Parse("bx-market:v2/GATE/BTC_USDT_20261009"), _oneMinute, CandleOrigin.Provider);
         await Client(rig).SubscribeAsync(Commands.Bars(candleSeries), CancellationToken.None);
@@ -476,6 +476,7 @@ public sealed class GateDataClientTests
         await rig.Session.SendTextAsync(GatePayloads.DeliveryCandle(1790360100, "84181.7", "84181.7", "84181.7", "84181.7", 0));
 
         Bar bar = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.Single(rig.Server.RequestsTo("/api/v4/delivery/usdt/candlesticks"));
         Assert.Equal(UnixNanos.FromSeconds(1790360040 + 60), bar.EventTime);
         Assert.Equal(84112.5m, bar.Open.Value);
         Assert.Equal(84181.7m, bar.Close.Value);

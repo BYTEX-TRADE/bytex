@@ -8,7 +8,7 @@ namespace Bytex.Cli.Tests;
 // Why: `bytex verify-keys --json` is the contract a supervising application builds its key report on. The facts decide
 // whether a person is told "ready to trade" or "this key can withdraw", and the failure code decides which advice they get,
 // so every fact and every code is pinned here against the answers the venues document. The venue is a stub on 127.0.0.1.
-public sealed class VerifyKeysCommandTests
+public sealed partial class VerifyKeysCommandTests
 {
     private const string Key = "kAbCdEfGhIjKlMnOpQ";
     private const string Secret = "sEcReTsEcReTsEcReTsEcReT";

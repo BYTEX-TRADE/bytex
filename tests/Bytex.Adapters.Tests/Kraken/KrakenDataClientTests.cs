@@ -26,7 +26,7 @@ namespace Bytex.Adapters.Tests.Kraken;
 // And the spot platform has a fact no other venue here has: it serves public market data and private data on two
 // different hosts and REFUSES each on the other's, saying so in the error text. There is no connection that can
 // carry both, which is why this client only ever opens the public one.
-public sealed class KrakenDataClientTests
+public sealed partial class KrakenDataClientTests
 {
     private static readonly MarketKey _btc = MarketKey.Parse("bx-market:v2/KRAKEN/BTC-USD");
     private static readonly MarketKey _perp = MarketKey.Parse("bx-market:v2/KRAKEN/PF_XBTUSD");
@@ -495,6 +495,7 @@ public sealed class KrakenDataClientTests
         QuoteTick fromSnapshot = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
         Assert.Equal(83998m, fromSnapshot.Bid.Value);
         Assert.Equal(83999m, fromSnapshot.Ask.Value);
+        Assert.True(Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync()).IsSnapshot);
 
         await rig.Session.SendTextAsync(KrakenPayloads.FuturesBookRemovesTopAsk);
         QuoteTick afterRemoval = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());

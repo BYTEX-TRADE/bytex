@@ -8,6 +8,7 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Portfolios;
 using Bytex.Core.Timing;
@@ -16,6 +17,8 @@ using Bytex.Documents.Annotations;
 using Bytex.Documents.Catalog;
 using Bytex.Documents.Schema;
 using Microsoft.Extensions.Logging;
+
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Bytex.Documents.Tests")]
 
 namespace Bytex.Documents.Runtime;
 
@@ -137,6 +140,53 @@ public interface IStrategyServices
     IReadOnlyList<Annotation> Annotations { get; }
 }
 
+internal interface IBarProgress
+{
+    long NextBarIndex { get; }
+}
+
+internal interface IPositionStrategyServices : IStrategyServices
+{
+    void SubmitOrder(Order order, PositionId positionId);
+
+    void ClosePosition(Position position);
+}
+
+internal static class PositionStrategyServiceExtensions
+{
+    internal static void SubmitOrder(this IStrategyServices services, Order order, PositionId positionId)
+    {
+        if (services is IPositionStrategyServices directed)
+        {
+            directed.SubmitOrder(order, positionId);
+            return;
+        }
+
+        if (services.Cache.PositionsOpen(marketKey: order.MarketKey, strategyId: services.StrategyId).Count > 1)
+        {
+            throw new InvalidOperationException("The strategy host must route this order to its named hedge leg.");
+        }
+
+        services.SubmitOrder(order);
+    }
+
+    internal static void ClosePosition(this IStrategyServices services, Position position)
+    {
+        if (services is IPositionStrategyServices directed)
+        {
+            directed.ClosePosition(position);
+            return;
+        }
+
+        if (services.Cache.PositionsOpen(marketKey: position.MarketKey, strategyId: services.StrategyId).Count > 1)
+        {
+            throw new InvalidOperationException("The strategy host must close this named hedge leg.");
+        }
+
+        services.CloseAllPositions(position.MarketKey);
+    }
+}
+
 /// <summary>Everything a factory needs to build a node's evaluator.</summary>
 public sealed class NodeBuildContext
 {
@@ -183,6 +233,8 @@ public sealed class Frame
 {
     private readonly Dictionary<string, object?> _values = new(StringComparer.Ordinal);
     private readonly Dictionary<string, decimal> _sizingPrices = new(StringComparer.Ordinal);
+
+    internal bool IsWarmup { get; set; }
 
     /// <summary>
     /// The bar index: how many bars of the primary type this strategy has evaluated. It does NOT advance on a tick
@@ -285,7 +337,7 @@ public sealed class EvalContext
     /// </summary>
     public decimal Last => _frame.Trigger switch
     {
-        FrameTrigger.Quote when _frame.Quote is { } q => (q.Bid.Value + q.Ask.Value) / 2m,
+        FrameTrigger.Quote when _frame.Quote is { } q => BarMath.Midpoint(q.Bid.Value, q.Ask.Value),
         FrameTrigger.Trade when _frame.Trade is { } t => t.Price.Value,
         _ => _frame.Bar.Close.Value,
     };

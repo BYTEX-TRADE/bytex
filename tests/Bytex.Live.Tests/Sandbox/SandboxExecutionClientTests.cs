@@ -20,7 +20,7 @@ namespace Bytex.Live.Tests.Sandbox;
 // flows through the tradingRuntime, at the prices that data implies, and balances must move accordingly - and the venue must
 // be able to say which of that data a fill came out of, because a fill measured against a book, a quote and a bar
 // are three different claims.
-public sealed class SandboxExecutionClientTests
+public sealed partial class SandboxExecutionClientTests
 {
     [Fact]
     public async Task A_paper_venue_asks_for_the_book_of_an_instrument_it_already_had()
@@ -788,5 +788,50 @@ public sealed class SandboxExecutionClientTests
         await h.Client.DisconnectAsync(CancellationToken.None);
         foreach (var timer in callbacks) { timer.Handle(); }
         Assert.Empty(h.Strategy.OrderEvents.OfType<OrderFilled>());
+    }
+
+    [Theory]
+    [InlineData("post-only")]
+    [InlineData("self")]
+    [InlineData("absent")]
+    public async Task Issue4916_Validate_order_links_and_post_only_before_adopting_any_order(string fault)
+    {
+        var key = TestInstruments.BtcUsdt().Id.Value;
+        SandboxRestoredOrder first = new()
+        {
+            MarketKey = key, ClientOrderId = "O-A", Side = OrderSide.Buy, Price = 90,
+            Type = OrderType.Limit, Quantity = 1, LinkedOrderIds = ["O-B"],
+        };
+        var second = first with { ClientOrderId = "O-B", Price = 89, LinkedOrderIds = ["O-A"] };
+        Harness Build(SandboxRestoredOrder tail) => new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", AccountType = AccountType.Margin, StartingBalances = ["10000 USDT"],
+            Restore = new SandboxRestoreConfig { Orders = [first, tail] },
+        });
+        using Harness valid = Build(second);
+        await valid.ConnectAsync();
+        var state = await valid.Client.GenerateMassStatusAsync(null, default);
+        Assert.Equal(2, state!.OrderReports.Count);
+        var coordinator = valid.TradingRuntime.OrderCoordinator;
+        coordinator.RegisterExternalOrderClaims(valid.Strategy.StrategyId, [valid.Instrument.Id]);
+        coordinator.ReconcileMassStatus(state);
+        valid.Quote(99m, 100m, 1);
+        Assert.Equal(2, valid.Client.Exchange.OpenOrderCount);
+        // Only O-A can trade at this ask. O-B must leave the book through the restored link.
+        valid.Quote(89.49m, 89.50m, 2);
+        Assert.Equal("O-A", Assert.Single(valid.Strategy.OrderEvents.OfType<OrderFilled>()).ClientOrderId.Value);
+        Assert.Equal("O-B", Assert.Single(valid.Strategy.OrderEvents.OfType<OrderCanceled>()).ClientOrderId.Value);
+        Assert.Equal(0, valid.Client.Exchange.OpenOrderCount);
+        Assert.Empty(valid.TradingRuntime.Cache.OrdersOpen());
+
+        using Harness invalid = Build(fault switch
+        {
+            "post-only" => second with { Type = OrderType.StopMarket, Price = null, TriggerPrice = 120, PostOnly = true },
+            "self" => second with { LinkedOrderIds = ["O-B"] },
+            _ => second with { LinkedOrderIds = ["O-C"] },
+        });
+        await Assert.ThrowsAsync<InvalidOperationException>(invalid.ConnectAsync);
+        Assert.False(invalid.Client.IsConnected);
+        Assert.Empty(invalid.TradingRuntime.Cache.OrdersOpen());
     }
 }

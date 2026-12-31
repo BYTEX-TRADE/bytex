@@ -44,6 +44,11 @@ public static class KrakenHistory
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(instrument);
 
+        if (candleSeries.Spec.PriceType != Bytex.Core.Model.PriceType.Last)
+        {
+            throw new ArgumentException("Kraken trade candles require a last-price series.", nameof(candleSeries));
+        }
+
         if (!candleSeries.Spec.IsTimeAggregated || candleSeries.Spec.IntervalNanos <= 0)
         {
             throw new ArgumentException($"Bar type {candleSeries} is not time-aggregated; Kraken history has time bars only.", nameof(candleSeries));
@@ -53,6 +58,9 @@ public static class KrakenHistory
             ? await FetchFuturesBarsAsync(http, instrument, candleSeries, start, end, limit, now, ct).ConfigureAwait(false)
             : await FetchSpotBarsAsync(http, instrument, candleSeries, start, end, limit, now, ct).ConfigureAwait(false);
     }
+
+    internal static bool ValidRange(decimal open, decimal high, decimal low, decimal close) =>
+        low > 0m && low <= Math.Min(open, close) && high >= Math.Max(open, close);
 
     // ----- spot -----
     //
@@ -97,8 +105,9 @@ public static class KrakenHistory
             .ConfigureAwait(false);
 
         List<Bar> bars = new();
-        foreach (JsonElement row in Rows(result))
+        foreach (JsonElement row in Rows(result).SkipLast(1))
         {
+            if (!ValidRange(row[1].DecValue(), row[2].DecValue(), row[3].DecValue(), row[4].DecValue())) { continue; }
             long openSeconds = row[0].LongValue();
             UnixNanos close = new((openSeconds * UnixNanos.NanosPerSecond) + interval);
             bars.Add(new Bar(

@@ -57,17 +57,19 @@ public sealed class BybitDataClient : DataClientBase
             OnText = HandleMessageAsync,
             OnConnected = isReconnect =>
             {
+                lock (_subscriptions)
+                {
+                    _bookTops.Clear();
+                    _nextFunding.Clear();
+                    foreach (string[] group in _topics.Chunk(10))
+                    {
+                        Send(new { op = "subscribe", args = group });
+                    }
+                }
+
+                // The drop marked the client disconnected and the socket reconnects by itself: say so, or the mark stays for good while data flows.
                 if (isReconnect)
                 {
-                    lock (_subscriptions)
-                    {
-                        foreach (string[] group in _topics.Chunk(10))
-                        {
-                            Send(new { op = "subscribe", args = group });
-                        }
-                    }
-
-                    // The drop marked the client disconnected and the socket reconnects by itself: say so, or the mark stays for good while data flows.
                     NotifyConnected();
                 }
 
@@ -159,9 +161,10 @@ public sealed class BybitDataClient : DataClientBase
                 AddTopic($"publicTrade.{Raw(t.MarketKey)}");
                 break;
             case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
-                && BybitVenue.HasCandles(_config.ProductType):
+                && BybitVenue.HasCandles(_config.ProductType)
+                && BybitVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval:
                 {
-                    string topic = $"kline.{BybitVenue.Interval(b.CandleSeries.Spec)}.{Raw(b.CandleSeries.MarketKey)}";
+                    string topic = $"kline.{interval}.{Raw(b.CandleSeries.MarketKey)}";
                     lock (_subscriptions)
                     {
                         _klineTopics[topic] = b.CandleSeries;
@@ -171,7 +174,14 @@ public sealed class BybitDataClient : DataClientBase
                 }
 
             case SubscribeOrderBookDeltas d:
-                AddTopic($"orderbook.{BookDepth(d.Depth)}.{Raw(d.MarketKey)}");
+                if (BookDepth(d.Depth) is { } depth)
+                {
+                    AddTopic($"orderbook.{depth}.{Raw(d.MarketKey)}");
+                }
+                else
+                {
+                    Sink.OnSubscriptionFailed(ClientId, command, $"Bybit {_config.ProductType} cannot serve book depth {d.Depth}.");
+                }
                 break;
             case SubscribeMarkPrices when _config.ProductType != BybitProductType.Spot:
             case SubscribeIndexPrices when _config.ProductType != BybitProductType.Spot:
@@ -186,18 +196,21 @@ public sealed class BybitDataClient : DataClientBase
         }
     }
 
-    /// <summary>
-    /// Which of the venue's published book depths serves a requested one. The option socket publishes a different
-    /// pair from the other three families and silently ignores theirs, so the pair is chosen per family rather
-    /// than shared.
-    /// </summary>
-    private int BookDepth(int requested)
-    {
-        (int small, int large) = _config.ProductType == BybitProductType.Option
-            ? (BybitVenue.SmallOptionBookDepth, BybitVenue.LargeOptionBookDepth)
-            : (BybitVenue.SmallBookDepth, BybitVenue.LargeBookDepth);
+    // A depth of zero requests the full published book. Never round a request down.
+    private int[] Depths => _config.ProductType == BybitProductType.Option
+        ? [BybitVenue.SmallOptionBookDepth, BybitVenue.LargeOptionBookDepth]
+        : [BybitVenue.SmallBookDepth, BybitVenue.LargeBookDepth, 1000];
 
-        return requested <= 0 || requested <= small ? small : large;
+    private int? BookDepth(int requested)
+    {
+        int[] depths = Depths;
+        if (requested == 0) { return depths[^1]; }
+        if (requested < 0) { return null; }
+        foreach (var depth in depths)
+        {
+            if (depth >= requested) { return depth; }
+        }
+        return null;
     }
 
     /// <summary>
@@ -239,8 +252,7 @@ public sealed class BybitDataClient : DataClientBase
     {
         if (command is UnsubscribeOrderBookDeltas book)
         {
-            RemoveTopic($"orderbook.{BookDepth(0)}.{Raw(book.MarketKey)}");
-            RemoveTopic($"orderbook.{BookDepth(int.MaxValue)}.{Raw(book.MarketKey)}");
+            foreach (var depth in Depths) { RemoveTopic($"orderbook.{depth}.{Raw(book.MarketKey)}"); }
             return Task.CompletedTask;
         }
 
@@ -249,13 +261,18 @@ public sealed class BybitDataClient : DataClientBase
             return UnsubscribeOptionTradesAsync(ut);
         }
 
+        if (command is UnsubscribeQuoteTicks quotes) { _bookTops.Remove(quotes.MarketKey); }
+        if (command is UnsubscribeFundingRates funding) { _nextFunding.Remove(funding.MarketKey); }
+
         string? topic = command switch
         {
             UnsubscribeQuoteTicks q => _config.ProductType == BybitProductType.Option
                 ? ReleaseTicker(q.MarketKey, typeof(SubscribeQuoteTicks))
                 : $"orderbook.{BybitVenue.TopOfBookDepth}.{Raw(q.MarketKey)}",
             UnsubscribeTradeTicks t => $"publicTrade.{Raw(t.MarketKey)}",
-            UnsubscribeBars b when b.CandleSeries.Spec.PriceType == PriceType.Last => $"kline.{BybitVenue.Interval(b.CandleSeries.Spec)}.{Raw(b.CandleSeries.MarketKey)}",
+            UnsubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                && BybitVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval =>
+                $"kline.{interval}.{Raw(b.CandleSeries.MarketKey)}",
             UnsubscribeMarkPrices m => ReleaseTicker(m.MarketKey, typeof(SubscribeMarkPrices)),
             UnsubscribeIndexPrices i => ReleaseTicker(i.MarketKey, typeof(SubscribeIndexPrices)),
             UnsubscribeFundingRates f => ReleaseTicker(f.MarketKey, typeof(SubscribeFundingRates)),
@@ -340,7 +357,7 @@ public sealed class BybitDataClient : DataClientBase
 
             if (topic.StartsWith($"orderbook.{BybitVenue.TopOfBookDepth}.", StringComparison.Ordinal))
             {
-                HandleTopOfBook(data, ts, type == "snapshot");
+                lock (_subscriptions) { HandleTopOfBook(data, ts, type == "snapshot"); }
             }
             else if (topic.StartsWith("orderbook.", StringComparison.Ordinal))
             {
@@ -356,7 +373,7 @@ public sealed class BybitDataClient : DataClientBase
             }
             else if (topic.StartsWith("tickers.", StringComparison.Ordinal))
             {
-                HandleTicker(data, ts, type == "snapshot");
+                lock (_subscriptions) { HandleTicker(data, ts, type == "snapshot"); }
             }
         }
         catch (Exception e)
@@ -413,6 +430,7 @@ public sealed class BybitDataClient : DataClientBase
         foreach (JsonElement level in d.GetProperty("b").EnumerateArray())
         {
             decimal size = level[1].DecValue();
+            if (size < 0m || (snapshot && size == 0m)) { continue; }
             deltas.Add(new OrderBookDelta(instrument.Id, size == 0m ? BookAction.Delete : snapshot ? BookAction.Add : BookAction.Update,
                 new BookOrder(OrderSide.Buy, instrument.MakePrice(level[0].DecValue()), instrument.MakeQuantity(size), ++orderId), RecordFlags.None, sequence, ts, now));
         }
@@ -420,10 +438,12 @@ public sealed class BybitDataClient : DataClientBase
         foreach (JsonElement level in d.GetProperty("a").EnumerateArray())
         {
             decimal size = level[1].DecValue();
+            if (size < 0m || (snapshot && size == 0m)) { continue; }
             deltas.Add(new OrderBookDelta(instrument.Id, size == 0m ? BookAction.Delete : snapshot ? BookAction.Add : BookAction.Update,
                 new BookOrder(OrderSide.Sell, instrument.MakePrice(level[0].DecValue()), instrument.MakeQuantity(size), ++orderId), RecordFlags.None, sequence, ts, now));
         }
 
+        if (deltas.Count == 0) { return; }
         HandleData(new OrderBookDeltas(instrument.Id, deltas, snapshot ? RecordFlags.Snapshot | RecordFlags.Last : RecordFlags.Last, sequence, ts, now));
     }
 
@@ -437,7 +457,11 @@ public sealed class BybitDataClient : DataClientBase
                 continue;
             }
 
-            HandleData(new TradeTick(instrument.Id, instrument.MakePrice(t.Dec("p")), instrument.MakeQuantity(t.Dec("v")),
+            if (t.Dec("p") <= 0m || t.Dec("v") <= 0m) { continue; }
+            var price = instrument.MakePrice(t.Dec("p"));
+            var size = instrument.MakeQuantity(t.Dec("v"));
+            if (price.Value <= 0m || size.Value <= 0m) { continue; }
+            HandleData(new TradeTick(instrument.Id, price, size,
                 t.Str("S") == "Buy" ? AggressorSide.Buyer : AggressorSide.Seller, new TradeId(t.Str("i")), t.Ms("T"), Clock.Timestamp));
         }
     }
@@ -484,14 +508,18 @@ public sealed class BybitDataClient : DataClientBase
             HandleOptionTopOfBook(instrument, d, ts, now);
         }
 
-        if (d.Has("markPrice"))
+        // An option's premium tick cannot express the underlying or an indicative premium below one tick.
+        Price ReferencePrice(decimal value) => _config.ProductType == BybitProductType.Option
+            ? Price.FromDecimal(value) : instrument.MakePrice(value);
+
+        if (d.Dec("markPrice") is > 0m and var mark && ReferencePrice(mark) is { Value: > 0m } markPrice)
         {
-            HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("markPrice")), ts, now));
+            HandleData(new MarkPriceUpdate(instrument.Id, markPrice, ts, now));
         }
 
-        if (d.Has("indexPrice"))
+        if (d.Dec("indexPrice") is > 0m and var index && ReferencePrice(index) is { Value: > 0m } indexPrice)
         {
-            HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("indexPrice")), ts, now));
+            HandleData(new IndexPriceUpdate(instrument.Id, indexPrice, ts, now));
         }
 
         if (instrument.InstrumentClass != InstrumentClass.Swap) { return; }
@@ -621,8 +649,12 @@ public sealed class BybitDataClient : DataClientBase
         List<IData> trades = new();
         foreach (JsonElement t in result.GetProperty("list").EnumerateArray())
         {
+            if (t.Dec("price") <= 0m || t.Dec("size") <= 0m) { continue; }
+            var price = instrument.MakePrice(t.Dec("price"));
+            var size = instrument.MakeQuantity(t.Dec("size"));
+            if (price.Value <= 0m || size.Value <= 0m) { continue; }
             UnixNanos ts = t.Ms("time");
-            trades.Add(new TradeTick(instrument.Id, instrument.MakePrice(t.Dec("price")), instrument.MakeQuantity(t.Dec("size")),
+            trades.Add(new TradeTick(instrument.Id, price, size,
                 t.Str("side") == "Buy" ? AggressorSide.Buyer : AggressorSide.Seller, new TradeId(t.Str("execId")), ts, ts));
         }
 

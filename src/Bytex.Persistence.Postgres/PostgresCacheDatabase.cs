@@ -105,9 +105,18 @@ public sealed class PostgresCacheDatabase : ICacheDatabase, IDisposable
     private static void Validate(PostgresCacheConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
-        ArgumentException.ThrowIfNullOrWhiteSpace(config.KeyPrefix);
-        ArgumentException.ThrowIfNullOrWhiteSpace(config.ModuleHostId);
+        ValidateComponent(config.KeyPrefix, nameof(config.KeyPrefix));
+        ValidateComponent(config.ModuleHostId, nameof(config.ModuleHostId));
         PostgresStore.ValidateTablePrefix(config.TablePrefix);
+    }
+
+    private static void ValidateComponent(string value, string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value, name);
+        if (value.Any(c => c == ':' || char.IsWhiteSpace(c) || char.IsControl(c)))
+        {
+            throw new ArgumentException("A storage namespace component cannot contain delimiters, whitespace or control characters.", name);
+        }
     }
 
     private static KeyValueCacheDatabase Build(PostgresCacheConfig config, IKeyValueStore store, ILoggerFactory? loggerFactory) =>
