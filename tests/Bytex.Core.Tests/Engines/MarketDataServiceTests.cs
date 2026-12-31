@@ -329,6 +329,92 @@ public class MarketDataServiceTests
         Assert.Single(fallback.Subscriptions);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LaterSubscriberStartsAnUnroutedFeedAndRetainsBothReferences(bool missingExplicitClient)
+    {
+        Harness h = new(registerClient: missingExplicitClient);
+        h.Execute(SubscribeQuotes(missingExplicitClient ? new ClientId("missing") : null));
+        Assert.Empty(h.Client.Subscriptions);
+        Assert.Single(h.Engine.SubscribedTopics);
+        if (!missingExplicitClient) { h.Engine.RegisterClient(h.Client); }
+
+        h.Execute(SubscribeQuotes(h.Client.ClientId));
+        Assert.Equal(h.Client.ClientId, Assert.Single(h.Client.Subscriptions).ClientId);
+        h.Execute(UnsubscribeQuotes());
+        Assert.Empty(h.Client.Unsubscriptions);
+        h.Execute(UnsubscribeQuotes());
+        Assert.Equal(h.Client.ClientId, Assert.Single(h.Client.Unsubscriptions).ClientId);
+        Assert.Empty(h.Engine.SubscribedTopics);
+    }
+
+    [Theory]
+    [InlineData(PriceType.Last)]
+    [InlineData(PriceType.Mark)]
+    [InlineData(PriceType.Bid)]
+    public void A_second_bar_subscriber_routes_the_missing_source_without_restarting_the_bar(PriceType price)
+    {
+        Harness h = new(registerClient: false);
+        var series = new CandleSeries(TestIds.BtcUsdt, new SamplingRule(2, SamplingMethod.Tick, price), CandleOrigin.Computed);
+        IData Tick(int second) => price switch
+        {
+            PriceType.Last => Trade("100", "1", At(0, second), $"trade-{second}"),
+            PriceType.Mark => new MarkPriceUpdate(series.MarketKey, Price.Parse("100"), At(0, second), At(0, second)),
+            _ => Quote("100", "101", At(0, second)),
+        };
+
+        h.Execute(new SubscribeBars(series, null, Guid.NewGuid(), TestOrders.T0));
+        h.Engine.Process(Tick(1));
+        Assert.Empty(h.Cache.Bars(series));
+        h.Engine.RegisterClient(h.Client);
+        h.Execute(new SubscribeBars(series, h.Client.ClientId, Guid.NewGuid(), At(0, 2)));
+
+        var source = Assert.Single(h.Client.Subscriptions);
+        Assert.Equal(h.Client.ClientId, source.ClientId);
+        Assert.Equal(price switch
+        {
+            PriceType.Last => Topics.Trades(series.MarketKey),
+            PriceType.Mark => Topics.MarkPrices(series.MarketKey),
+            _ => Topics.Quotes(series.MarketKey),
+        }, source.Topic);
+        h.Client.Push(Tick(2));
+        Assert.Single(h.Cache.Bars(series));
+
+        h.Execute(new UnsubscribeBars(series, null, Guid.NewGuid(), At(0, 3)));
+        Assert.Empty(h.Client.Unsubscriptions);
+        h.Execute(new UnsubscribeBars(series, null, Guid.NewGuid(), At(0, 4)));
+        Assert.Equal(source.Topic, Assert.Single(h.Client.Unsubscriptions).Topic);
+        Assert.Empty(h.Engine.SubscribedTopics);
+    }
+
+    [Fact]
+    public void A_second_snapshot_subscriber_routes_deltas_once_and_keeps_the_original_timer()
+    {
+        Harness h = new(registerClient: false);
+        var key = TestIds.BtcUsdt;
+        var events = h.Record(Topics.BookSnapshots(key));
+        var request = new SubscribeOrderBookSnapshots(key, BookType.L2, 10, TimeSpan.FromSeconds(2), null, Guid.NewGuid(), TestOrders.T0);
+        h.Execute(request);
+        h.Clock.AdvanceAndRun(At(0, 1));
+        h.Engine.RegisterClient(h.Client);
+        h.Execute(request with { ClientId = h.Client.ClientId, CommandId = Guid.NewGuid(), CreatedTime = At(0, 1) });
+
+        var source = Assert.IsType<SubscribeOrderBookDeltas>(Assert.Single(h.Client.Subscriptions));
+        Assert.Equal(h.Client.ClientId, source.ClientId);
+        Assert.Equal(1, h.Clock.TimerCount);
+        h.Clock.AdvanceAndRun(At(0, 2));
+        Assert.Single(events.Messages);
+
+        h.Execute(new UnsubscribeOrderBookSnapshots(key, null, Guid.NewGuid(), At(0, 3)));
+        Assert.Empty(h.Client.Unsubscriptions);
+        Assert.Equal(1, h.Clock.TimerCount);
+        h.Execute(new UnsubscribeOrderBookSnapshots(key, null, Guid.NewGuid(), At(0, 4)));
+        Assert.Equal(source.ClientId, Assert.IsType<UnsubscribeOrderBookDeltas>(Assert.Single(h.Client.Unsubscriptions)).ClientId);
+        Assert.Empty(h.Engine.SubscribedTopics);
+        Assert.Empty(h.Clock.TimerNames);
+    }
+
     [Fact]
     public void Subscription_without_any_client_is_remembered_but_goes_nowhere()
     {
