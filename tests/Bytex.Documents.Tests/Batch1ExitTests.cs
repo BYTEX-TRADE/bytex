@@ -3,6 +3,7 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Positions;
+using Bytex.Core.Model.Primitives;
 using Bytex.Documents.Runtime;
 
 namespace Bytex.Documents.Tests;
@@ -207,6 +208,35 @@ public sealed class Batch1ExitTests
         Assert.True(p.IsClosed);
         Assert.Equal(false, state["managing"]);
         Assert.DoesNotContain(h.Orders, o => o.Quantity.IsZero);
+    }
+
+    [Fact]
+    public void ExitResizesToTradableLotsAfterASpotScaleInPaysBaseFees()
+    {
+        using var h = Venue();
+        var position = h.Open(1m, 100m);
+        var exit = h.Create("risk.exit");
+        Attach(h, exit, position);
+        position.Apply(h.Fill(1m, 100m, position.Id) with { Commission = new Money(0.00000025m, Currencies.BTC) });
+        h.Store.UpdatePosition(position);
+        Assert.Equal(1.99999975m, position.SignedQuantity);
+
+        h.Eval(exit, 1);
+
+        Assert.Equal(2, h.Modified.Count);
+        foreach (var change in h.Modified)
+        {
+            var order = change.Order;
+            var tradable = h.Market.MakeQuantity(position.Quantity.Value);
+            Assert.Equal(1.999999m, tradable.Value);
+            Assert.Equal(tradable, change.Quantity);
+            order.Apply(new OrderUpdated(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+                order.VenueOrderId, order.AccountId, tradable, order.Price, order.TriggerPrice, Guid.NewGuid(), default, default));
+            h.Store.UpdateOrder(order);
+        }
+        h.Modified.Clear();
+        h.Eval(exit, 2);
+        Assert.Empty(h.Modified);
     }
 
     [Fact]

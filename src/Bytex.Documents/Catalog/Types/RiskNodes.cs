@@ -325,7 +325,7 @@ internal static class RiskNodes
                 return;
             }
 
-            Quantity wanted = new(order.FilledQuantity.Value + position.Quantity.Value, position.Quantity.Precision);
+            Quantity wanted = UpdatedSize(order, position);
             if (wanted.Value <= order.Quantity.Value)
             {
                 // Over-covering rather than under-covering, which reduce-only already caps: the venue will not close
@@ -727,8 +727,15 @@ internal static class RiskNodes
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["entry"] = F(_entry), ["risk"] = F(_risk) });
         }
 
-        private static Quantity UpdatedSize(Order order, Position position) =>
-            new(order.FilledQuantity.Value + position.Quantity.Value, position.Quantity.Precision);
+        private static Quantity UpdatedSize(Order order, Position position)
+        {
+            decimal total = order.FilledQuantity.Value + position.Quantity.Value;
+            if (position.Instrument is not CurrencyPair spot) { return new Quantity(total, position.Quantity.Precision); }
+
+            // Base-asset fees can leave a fraction of a lot. A resize must still be a valid total order size.
+            Quantity tradable = spot.MakeQuantity(total);
+            return tradable > order.FilledQuantity ? tradable : order.Quantity;
+        }
 
         private void AdjustProtection(Instrument instrument, Position position)
         {
