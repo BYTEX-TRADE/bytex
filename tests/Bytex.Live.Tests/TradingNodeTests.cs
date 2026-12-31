@@ -46,6 +46,62 @@ public sealed partial class TradingNodeTests
         Assert.Empty(rig.Exec.Submitted);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_stop_or_dispose_asked_for_while_the_node_is_starting_still_stops_it(bool dispose)
+    {
+        TaskCompletionSource asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Rig rig = new(exec => exec.Answer = async ct =>
+        {
+            asked.TrySetResult();
+            await answer.Task.WaitAsync(_timeout, ct);
+            return null;
+        });
+        await using TradingNode node = rig.Node();
+        node.AddStrategy(new ProbeStrategy());
+        Task start = node.StartAsync();
+        await asked.Task.WaitAsync(_timeout);
+
+        Task stop = dispose ? node.DisposeAsync().AsTask() : node.StopAsync();
+        answer.SetResult();
+        await start.WaitAsync(_timeout);
+        await stop.WaitAsync(_timeout);
+
+        Assert.False(node.IsRunning);
+        Assert.False(node.TradingRuntime.IsRunning);
+        Assert.Contains("exec.disconnect", rig.Journal.Raw);
+        Assert.Contains("data.disconnect", rig.Journal.Raw);
+    }
+
+    [Fact]
+    public async Task A_stop_that_gives_up_waiting_for_a_start_does_not_cancel_another_callers_stop()
+    {
+        TaskCompletionSource asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Rig rig = new(exec => exec.Answer = async ct =>
+        {
+            asked.TrySetResult();
+            await answer.Task.WaitAsync(_timeout, ct);
+            return null;
+        });
+        await using TradingNode node = rig.Node();
+        Task start = node.StartAsync();
+        await asked.Task.WaitAsync(_timeout);
+        using CancellationTokenSource impatient = new();
+
+        Task abandoned = node.StopAsync(impatient.Token);
+        Task stop = node.StopAsync();
+        impatient.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandoned.WaitAsync(_timeout));
+        answer.SetResult();
+        await start.WaitAsync(_timeout);
+        await stop.WaitAsync(_timeout);
+
+        Assert.False(node.IsRunning);
+    }
+
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(15);
 
     private sealed class Rig

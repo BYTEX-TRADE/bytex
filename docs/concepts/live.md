@@ -29,6 +29,11 @@ had already connected are disconnected, the heartbeat is cancelled, and
 venue is reachable; disposing it ends the tradingRuntime thread whether it ever ran or
 not.
 
+`StopAsync` or disposal asked for while a start is still in progress waits for
+that start, which `connectionTimeout` bounds, and then stops the node.
+Strategies therefore start before they are stopped. To give up on a start
+instead, cancel the token passed to `StartAsync`.
+
 ## Reconciliation
 
 On start, each execution client produces an `ExecutionMassStatus` (open

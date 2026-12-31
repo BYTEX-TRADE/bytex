@@ -1166,17 +1166,28 @@ public sealed class TradingNode : IAsyncDisposable
         _log.LogInformation("Heartbeat: queue {Pending} pending / {Processed} processed, orders open {Open}, positions open {Positions}, data {Data}, events {Events}",
             _loop.Pending, _loop.Processed, _tradingRuntime.Cache.OrdersOpenCount(), _tradingRuntime.Cache.PositionsOpenCount(), _tradingRuntime.MarketDataService.DataCount, _tradingRuntime.OrderCoordinator.EventCount);
 
-    public Task StopAsync(CancellationToken ct = default)
+    public async Task StopAsync(CancellationToken ct = default)
     {
+        // A stop asked for while the node is still starting applies to that start: let it finish, then stop what it
+        // started. Each caller waits on its own token, and a start that fails reports to whoever asked for it.
+        Task? starting;
         lock (_lifecycle)
         {
-            if (_stopping is { IsCompleted: false })
-            {
-                return _stopping.WaitAsync(ct);
-            }
-
-            return _stopping = StopCoreAsync(ct);
+            starting = _starting;
         }
+
+        if (starting is { IsCompleted: false })
+        {
+            await Task.WhenAny(starting).WaitAsync(ct).ConfigureAwait(false);
+        }
+
+        Task stopping;
+        lock (_lifecycle)
+        {
+            stopping = _stopping is { IsCompleted: false } ? _stopping.WaitAsync(ct) : _stopping = StopCoreAsync(ct);
+        }
+
+        await stopping.ConfigureAwait(false);
     }
 
     private async Task StopCoreAsync(CancellationToken ct)
@@ -1286,21 +1297,17 @@ public sealed class TradingNode : IAsyncDisposable
         }
 
         _disposed = true;
-        if (_running)
+        // Stops a running node, and one that is still starting once it has started.
+        await StopAsync(CancellationToken.None).ConfigureAwait(false);
+
+        // A node that never finished starting still has a tradingRuntime thread waiting for work. Stopping twice is harmless.
+        try
         {
-            await StopAsync(CancellationToken.None).ConfigureAwait(false);
+            await _loop.StopAsync().ConfigureAwait(false);
         }
-        else
+        catch (Exception e)
         {
-            // A node that never finished starting still has a tradingRuntime thread waiting for work.
-            try
-            {
-                await _loop.StopAsync().ConfigureAwait(false);
-            }
-            catch (Exception e)
-            {
-                _log.LogWarning(e, "TradingRuntime loop failed to stop while disposing a node that was not running");
-            }
+            _log.LogWarning(e, "TradingRuntime loop failed to stop while disposing a node");
         }
 
         if (_store is not null)
