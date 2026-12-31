@@ -274,6 +274,24 @@ public static class BinanceVenue
         }
     }
 
+    /// <summary>Whether a venue failure is this venue saying the listen key does not exist: <c>-1125</c>.</summary>
+    internal static bool IsNoSuchListenKey(VenueHttpException failure)
+    {
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(failure.Body);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("code", out JsonElement code)
+                && code.ValueKind == JsonValueKind.Number
+                && code.TryGetInt32(out int value)
+                && value == -1125;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     // The plugin declares the same defaults the clients use for each market.
     public const string SpotHttpBase = "https://api.binance.com";
     public const string SpotWsBase = "wss://stream.binance.com:9443";

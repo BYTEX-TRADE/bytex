@@ -272,6 +272,38 @@ public sealed class BinanceExecutionStreamTests
         Assert.Equal("/private/ws/listen-key-2", second.Path);
     }
 
+    // The venue accepts a socket on a key that no longer exists and says nothing on it, so a key that expired while the
+    // socket was down never announces itself with listenKeyExpired.
+    [Fact]
+    public async Task A_futures_listen_key_that_died_while_the_socket_was_down_is_replaced_after_reconnecting()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        WsSession first = await rig.ConnectAsync(FuturesBalance, "listen-key-1", "listen-key-2");
+        rig.Routes.On("PUT", "/fapi/v1/listenKey", _ => StubResponse.Error(400, """{"code":-1125,"msg":"This listenKey does not exist."}"""));
+
+        first.Drop();
+
+        WsSession reconnected = await rig.Server.NextSessionAsync();
+        Assert.Equal("/private/ws/listen-key-1", reconnected.Path);
+        WsSession renewed = await rig.Server.NextSessionAsync();
+        Assert.Equal("/private/ws/listen-key-2", renewed.Path);
+        Assert.True(SpinWait.SpinUntil(() => rig.Client.IsConnected, Wait.Timeout));
+    }
+
+    [Fact]
+    public async Task A_futures_listen_key_that_survived_the_outage_is_kept_after_reconnecting()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        WsSession first = await rig.ConnectAsync(FuturesBalance, "listen-key-1", "listen-key-2");
+
+        first.Drop();
+
+        WsSession reconnected = await rig.Server.NextSessionAsync();
+        Assert.Equal("/private/ws/listen-key-1", reconnected.Path);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.Server.NextSessionAsync(TimeSpan.FromMilliseconds(500)));
+        Assert.Single(rig.Server.RequestsTo("/fapi/v1/listenKey"), r => r.Method == "POST");
+    }
+
     [Theory]
     [InlineData(BinanceAccountType.Spot)]
     [InlineData(BinanceAccountType.UsdMFutures)]
