@@ -1810,6 +1810,13 @@ public sealed class OrderPolicy : Component
 
         if (TradingState == TradingState.Reducing)
         {
+            // In hedging mode an ordinary opposite-side order opens a separate leg.
+            // Only a directed exit or a reduce-only instruction can use existing exposure.
+            if (!order.IsReduceOnly && target is null &&
+                ResolveOrderOms?.Invoke(order.StrategyId, clientId, instrument.Id.Venue) == OmsType.Hedging)
+            {
+                return "TRADING_REDUCING: an untargeted hedge would open a new position";
+            }
             if (order.IsReduceOnly && target is not null)
             {
                 return "TRADING_REDUCING: order does not close the specified position";

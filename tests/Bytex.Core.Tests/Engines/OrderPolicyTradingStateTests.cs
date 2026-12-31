@@ -3,6 +3,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Tests.Support;
 
@@ -154,6 +155,38 @@ public class OrderPolicyTradingStateTests
         {
             Assert.Equal(2.000m, command.Order.Quantity.Value);
         }
+    }
+
+    [Fact]
+    public void Reducing_rejects_an_untargeted_opposite_order_that_opens_a_new_hedge()
+    {
+        using TradingRuntimeHarness h = new(clientOms: OmsType.Hedging);
+        var market = new CryptoPerpetual(Model.ModelFixtures.EthPerpSpec());
+        h.Cache.AddInstrument(market);
+        var strategy = h.StartWithStrategy();
+        var entry = TestOrders.Market("OPEN", market.Id, OrderSide.Buy, "1.000");
+        strategy.DoSubmit(entry);
+        h.Accept(entry);
+        h.Client.EmitFilled(entry, "first", "1.000", "2000.00");
+        var leg = Assert.Single(h.Cache.PositionsOpen());
+
+        h.TradingRuntime.OrderPolicy.SetTradingState(TradingState.Reducing);
+        var sell = TestOrders.Market("NEW-SHORT", market.Id, OrderSide.Sell, "1.000");
+        strategy.DoSubmit(sell);
+        if (h.Client.Received<SubmitOrder>().Any(command => command.Order == sell))
+        {
+            h.Accept(sell);
+            h.Client.EmitFilled(sell, "second", "1.000", "2000.00");
+        }
+
+        Assert.Equal(1m, h.Cache.PositionsOpen().Sum(p => p.Quantity.Value));
+        Assert.Equal(OrderStatus.Denied, sell.Status);
+        var exit = TestOrders.Market("CLOSE", market.Id, OrderSide.Sell, "1.000", reduceOnly: true);
+        strategy.DoSubmit(exit, leg.Id);
+        Assert.Contains(h.Client.Received<SubmitOrder>(), command => command.Order == exit && command.PositionId == leg.Id);
+        h.Accept(exit);
+        h.Client.EmitFilled(exit, "third", "1.000", "2000.00");
+        Assert.Empty(h.Cache.PositionsOpen());
     }
 
     [Fact]
