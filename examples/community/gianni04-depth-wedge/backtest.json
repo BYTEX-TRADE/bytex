@@ -1,0 +1,68 @@
+{
+  "engine": {
+    "runId": "depth-wedge-baseline",
+    "stopOnRuntimeModuleFault": true
+  },
+  "venues": [
+    {
+      "venue": "OKX",
+      "accountType": "margin",
+      "omsType": "netting",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "bookType": "L2",
+      "latency": "00:00:01",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillSizing": "availableSize",
+      "liquidate": true,
+      "fillModelSeed": 42,
+      "defaultLeverage": 1
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/l2/catalog_oos_2024_2026",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/OKX/BTC-USDT-SWAP"
+    },
+    {
+      "catalogPath": "./data/l2/catalog_oos_2024_2026",
+      "dataKind": "trades",
+      "marketKey": "bx-market:v2/OKX/BTC-USDT-SWAP"
+    },
+    {
+      "catalogPath": "./data/l2/catalog_oos_2024_2026",
+      "dataKind": "book_depth",
+      "marketKey": "bx-market:v2/OKX/BTC-USDT-SWAP"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "DepthWedge.DepthWedgeStrategy",
+      "payload": {
+        "strategyId": "DepthWedge-001",
+        "marketKey": "bx-market:v2/OKX/BTC-USDT-SWAP",
+        "depthLevels": 25,
+        "invertSignal": false,
+        "windowMinutes": 120,
+        "horizonMinutes": 60,
+        "gateBps": 28,
+        "entryMode": "postOnly",
+        "queueShield": true,
+        "entryTtlMinutes": 5,
+        "maxHoldMinutes": 120,
+        "stopBps": 80,
+        "takeBps": 80,
+        "cooldownMinutes": 60,
+        "exitOnOpposite": true,
+        "notionalFraction": 0.9,
+        "maxEntriesPerDay": 6
+      }
+    }
+  ],
+  "chunkSize": 50000,
+  "outputDirectory": "./out/gianni04-depth-wedge/reports"
+}

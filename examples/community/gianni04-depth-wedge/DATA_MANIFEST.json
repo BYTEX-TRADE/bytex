@@ -1,0 +1,1608 @@
+{
+ "instrument": "OKX BTC-USDT-SWAP",
+ "licence": "Tardis.dev publishes the first day of every month for download without an API key. The raw files are not redistributed here: every user downloads them from Tardis. Funding comes from OKX's public files.",
+ "sampleDays": {
+  "is": "2023-01-01 .. 2023-12-01, first of month (12 days)",
+  "oos": "2024-01-01 .. 2026-12-01, first of month (36 days)"
+ },
+ "aggregationRules": [
+  "Grid point T covers (T-30s, T] on the exchange timestamp; T = D 00:00:30 .. D+1 00:00:00 (2880 per day).",
+  "Book: the last book_snapshot_25 row of the interval, 25 levels per side.",
+  "Trades: one record per (aggressor side, exact price) and interval, ordered by first occurrence, id T-<epoch second of T>-<n>.",
+  "Sizes are converted from contracts to BTC (x0.01). Prices and sizes are decimal strings. Nothing is forward-filled.",
+  "Derived files are checked by the SHA-256 of their decompressed content (contentSha256)."
+ ],
+ "files": [
+  {
+   "path": "funding_raw/is/BTC-USDT-SWAP-fundingrates-2023-01.zip",
+   "vault": "is",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202301/BTC-USDT-SWAP-fundingrates-2023-01.zip",
+   "bytes": 1391,
+   "sha256": "5894ffec2eb1ba4c3042a076d81d943128a4771a634faa7ebc53f1171d15d08e"
+  },
+  {
+   "path": "funding_raw/is/BTC-USDT-SWAP-fundingrates-2023-02.zip",
+   "vault": "is",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202302/BTC-USDT-SWAP-fundingrates-2023-02.zip",
+   "bytes": 1296,
+   "sha256": "982d1bfb61276627b2e66c529d49dc5c93be5b95547c77f4debf011959de34da"
+  },
+  {
+   "path": "funding_raw/is/BTC-USDT-SWAP-fundingrates-2023-03.zip",
+   "vault": "is",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202303/BTC-USDT-SWAP-fundingrates-2023-03.zip",
+   "bytes": 1403,
+   "sha256": "16268aeacd41d197261bb73dbcfc396a27ecf429fd7c6467d3d3ca4853acf72f"
+  },
+  {
+   "path": "funding_raw/is/BTC-USDT-SWAP-fundingrates-2023-04.zip",
+   "vault": "is",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202304/BTC-USDT-SWAP-fundingrates-2023-04.zip",
+   "bytes": 1363,
+   "sha256": "efc1c70217b32fff80ff09cfd6840d4a2e724230fb7046abd529440b29e88746"
+  },
+  {
+   "path": "funding_raw/is/BTC-USDT-SWAP-fundingrates-2023-05.zip",
+   "vault": "is",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202305/BTC-USDT-SWAP-fundingrates-2023-05.zip",
+   "bytes": 1378,
+   "sha256": "1dcdddb5189bf3a86493a03f172c64573625281a076062453d8d94f69b64d840"
+  },
+  {
+   "path": "funding_raw/is/BTC-USDT-SWAP-fundingrates-2023-06.zip",
+   "vault": "is",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202306/BTC-USDT-SWAP-fundingrates-2023-06.zip",
+   "bytes": 1362,
+   "sha256": "8352b27508c902bed43ba566a49c6735a0e2a350404ec5f3588b2e47fbd1a860"
+  },
+  {
+   "path": "funding_raw/is/BTC-USDT-SWAP-fundingrates-2023-07.zip",
+   "vault": "is",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202307/BTC-USDT-SWAP-fundingrates-2023-07.zip",
+   "bytes": 1384,
+   "sha256": "6978d6bc4e136a363f5409e2bf0bba2c800d5439d99259aa3959f0e14dfc76b5"
+  },
+  {
+   "path": "funding_raw/is/BTC-USDT-SWAP-fundingrates-2023-08.zip",
+   "vault": "is",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202308/BTC-USDT-SWAP-fundingrates-2023-08.zip",
+   "bytes": 1373,
+   "sha256": "c1c5a77c3ff2bfa17a682866559bc26ddbc25d8b939de7cef4b2e21c8ceecf0b"
+  },
+  {
+   "path": "funding_raw/is/BTC-USDT-SWAP-fundingrates-2023-09.zip",
+   "vault": "is",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202309/BTC-USDT-SWAP-fundingrates-2023-09.zip",
+   "bytes": 1345,
+   "sha256": "2ed222c710bbe1a7f6d87b3b5ce90b49887336d30c1c620adf0014dfd66d170d"
+  },
+  {
+   "path": "funding_raw/is/BTC-USDT-SWAP-fundingrates-2023-10.zip",
+   "vault": "is",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202310/BTC-USDT-SWAP-fundingrates-2023-10.zip",
+   "bytes": 1396,
+   "sha256": "df36e5349d577b8d0ad242627bead14c27ae3f0d3708d0a823b0033ae817a171"
+  },
+  {
+   "path": "funding_raw/is/BTC-USDT-SWAP-fundingrates-2023-11.zip",
+   "vault": "is",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202311/BTC-USDT-SWAP-fundingrates-2023-11.zip",
+   "bytes": 1343,
+   "sha256": "b78d0148337b60469d77e38a17a7baa5e6665ed7f84a683675d7d588c48e570e"
+  },
+  {
+   "path": "funding_raw/is/BTC-USDT-SWAP-fundingrates-2023-12.zip",
+   "vault": "is",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202312/BTC-USDT-SWAP-fundingrates-2023-12.zip",
+   "bytes": 1368,
+   "sha256": "099f5b9b7ac9328f684b0cb1047f24b432b4f2f64d394c30f51bbbfa1beda07d"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2024-01.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202401/BTC-USDT-SWAP-fundingrates-2024-01.zip",
+   "bytes": 1375,
+   "sha256": "0b435b9ee300183860c5fd2b471b3eb072142c7200769ab8d6eb37da7616c88d"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2024-02.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202402/BTC-USDT-SWAP-fundingrates-2024-02.zip",
+   "bytes": 1289,
+   "sha256": "38977750c98d299ba2d09b6c3cd6e4c076cef3c80a4e84505a281135f7240faf"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2024-03.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202403/BTC-USDT-SWAP-fundingrates-2024-03.zip",
+   "bytes": 1377,
+   "sha256": "cd692e21f3a25f22d29b61ca718a7f219ddcd7e1e39e00ac5af2468556630133"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2024-04.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202404/BTC-USDT-SWAP-fundingrates-2024-04.zip",
+   "bytes": 1345,
+   "sha256": "f83067943670eb4c4ef368ee7b6922558b010564f9364c3fcb183b519701884c"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2024-05.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202405/BTC-USDT-SWAP-fundingrates-2024-05.zip",
+   "bytes": 1391,
+   "sha256": "9341c97008018c8034b2bc65c5a26a380cd2e43844e9144136a350de038d9924"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2024-06.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202406/BTC-USDT-SWAP-fundingrates-2024-06.zip",
+   "bytes": 1343,
+   "sha256": "09014feee7579667de0cde519719dbf0db6551f26434968b42df15a20cd4eeb5"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2024-07.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202407/BTC-USDT-SWAP-fundingrates-2024-07.zip",
+   "bytes": 1379,
+   "sha256": "8e3639812c7ae52021efc6c3f8ae48380eddf4aa2098db3ecbe3208b568a83d4"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2024-08.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202408/BTC-USDT-SWAP-fundingrates-2024-08.zip",
+   "bytes": 1371,
+   "sha256": "3bf8da434b21011dcdaed2ea9bb3184dff86b3cddd9b8f2d2a35bdf753770d7b"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2024-09.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202409/BTC-USDT-SWAP-fundingrates-2024-09.zip",
+   "bytes": 1339,
+   "sha256": "b383fdcdea95ac9a6f81954f381770b83e24558e98fd661fefb6805f11dbedde"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2024-10.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202410/BTC-USDT-SWAP-fundingrates-2024-10.zip",
+   "bytes": 1376,
+   "sha256": "2e97979946ca8b82684f151b98283f65b55277d5e881e65ba717f50421cbebe6"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2024-11.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202411/BTC-USDT-SWAP-fundingrates-2024-11.zip",
+   "bytes": 1328,
+   "sha256": "b26c61aafdba9053797b51abab8713cfbfdc5b376e6698c885409f524abb14fe"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2024-12.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202412/BTC-USDT-SWAP-fundingrates-2024-12.zip",
+   "bytes": 1368,
+   "sha256": "d0cf5d9a2defce408e294406e3336ded42dca64565c8b1c8810d927e7fc0cc4a"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2025-01.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202501/BTC-USDT-SWAP-fundingrates-2025-01.zip",
+   "bytes": 1366,
+   "sha256": "ba80672aaaa85623de417839a4e4da74c1f4ad7575cb9c29b127e5d0a7e540ff"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2025-02.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202502/BTC-USDT-SWAP-fundingrates-2025-02.zip",
+   "bytes": 1278,
+   "sha256": "b0b383c70c59e787fe49878de71a6337b8fbea80aff1cec3c5df2f3b39d6811e"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2025-03.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202503/BTC-USDT-SWAP-fundingrates-2025-03.zip",
+   "bytes": 1381,
+   "sha256": "af5777e0c8a2e1a3b42b30bf7660ae95cb8cab657a721ad73dd8a36ade55e6c2"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2025-04.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202504/BTC-USDT-SWAP-fundingrates-2025-04.zip",
+   "bytes": 1282,
+   "sha256": "20d53688abb825a4d337adf676011ab6574a78b358ae42c64f73c9c707b31a58"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2025-05.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202505/BTC-USDT-SWAP-fundingrates-2025-05.zip",
+   "bytes": 1139,
+   "sha256": "8e14d8e10fa030e9971bd1339f2f49ff1d47cc1c94591e835f5b1ba39a3e50f7"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2025-06.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202506/BTC-USDT-SWAP-fundingrates-2025-06.zip",
+   "bytes": 1322,
+   "sha256": "7d9c0081d864be097539ee6021ace42709fdadce148cd5cabde12ee3603b9a2a"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2025-07.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202507/BTC-USDT-SWAP-fundingrates-2025-07.zip",
+   "bytes": 924,
+   "sha256": "2a3e346fdf88d6f864187af77bdbebe6d344b0c4eb29c950170c4d1447996cd7"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2025-08.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202508/BTC-USDT-SWAP-fundingrates-2025-08.zip",
+   "bytes": 861,
+   "sha256": "61b5a9ba5cb039a8ca4210d7da1242c9d54178b2d1715b002a60b8474deee84f"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2025-09.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202509/BTC-USDT-SWAP-fundingrates-2025-09.zip",
+   "bytes": 1187,
+   "sha256": "dfa52059846715ce2dad12f7d7e19b1e1e9b892918bfdc1649d3b769289f86db"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2025-10.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202510/BTC-USDT-SWAP-fundingrates-2025-10.zip",
+   "bytes": 1237,
+   "sha256": "0f8b4b0320ec74a42d93ea456913464abcfd52933ed316c11a44a1e48b6508ff"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2025-11.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202511/BTC-USDT-SWAP-fundingrates-2025-11.zip",
+   "bytes": 1296,
+   "sha256": "63841ef6c22cc4f9f0ceb5806097f396dd4e9688c73daf96aa0c81079eb6af34"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2025-12.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202512/BTC-USDT-SWAP-fundingrates-2025-12.zip",
+   "bytes": 1346,
+   "sha256": "cc2da7d9a5309f30d1ad51c6e3768d842aa26edbd6e815180d65358579c6baea"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2026-01.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202601/BTC-USDT-SWAP-fundingrates-2026-01.zip",
+   "bytes": 1337,
+   "sha256": "950c317f3bcc039d9619e7ce8bcd3ecd9ab98e9225f6d2399834863b8d33acd3"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2026-02.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202602/BTC-USDT-SWAP-fundingrates-2026-02.zip",
+   "bytes": 1240,
+   "sha256": "1d38823ac86f7ffcba41d68809ee4eb401d6b08cb0620285e86ad98e151e319e"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2026-03.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202603/BTC-USDT-SWAP-fundingrates-2026-03.zip",
+   "bytes": 1367,
+   "sha256": "56c6d567c67f8ffb2ab3302679829a2ee54e001eb30b6ebc0e90ecd4092b0441"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2026-04.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202604/BTC-USDT-SWAP-fundingrates-2026-04.zip",
+   "bytes": 1329,
+   "sha256": "af12d2b6b53a19f1fa04fce3a1b2f0d69f6f21cf3f190d58de8b7824a2ea6d92"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2026-05.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202605/BTC-USDT-SWAP-fundingrates-2026-05.zip",
+   "bytes": 1345,
+   "sha256": "40215f2064a024caaeda10eb9b851b6cec120246d37269ef3df8c51803ae17fd"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2026-06.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202606/BTC-USDT-SWAP-fundingrates-2026-06.zip",
+   "bytes": 1309,
+   "sha256": "99b10cf9290831055a6cd46a33ced6b8784041949219aad5654448d3425710e4"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2026-07.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202607/BTC-USDT-SWAP-fundingrates-2026-07.zip",
+   "bytes": 1318,
+   "sha256": "ff589201cc39e79558645766b914426607418ea68fa8ad8649b5c614d16c31dd"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2026-08.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202608/BTC-USDT-SWAP-fundingrates-2026-08.zip",
+   "bytes": 1193,
+   "sha256": "d3efe1c8f7cc04f7de45f4e3372bef5756dda310edc46403a84150534c75518e"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2026-09.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202609/BTC-USDT-SWAP-fundingrates-2026-09.zip",
+   "bytes": 1253,
+   "sha256": "ce5a600e578678a73294a316592afea9cc2a7f0702bf15d56eb0c9ee68fa5a65"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2026-10.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202610/BTC-USDT-SWAP-fundingrates-2026-10.zip",
+   "bytes": 1247,
+   "sha256": "42e24e9877a85ddcfd1e71af788c796c666891897c7669538461334a90fa0857"
+  },
+  {
+   "path": "funding_raw/oos/BTC-USDT-SWAP-fundingrates-2026-11.zip",
+   "vault": "oos",
+   "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202611/BTC-USDT-SWAP-fundingrates-2026-11.zip",
+   "bytes": 1238,
+   "sha256": "4eae2f427e940f50daff37e024f67eb5a345bdf9c9cb3416b57d6ea6c7e36a37"
+  },
+  {
+   "path": "raw/is/2023-01-01_book_snapshot_25.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2023/01/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 91180699,
+   "sha256": "4cae2fe578c382293323898035b200862a8f0d0c7de0614d77d2448c788ba2f6"
+  },
+  {
+   "path": "raw/is/2023-01-01_trades.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2023/01/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 759290,
+   "sha256": "dc5491d023d224ee7eb5db5e11a0fd9a04af106f119e58573b18f04c8087c6bf"
+  },
+  {
+   "path": "raw/is/2023-02-01_book_snapshot_25.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2023/02/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 225232839,
+   "sha256": "292ea79ea09214e763ccc244ed971a76b2117402fc4b9104a6f9239a21bea98d"
+  },
+  {
+   "path": "raw/is/2023-02-01_trades.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2023/02/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 5197840,
+   "sha256": "caa0f122569c33233cc8149f80ea9be4cb03fc9460cb7e82506f768510e4881c"
+  },
+  {
+   "path": "raw/is/2023-03-01_book_snapshot_25.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2023/03/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 60116417,
+   "sha256": "b8f53ded8240ad0bd8bf4e61d78c66f6f9f651105d89af7b80c1d5162f54a493"
+  },
+  {
+   "path": "raw/is/2023-03-01_trades.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2023/03/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 6989565,
+   "sha256": "6f3e4462c7af6cab9f9639ccca316e38063376d9dc061a301eeec1c92c81cf3b"
+  },
+  {
+   "path": "raw/is/2023-04-01_book_snapshot_25.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2023/04/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 81206060,
+   "sha256": "6907159bb5962db700617dec906f29a986c3bf18458fa58c696cbfff82593130"
+  },
+  {
+   "path": "raw/is/2023-04-01_trades.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2023/04/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 3948817,
+   "sha256": "07cb92d4fdbbe07e82016e919ca3ae1c7fce6e3f14dcd3aac22bcafdc43275e7"
+  },
+  {
+   "path": "raw/is/2023-05-01_book_snapshot_25.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2023/05/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 158439894,
+   "sha256": "fb04a586da27daf421e8f39b9a93d209f721ee0bac46beaa42c238f59154c486"
+  },
+  {
+   "path": "raw/is/2023-05-01_trades.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2023/05/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 8769291,
+   "sha256": "fac03817df77ac62f424e2fcda1b0742cbebb232b59cfc7264c36e5554d0783e"
+  },
+  {
+   "path": "raw/is/2023-06-01_book_snapshot_25.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2023/06/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 159429238,
+   "sha256": "78096b24e763be50e63542e565dbb33fbb3124b3570caa56f3032b7b31e7f982"
+  },
+  {
+   "path": "raw/is/2023-06-01_trades.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2023/06/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 5952277,
+   "sha256": "626212e7d187e86c9986f115181b013875c1cf9f0114dee7ddd2a6aee9842116"
+  },
+  {
+   "path": "raw/is/2023-07-01_book_snapshot_25.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2023/07/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 136400096,
+   "sha256": "6a02ad5e1ad95c8095c2d85f7297960036243d3e8da4dbcdeda250a80fd86482"
+  },
+  {
+   "path": "raw/is/2023-07-01_trades.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2023/07/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 2452982,
+   "sha256": "1fa067ccbefff04de4728772d82f908fe585679727274b397fd425f90d8805cf"
+  },
+  {
+   "path": "raw/is/2023-08-01_book_snapshot_25.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2023/08/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 165679834,
+   "sha256": "4af9eff8108e24b9baf7c0314cfe765c14a253ac1fd3342642936459c999eaa5"
+  },
+  {
+   "path": "raw/is/2023-08-01_trades.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2023/08/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 7025420,
+   "sha256": "dfb660f3be65aa2b4ec537705090001286d3f0a9322433fc550c7358ad536a40"
+  },
+  {
+   "path": "raw/is/2023-09-01_book_snapshot_25.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2023/09/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 134327385,
+   "sha256": "bc2d285416cbc41afd7555bdebd1f2601b52831517db6dc9437f6846e19b6815"
+  },
+  {
+   "path": "raw/is/2023-09-01_trades.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2023/09/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 5859273,
+   "sha256": "29b87d0e71db94c3d5d022433e72ee6d41593318c071cedd61ade4ae35d22ae6"
+  },
+  {
+   "path": "raw/is/2023-10-01_book_snapshot_25.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2023/10/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 110922163,
+   "sha256": "ec59c29e56e7223e0a82b55513cf0360c7163ce5521011f72194aadde5458f29"
+  },
+  {
+   "path": "raw/is/2023-10-01_trades.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2023/10/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 3845360,
+   "sha256": "31113c1be8b70c4c03b71e03bdbf518acf7eadd94200b07e307b778ae6478fd6"
+  },
+  {
+   "path": "raw/is/2023-11-01_book_snapshot_25.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2023/11/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 155634848,
+   "sha256": "57842406b913a1544d0ba7f9bc27c3a1b5b0bc6ff617ba960347bc02034f2f22"
+  },
+  {
+   "path": "raw/is/2023-11-01_trades.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2023/11/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 7859240,
+   "sha256": "d3f647f0f629081e587348e76548b10ed12bd4459e3164c2daab1364eccbd05b"
+  },
+  {
+   "path": "raw/is/2023-12-01_book_snapshot_25.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2023/12/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 154866647,
+   "sha256": "40eceb26d8e60f1b2200f9eb538211fb66e237e0e3bf58e8f33303a894d6c3b8"
+  },
+  {
+   "path": "raw/is/2023-12-01_trades.csv.gz",
+   "vault": "is",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2023/12/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 5974049,
+   "sha256": "0c4e0dcbba96c914a283f5c1e0c286426c20fa318c9104553c9115f1bf62c579"
+  },
+  {
+   "path": "raw/oos/2024-01-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2024/01/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 121738221,
+   "sha256": "b59beae2d7c8aef5ad1ee22957a9e871411641db7856ba5582ab1acbace1b093"
+  },
+  {
+   "path": "raw/oos/2024-01-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2024/01/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 3749604,
+   "sha256": "887c3155d17a91ebda3a4b35007dfb9c994c891abf7224545e2dcfc1a4a66cfe"
+  },
+  {
+   "path": "raw/oos/2024-02-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2024/02/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 161277530,
+   "sha256": "1c68e466dfe5ab2b5f0b5ef9f80fb14cda6a7185b6b6efcf257bbd4f90b99433"
+  },
+  {
+   "path": "raw/oos/2024-02-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2024/02/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 8226848,
+   "sha256": "d2969494b6f70d733c48ee333c55fca43d69f2b681c56a976476f7c1a1e5833d"
+  },
+  {
+   "path": "raw/oos/2024-03-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2024/03/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 187711942,
+   "sha256": "7c255d36d2e9a985bc066ff0fb2ac1c57292b55803876aa0c4bd2c4b408d371e"
+  },
+  {
+   "path": "raw/oos/2024-03-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2024/03/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 10321523,
+   "sha256": "99ebd74db43ee173a244e596a2b8c3f1d3c54155f3a703d4b5da6b9a2b9fbbc9"
+  },
+  {
+   "path": "raw/oos/2024-04-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2024/04/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 203508122,
+   "sha256": "93abbd176167491bbd953a16aa3b39e448e2aa2ba660877cee92282c2a8cdcde"
+  },
+  {
+   "path": "raw/oos/2024-04-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2024/04/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 10938569,
+   "sha256": "32d4dbea4361de08cf092df2ad75e636419fffe51f4f1ac79236fbfe854778c8"
+  },
+  {
+   "path": "raw/oos/2024-05-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2024/05/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 305502652,
+   "sha256": "1bd7bfbba396df9ba6d2c4bd6e627b0a0096c676cb4061f3ae2f343f93d4148b"
+  },
+  {
+   "path": "raw/oos/2024-05-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2024/05/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 29410297,
+   "sha256": "41c7553085b797b412079ec1228b679673843b00a3ee7989b3b52ef49fb86a79"
+  },
+  {
+   "path": "raw/oos/2024-06-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2024/06/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 79900897,
+   "sha256": "7d7e3132ff639effd84e49dc8e2827f0287ef0602b0a87589b059ac7127dd207"
+  },
+  {
+   "path": "raw/oos/2024-06-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2024/06/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 3089650,
+   "sha256": "32efaad6d4d3992d0ad72bd4383cf9f6addd68f8bc4a3b77edfcfc4c75043567"
+  },
+  {
+   "path": "raw/oos/2024-07-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2024/07/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 140991618,
+   "sha256": "1817af8c4419d6797d9fe738111a1886200bc40da9f247cd3765025c83146e70"
+  },
+  {
+   "path": "raw/oos/2024-07-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2024/07/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 9812078,
+   "sha256": "546691cf1196eb0c349bed95a5ccd98233de9a2f3b65775f2d1e268880afae92"
+  },
+  {
+   "path": "raw/oos/2024-08-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2024/08/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 240029326,
+   "sha256": "5a69587027664870215a169941f98e7c99f0c14ae4b9a77c20e6be604fc69f56"
+  },
+  {
+   "path": "raw/oos/2024-08-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2024/08/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 20363590,
+   "sha256": "bf1ac9e783b75d9b2a2e77a4764c7ac407debe149d7fe3c67c0ccef343c40074"
+  },
+  {
+   "path": "raw/oos/2024-09-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2024/09/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 152783217,
+   "sha256": "31c21dc13060336d8dc8451fbf9f19f4284c7c883112b8bf2ea542c40545912b"
+  },
+  {
+   "path": "raw/oos/2024-09-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2024/09/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 13431661,
+   "sha256": "e8b40d686e9a886c7ebb7e8035eced574f53003fb496f3bb0e0f57b253cf71fe"
+  },
+  {
+   "path": "raw/oos/2024-10-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2024/10/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 191164834,
+   "sha256": "1f7078b69b02563939a0558d7d51196cc578c0531d0e077bd1d7ee0378f9a2ed"
+  },
+  {
+   "path": "raw/oos/2024-10-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2024/10/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 21613196,
+   "sha256": "6ddf37c94fb50ff142ac624d3efa4983ada6e255db83e4b188faeb99a2738801"
+  },
+  {
+   "path": "raw/oos/2024-11-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2024/11/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 163538528,
+   "sha256": "4bb22008b4b787efc835ff0ecce5e5dfc3b04637cc1ab9fe5853638c71e90cb8"
+  },
+  {
+   "path": "raw/oos/2024-11-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2024/11/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 20018726,
+   "sha256": "2c868fe2607f845d2f3faeb64f1302c857d15759f5404568acde2899d0c53668"
+  },
+  {
+   "path": "raw/oos/2024-12-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2024/12/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 130134789,
+   "sha256": "8884a3eeadb1be3d926892813d1c833404b80dece5f26d0ada67ab3ffe320e5b"
+  },
+  {
+   "path": "raw/oos/2024-12-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2024/12/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 11974817,
+   "sha256": "47de02a7fe4cc77dd7104817d13eea38f632866f4f5b6920404924a08cf888d2"
+  },
+  {
+   "path": "raw/oos/2025-01-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2025/01/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 110568390,
+   "sha256": "3f1a4d33f0b40bd0c63ed31b1eeb371b11675d81875e16edfeae0a9350aa2493"
+  },
+  {
+   "path": "raw/oos/2025-01-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2025/01/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 9051233,
+   "sha256": "401c427b51a16d66ea11801cc4b5289d1537f029a5c5ebdf828e77b201990d13"
+  },
+  {
+   "path": "raw/oos/2025-02-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2025/02/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 118351819,
+   "sha256": "e4aeb93f754790c1e7da2e15b9e28c97185860ac49b2c29213b3eb93671b6212"
+  },
+  {
+   "path": "raw/oos/2025-02-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2025/02/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 11520391,
+   "sha256": "01570ec19f5f7d9f7946a99ee33ac887c871237a19432d9bbddfddf437efed42"
+  },
+  {
+   "path": "raw/oos/2025-03-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2025/03/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 202524544,
+   "sha256": "00b002a2d49a407a1af817f6b997af812ea0211e7faee77b234c97710dbf3d9f"
+  },
+  {
+   "path": "raw/oos/2025-03-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2025/03/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 18762104,
+   "sha256": "fdff695a8091e041d09f7431283fe7e3a1feb243b3b3322d31367dca5626965f"
+  },
+  {
+   "path": "raw/oos/2025-04-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2025/04/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 191616461,
+   "sha256": "702036131a9f2adc2b9f083fcdd1eb6284b384b9e94083f907bbe4427f242b86"
+  },
+  {
+   "path": "raw/oos/2025-04-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2025/04/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 22973876,
+   "sha256": "40efe9bf1de149b678d3c5343adbff9f35fdcbc191993182131e3b244d7bf569"
+  },
+  {
+   "path": "raw/oos/2025-05-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2025/05/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 121985030,
+   "sha256": "0e7777677af245b0bfc9a12853ddf331b4a0f66a0cbb7ac7faaa901c2c9037f1"
+  },
+  {
+   "path": "raw/oos/2025-05-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2025/05/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 22755230,
+   "sha256": "5d48725f0be28301f6f16c84735b2d2433404d0b5916b88c6449502ae0be63f4"
+  },
+  {
+   "path": "raw/oos/2025-06-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2025/06/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 118965925,
+   "sha256": "d8001abde0195da7089dff728569b5ff76d09cfbe1325c70b128742e6c0a8827"
+  },
+  {
+   "path": "raw/oos/2025-06-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2025/06/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 11911356,
+   "sha256": "539e364daa685bd186bbe156b82b5733caf004d2aec4534920bb58b7cc557747"
+  },
+  {
+   "path": "raw/oos/2025-07-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2025/07/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 150523548,
+   "sha256": "e037190ff9f01e77c2f4f4ad78d997a9f317b9e00c899e6b19f9e91d6127ce7f"
+  },
+  {
+   "path": "raw/oos/2025-07-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2025/07/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 16393127,
+   "sha256": "b5dbbeadeff639b300c258ff8c27cfcd2c336640a727c72fe6f357f7c178afeb"
+  },
+  {
+   "path": "raw/oos/2025-08-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2025/08/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 195204835,
+   "sha256": "2a1c529f8402ff0d852d9344ef4421d1766029b3cbbb93beec0fbde8b9fab8a0"
+  },
+  {
+   "path": "raw/oos/2025-08-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2025/08/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 27940918,
+   "sha256": "ed78eccc01e07a3e9b096961a7b76b34f1e73d80d391ab30bac0a659b9fc6374"
+  },
+  {
+   "path": "raw/oos/2025-09-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2025/09/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 169495762,
+   "sha256": "25cab99c7d050e86798920b9896123a32f664e1116caf73f6d129ff94d73a639"
+  },
+  {
+   "path": "raw/oos/2025-09-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2025/09/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 19400311,
+   "sha256": "860d71b3a3095ec8a89fa2fdbf1c28252125030562e608d52d4a4ce10148d898"
+  },
+  {
+   "path": "raw/oos/2025-10-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2025/10/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 134038987,
+   "sha256": "c20b5e9a2cd9836b20e925b7553b412ba2db50aef2d2e50c794ba96b34d2531d"
+  },
+  {
+   "path": "raw/oos/2025-10-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2025/10/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 20201684,
+   "sha256": "4f0da0c4bc78bcd4d91a006bf599b122d158fa5952b2771841dd42ee93ae7596"
+  },
+  {
+   "path": "raw/oos/2025-11-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2025/11/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 92742297,
+   "sha256": "fb1437d23ed760e0869060e61dbd1c7fb1e1766116dd46590bb8acac4de78b30"
+  },
+  {
+   "path": "raw/oos/2025-11-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2025/11/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 9933982,
+   "sha256": "0e3c42954f21659373da8ae44eec115f0f528bc8530bd69cb64f32f87eda666c"
+  },
+  {
+   "path": "raw/oos/2025-12-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2025/12/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 217634446,
+   "sha256": "211f7e064e7a5ad7e79c66012de44d80709acc3094c58c82abe7e769083c9fdb"
+  },
+  {
+   "path": "raw/oos/2025-12-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2025/12/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 47231804,
+   "sha256": "3005a652bfe37f3fb6506dbbb56abba2eddee3b8ae9fc683668726fb76fbf6d1"
+  },
+  {
+   "path": "raw/oos/2026-01-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2026/01/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 47828219,
+   "sha256": "19e5618d3549008bb791ba75195c45604e37b230a24b1fcac5cffc3f67ac67c1"
+  },
+  {
+   "path": "raw/oos/2026-01-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2026/01/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 8987684,
+   "sha256": "37996f6562fcba4a7a50f134259c7a2685ce20b68013e11cf3b2f9fc3f8637d0"
+  },
+  {
+   "path": "raw/oos/2026-02-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2026/02/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 179933098,
+   "sha256": "794005b4ee3ad2235739fb9af8e6a021ed1ce20bbfc67b2926eec1dd4e50d48e"
+  },
+  {
+   "path": "raw/oos/2026-02-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2026/02/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 44814840,
+   "sha256": "5f7e2fc36507936c8d44ac3b55ccd17a56e0ba92d85356c8415d7f2f03937be4"
+  },
+  {
+   "path": "raw/oos/2026-03-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2026/03/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 151527439,
+   "sha256": "d7e874bf9651092b26c28c3d1d62b4b2052e02eb7e62a586c83c91d318979e21"
+  },
+  {
+   "path": "raw/oos/2026-03-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2026/03/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 45742930,
+   "sha256": "dcacbc7dc1d05a286be85573a7ce25595ba69ab77fcaebf637a03a9d2b44785e"
+  },
+  {
+   "path": "raw/oos/2026-04-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2026/04/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 130966216,
+   "sha256": "f5ff7558336d897b56acbdefbbc4007d0222564c4f04f1be5b7680c2584d29bf"
+  },
+  {
+   "path": "raw/oos/2026-04-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2026/04/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 31529024,
+   "sha256": "37f3d5e896b36e60e721fe34979309b754cec3d76da7f98c8696049e32080e08"
+  },
+  {
+   "path": "raw/oos/2026-05-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2026/05/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 108119149,
+   "sha256": "b3b5a9a254c8e3be63e2e726a0e04fa54839a551bfb11a5a4bd5d4f8923a62e8"
+  },
+  {
+   "path": "raw/oos/2026-05-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2026/05/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 22375284,
+   "sha256": "d80487db545b68858a3e60339ff215bdf6ac8cde4ec40f2bade2bf8b4224a828"
+  },
+  {
+   "path": "raw/oos/2026-06-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2026/06/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 45948761,
+   "sha256": "b3013c6d824a713bdab0c0320b54040ad1240f9b1e6746e8652b08cbf897ed27"
+  },
+  {
+   "path": "raw/oos/2026-06-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2026/06/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 28399749,
+   "sha256": "e2a7eba704e401eccb3bb7a91e5591ec7de6814e25dd725c481fd85dba3edebd"
+  },
+  {
+   "path": "raw/oos/2026-07-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2026/07/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 61096687,
+   "sha256": "507d680668c617a9f8aed1176c995a4720c87ba094edda196e711f7d3abd8289"
+  },
+  {
+   "path": "raw/oos/2026-07-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2026/07/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 33017801,
+   "sha256": "4a2b9be2b4f38690a0605ee2bb95fa9bad761c9d8167ea897fcadde5746fabb6"
+  },
+  {
+   "path": "raw/oos/2026-08-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2026/08/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 29157626,
+   "sha256": "97c203360400b1d4e24ff412561d492ce5db9e089b23af8de93735acb5a4472a"
+  },
+  {
+   "path": "raw/oos/2026-08-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2026/08/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 5931280,
+   "sha256": "ae04dea89f04e4b20ad5046f4da651f5090fc29d6cbb2250fc2156f0c262d2eb"
+  },
+  {
+   "path": "raw/oos/2026-09-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2026/09/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 43070413,
+   "sha256": "1f83cf569cbb5abb3e308ce22d56068b383ab8bc9fee19356339c8ee1a463675"
+  },
+  {
+   "path": "raw/oos/2026-09-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2026/09/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 21078171,
+   "sha256": "bb061fbc75096a68113898e1b858d6dd5804ca98a673ea2a32174c79ada273fd"
+  },
+  {
+   "path": "raw/oos/2026-10-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2026/10/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 43520899,
+   "sha256": "eeacacfb09a39e6006cdda71bf0fee5cf001dc21130c99cb30080a0d33efe12f"
+  },
+  {
+   "path": "raw/oos/2026-10-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2026/10/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 20176032,
+   "sha256": "ce646e61b99804e6e9c08a7b3d6c16579c68bde72eea4525198d32d216a8c637"
+  },
+  {
+   "path": "raw/oos/2026-11-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2026/11/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 32056504,
+   "sha256": "1679d8c9d0bf3363e99f36b86fe97070b4e8764956d6a369095c11060ed873fb"
+  },
+  {
+   "path": "raw/oos/2026-11-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2026/11/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 6321175,
+   "sha256": "50ae909622051e393d7af0e73e5d9381639f8ef2b4c00c2758a9b758d3821f05"
+  },
+  {
+   "path": "raw/oos/2026-12-01_book_snapshot_25.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/book_snapshot_25/2026/12/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 57940594,
+   "sha256": "e2fcdeed2d955419a0889d010d05cac69bbc29f7058fd8e3dda16081d55d6490"
+  },
+  {
+   "path": "raw/oos/2026-12-01_trades.csv.gz",
+   "vault": "oos",
+   "url": "https://datasets.tardis.dev/v1/okex-swap/trades/2026/12/01/BTC-USDT-SWAP.csv.gz",
+   "bytes": 30089616,
+   "sha256": "f975d4068064ecebf48b96f8db147f68d6fb9bab23fdcdbfbcc4f338403b5300"
+  }
+ ],
+ "derived": [
+  {
+   "path": "agg/is/book_2023-01-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "6ee4135472b2243f318545701b51e2a0fb783aed81cf802cffcc99d1d9215946",
+   "rows": 2880
+  },
+  {
+   "path": "agg/is/book_2023-02-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "359b78044a40b5d18338a0c4532c0ba1e9fca4c82d5a892b44756028b9672250",
+   "rows": 2880
+  },
+  {
+   "path": "agg/is/book_2023-03-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "2367bfc6d7c262f19b80706490c1dab4d34608d7617daed336fb893a52abd89a",
+   "rows": 2880
+  },
+  {
+   "path": "agg/is/book_2023-04-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "6c20ea6cdb15df27dcdce2d205bacdc3446ed9e5eba5a31681fd094ae65de020",
+   "rows": 2880
+  },
+  {
+   "path": "agg/is/book_2023-05-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "b3424fde8c8a89acec4ffc4e9377dac2b6aca1cf26be5366a0077c75f43ac507",
+   "rows": 2880
+  },
+  {
+   "path": "agg/is/book_2023-06-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "2fc9f206dbde50d157dd473aac8a479f451e20151151b9e17e4b38d1b6e1e22b",
+   "rows": 2872
+  },
+  {
+   "path": "agg/is/book_2023-07-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "45dc846a4dcd477b0680ca593c74ca544ab18ff122a07aefe290be79c4348a67",
+   "rows": 2880
+  },
+  {
+   "path": "agg/is/book_2023-08-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "5337405dce03500046a5730aa003c7c04fccea70f0468e8b6ff76b2380b61880",
+   "rows": 2880
+  },
+  {
+   "path": "agg/is/book_2023-09-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "d4e11c63da0c7829a31bee14408bec509f3b0a66417b1faa16a53239906c407f",
+   "rows": 2880
+  },
+  {
+   "path": "agg/is/book_2023-10-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "f7c39d3f64dcede3d3efd8094bfbb61851f98c2adcab93a7ad8f83c4fc621286",
+   "rows": 2880
+  },
+  {
+   "path": "agg/is/book_2023-11-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "1296ea6449b480ba0a3a67edb4a31f058aa83316a5cea98f7f644dc5db5aa300",
+   "rows": 2880
+  },
+  {
+   "path": "agg/is/book_2023-12-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "87cb75da2525718eac39c11088d962fd900d4271f471b9b72b7b5db8a21a33f0",
+   "rows": 2880
+  },
+  {
+   "path": "agg/is/trades_2023-01-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "e46efec0536fdcf95def0ff7fe662b2e78c388cc73cb4b4da2f4520be1ad2b8c",
+   "rows": 15319
+  },
+  {
+   "path": "agg/is/trades_2023-02-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "5005ff38f75b7366e16ead6aa13ff1aa6e3d6bc78190f54536b1a80450533e04",
+   "rows": 129084
+  },
+  {
+   "path": "agg/is/trades_2023-03-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "6710dd51bcc3ca1e4fc464e46a0e22133541be4d87fd4120e05360f640827cdc",
+   "rows": 159028
+  },
+  {
+   "path": "agg/is/trades_2023-04-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "ec30cc3f7436d9f47b331b2983727757f48b900724147c4e03d3e3dd4059a7b3",
+   "rows": 82749
+  },
+  {
+   "path": "agg/is/trades_2023-05-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "d606f68e45e492060aba480b8cbaa5d94615e5f557c1e02fdbb08629d3e2c013",
+   "rows": 209513
+  },
+  {
+   "path": "agg/is/trades_2023-06-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "7585fb5708cef444bff2d18525d8760f422b0a118232a40ff439b8e59a90d424",
+   "rows": 131070
+  },
+  {
+   "path": "agg/is/trades_2023-07-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "9153179ad3af9bc03845fda7038855e945c511f552a47346fc2c1efc924c8aca",
+   "rows": 51797
+  },
+  {
+   "path": "agg/is/trades_2023-08-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "f438ab03c588ffa7a4b9b3507d5bec1ef7e3c2ecd6b36cc31c1e59b9a0e5e2db",
+   "rows": 143498
+  },
+  {
+   "path": "agg/is/trades_2023-09-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "5e0897e4c39683ecc6b125cf9f95bb94259d9907349bd737a99ecae14439eb69",
+   "rows": 141671
+  },
+  {
+   "path": "agg/is/trades_2023-10-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "ed9e8d2756ae6ccbf08463674cdd6efb4106719949f2fce9ed4006838caa3f92",
+   "rows": 103944
+  },
+  {
+   "path": "agg/is/trades_2023-11-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "dc89411a511ada3c15fda491462e1acd46f179f876eb554303b2e8b497a53b21",
+   "rows": 276327
+  },
+  {
+   "path": "agg/is/trades_2023-12-01.csv.gz",
+   "vault": "is",
+   "contentSha256": "b20268f94446e9f8ad0fe7796021b03e384d6c796d433e1452824244466318c8",
+   "rows": 198145
+  },
+  {
+   "path": "agg/oos/book_2024-01-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "4820fcae441d6d02e4691ce455664ca6a11daa9adcef497a59e8ebab3e9efa77",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2024-02-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "3bf2342973808c167877bea47a6f083ae193214b4b7c4b14a24a79fcb2a75379",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2024-03-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "882784727de43ba649e161ed3f079d4f66db4abd0b4177216b721b22f9a93594",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2024-04-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "4ab86c665a4415290ce620c04eeeaa570c7ec0c9dfd83a80f385216e6c29dbf1",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2024-05-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "b708ae4c09a1000eed24643d30d9cce82e07b2064d0fb91b28749e153948a33c",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2024-06-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "ae3bd4ba4c40539cac7b5feb2155adaaa90d7fba75a9c4ad9cc3760c99a09181",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2024-07-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "1b74d8f7d56bb081439e392a57dd9d05d69cee2aa5c9986bd3666bbea1e6ba66",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2024-08-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "67f8f4816064817d7d7666c29f4f9e5ec9e529abe056766ac21bdd9812def97f",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2024-09-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "ed78d49d3ba87258f344c81f8932799d32e984172ce80e2c1d27a80e7e1f033c",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2024-10-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "ee972d81e34b6d42c60336d374c9795425b8eb6abd1e98ac6b67adec14b2caa4",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2024-11-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "35775fc4231a0f3c670c956bf552ef1235892d422788d995393b8166275d6c1d",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2024-12-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "851963a626a36fae433e2e64f42c5dca235e44ab97f4263240b6d731e21321c8",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2025-01-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "0d147b489171cbafd43a98edf7b159978a951d99f2127001f85876bfefed79ec",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2025-02-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "00c9e7ca450832e1d94ffd1041a42ce6de4ad10e7a597ccef16ea61eed72d6c6",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2025-03-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "ddd904ca4dd6594001adc4f47040bae91b0e8e1605ece8c30dc51a69ae3a4f42",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2025-04-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "6afd96460b4333e32fd7d1442b203c9fd9e73293a37d4c84e7fc07cd30500982",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2025-05-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "977e9970728ca1001a3a62301c04f2fa0b6116d26a2a4a65e9504944e4ef9307",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2025-06-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "131f1416e78be487da7782a7081114eb59cb219e8f3b24d8ccc6935abb1cd061",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2025-07-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "3e80b8ba4255d1dc29cf5e5b1af6005845e9bee1044a8d32c89946cdc1bea731",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2025-08-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "22479dc9a7868abbe5518cfee930a8d497cf9f4b30f2fe9a2132a47247472f3b",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2025-09-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "b83f734d9b5ceda0cf70559f16f1c032de1385db3c808323934b74b472a08065",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2025-10-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "ab93233f78be308860d33efb3ec98aa5311ddbce8613f43287618c6f3da3b8a6",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2025-11-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "a2d2ee2766182006050da18a8b9deba4ccb3bbbf09a65dff4640ce1c8bf1ced3",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2025-12-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "462ab2e7f1e863e563c79221beebb0f3f02a9ae18c55f7cc18a529fa5bf2d53c",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2026-01-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "a8273e0f26cb837a3ca1ec36a3ef093a3578ed5ffbf807218d2c139298f19098",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2026-02-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "539e30a3112d463f9006124f852f5e877e47b8e49f1998085c3426bcb67b77cc",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2026-03-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "4179a536d4c0e5fd956f1a73a70691bf1706219ae9088ff267fa1ad1be0c8583",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2026-04-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "31ca52a4cfee03b30f828deb6a83f3c2107972d6cb6e762066f37c5d55b875bc",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2026-05-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "ac0e74e5a94fa762278fb85cd8f7796cf06ab31e3374cb4d5b86cd1703db4568",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2026-06-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "244fe05b6a8b113ab016b9cba05e155477716b9f0d2f1b886857e7927eb56adf",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2026-07-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "9fffdcf475cea7246cf14553ba72965d4c6d8f56c215c01cc822dce1418db348",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2026-08-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "c56dde382fccb05796baa761b83c2fb89f43b0903c144dd770b2008223e5f1ae",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2026-09-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "7f0d835d9db54fe484da9c695e85fddfc44378a68be24b4591a043515e376921",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2026-10-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "cc4146820200bdea9104ac9834016ba4d09719517428218c700abf8b3a9aa762",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2026-11-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "abe2b6b75173c622bd32e394e37cc002cc65922e1d499831fd162324a9b88346",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/book_2026-12-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "81c49e82da9847644c1402af23a91ea84526a67265bf77ed2b512391cbf72d98",
+   "rows": 2880
+  },
+  {
+   "path": "agg/oos/trades_2024-01-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "c091274aa744672668a8bb223df08eb6c924d65fda4722a4fab43b5a028510ac",
+   "rows": 135875
+  },
+  {
+   "path": "agg/oos/trades_2024-02-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "5a0510ca2cd04755997d4a67e3b4ea204462bd616e4bd53a3aea421833973c9b",
+   "rows": 237137
+  },
+  {
+   "path": "agg/oos/trades_2024-03-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "d07e7579f6e0af77a6391cc83fda13d64016489706cfc09f4c7971c69d285996",
+   "rows": 323193
+  },
+  {
+   "path": "agg/oos/trades_2024-04-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "04f1847ce9a72b9e7c89b831586f4cdd1a48d5fa12e5155b00206b0f70c88bba",
+   "rows": 312823
+  },
+  {
+   "path": "agg/oos/trades_2024-05-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "0e70507e579056ce80d1a6b52b03814ccc45431da1c68219dcdd6f382f7ec70a",
+   "rows": 774399
+  },
+  {
+   "path": "agg/oos/trades_2024-06-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "0fcc1ddb4f9ffb6eec9a32c5761795e33160dc62970ede1e1416e7949193a2b1",
+   "rows": 66198
+  },
+  {
+   "path": "agg/oos/trades_2024-07-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "6fcf3bbacb2afff3d9b77314b32686b208190ed78b1645efd528a0963f9cdd16",
+   "rows": 234488
+  },
+  {
+   "path": "agg/oos/trades_2024-08-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "f206bf3db9bb14e7dae59f44927652fcd640efd601b93f21e86dab3c28cb3207",
+   "rows": 523522
+  },
+  {
+   "path": "agg/oos/trades_2024-09-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "6cc1bd06d2bff47cce2226cdd33d3aef69ec0b6abe363e7fe3f1abb2b7b91dd9",
+   "rows": 345480
+  },
+  {
+   "path": "agg/oos/trades_2024-10-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "d9f04ce4bad27243c4330c6fcd36c4a6fec1478b1bf1c733b906b8a616df2189",
+   "rows": 566663
+  },
+  {
+   "path": "agg/oos/trades_2024-11-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "2415ad97a93225845c1c1f18efd9b063a69b5dcd71a47c1ac64c55e6b1fe712a",
+   "rows": 533115
+  },
+  {
+   "path": "agg/oos/trades_2024-12-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "62d77220f9970dcac823014c2ea729013382c110b1a1b803aebc1c3023e58464",
+   "rows": 262121
+  },
+  {
+   "path": "agg/oos/trades_2025-01-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "1289063e1d8f05b6069a94c01edce35245a255f106788341d65f2e7bcd2cf3a3",
+   "rows": 220456
+  },
+  {
+   "path": "agg/oos/trades_2025-02-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "e9c17ff4aeb979efa1176b55ca66be39f12ea87f3f11c629190d6a3685068576",
+   "rows": 258610
+  },
+  {
+   "path": "agg/oos/trades_2025-03-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "d2c2097a846782e41ae002d26077ec1a547110fdafc29044b996ead2fed8955d",
+   "rows": 442071
+  },
+  {
+   "path": "agg/oos/trades_2025-04-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "2695ca55deec37da8725adbb0bea83b40959842e173c503a68be7545363d932e",
+   "rows": 461894
+  },
+  {
+   "path": "agg/oos/trades_2025-05-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "f0baca4d1c458bcc54fbb486cc031d6312b3ab6f3ff9740d4e20481dba6a8d53",
+   "rows": 409638
+  },
+  {
+   "path": "agg/oos/trades_2025-06-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "6a8fec771dc8d6437cff1992da1d13ec6ecfb027841249757a308d8bf47c4627",
+   "rows": 221571
+  },
+  {
+   "path": "agg/oos/trades_2025-07-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "18bb660e5ea1ffd3027afa0e291db653fb9136ae2f64e1101b34e73c4f9c5fe8",
+   "rows": 283411
+  },
+  {
+   "path": "agg/oos/trades_2025-08-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "f08586d0b27ade6cb7e79772379ae717545d45f2566269f7be5772e691586787",
+   "rows": 651183
+  },
+  {
+   "path": "agg/oos/trades_2025-09-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "2c8cf58b0c675af50e452b29da2e0e1bdd95c4e3901e3538cb01ec1d629b978c",
+   "rows": 529980
+  },
+  {
+   "path": "agg/oos/trades_2025-10-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "c79f52f6752c58d154e9d2e4316e0310d55010a616020000b1aabcd3c4f4b94e",
+   "rows": 505961
+  },
+  {
+   "path": "agg/oos/trades_2025-11-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "b2965838bd604ebe0089732c57f0aed50f049012142a602bf7873bf61fc96d80",
+   "rows": 193606
+  },
+  {
+   "path": "agg/oos/trades_2025-12-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "2f7ce5f40af22522d0cb6e96c7a67089ad960985ec2776a1d6a6a5ffcbe1a31b",
+   "rows": 1209102
+  },
+  {
+   "path": "agg/oos/trades_2026-01-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "a3401f0c0bec259a1f1e85f8c5dbd60e88e60add854f8ba78ef85174cdd2d13f",
+   "rows": 255409
+  },
+  {
+   "path": "agg/oos/trades_2026-02-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "11899bbf1683e3e40d468c2438b22d34a0578dc22c3a1b4a62ac105af9150633",
+   "rows": 1665744
+  },
+  {
+   "path": "agg/oos/trades_2026-03-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "f1ba5c404bdc0547255e773da1c1051f51be2423b0b91bce933a2e929cc79406",
+   "rows": 1468633
+  },
+  {
+   "path": "agg/oos/trades_2026-04-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "d525694485b19e5fb9c871ad8a0d238cfd4ed10c64e3682bddf4c1f764f10cb4",
+   "rows": 1068994
+  },
+  {
+   "path": "agg/oos/trades_2026-05-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "192c0e3277d55c4dee6c8a057859f293718792a492ffba675f39e693a4aff33c",
+   "rows": 673902
+  },
+  {
+   "path": "agg/oos/trades_2026-06-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "172af12c5c843a7295d24df56c9ec17c5262ce6e67d0305a3eaf431b84611ff3",
+   "rows": 916493
+  },
+  {
+   "path": "agg/oos/trades_2026-07-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "c4405b6ca50c81cf14e898d77b2ef3979604e40ba1bba1f6709b3d01081f657c",
+   "rows": 946320
+  },
+  {
+   "path": "agg/oos/trades_2026-08-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "ad3a30931b81883e2b0c9b348f716c459b8b033a411c9872a5d2b3a676b4aed4",
+   "rows": 146561
+  },
+  {
+   "path": "agg/oos/trades_2026-09-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "5c7a6ecfe64d11885768bca0d33aee0abbfdd1aa4c9105ae807e0c7d42f8e4c8",
+   "rows": 668267
+  },
+  {
+   "path": "agg/oos/trades_2026-10-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "4cada3f7db81deb6e8db872c6666b938345adf9ca468f1a9096fb2f3183d3d24",
+   "rows": 706421
+  },
+  {
+   "path": "agg/oos/trades_2026-11-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "54aaed442ade3c907400996ca2f3e8e5e50e2e7af0fcc67656924140921b2c9f",
+   "rows": 174746
+  },
+  {
+   "path": "agg/oos/trades_2026-12-01.csv.gz",
+   "vault": "oos",
+   "contentSha256": "6738623784c75b49dedf23e6b74e6aedd5f1d37c5611294829513a1c98253f34",
+   "rows": 1041597
+  },
+  {
+   "path": "funding_is.csv",
+   "vault": "is",
+   "contentSha256": "b9b2988cf1e5cea6ac24892a7953ff3ae342a4c83c62ab9280b0dae98b15ada1",
+   "rows": 36
+  },
+  {
+   "path": "funding_oos.csv",
+   "vault": "oos",
+   "contentSha256": "8e4256400432b68193378c001493c8ebba4cb1600fa3a075ec03eef6359ff1bd",
+   "rows": 108
+  }
+ ]
+}
