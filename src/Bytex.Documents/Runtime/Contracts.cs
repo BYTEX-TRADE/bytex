@@ -315,7 +315,11 @@ public sealed class EvalContext
     /// <summary>What caused this frame (R13.7).</summary>
     public FrameTrigger Trigger => _frame.Trigger;
 
-    internal UnixNanos EventTime => Trade?.EventTime ?? Quote?.EventTime ?? Bar.EventTime;
+    // A decision on a completed time bar belongs to its close, independent of delivery latency.
+    internal UnixNanos EventTime => Trade?.EventTime ?? Quote?.EventTime ??
+        (Bar.TimestampOnOpen && Bar.CandleSeries.Spec.IsTimeAggregated
+            ? Bar.EventTime.AddNanos(Bar.CandleSeries.Spec.IntervalNanos)
+            : Bar.EventTime);
 
     /// <summary>
     /// Whether this frame is a closed bar. A node whose answer is only meaningful on completed bars reads this and
