@@ -34,6 +34,8 @@ The [run](backtest.json) returned 0.82034017383%. Maximum drawdown at the 4h sam
 
 The books were flat at 2025-01-01 00:00 UTC. The 37 positions closed through that point earned 184.44028392 USDT, and the following 23 earned 635.89988991 USDT. These figures come from one continuous run.
 
+Engine 1.0.3 reserves the 8 bp maker fee for post-only OKX bids. Using the maker rate in place of the 10 bp taker rate changed the free and locked USDT amounts in 60 account snapshots. Total cash, fills and final balances stayed the same.
+
 ## How orders are chosen
 
 1. **Join the two feeds.** Accept each positive final observation once per venue. Wait for exactly matching close timestamps. A gap resets [the spread window](VenueSpread.cs). No bid can use a carried-forward peer price. Once paired data resume, any remaining inventory is offered close to market during warm-up.
@@ -62,7 +64,7 @@ A truncated replay through 2025-01-01 00:00 UTC reproduced the first 121 orders,
 
 ## Reproduce the run
 
-Use the repository root with this submission present, **BYTEX Engine 1.0.1** at [`0cc833d`](https://github.com/BYTEX-TRADE/bytex/commit/0cc833dadc17d5e616a2109f1c7f184541184ab8) (`0cc833dadc17d5e616a2109f1c7f184541184ab8`), the .NET 10 SDK and Python 3.10+ with the standard library. Run the blocks in one Bash session, with `python` on PATH, assertions enabled and fresh `catalog` and `reports` paths. The raw market data stay outside Git.
+Use the repository root with this submission present, **BYTEX Engine 1.0.3** at [`3019939`](https://github.com/BYTEX-TRADE/bytex/commit/3019939dab7045b6fc9102ba1a93f1e6407f760e) (`3019939dab7045b6fc9102ba1a93f1e6407f760e`), the .NET 10 SDK and Python 3.10+ with the standard library. Run the blocks in one Bash session, with `python` on PATH, assertions enabled and fresh `catalog` and `reports` paths. The raw market data stay outside Git.
 
 ### 1. Verify the public candles and import the catalog
 
@@ -187,7 +189,7 @@ dotnet test tests/Bytex.Cli.Tests/Bytex.Cli.Tests.csproj --no-restore --nologo -
 
 ### 3. Compare the evidence
 
-Both local runs matched byte for byte after removing only the three timing lines. The SHA-256 of those bytes with Windows line endings was `f9b9e2c9ffbc2a2ac0f7730b3b0a31d020839857742acd38ece68549d16ce1bf`. The first assertion below makes the same strict comparison. A separate comparison tolerates Git checkout line endings for the submitted file. The original [result.json](result.json) retains all three fields.
+Both local runs matched byte for byte after removing only the three timing lines. The SHA-256 of those bytes with Windows line endings was `65274b1105b2bc534124b1845a0ad31848d31932bc146ac09551f6b0bbe99018`. The first assertion below makes the same strict comparison. A separate comparison tolerates Git checkout line endings for the submitted file. The original [result.json](result.json) retains all three fields.
 
 ```bash
 python - "$example" "$tmp" <<'PY'
@@ -211,7 +213,7 @@ assert first == strip_time(tmp / "repeat" / leaf)
 print("Timing fields removed, original line endings", hashlib.sha256(first).hexdigest())
 lf = first.replace(b"\r\n", b"\n")
 assert lf == strip_time(example / "result.json").replace(b"\r\n", b"\n")
-assert hashlib.sha256(lf).hexdigest() == "aeadd66c60f02b389db080e5f47ce41004a9c6ea9b4871c35c260b096ab67b85"
+assert hashlib.sha256(lf).hexdigest() == "41290362972f0053c42a9163cb18a260116c57b73937707204f05f4d31735c69"
 r = json.loads(first, parse_float=D)
 c = next(x for x in r["currencies"] if x["currency"] == "USDT")
 assert not r["faultedStrategies"] and not r["trades"]["openPositions"]
