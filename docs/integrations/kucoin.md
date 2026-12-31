@@ -235,6 +235,10 @@ both markets.
 - The stream has no fixed address. The client asks `bullet-public` for a
   server and a connection token before every connection, the first one and
   each reconnection, and pings at the interval the venue names.
+- The venue takes 100 client messages per 10 seconds on a connection and closes
+  it at the next one, so both data clients send at most 90 in any 10 seconds.
+  A large set of subscriptions therefore takes a while to be asked for, at
+  start and again after a reconnection.
 - Quotes from `/spotMarket/level1`, trades from `/market/match`, bars from
   `/market/candles`, a 50-level book from `/spotMarket/level2Depth50` (every
   message is a snapshot).
