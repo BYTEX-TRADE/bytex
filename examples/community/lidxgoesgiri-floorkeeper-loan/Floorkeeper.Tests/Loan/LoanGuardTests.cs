@@ -182,7 +182,7 @@ public sealed class LoanGuardTests
     [Fact]
     public async Task Coin_is_sold_when_the_free_margin_cannot_carry_a_new_short()
     {
-        // The first short needs 9,880 free. The balance is 9,980, and 200 of it is held for the coin.
+        // The first short needs 9,880 free. The balance is 9,980, and 4,000 of it is held for the coin.
         using SyntheticMarket market = new() { PerpMarginInit = 0.65m };
         await market.WriteAsync(_start, Hours(6, 100_000m));
 
@@ -191,6 +191,43 @@ public sealed class LoanGuardTests
         Assert.Equal(["01 01:00 buy 0.2 coin", "01 02:00 sell 0.04318 coin", "01 06:00 sell 0.15682 coin"], Orders(result));
         Assert.All(result.Orders, order => Assert.Equal(OrderStatus.Filled, order.Status));
         Assert.Equal(9_960m, Balance(result));
+    }
+
+    [Fact]
+    public async Task A_loss_on_paper_is_not_free_margin()
+    {
+        // At 78,000 a bigger short needs 1,155.96 free. The balance has 3,012.20 that nothing holds, but 2,728 of it is lost on paper.
+        using SyntheticMarket market = new() { PerpMarginInit = 0.39m };
+        await market.WriteAsync(_start, [.. Hours(2, 100_000m), .. Hours(3, 78_000m)]);
+
+        BacktestResult result = await RunAsync(Config(market));
+
+        Assert.Equal(
+            [
+                "01 01:00 buy 0.2 coin", "01 02:00 sell 0.076 perp", "01 04:00 sell 0.01055 coin",
+                "01 05:00 sell 0.18945 coin", "01 05:00 buy 0.076 perp",
+            ],
+            Orders(result));
+        Assert.Equal(7_229.636m, Balance(result));
+    }
+
+    [Fact]
+    public async Task A_profit_on_paper_is_not_free_margin_either()
+    {
+        // The rise costs the short 10,800, which leaves the balance 833 below zero. At 220,000 the coin is still 24,000 up, on paper only.
+        using SyntheticMarket market = new();
+        await market.WriteAsync(_start, [.. Hours(2, 100_000m), .. Hours(4, 160_000m), .. Hours(4, 250_000m), .. Hours(4, 400_000m), .. Hours(3, 220_000m)]);
+
+        BacktestResult result = await RunAsync(Config(market));
+
+        Assert.Equal(
+            [
+                "01 01:00 buy 0.2 coin", "01 02:00 sell 0.076 perp",
+                "01 04:00 buy 0.025 perp", "01 08:00 buy 0.04 perp", "01 12:00 buy 0.011 perp",
+                "01 16:00 sell 0.03453 coin", "01 17:00 sell 0.16547 coin",
+            ],
+            Orders(result));
+        Assert.Equal(23_123m, Balance(result));
     }
 
     [Fact]

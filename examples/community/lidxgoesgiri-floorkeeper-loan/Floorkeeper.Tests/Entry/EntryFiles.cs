@@ -12,6 +12,9 @@ internal static class EntryFiles
     /// <summary>The path of every run config.</summary>
     public static TheoryData<string> Paths() => [.. Find("backtest.json")];
 
+    /// <summary>The path of every sheet with the terms that markets trade under.</summary>
+    public static TheoryData<string> Sheets() => [.. Find("instruments.csv").Concat(Find("*-coins.csv"))];
+
     /// <summary>The path of the README of every entry.</summary>
     public static TheoryData<string> Readmes() => [.. Find("README.md")];
 

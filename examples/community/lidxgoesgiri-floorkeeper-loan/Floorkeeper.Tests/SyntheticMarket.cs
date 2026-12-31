@@ -81,7 +81,7 @@ internal sealed class SyntheticMarket : IDisposable
         SizePrecision = 5,
         PriceIncrement = new Price(0.01m, 2),
         SizeIncrement = new Quantity(0.00001m, 5),
-        MarginInit = 0.01m,
+        MarginInit = 0.20m,
         MarginMaint = 0.20m,
         MakerFee = 0.001m,
         TakerFee = 0.001m,

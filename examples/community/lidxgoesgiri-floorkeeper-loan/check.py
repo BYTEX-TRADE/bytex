@@ -169,12 +169,12 @@ class Account:
         return worth
 
     def free(self):
-        """The balance without the margin that the positions tie up."""
-        balance, tied = money(self.balance), D(0)
+        """The money that no position ties up. A loss on paper is taken off, and a profit on paper does not count."""
+        tied = D(0)
         for market in self.markets:
             size = money(abs(market.held) * nearest(market.cost, market.tick))
             tied += money(max(size / self.leverage, size * market.margin))
-        return balance - min(tied, max(balance, D(0)))
+        return min(money(self.balance), self.equity()) - tied
 
     def send(self, time, market, amount, by):
         """A market order. An amount above zero buys, one below zero sells."""

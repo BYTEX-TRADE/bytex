@@ -1,12 +1,12 @@
 {
   "runId": "floorkeeper-loan-sol-2022-no-guard",
   "moduleHostId": "BACKTESTER-001",
-  "runStarted": 1798122272340857400,
-  "runFinished": 1798122272720186500,
+  "runStarted": 1798737298955837900,
+  "runFinished": 1798737299481461800,
   "backtestStart": 1667264400000000000,
   "backtestEnd": 1698796800000000000,
   "closePositionsAtEnd": true,
-  "elapsedSeconds": 0.3793293,
+  "elapsedSeconds": 0.5256247,
   "iterations": 18688,
   "totalEvents": 10,
   "totalOrders": 2,
@@ -37417,16 +37417,16 @@
       "timestamp": 1667264400000000000,
       "currency": "USDT",
       "total": 10000,
-      "locked": 1999.975750,
-      "free": 8000.024250
+      "locked": 3999.95150000,
+      "free": 6000.04850000
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667264400000000000,
       "currency": "USDT",
       "total": 9979.96042675,
-      "locked": 2003.957325,
-      "free": 7976.00310175
+      "locked": 4007.91465000,
+      "free": 5972.04577675
     },
     {
       "accountId": "BINANCE-001",
@@ -37467,11 +37467,11 @@
     {
       "marketKey": "bx-market:v2/BINANCE/SOLUSDT",
       "requested": 10,
-      "applied": 10,
-      "marginInit": 0.01,
+      "applied": 5,
+      "marginInit": 0.20,
       "marginSource": "unrecorded",
       "marginModel": "rate",
-      "capped": false
+      "capped": true
     }
   ],
   "participation": {

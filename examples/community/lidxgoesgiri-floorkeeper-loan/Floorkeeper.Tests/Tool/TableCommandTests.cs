@@ -27,7 +27,7 @@ public sealed class TableCommandTests : IAsyncLifetime
         await _market.WriteAsync("2025-10-01T01:00:00Z", [.. Enumerable.Repeat(100m, (31 + 9) * 24 + 4), .. Enumerable.Repeat(40m, (20 * 24) + 20)]);
         await File.WriteAllTextAsync($"{_market.Root}/instruments.csv", """
             symbol,market,from,priceStep,sizeStep,marginInit,marginMaint,makerFee,takerFee
-            BTCUSDT,spot,2025-10,0.01,0.00001,0.01,0.20,0.001,0.001
+            BTCUSDT,spot,2025-10,0.01,0.00001,0.20,0.20,0.001,0.001
             BTCUSDT,perp,2025-10,0.01,0.001,0.01,0.01,0.0002,0.0005
             """);
         await File.WriteAllTextAsync($"{_market.Root}/backtest.json", $$"""

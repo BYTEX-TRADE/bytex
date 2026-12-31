@@ -113,7 +113,8 @@ public sealed class LoanGuard : FloorStrategy<LoanGuardConfig>
             PerpClose: _perpBar.Close.Value,
             Equity: account.BalanceTotal(_spot.QuoteCurrency)!.Value.Amount + coinProfit + perpProfit,
             Funding24h: FundingSince(now.Subtract(TimeSpan.FromHours(24))),
-            FreeMargin: account.BalanceFree(_spot.QuoteCurrency)!.Value.Amount);
+            // A venue takes a loss on paper off what is free. A profit on paper counts only once it is taken.
+            FreeMargin: account.BalanceFree(_spot.QuoteCurrency)!.Value.Amount + Math.Min(coinProfit + perpProfit, 0m));
         LoanMarket market = new(
             LiquidationLtv: 1m - _spot.MarginMaint,
             SpotStep: _spot.SizeIncrement.Value,

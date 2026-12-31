@@ -34,11 +34,35 @@ public sealed class LoanEntryTests
     [Fact]
     public void Every_run_has_the_leverage_of_the_page() => Assert.All(Venues(), venue => Assert.Equal(10, venue["defaultLeverage"]!.GetValue<int>()));
 
-    /// <summary>The first table: the money left and, in brackets, the maximum drawdown, for the loan without the guard, with it, and for no loan.</summary>
+    /// <summary>The first thing the README shows: the Bitcoin loans by what bitcoin did in their year, and which of them a guard is for.</summary>
+    [Fact]
+    public void README_opens_with_all_bitcoin_loans()
+    {
+        Loan[] all = BitcoinLoans();
+        Loan[] rose = [.. all.Where(IsUpByHalf)], others = [.. all.Where(loan => !IsUpByHalf(loan))], fell = [.. all.Where(IsDown)];
+        Func<Loan, string[]>[] ways = [loan => loan.Without, loan => loan.With, loan => loan.NoLoan];
+
+        Assert.Contains($"| {all.Length} Bitcoin loans | Without the guard | With the guard | No loan, half the coin sold |", File.ReadLines($"{Folder()}/README.md"));
+        AssertPageHasRow("README.md", "Sold by the lender", all, ways, HowManyAreSold);
+        AssertPageHasRow("README.md", "Bitcoin rose by half or more ({0} loans)", rose, ways, MedianLeft);
+        AssertPageHasRow("README.md", "It rose by less ({0} loans)", [.. others.Except(fell)], ways, MedianLeft);
+        AssertPageHasRow("README.md", "It fell ({0} loans)", fell, ways, MedianLeft);
+
+        Assert.All(others, loan => Assert.True(Money(loan.NoLoan) > Money(loan.With), loan.With[1]));
+        AssertPageSays(
+            "README.md",
+            $"it left more in all {others.Length} loans without one. With such a rise the guarded loan left more in {rose.Count(BeatsNoLoan)} of {rose.Length}.");
+        decimal Median(Loan[] loans, Func<Loan, string[]> way) => Middle(loans.Select(loan => Growth(way(loan))));
+        Assert.InRange((Median(rose, ways[1]) - Median(rose, ways[2])) / (Median(rose, ways[0]) - Median(rose, ways[2])), 0.45m, 0.55m);
+        Assert.InRange((Median(fell, ways[1]) - Median(fell, ways[0])) / (Median(fell, ways[2]) - Median(fell, ways[0])), 0.75m, 0.85m);
+        AssertPageSays("README.md", "By these medians it keeps about half of what borrowing brings then, and takes away about four fifths of what borrowing costs when bitcoin falls.");
+    }
+
+    /// <summary>Two single loans: the money left and, in brackets, the maximum drawdown, for the loan without the guard, with it, and for no loan.</summary>
     [Theory]
     [InlineData("Bitcoin, 1 October 2025", "compare/btc-no-guard", ".", "BTC,2025-10")]
     [InlineData("Bitcoin, 1 December 2020", "compare/btc-2020-no-guard", "compare/btc-2020", "BTC,2020-12")]
-    public void README_opens_with_what_the_runs_came_to(string loan, string without, string with, string month)
+    public void README_shows_what_the_runs_came_to(string loan, string without, string with, string month)
     {
         string[] noLoan = Rows("no-loan", $"{month},none,").Single();
 
@@ -53,24 +77,19 @@ public sealed class LoanEntryTests
     [InlineData("STUDY.md", "test-2017-", " of the test")]
     public void Pages_show_all_bitcoin_loans(string page, string test, string years)
     {
-        string[] lines = File.ReadAllLines($"{Folder()}/{page}");
         Loan[] all = BitcoinLoans(test);
-        void Row(string what, Func<Loan, bool> isCounted, Func<string[][], string> figure)
-        {
-            Loan[] loans = [.. all.Where(isCounted)];
-            Assert.Contains(
-                $"| {string.Format(CultureInfo.InvariantCulture, what, loans.Length)} | {figure([.. loans.Select(loan => loan.Without)])} | {figure([.. loans.Select(loan => loan.With)])} | {figure([.. loans.Select(loan => loan.SellsCoin)])} | {figure([.. loans.Select(loan => loan.NoLoan)])} |",
-                lines);
-        }
+        void Row(string what, Func<Loan, bool> isCounted, Func<string[][], string> figure) =>
+            AssertPageHasRow(page, what, [.. all.Where(isCounted)], [loan => loan.Without, loan => loan.With, loan => loan.SellsCoin, loan => loan.NoLoan], figure);
 
-        static string Median(string[][] way) => Text(Middle(way.Select(Growth)));
-
-        Assert.Contains($"| {all.Length} Bitcoin loans{years} | Without the guard | With the guard | A guard that sells coin | No loan, half the coin sold |", lines);
-        Row("Sold by the lender", _ => true, way => way.Count(IsSold).ToString(CultureInfo.InvariantCulture));
-        Row("Median when bitcoin rose by half or more ({0} loans)", IsUpByHalf, Median);
-        Row("Median when it rose by less ({0} loans)", loan => !IsUpByHalf(loan) && !IsDown(loan), Median);
-        Row("Median when it fell ({0} loans)", IsDown, Median);
-        Row("Median of all {0}", _ => true, Median);
+        Assert.Contains(
+            $"| {all.Length} Bitcoin loans{years} | Without the guard | With the guard | A guard that sells coin | No loan, half the coin sold |",
+            File.ReadLines($"{Folder()}/{page}"));
+        Row("Sold by the lender", _ => true, HowManyAreSold);
+        Row("Median when bitcoin rose by half or more ({0} loans)", IsUpByHalf, MedianLeft);
+        Row("Median when it rose by less ({0} loans)", loan => !IsUpByHalf(loan) && !IsDown(loan), MedianLeft);
+        Row("Median when it fell ({0} loans)", IsDown, MedianLeft);
+        Row("Median of all {0}", _ => true, MedianLeft);
+        Row("Average of all {0}", _ => true, way => Text(way.Average(Growth)));
         Row("The worst loan left", _ => true, way => Text(way.Min(Growth)));
         Row("Maximum drawdown, median (deepest)", _ => true, Drawdowns);
     }
@@ -82,30 +101,43 @@ public sealed class LoanEntryTests
         Loan[] loans = BitcoinLoans(), test = BitcoinLoans("test-2017-");
         Loan[] rose = [.. loans.Where(IsUpByHalf)], others = [.. loans.Where(loan => !IsUpByHalf(loan))], fell = [.. loans.Where(IsDown)];
 
-        Assert.All(others, loan => Assert.True(Money(loan.NoLoan) > Money(loan.With), loan.With[1]));
-        Assert.All(test, loan => Assert.True(Money(loan.NoLoan) > Money(loan.With), loan.With[1]));
         Assert.All(loans, loan => Assert.True(Drawdown(loan.NoLoan) < Drawdown(loan.With), loan.With[1]));
         AssertPageSays(
-            "README.md",
-            $"With such a rise the guarded loan left more than selling half of the coin did in {rose.Count(loan => Money(loan.With) > Money(loan.NoLoan))} of {rose.Length} loans from 2020 to 2025, but in none of the {test.Count(IsUpByHalf)} in the test. "
-            + $"Without such a rise selling half left more every time: in all {others.Length} loans, and in all {test.Count(loan => !IsUpByHalf(loan))} of the test.");
-        AssertPageSays(
             "STUDY.md",
-            $"When bitcoin rose by half or more, the guarded loan left more than that in {rose.Count(loan => Money(loan.With) > Money(loan.NoLoan))} of {rose.Length} loans, "
+            $"When bitcoin rose by half or more, the guarded loan left more than that in {rose.Count(BeatsNoLoan)} of {rose.Length} loans, "
             + $"and less than the loan without the guard in {rose.Count(loan => Money(loan.With) < Money(loan.Without))}. "
-            + $"When it fell, it left more than the loan without the guard in {fell.Count(loan => Money(loan.With) > Money(loan.Without))} of {fell.Length}. "
+            + $"When it fell, it left more than the loan without the guard in {fell.Count(BeatsNoGuard)} of {fell.Length}. "
             + $"Selling half left more than the guarded loan in all {others.Length} loans without such a rise, and had the smaller drawdown in all {loans.Length}.");
 
         static bool BeatsSellingCoin(Loan loan) => Money(loan.With) > Money(loan.SellsCoin);
         Assert.All(fell, loan => Assert.True(BeatsSellingCoin(loan), loan.With[1]));
-        Assert.All(fell, loan => Assert.Equal("0", loan.With[Array.IndexOf(_header, "coin_sales")]));
         AssertPageSays(
             "README.md",
-            $"From 2020 to 2025 it did so in all {fell.Length} loans in which bitcoin fell, and in {loans.Count(BeatsSellingCoin)} of all {loans.Length}. "
+            $"The short left more in all {fell.Length} loans in which bitcoin fell, and in {loans.Count(BeatsSellingCoin)} of all {loans.Length}. "
             + $"In the test it did so in {test.Where(IsDown).Count(BeatsSellingCoin)} of {test.Count(IsDown)}, and in {test.Count(BeatsSellingCoin)} of all {test.Length}.");
         AssertPageSays(
             "STUDY.md",
-            $"In the {fell.Length} loans in which bitcoin fell, the short left more every time and no coin was sold. In the other {loans.Length - fell.Length} it left more in {loans.Except(fell).Count(BeatsSellingCoin)}.");
+            $"In the {fell.Length} loans in which bitcoin fell, the short left more every time. In the other {loans.Length - fell.Length} it left more in {loans.Except(fell).Count(BeatsSellingCoin)}.");
+    }
+
+    /// <summary>The short ties up margin. Where that runs out the guard sells coin as well, and the pages say how often.</summary>
+    [Fact]
+    public void Pages_say_how_often_the_guard_sells_coin()
+    {
+        static bool SoldCoin(Loan loan) => loan.With[Array.IndexOf(_header, "coin_sales")] != "0";
+        Loan[] loans = BitcoinLoans(), test = BitcoinLoans("test-2017-");
+        decimal[] coin =
+        [
+            .. JsonNode.Parse(File.ReadAllText($"{Folder()}/compare/btc-2020/result.json"))!["orders"]!.AsArray()
+                .Where(order => !order!["marketKey"]!.GetValue<string>().EndsWith("-PERP", StringComparison.Ordinal))
+                .Select(order => Number(order!["quantity"]!.GetValue<string>())),
+        ];
+
+        Assert.All(test, loan => Assert.True(SoldCoin(loan), loan.With[1]));
+        // The first order buys the coin and the last one closes the loan.
+        Assert.InRange(coin[1..^1].Sum() / coin[0], 0.225m, 0.275m);
+        AssertPageSays("README.md", $"In {loans.Count(SoldCoin)} of the {loans.Length} loans the guard sold some of the coin as well, to free margin; in the loan of December 2020 it was a quarter.");
+        AssertPageSays("STUDY.md", $"in {loans.Count(SoldCoin)} of the {loans.Length} Bitcoin loans instead of 17, and in all {test.Length} of the test instead of 5.");
     }
 
     /// <summary>What came out of the test on the years before 2020, next to what its rules had expected.</summary>
@@ -114,30 +146,27 @@ public sealed class LoanEntryTests
     {
         Dictionary<(string Coin, string Opened), string[]> With(string table, string setting) => Rows(table, "").Where(row => row[2] == setting).ToDictionary(row => (row[0], row[1]));
         Dictionary<(string Coin, string Opened), string[]> with = With("test-2017-loans", "guard"), without = With("test-2017-loans", "none"), noLoan = With("test-2017-no-loan", "none");
-        string[][] lost = [.. with.Values.Where(IsSold)];
         Loan[] bitcoin = BitcoinLoans("test-2017-");
         Loan[] rose = [.. bitcoin.Where(IsUpByHalf)], fell = [.. bitcoin.Where(IsDown)];
+        int soldWithout = bitcoin.Count(loan => IsSold(loan.Without)), halfIsMore = bitcoin.Count(loan => !BeatsNoLoan(loan));
 
         Assert.Equal(Openings($"{Folder()}/test-2017-coins.csv", "2019-01"), with.Keys.Select(loan => $"{loan.Coin},{loan.Opened}"));
         Assert.Equal(with.Keys, without.Keys);
         Assert.Equal(with.Keys, noLoan.Keys);
-        Assert.DoesNotContain(bitcoin, loan => IsSold(loan.With) || Money(loan.With) >= Money(loan.NoLoan));
-        AssertPageSays(
-            "README.md",
-            $"**The lender sold none of the guarded Bitcoin loans.** Without the guard it sold {BitcoinLoans().Count(loan => IsSold(loan.Without))} of the {BitcoinLoans().Length} opened from 2020 to 2025, "
-            + $"and {bitcoin.Count(loan => IsSold(loan.Without))} of the {bitcoin.Length} in [a test on 2017 to 2019](STUDY.md#a-test-on-2017-to-2019).");
-        AssertPageSays("README.md", $"But when bitcoin fell, the guard left more than no guard in only {fell.Count(loan => Money(loan.With) > Money(loan.Without))} of {fell.Length} loans.");
-        int Others(Dictionary<(string Coin, string Opened), string[]> loans, Func<string[], bool> isCounted) => loans.Count(loan => loan.Key.Coin != "BTC" && isCounted(loan.Value));
+        Assert.DoesNotContain(with.Values, IsSold);
+        AssertPageSays("README.md", $"2017 to 2019, the lender sold {soldWithout} of {bitcoin.Length} loans without the guard, and none with it.");
+        AssertPageSays("README.md", $"In only {rose.Length} of those years did bitcoin rise by half or more, and selling half left more in {halfIsMore} of the {bitcoin.Length}.");
+        int others = with.Count(loan => loan.Key.Coin != "BTC"), othersSold = without.Count(loan => loan.Key.Coin != "BTC" && IsSold(loan.Value));
         AssertPageSays(
             "STUDY.md",
-            $"**In the {with.Keys.Select(loan => loan.Coin).Distinct().Count() - 1} other coins {Others(with, IsSold)} of {Others(with, _ => true)} guarded loans were liquidated, against {Others(without, IsSold)} without the guard.**");
+            $"**In the {with.Keys.Select(loan => loan.Coin).Distinct().Count() - 1} other coins none of the {others} guarded loans was liquidated, against {othersSold} without the guard.**");
 
         AssertPageSays(
             "STUDY.md",
-            $"Without it {bitcoin.Count(loan => IsSold(loan.Without))} of the {bitcoin.Length} were, "
+            $"Without it {soldWithout} of the {bitcoin.Length} were, "
             + $"{bitcoin.Count(loan => string.CompareOrdinal(loan.Without[3], "2018-11-19") > 0 && string.CompareOrdinal(loan.Without[3], "2018-11-25") < 0)} of them between 19 and 24 November 2018.");
-        AssertPageSays("STUDY.md", $"**When bitcoin fell, the guard left more than no guard in {fell.Count(loan => Money(loan.With) > Money(loan.Without))} of {fell.Length} loans. The rules expected that in nearly all.**");
-        Loan[] poorer = [.. fell.Where(loan => Money(loan.With) < Money(loan.Without))];
+        AssertPageSays("STUDY.md", $"**When bitcoin fell, the guard left more than no guard in {fell.Count(BeatsNoGuard)} of {fell.Length} loans. The rules expected that in nearly all.**");
+        Loan[] poorer = [.. fell.Where(loan => !BeatsNoGuard(loan))];
         Assert.False(IsSold(poorer[0].Without));
         AssertPageSays(
             "STUDY.md",
@@ -145,15 +174,30 @@ public sealed class LoanEntryTests
             + $"The one from {Month(poorer[1])} was sold on {SoldOn(poorer[1])} without the guard, and left {Text(Growth(poorer[1].Without))}. "
             + $"With the guard it stayed open for the rest of the fall, and left {Text(Growth(poorer[1].With))}.");
         AssertPageSays("STUDY.md", $"Next to selling coin the guard was ahead in {fell.Count(loan => Money(loan.With) > Money(loan.SellsCoin))} of the {fell.Length}.");
-        Loan richer = rose.Single(loan => Money(loan.With) >= Money(loan.Without));
+        Loan richer = rose.Single(BeatsNoGuard);
         AssertPageSays(
             "STUDY.md",
             $"**When bitcoin rose by half or more, the guard left less than no guard in {rose.Length - 1} of {rose.Length},** as expected. The fourth, from {Month(richer)}, was liquidated without the guard on {SoldOn(richer)}.");
-        Assert.Equal(["ETH 2018-06", "BNB 2018-08", "LTC 2018-06"], lost.Select(row => $"{row[0]} {row[1]}"));
-        Assert.All(lost, row => Assert.Empty(row[4]));
-        AssertPageSays("STUDY.md", $"None of the three ended below zero: they left {Text(Growth(lost[0]))}, {Text(Growth(lost[1]))} and {Text(Growth(lost[2]))}.");
-        AssertPageSays("STUDY.md", $"**Selling half of the coin instead of borrowing left more** than the guarded loan in all {bitcoin.Length} Bitcoin loans, the {rose.Length} in which bitcoin rose by half or more among them, and in {with.Count(loan => Money(noLoan[loan.Key]) > Money(loan.Value))} of all {with.Count}.");
+        AssertPageSays(
+            "STUDY.md",
+            $"**Selling half of the coin instead of borrowing left more** than the guarded loan in {halfIsMore} of the {bitcoin.Length} Bitcoin loans, "
+            + $"{rose.Count(loan => !BeatsNoLoan(loan))} of the {rose.Length} in which bitcoin rose by half or more among them, and in {with.Count(loan => Money(noLoan[loan.Key]) > Money(loan.Value))} of all {with.Count}.");
         AssertPageSays("STUDY.md", $"{with.Values.Count(row => row[Array.IndexOf(_header, "open_at_end")] == "yes")} guarded loans were too large to be sold");
+    }
+
+    /// <summary>The test was made with an earlier version. The page shows what it gave next to what this folder gives; only the second can be counted here.</summary>
+    [Theory]
+    [InlineData("test-2017-", "17 Bitcoin loans of the test", "0", "0.82", "17", "5")]
+    [InlineData("", "71 Bitcoin loans from 2020 on", "0", "1.43", "37", "17")]
+    public void STUDY_shows_both_versions(string test, string loans, string liquidated, string median, string noLoan, string soldCoin)
+    {
+        Loan[] all = BitcoinLoans(test);
+        void Row(string what, string before, string now) => Assert.Contains($"| {loans} | {what} | {before} | {now} |", File.ReadLines($"{Folder()}/STUDY.md"));
+
+        Row("liquidated", liquidated, HowManyAreSold([.. all.Select(loan => loan.With)]));
+        Row("median", median, MedianLeft([.. all.Select(loan => loan.With)]));
+        Row("selling half left more in", noLoan, $"{all.Count(loan => !BeatsNoLoan(loan))}");
+        Row("the guard sold some coin in", soldCoin, $"{all.Count(loan => loan.With[Array.IndexOf(_header, "coin_sales")] != "0")}");
     }
 
     /// <summary>A guard set from the prices up to 2022, on the loans opened after them.</summary>
@@ -166,14 +210,16 @@ public sealed class LoanEntryTests
         AssertPageSays("STUDY.md", $"is that guard on the {loans["guard"].Count()} loans opened later. It left {poorer} of them with less money than no guard did.");
     }
 
-    /// <summary>The page is about Bitcoin and says in one sentence how the other coins did.</summary>
+    /// <summary>The page is about Bitcoin and says in one paragraph how the other coins did.</summary>
     [Fact]
     public void Pages_say_how_all_coins_did()
     {
         string[] with = Rows("loans-summary", "all coins,guard,").Single(), without = Rows("loans-summary", "all coins,none,").Single();
-        string[][] sold = [.. Rows("loans", "").Where(row => row[2] == "guard" && row[3].Length > 0)];
-        string[] crashed = [.. sold.Where(row => row[3].StartsWith("2025-10-10", StringComparison.Ordinal)).Select(row => row[0])];
-        int fell = crashed.Length;
+        string[][] guarded = [.. Rows("loans", "").Where(row => row[2] == "guard")];
+        Dictionary<(string, string), string[]> alone = Rows("loans", "").Where(row => row[2] == "none").ToDictionary(row => (row[0], row[1]));
+        string[][] sold = [.. guarded.Where(IsSold)];
+        string[][] crashed = [.. sold.Where(row => row[3].StartsWith("2025-10-10", StringComparison.Ordinal))], spiked = [.. sold.Except(crashed)];
+        string[] coins = [.. crashed.Select(row => row[0]).Distinct()];
         string[] worst = sold.MinBy(Money)!;
 
         Assert.Equal(("ETH", "2020-02"), (worst[0], worst[1]));
@@ -181,11 +227,20 @@ public sealed class LoanEntryTests
         AssertPageSays(
             "README.md",
             $"Of {with[2]} loans on [ten coins](STUDY.md#where-it-fails), {without[3]} were liquidated without the guard and {with[3]} with it, and {with[4]} ended below zero with it instead of {without[4]}: the coin no longer covered the loan. "
-            + $"{fell} of the {with[3]} went in one hour on 10 October 2025, when six coins fell by 53% to 68% between two checks.");
+            + $"{crashed.Length} of the {with[3]} went in one hour on 10 October 2025, when six coins fell by 53% to 68% between two checks.");
         // The prices are not in this folder: the number of coins is counted, the size of the falls only has to be the same on both pages.
-        Assert.Equal(6, crashed.Distinct().Count());
+        Assert.Equal(6, coins.Length);
         AssertPageSays("STUDY.md", "fell by 53% to 68% from the last check");
-        AssertPageSays("README.md", $"Falls ended {fell} of the {with[2]} guarded loans, spikes {sold.Length - fell}");
+        AssertPageSays("STUDY.md", $"{with[3]} loans were liquidated with the guard on.");
+        // A loan from November 2024 to October 2025 was open on that day.
+        string[][] open = [.. guarded.Where(row => coins.Contains(row[0]) && string.CompareOrdinal(row[1], "2024-10") > 0 && string.CompareOrdinal(row[1], "2025-11") < 0)];
+        Assert.Equal(open.Length - 1, crashed.Length);
+        AssertPageSays(
+            "STUDY.md",
+            $"Of the {open.Length} loans that were open in these coins, one survived. {crashed.Count(row => Money(row) < 0m)} of the {crashed.Length} ended below zero, "
+            + $"and {crashed.Count(row => Money(row) < Money(alone[(row[0], row[1])]))} left less than the same loan without the guard.");
+        AssertPageSays("STUDY.md", $"**The other five** ({string.Join(", ", spiked.GroupBy(row => row[0]).OrderByDescending(coin => coin.Count()).Select(coin => $"{coin.Count()} {coin.Key}"))})");
+        AssertPageSays("README.md", $"Falls ended {crashed.Length} of the {with[2]} guarded loans, spikes {spiked.Length}");
         string[] sells = Rows("sell-coin-summary", "all coins,guard,").Single();
         AssertPageSays("STUDY.md", $"**A guard that sells coin does better there:** {sells[3]} of the {sells[2]} were liquidated with it, and {sells[4]} ended below zero.");
         Loan[] bitcoin = BitcoinLoans();
@@ -207,6 +262,11 @@ public sealed class LoanEntryTests
 
     private static void AssertPageSays(string page, string sentence) => Assert.Contains(sentence, File.ReadAllText($"{Folder()}/{page}"), StringComparison.Ordinal);
 
+    /// <summary>A row with the same figure for each of these ways to get the money.</summary>
+    private static void AssertPageHasRow(string page, string what, Loan[] loans, Func<Loan, string[]>[] ways, Func<string[][], string> figure) => Assert.Contains(
+        $"| {string.Format(CultureInfo.InvariantCulture, what, loans.Length)} | {string.Join(" | ", ways.Select(way => figure([.. loans.Select(way)])))} |",
+        File.ReadLines($"{Folder()}/{page}"));
+
     /// <summary>The loan of every month, in each of the four ways.</summary>
     private static Loan[] BitcoinLoans(string test = "")
     {
@@ -220,6 +280,14 @@ public sealed class LoanEntryTests
     private static bool IsDown(Loan loan) => Growth(loan.NoLoan) < 1m;
 
     private static bool IsSold(string[] row) => row[3].Length > 0;
+
+    private static bool BeatsNoGuard(Loan loan) => Money(loan.With) >= Money(loan.Without);
+
+    private static bool BeatsNoLoan(Loan loan) => Money(loan.With) > Money(loan.NoLoan);
+
+    private static string HowManyAreSold(string[][] rows) => rows.Count(IsSold).ToString(CultureInfo.InvariantCulture);
+
+    private static string MedianLeft(string[][] rows) => Text(Middle(rows.Select(Growth)));
 
     private static string Month(Loan loan) => DateOnly.ParseExact(loan.With[1], "yyyy-MM", CultureInfo.InvariantCulture).ToString("MMMM yyyy", CultureInfo.InvariantCulture);
 

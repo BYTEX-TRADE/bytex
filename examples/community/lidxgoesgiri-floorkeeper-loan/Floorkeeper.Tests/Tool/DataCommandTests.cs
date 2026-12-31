@@ -36,7 +36,7 @@ public sealed class DataCommandTests : IDisposable
         WriteRun("2025-10-01T01:00:00Z", "2025-10-01T03:00:00Z");
         File.WriteAllText($"{Entry}/instruments.csv", """
             symbol,market,from,priceStep,sizeStep,marginInit,marginMaint,makerFee,takerFee
-            BTCUSDT,spot,2025-10,0.01,0.00001,0.01,0.20,0.001,0.001
+            BTCUSDT,spot,2025-10,0.01,0.00001,0.25,0.20,0.001,0.001
             BTCUSDT,perp,2025-10,0.01,0.001,0.01,0.01,0.0002,0.0005
             """);
         WriteChecksums();
@@ -72,7 +72,7 @@ public sealed class DataCommandTests : IDisposable
         Assert.Equal([(0.00003355m, "2025-10-01T00:00:00.008Z", "2025-10-01T08:00:00.008Z"), (-0.00012m, "2025-10-01T02:00:00Z", "2025-10-01T06:00:00Z")], funding.Select(row => (row.Rate, Time(row.EventTime), Time(row.NextFundingTime!.Value))));
         CurrencyPair spot = Assert.IsType<CurrencyPair>(archive.Instrument(MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT")));
         CryptoPerpetual perp = Assert.IsType<CryptoPerpetual>(archive.Instrument(MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT-PERP")));
-        Assert.Equal((0.01m, 0.00001m, 0.20m, 0.001m), (spot.PriceIncrement.Value, spot.SizeIncrement.Value, spot.MarginMaint, spot.TakerFee));
+        Assert.Equal((0.01m, 0.00001m, 0.25m, 0.20m, 0.001m), (spot.PriceIncrement.Value, spot.SizeIncrement.Value, spot.MarginInit, spot.MarginMaint, spot.TakerFee));
         Assert.Equal((0.01m, 0.001m, 0.01m, 0.01m, 0.0005m), (perp.PriceIncrement.Value, perp.SizeIncrement.Value, perp.MarginInit, perp.MarginMaint, perp.TakerFee));
 
         static string Time(UnixNanos time) => time.ToDateTimeOffset().ToString("yyyy-MM-ddTHH:mm:ss.FFFZ", CultureInfo.InvariantCulture);
@@ -367,7 +367,7 @@ public sealed class DataCommandTests : IDisposable
         WriteRun("2025-10-01T01:00:00Z", "2026-10-01T00:00:00Z");
         await File.WriteAllTextAsync($"{Entry}/instruments.csv", """
             symbol,market,from,priceStep,sizeStep,marginInit,marginMaint,makerFee,takerFee,to
-            BTCUSDT,spot,2025-10,0.01,0.00001,0.01,0.20,0.001,0.001,2025-11
+            BTCUSDT,spot,2025-10,0.01,0.00001,0.20,0.20,0.001,0.001,2025-11
             BTCUSDT,perp,2025-10,0.01,0.001,0.01,0.01,0.0002,0.0005,2025-11
             """);
         foreach (string file in _binance.Paths.ToArray())
@@ -416,7 +416,7 @@ public sealed class DataCommandTests : IDisposable
         WriteRun("2025-10-01T01:00:00Z", "2025-10-02T01:00:00Z");
         await File.WriteAllTextAsync($"{Entry}/instruments.csv", """
             symbol,market,from,priceStep,sizeStep,marginInit,marginMaint,makerFee,takerFee,funding
-            BTCUSDT,spot,2025-10,0.01,0.00001,0.01,0.20,0.001,0.001,
+            BTCUSDT,spot,2025-10,0.01,0.00001,0.20,0.20,0.001,0.001,
             BTCUSDT,perp,2025-10,0.01,0.001,0.01,0.01,0.0002,0.0005,-0.0001
             """);
         _binance.Add(_spotFile, [Hour("2025-10-01T00", close: "100.50", volume: "7.123456"), .. Day("2025-10-01").Skip(1), Hour("2025-10-02T00")]);
@@ -438,7 +438,7 @@ public sealed class DataCommandTests : IDisposable
     {
         await File.WriteAllTextAsync($"{Entry}/instruments.csv", """
             symbol,market,from,priceStep,sizeStep,marginInit,marginMaint,makerFee,takerFee,funding
-            BTCUSDT,spot,2025-10,0.01,0.00001,0.01,0.20,0.001,0.001,-0.0001
+            BTCUSDT,spot,2025-10,0.01,0.00001,0.20,0.20,0.001,0.001,-0.0001
             BTCUSDT,perp,2025-10,0.01,0.001,0.01,0.01,0.0002,0.0005,-0.0001
             """);
 
