@@ -1,0 +1,340 @@
+{
+  "schemaVersion": "2.0",
+  "id": "squeeze-release-mfi",
+  "name": "Squeeze release with money-flow confirmation",
+  "description": "Long only. Buys when the close crosses above the upper Bollinger band while the band width is still compressed, money flow is already positive (MFI above the threshold) and the Aroon oscillator is above zero. A cooldown after a losing close blocks revenge entries. The stop sits below the band middle by an ATR buffer, the target is 2R, the stop trails to breakeven after 1R, and a time stop closes stale positions.",
+  "metadata": {
+    "tags": [
+      "breakout",
+      "volatility-squeeze",
+      "money-flow",
+      "community"
+    ],
+    "difficulty": "simple",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "bbPeriod",
+      "type": "int",
+      "label": "Bollinger period (bars)",
+      "value": "20",
+      "min": "5",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "squeezeWidth",
+      "type": "decimal",
+      "label": "Max band width at entry (ratio)",
+      "value": "0.002",
+      "min": "0.0005",
+      "max": "0.05",
+      "step": "0.0005"
+    },
+    {
+      "name": "mfiMin",
+      "type": "decimal",
+      "label": "Minimum MFI",
+      "value": "55",
+      "min": "50",
+      "max": "90",
+      "step": "1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop buffer below band middle (ATR)",
+      "value": "0.5",
+      "min": "0",
+      "max": "5",
+      "step": "0.25"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "bb",
+      "type": "ind.bbands",
+      "params": {
+        "period": {
+          "$param": "bbPeriod"
+        },
+        "k": 2
+      }
+    },
+    {
+      "id": "mfi",
+      "type": "ind.mfi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "aroon",
+      "type": "ind.aroon",
+      "params": {
+        "period": 25
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "release",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "compressed",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "squeezeWidth"
+        }
+      }
+    },
+    {
+      "id": "flowOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "mfiMin"
+        }
+      }
+    },
+    {
+      "id": "trendOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "10"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 240
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 240,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "entryGate",
+      "type": "cond.all"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "mfi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "aroon:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "release:value"
+    },
+    {
+      "from": "bb:upper",
+      "to": "release:reference"
+    },
+    {
+      "from": "bb:width",
+      "to": "compressed:a"
+    },
+    {
+      "from": "mfi:value",
+      "to": "flowOk:a"
+    },
+    {
+      "from": "aroon:value",
+      "to": "trendOk:a"
+    },
+    {
+      "from": "release:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "compressed:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "flowOk:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "bb:middle",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "bb:middle",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "entry:out",
+      "to": "entryGate:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryGate:b"
+    },
+    {
+      "from": "entryGate:out",
+      "to": "buy:trigger"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "release",
+        "compressed",
+        "flowOk",
+        "trendOk",
+        "entry",
+        "entryGate"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
