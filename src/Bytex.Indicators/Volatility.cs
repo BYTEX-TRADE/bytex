@@ -259,6 +259,7 @@ public sealed class AverageDirectionalIndex : Indicator
     private decimal _smoothedTr;
     private decimal _smoothedPlusDm;
     private decimal _smoothedMinusDm;
+    private decimal _dx;
     private decimal _adx;
     private decimal _dxSum;
     private int _dxCount;
@@ -326,19 +327,23 @@ public sealed class AverageDirectionalIndex : Indicator
             return;
         }
 
-        decimal sum = PlusDi + MinusDi;
-        decimal dx = sum == 0m ? 0m : Math.Abs(PlusDi - MinusDi) / sum * Scales.Percent;
+        // True range cancels out of DX. When neither extreme advances, both directional
+        // weights decay together and their ratio survives even if the reported DIs round to zero.
+        if (_count == _period || _period == 1 || plusDm != 0m || minusDm != 0m)
+        {
+            _dx = Math.Abs(DecimalMath.Share(positive, negative, difference: true)) * Scales.Percent;
+        }
 
         if (_dxCount < _period)
         {
             // Wilder seeds the ADX with the mean of the first N real DX values, which is why it appears on bar 2N-1.
-            _dxSum += dx;
+            _dxSum += _dx;
             _dxCount++;
             _adx = _dxSum / _dxCount;
         }
         else
         {
-            _adx = (_adx * (_period - 1) + dx) / _period;
+            _adx = (_adx * (_period - 1) + _dx) / _period;
         }
 
         IsInitialized = _dxCount >= _period;
@@ -349,7 +354,7 @@ public sealed class AverageDirectionalIndex : Indicator
         base.Reset();
         _lastHigh = _lastLow = _lastClose = 0m;
         _smoothedTr = _smoothedPlusDm = _smoothedMinusDm = 0m;
-        _adx = _dxSum = 0m;
+        _adx = _dx = _dxSum = 0m;
         _dxCount = 0;
         _count = 0;
         PlusDi = MinusDi = 0m;
