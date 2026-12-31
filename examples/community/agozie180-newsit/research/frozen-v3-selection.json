@@ -1,0 +1,13 @@
+{
+  "selected": {
+    "observe": 1,
+    "hold": 24,
+    "mode": "short-follow",
+    "worst_stress_per_trade": 2.256513571304538,
+    "eligible": true,
+    "reasons": ""
+  },
+  "training_sha256": "41e63b72da51bd76abbe0ca1f6448cd499e83767a5b3811d9acb1e990cae128a",
+  "ranking_sha256": "2fdddbf6461a18a2b91d5531967815fda84c15c67532adfee00b038e3a1ede5e",
+  "holdout_exposure": "v2 earlier intraday results known; V3 long-horizon not examined"
+}

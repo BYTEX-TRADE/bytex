@@ -1,0 +1,3487 @@
+{
+  "version": 2,
+  "events": [
+    {
+      "id": "control-macro-20240111-1330",
+      "timestamp": "2024-01-04T13:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_01112024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240111-1330",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20240105-1330",
+      "timestamp": "2024-01-05T13:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_01052024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20240111-1330",
+      "timestamp": "2024-01-11T13:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_01112024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20240112-1330",
+      "timestamp": "2024-01-12T13:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_01122024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "control-macro-20240131-1900",
+      "timestamp": "2024-01-24T19:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240131a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240131-1900",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20240202-1330",
+      "timestamp": "2024-01-26T13:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_02022024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240202-1330",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20240131-1900",
+      "timestamp": "2024-01-31T19:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240131a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20240202-1330",
+      "timestamp": "2024-02-02T13:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_02022024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "control-macro-20240213-1330",
+      "timestamp": "2024-02-06T13:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_02132024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240213-1330",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20240216-1330",
+      "timestamp": "2024-02-09T13:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_02162024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240216-1330",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20240213-1330",
+      "timestamp": "2024-02-13T13:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_02132024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20240216-1330",
+      "timestamp": "2024-02-16T13:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_02162024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "control-macro-20240308-1330",
+      "timestamp": "2024-03-01T13:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_03082024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240308-1330",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20240312-1230",
+      "timestamp": "2024-03-05T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_03122024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240312-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20240314-1230",
+      "timestamp": "2024-03-07T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_03142024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240314-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20240308-1330",
+      "timestamp": "2024-03-08T13:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_03082024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20240312-1230",
+      "timestamp": "2024-03-12T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_03122024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "control-macro-20240320-1800",
+      "timestamp": "2024-03-13T18:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240320a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240320-1800",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20240314-1230",
+      "timestamp": "2024-03-14T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_03142024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20240320-1800",
+      "timestamp": "2024-03-20T18:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240320a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "control-macro-20240405-1230",
+      "timestamp": "2024-03-29T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_04052024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240405-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20240410-1230",
+      "timestamp": "2024-04-03T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_04102024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240410-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20240411-1230",
+      "timestamp": "2024-04-04T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_04112024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240411-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20240405-1230",
+      "timestamp": "2024-04-05T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_04052024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20240410-1230",
+      "timestamp": "2024-04-10T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_04102024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20240411-1230",
+      "timestamp": "2024-04-11T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_04112024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "control-macro-20240501-1800",
+      "timestamp": "2024-04-24T18:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240501a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240501-1800",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20240503-1230",
+      "timestamp": "2024-04-26T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_05032024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240503-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20240501-1800",
+      "timestamp": "2024-05-01T18:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240501a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20240503-1230",
+      "timestamp": "2024-05-03T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_05032024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "control-macro-20240514-1230",
+      "timestamp": "2024-05-07T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_05142024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240514-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20240515-1230",
+      "timestamp": "2024-05-08T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_05152024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240515-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20240514-1230",
+      "timestamp": "2024-05-14T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_05142024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20240515-1230",
+      "timestamp": "2024-05-15T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_05152024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "control-macro-20240607-1230",
+      "timestamp": "2024-05-31T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_06072024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240607-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20240612-1230",
+      "timestamp": "2024-06-05T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_06122024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240612-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20240612-1800",
+      "timestamp": "2024-06-05T18:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240612a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240612-1800",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20240613-1230",
+      "timestamp": "2024-06-06T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_06132024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240613-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20240607-1230",
+      "timestamp": "2024-06-07T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_06072024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20240612-1230",
+      "timestamp": "2024-06-12T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_06122024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20240612-1800",
+      "timestamp": "2024-06-12T18:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240612a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20240613-1230",
+      "timestamp": "2024-06-13T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_06132024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "control-macro-20240712-1230",
+      "timestamp": "2024-06-21T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_07122024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240712-1230",
+      "offset_days": 21,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20240705-1230",
+      "timestamp": "2024-06-28T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_07052024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240705-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20240711-1230",
+      "timestamp": "2024-07-04T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_07112024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240711-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20240705-1230",
+      "timestamp": "2024-07-05T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_07052024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20240711-1230",
+      "timestamp": "2024-07-11T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_07112024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20240712-1230",
+      "timestamp": "2024-07-12T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_07122024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "control-macro-20240731-1800",
+      "timestamp": "2024-07-24T18:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240731a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240731-1800",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20240802-1230",
+      "timestamp": "2024-07-26T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_08022024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240802-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20240731-1800",
+      "timestamp": "2024-07-31T18:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240731a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20240802-1230",
+      "timestamp": "2024-08-02T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_08022024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "control-macro-20240813-1230",
+      "timestamp": "2024-08-06T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_08132024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240813-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20240814-1230",
+      "timestamp": "2024-08-07T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_08142024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240814-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20240813-1230",
+      "timestamp": "2024-08-13T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_08132024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20240814-1230",
+      "timestamp": "2024-08-14T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_08142024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "control-macro-20240906-1230",
+      "timestamp": "2024-08-30T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_09062024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240906-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20240911-1230",
+      "timestamp": "2024-09-04T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_09112024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240911-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20240912-1230",
+      "timestamp": "2024-09-05T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_09122024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240912-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20240906-1230",
+      "timestamp": "2024-09-06T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_09062024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20240911-1230",
+      "timestamp": "2024-09-11T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_09112024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "control-macro-20240918-1800",
+      "timestamp": "2024-09-11T18:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240918a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20240918-1800",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20240912-1230",
+      "timestamp": "2024-09-12T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_09122024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20240918-1800",
+      "timestamp": "2024-09-18T18:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240918a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "control-macro-20241011-1230",
+      "timestamp": "2024-09-20T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_10112024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20241011-1230",
+      "offset_days": 21,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20241004-1230",
+      "timestamp": "2024-09-27T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_10042024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20241004-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20241010-1230",
+      "timestamp": "2024-10-03T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_10102024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20241010-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20241004-1230",
+      "timestamp": "2024-10-04T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_10042024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20241010-1230",
+      "timestamp": "2024-10-10T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_10102024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20241011-1230",
+      "timestamp": "2024-10-11T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_10112024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "control-macro-20241101-1230",
+      "timestamp": "2024-10-25T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_11012024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20241101-1230",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20241107-1900",
+      "timestamp": "2024-10-31T19:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20241107a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20241107-1900",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20241101-1230",
+      "timestamp": "2024-11-01T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_11012024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "control-macro-20241113-1330",
+      "timestamp": "2024-11-06T13:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_11132024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20241113-1330",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20241114-1330",
+      "timestamp": "2024-11-07T13:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_11142024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20241114-1330",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20241107-1900",
+      "timestamp": "2024-11-07T19:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20241107a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20241113-1330",
+      "timestamp": "2024-11-13T13:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_11132024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20241114-1330",
+      "timestamp": "2024-11-14T13:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_11142024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "control-macro-20241206-1330",
+      "timestamp": "2024-11-29T13:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_12062024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20241206-1330",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20241211-1330",
+      "timestamp": "2024-12-04T13:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_12112024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20241211-1330",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20241212-1330",
+      "timestamp": "2024-12-05T13:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_12122024.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20241212-1330",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20241206-1330",
+      "timestamp": "2024-12-06T13:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_12062024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20241211-1330",
+      "timestamp": "2024-12-11T13:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_12112024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "control-macro-20241218-1900",
+      "timestamp": "2024-12-11T19:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20241218a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20241218-1900",
+      "offset_days": 7,
+      "sample_year": 2024,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20241212-1330",
+      "timestamp": "2024-12-12T13:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_12122024.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "macro-20241218-1900",
+      "timestamp": "2024-12-18T19:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20241218a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2024
+    },
+    {
+      "id": "control-macro-20250110-1330",
+      "timestamp": "2025-01-03T13:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_01102025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250110-1330",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20250114-1330",
+      "timestamp": "2025-01-07T13:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_01142025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250114-1330",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20250115-1330",
+      "timestamp": "2025-01-08T13:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_01152025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250115-1330",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20250110-1330",
+      "timestamp": "2025-01-10T13:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_01102025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "macro-20250114-1330",
+      "timestamp": "2025-01-14T13:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_01142025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "macro-20250115-1330",
+      "timestamp": "2025-01-15T13:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_01152025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20250129-1900",
+      "timestamp": "2025-01-22T19:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250129a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250129-1900",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20250129-1900",
+      "timestamp": "2025-01-29T19:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250129a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20250207-1330",
+      "timestamp": "2025-01-31T13:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_02072025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250207-1330",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20250212-1330",
+      "timestamp": "2025-02-05T13:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_02122025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250212-1330",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20250213-1330",
+      "timestamp": "2025-02-06T13:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_02132025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250213-1330",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20250207-1330",
+      "timestamp": "2025-02-07T13:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_02072025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "macro-20250212-1330",
+      "timestamp": "2025-02-12T13:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_02122025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "macro-20250213-1330",
+      "timestamp": "2025-02-13T13:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_02132025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20250307-1330",
+      "timestamp": "2025-02-28T13:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_03072025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250307-1330",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "trump-reserve",
+      "timestamp": "2025-03-02T15:24:00Z",
+      "categories": [
+        "posts"
+      ],
+      "sources": [
+        "https://truthsocial.com/@realDonaldTrump/posts/114093526901586124",
+        "https://www.presidency.ucsb.edu/documents/truth-social-posts-march-2-2025"
+      ],
+      "group": "illustrative",
+      "sample_year": 2025
+    },
+    {
+      "id": "trump-btc-eth-follow-up",
+      "timestamp": "2025-03-02T17:11:00Z",
+      "categories": [
+        "posts"
+      ],
+      "sources": [
+        "https://truthsocial.com/@realDonaldTrump/posts/114093946326587357",
+        "https://www.trumpstruth.org/statuses/29932"
+      ],
+      "group": "illustrative",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20250312-1230",
+      "timestamp": "2025-03-05T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_03122025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250312-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20250313-1230",
+      "timestamp": "2025-03-06T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_03132025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250313-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20250307-1330",
+      "timestamp": "2025-03-07T13:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_03072025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "macro-20250312-1230",
+      "timestamp": "2025-03-12T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_03122025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20250319-1800",
+      "timestamp": "2025-03-12T18:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250319a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250319-1800",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20250313-1230",
+      "timestamp": "2025-03-13T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_03132025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "macro-20250319-1800",
+      "timestamp": "2025-03-19T18:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250319a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20250411-1230",
+      "timestamp": "2025-03-21T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_04112025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250411-1230",
+      "offset_days": 21,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20250404-1230",
+      "timestamp": "2025-03-28T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_04042025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250404-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20250410-1230",
+      "timestamp": "2025-04-03T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_04102025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250410-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20250404-1230",
+      "timestamp": "2025-04-04T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_04042025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "trump-tariff-pause",
+      "timestamp": "2025-04-09T17:18:00Z",
+      "categories": [
+        "posts"
+      ],
+      "sources": [
+        "https://truthsocial.com/@realDonaldTrump/posts/114309144289505174",
+        "https://www.schiff.senate.gov/wp-content/uploads/2025/04/2025.04.10-Sens.-Schiff-Gallego-Letter-to-WH-OGE-on-Insider-Trading-and-Tariffs.pdf"
+      ],
+      "group": "illustrative",
+      "sample_year": 2025
+    },
+    {
+      "id": "macro-20250410-1230",
+      "timestamp": "2025-04-10T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_04102025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "macro-20250411-1230",
+      "timestamp": "2025-04-11T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_04112025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20250502-1230",
+      "timestamp": "2025-04-25T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_05022025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250502-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20250507-1800",
+      "timestamp": "2025-04-30T18:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250507a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250507-1800",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20250502-1230",
+      "timestamp": "2025-05-02T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_05022025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20250513-1230",
+      "timestamp": "2025-05-06T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_05132025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250513-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20250507-1800",
+      "timestamp": "2025-05-07T18:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250507a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20250515-1230",
+      "timestamp": "2025-05-08T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_05152025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250515-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20250513-1230",
+      "timestamp": "2025-05-13T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_05132025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "macro-20250515-1230",
+      "timestamp": "2025-05-15T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_05152025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20250606-1230",
+      "timestamp": "2025-05-30T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_06062025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250606-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20250611-1230",
+      "timestamp": "2025-06-04T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_06112025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250611-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20250612-1230",
+      "timestamp": "2025-06-05T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_06122025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250612-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20250606-1230",
+      "timestamp": "2025-06-06T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_06062025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "macro-20250611-1230",
+      "timestamp": "2025-06-11T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_06112025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20250618-1800",
+      "timestamp": "2025-06-11T18:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250618a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250618-1800",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20250612-1230",
+      "timestamp": "2025-06-12T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_06122025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "macro-20250618-1800",
+      "timestamp": "2025-06-18T18:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250618a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20250703-1230",
+      "timestamp": "2025-06-26T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_07032025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250703-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20250703-1230",
+      "timestamp": "2025-07-03T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_07032025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20250715-1230",
+      "timestamp": "2025-07-08T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_07152025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250715-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20250716-1230",
+      "timestamp": "2025-07-09T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_07162025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250716-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20250715-1230",
+      "timestamp": "2025-07-15T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_07152025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "macro-20250716-1230",
+      "timestamp": "2025-07-16T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_07162025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20250730-1800",
+      "timestamp": "2025-07-23T18:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250730a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250730-1800",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20250801-1230",
+      "timestamp": "2025-07-25T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_08012025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250801-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20250730-1800",
+      "timestamp": "2025-07-30T18:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250730a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "macro-20250801-1230",
+      "timestamp": "2025-08-01T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_08012025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20250812-1230",
+      "timestamp": "2025-08-05T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_08122025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250812-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20250814-1230",
+      "timestamp": "2025-08-07T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_08142025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250814-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20250812-1230",
+      "timestamp": "2025-08-12T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_08122025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "macro-20250814-1230",
+      "timestamp": "2025-08-14T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_08142025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20250905-1230",
+      "timestamp": "2025-08-29T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_09052025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250905-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20250910-1230",
+      "timestamp": "2025-09-03T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_09102025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250910-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20250911-1230",
+      "timestamp": "2025-09-04T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_09112025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250911-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20250905-1230",
+      "timestamp": "2025-09-05T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_09052025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "macro-20250910-1230",
+      "timestamp": "2025-09-10T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_09102025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20250917-1800",
+      "timestamp": "2025-09-10T18:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250917a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20250917-1800",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20250911-1230",
+      "timestamp": "2025-09-11T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_09112025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "macro-20250917-1800",
+      "timestamp": "2025-09-17T18:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250917a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20251024-1230",
+      "timestamp": "2025-10-17T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_10242025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20251024-1230",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20251029-1800",
+      "timestamp": "2025-10-22T18:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20251029a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20251029-1800",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20251024-1230",
+      "timestamp": "2025-10-24T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_10242025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "macro-20251029-1800",
+      "timestamp": "2025-10-29T18:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20251029a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20251120-1330",
+      "timestamp": "2025-11-13T13:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_11202025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20251120-1330",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20251125-1330",
+      "timestamp": "2025-11-18T13:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_11252025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20251125-1330",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20251120-1330",
+      "timestamp": "2025-11-20T13:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_11202025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "macro-20251125-1330",
+      "timestamp": "2025-11-25T13:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_11252025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20251210-1900",
+      "timestamp": "2025-12-03T19:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20251210a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20251210-1900",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20251216-1330",
+      "timestamp": "2025-12-09T13:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_12162025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20251216-1330",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20251210-1900",
+      "timestamp": "2025-12-10T19:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20251210a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20251218-1330",
+      "timestamp": "2025-12-11T13:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_12182025.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20251218-1330",
+      "offset_days": 7,
+      "sample_year": 2025,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20251216-1330",
+      "timestamp": "2025-12-16T13:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_12162025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "macro-20251218-1330",
+      "timestamp": "2025-12-18T13:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_12182025.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2025
+    },
+    {
+      "id": "control-macro-20260109-1330",
+      "timestamp": "2026-01-02T13:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_01092026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260109-1330",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20260113-1330",
+      "timestamp": "2026-01-06T13:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_01132026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260113-1330",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20260114-1330",
+      "timestamp": "2026-01-07T13:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_01142026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260114-1330",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20260109-1330",
+      "timestamp": "2026-01-09T13:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_01092026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20260113-1330",
+      "timestamp": "2026-01-13T13:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_01132026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20260114-1330",
+      "timestamp": "2026-01-14T13:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_01142026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20260128-1900",
+      "timestamp": "2026-01-21T19:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260128a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260128-1900",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20260130-1330",
+      "timestamp": "2026-01-23T13:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_01302026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260130-1330",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20260128-1900",
+      "timestamp": "2026-01-28T19:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260128a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20260130-1330",
+      "timestamp": "2026-01-30T13:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_01302026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20260211-1330",
+      "timestamp": "2026-02-04T13:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_02112026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260211-1330",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20260213-1330",
+      "timestamp": "2026-02-06T13:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_02132026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260213-1330",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20260211-1330",
+      "timestamp": "2026-02-11T13:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_02112026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20260213-1330",
+      "timestamp": "2026-02-13T13:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_02132026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20260227-1330",
+      "timestamp": "2026-02-20T13:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_02272026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260227-1330",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20260318-1230",
+      "timestamp": "2026-02-25T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_03182026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260318-1230",
+      "offset_days": 21,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20260227-1330",
+      "timestamp": "2026-02-27T13:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_02272026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20260311-1230",
+      "timestamp": "2026-03-04T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_03112026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260311-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20260306-1330",
+      "timestamp": "2026-03-06T13:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_03062026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20260311-1230",
+      "timestamp": "2026-03-11T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_03112026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20260318-1800",
+      "timestamp": "2026-03-11T18:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260318a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260318-1800",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20260318-1230",
+      "timestamp": "2026-03-18T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_03182026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20260318-1800",
+      "timestamp": "2026-03-18T18:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260318a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20260410-1230",
+      "timestamp": "2026-03-20T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_04102026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260410-1230",
+      "offset_days": 21,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20260403-1230",
+      "timestamp": "2026-03-27T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_04032026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260403-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20260403-1230",
+      "timestamp": "2026-04-03T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_04032026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20260414-1230",
+      "timestamp": "2026-04-07T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_04142026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260414-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20260410-1230",
+      "timestamp": "2026-04-10T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_04102026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20260414-1230",
+      "timestamp": "2026-04-14T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_04142026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20260429-1800",
+      "timestamp": "2026-04-22T18:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260429a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260429-1800",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20260429-1800",
+      "timestamp": "2026-04-29T18:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260429a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20260508-1230",
+      "timestamp": "2026-05-01T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_05082026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260508-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20260512-1230",
+      "timestamp": "2026-05-05T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_05122026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260512-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20260513-1230",
+      "timestamp": "2026-05-06T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_05132026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260513-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20260508-1230",
+      "timestamp": "2026-05-08T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_05082026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20260512-1230",
+      "timestamp": "2026-05-12T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_05122026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20260513-1230",
+      "timestamp": "2026-05-13T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_05132026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20260605-1230",
+      "timestamp": "2026-05-29T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_06052026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260605-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20260610-1230",
+      "timestamp": "2026-06-03T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_06102026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260610-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20260611-1230",
+      "timestamp": "2026-06-04T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_06112026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260611-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20260605-1230",
+      "timestamp": "2026-06-05T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_06052026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20260610-1230",
+      "timestamp": "2026-06-10T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_06102026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20260617-1800",
+      "timestamp": "2026-06-10T18:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260617a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260617-1800",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20260611-1230",
+      "timestamp": "2026-06-11T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_06112026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20260617-1800",
+      "timestamp": "2026-06-17T18:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260617a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20260702-1230",
+      "timestamp": "2026-06-25T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_07022026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260702-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20260702-1230",
+      "timestamp": "2026-07-02T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_07022026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20260714-1230",
+      "timestamp": "2026-07-07T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_07142026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260714-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20260715-1230",
+      "timestamp": "2026-07-08T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_07152026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260715-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20260714-1230",
+      "timestamp": "2026-07-14T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_07142026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20260715-1230",
+      "timestamp": "2026-07-15T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_07152026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20260729-1800",
+      "timestamp": "2026-07-22T18:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260729a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260729-1800",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20260729-1800",
+      "timestamp": "2026-07-29T18:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260729a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20260807-1230",
+      "timestamp": "2026-07-31T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_08072026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260807-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20260812-1230",
+      "timestamp": "2026-08-05T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_08122026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260812-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20260813-1230",
+      "timestamp": "2026-08-06T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_08132026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260813-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20260807-1230",
+      "timestamp": "2026-08-07T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_08072026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20260812-1230",
+      "timestamp": "2026-08-12T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_08122026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20260813-1230",
+      "timestamp": "2026-08-13T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_08132026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20260911-1230",
+      "timestamp": "2026-08-21T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_09112026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260911-1230",
+      "offset_days": 21,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20260904-1230",
+      "timestamp": "2026-08-28T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_09042026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260904-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20260910-1230",
+      "timestamp": "2026-09-03T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_09102026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260910-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20260904-1230",
+      "timestamp": "2026-09-04T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_09042026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20260916-1800",
+      "timestamp": "2026-09-09T18:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260916a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20260916-1800",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20260910-1230",
+      "timestamp": "2026-09-10T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_09102026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20260911-1230",
+      "timestamp": "2026-09-11T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_09112026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20260916-1800",
+      "timestamp": "2026-09-16T18:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260916a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20261002-1230",
+      "timestamp": "2026-09-25T12:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_10022026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20261002-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20261002-1230",
+      "timestamp": "2026-10-02T12:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_10022026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20261014-1230",
+      "timestamp": "2026-10-07T12:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_10142026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20261014-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20261015-1230",
+      "timestamp": "2026-10-08T12:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_10152026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20261015-1230",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20261014-1230",
+      "timestamp": "2026-10-14T12:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_10142026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20261015-1230",
+      "timestamp": "2026-10-15T12:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_10152026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20261028-1800",
+      "timestamp": "2026-10-21T18:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261028a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20261028-1800",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20261113-1330",
+      "timestamp": "2026-10-23T13:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_11132026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20261113-1330",
+      "offset_days": 21,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20261028-1800",
+      "timestamp": "2026-10-28T18:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261028a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20261106-1330",
+      "timestamp": "2026-10-30T13:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_11062026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20261106-1330",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20261110-1330",
+      "timestamp": "2026-11-03T13:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_11102026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20261110-1330",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20261106-1330",
+      "timestamp": "2026-11-06T13:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_11062026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20261110-1330",
+      "timestamp": "2026-11-10T13:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_11102026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20261113-1330",
+      "timestamp": "2026-11-13T13:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_11132026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20261204-1330",
+      "timestamp": "2026-11-27T13:30:00.000Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_12042026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20261204-1330",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20261209-1900",
+      "timestamp": "2026-12-02T19:00:00.000Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20261209-1900",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "control-macro-20261210-1330",
+      "timestamp": "2026-12-03T13:30:00.000Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_12102026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20261210-1330",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20261204-1330",
+      "timestamp": "2026-12-04T13:30:00Z",
+      "categories": [
+        "jobs"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/empsit_12042026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "control-macro-20261215-1330",
+      "timestamp": "2026-12-08T13:30:00.000Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_12152026.htm"
+      ],
+      "group": "control",
+      "paired_event": "macro-20261215-1330",
+      "offset_days": 7,
+      "sample_year": 2026,
+      "provenance": "Same weekday/UTC minute, first available -7/-14/-21/-28 days, within 2024\u20132026. No known event/control within 65m; not certified free of other news."
+    },
+    {
+      "id": "macro-20261209-1900",
+      "timestamp": "2026-12-09T19:00:00Z",
+      "categories": [
+        "fomc"
+      ],
+      "sources": [
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20261210-1330",
+      "timestamp": "2026-12-10T13:30:00Z",
+      "categories": [
+        "cpi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/cpi_12102026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    },
+    {
+      "id": "macro-20261215-1330",
+      "timestamp": "2026-12-15T13:30:00Z",
+      "categories": [
+        "ppi"
+      ],
+      "sources": [
+        "https://www.bls.gov/news.release/archives/ppi_12152026.htm"
+      ],
+      "group": "scheduled",
+      "sample_year": 2026
+    }
+  ],
+  "unmatched_controls": [
+    "macro-20240105-1330",
+    "macro-20240112-1330",
+    "macro-20260306-1330"
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "engine_commit": "0cc833dadc17d5e616a2109f1c7f184541184ab8",
+  "sdk": "10.0.405",
+  "scope": "Synthetic-generated fixture only; not historical PnL",
+  "build_zero_errors": true,
+  "build_zero_warnings": true,
+  "checks": 14,
+  "canonical_result_sha256": "f4e1cc72286b0c4a6ffb3f16e5c6ea43c2c08ae196e393693f7103348d48998b",
+  "economic_sha256": "511ce952ad8012ee630bf8fbc9aef97c5d8386b94f0445ba6f55204e779d9760",
+  "actual_fixture_reruns": 2,
+  "economic_results_match": true,
+  "all_decision_checks_match": true,
+  "source_data": {
+    "kind": "deterministic synthetic test only",
+    "generator": "scripts/fixture.py",
+    "seed": 42,
+    "formula": "Alternating \u00b15 around USD 10000, explicit illustrative impulses and minute execution windows",
+    "hourly": 529,
+    "minute": 11,
+    "funding": 528,
+    "files": {
+      "fixture-hour.csv": "750c42ec452fa9bdd49ef6cee2be01df9a04d47572ff02fb0591ca1ff5134660",
+      "fixture-minute.csv": "9da67fd0e282a72802e80d451229ad45f6557ded16bac3eec626422f11c8e55b",
+      "fixture-funding.csv": "8830fa4b861383805128c2161876ab48edfdf5779cd6f05d3a6813e0eb2d8f5d"
+    }
+  }
+}

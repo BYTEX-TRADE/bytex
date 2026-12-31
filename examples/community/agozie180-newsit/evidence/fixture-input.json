@@ -1,0 +1,14 @@
+{
+  "kind": "deterministic synthetic test only",
+  "generator": "scripts/fixture.py",
+  "seed": 42,
+  "formula": "Alternating \u00b15 around USD 10000, explicit illustrative impulses and minute execution windows",
+  "hourly": 529,
+  "minute": 11,
+  "funding": 528,
+  "files": {
+    "fixture-hour.csv": "750c42ec452fa9bdd49ef6cee2be01df9a04d47572ff02fb0591ca1ff5134660",
+    "fixture-minute.csv": "9da67fd0e282a72802e80d451229ad45f6557ded16bac3eec626422f11c8e55b",
+    "fixture-funding.csv": "8830fa4b861383805128c2161876ab48edfdf5779cd6f05d3a6813e0eb2d8f5d"
+  }
+}
