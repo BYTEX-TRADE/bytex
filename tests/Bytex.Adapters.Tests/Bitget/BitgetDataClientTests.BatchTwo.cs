@@ -36,6 +36,31 @@ public sealed partial class BitgetDataClientTests
     }
 
     [Fact]
+    public async Task Futures_books_wait_for_a_fresh_snapshot_after_a_previous_sequence_gap()
+    {
+        await using var rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Book(_perp, 0), default);
+        Assert.Equal("subscribe USDT-FUTURES/books/BTCUSDT", await rig.NextControlMessageAsync());
+        var read = OfflineVenue.Delegate<Action<string, JsonElement, bool, bool>>(rig.Client, "HandleBook");
+        void Push(string data, bool snapshot = false) =>
+            read("BTCUSDT", JsonSerializer.Deserialize<JsonElement>(data), snapshot, true);
+
+        Push("""[{"seq":"10","bids":[["100","1"]],"asks":[["110","1"]]}]""", true);
+        Assert.Single(rig.Sink.TakeData().OfType<QuoteTick>());
+        Push("""[{"seq":"13","pseq":"12","bids":[["105","1"]],"asks":[]}]""");
+        Push("""[{"seq":"14","pseq":"13","bids":[["106","1"]],"asks":[]}]""");
+        Assert.Empty(rig.Sink.TakeData());
+        Assert.Equal("unsubscribe USDT-FUTURES/books/BTCUSDT", await rig.NextControlMessageAsync());
+        Assert.Equal("subscribe USDT-FUTURES/books/BTCUSDT", await rig.NextControlMessageAsync());
+
+        Push("""[{"seq":"20","bids":[["101","2"]],"asks":[["108","3"]]}]""", true);
+        Push("""[{"seq":"24","pseq":"20","bids":[["102","1"]],"asks":[]}]""");
+        var quotes = rig.Sink.TakeData().OfType<QuoteTick>().ToArray();
+        Assert.Equal([101m, 102m], quotes.Select(q => q.Bid.Value));
+        Assert.All(quotes, q => Assert.Equal(108m, q.Ask.Value));
+    }
+
+    [Fact]
     public async Task Issue4715_BatchTwo_NoZeroSizeTickerOrUnseededDelta()
     {
         await using var rig = await new Rig().ConnectAsync();
