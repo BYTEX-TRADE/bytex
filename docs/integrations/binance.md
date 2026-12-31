@@ -196,8 +196,8 @@ instead.
 Order events arrive on the user data stream (`executionReport` /
 `ORDER_TRADE_UPDATE`); account balances from `outboundAccountPosition` /
 `ACCOUNT_UPDATE` and an initial REST snapshot. The listen key is refreshed
-every 30 minutes and recreated on expiry, including an expiry that happened
-while the stream was disconnected.
+every 30 minutes and recreated on expiry. After a reconnect the client refreshes
+it at once, and replaces the stream if the venue no longer has that key.
 
 ## Reconciliation
 

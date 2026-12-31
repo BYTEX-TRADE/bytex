@@ -274,12 +274,15 @@ public sealed class BinanceExecutionStreamTests
 
     // The venue accepts a socket on a key that no longer exists and says nothing on it, so a key that expired while the
     // socket was down never announces itself with listenKeyExpired.
-    [Fact]
-    public async Task A_futures_listen_key_that_died_while_the_socket_was_down_is_replaced_after_reconnecting()
+    [Theory]
+    [InlineData(400, """{"code":-1125,"msg":"This listenKey does not exist."}""", 0)]
+    [InlineData(200, """{"listenKey":"listen-key-2"}""", 0)]
+    public async Task A_futures_listen_key_that_died_while_the_socket_was_down_is_replaced_after_reconnecting(int status, string keepAlive, int deletes)
     {
         await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
         WsSession first = await rig.ConnectAsync(FuturesBalance, "listen-key-1", "listen-key-2");
-        rig.Routes.On("PUT", "/fapi/v1/listenKey", _ => StubResponse.Error(400, """{"code":-1125,"msg":"This listenKey does not exist."}"""));
+        rig.Routes.On("PUT", "/fapi/v1/listenKey", _ => new StubResponse(status, keepAlive));
+        rig.Placed("O-7");
 
         first.Drop();
 
@@ -287,7 +290,14 @@ public sealed class BinanceExecutionStreamTests
         Assert.Equal("/private/ws/listen-key-1", reconnected.Path);
         WsSession renewed = await rig.Server.NextSessionAsync();
         Assert.Equal("/private/ws/listen-key-2", renewed.Path);
-        Assert.True(SpinWait.SpinUntil(() => rig.Client.IsConnected, Wait.Timeout));
+        // The futures delete names no key, so sending it here would delete a key another client of the account holds.
+        Assert.Equal(deletes, rig.Server.RequestsTo("/fapi/v1/listenKey").Count(r => r.Method == "DELETE"));
+
+        await renewed.SendTextAsync("""
+            {"e":"ORDER_TRADE_UPDATE","E":1568879465651,"T":1568879465650,"o":{"s":"BTCUSDT","c":"O-7","S":"BUY","o":"LIMIT","f":"GTC","q":"0.001","p":"25000.0","ap":"0","sp":"0","x":"NEW","X":"NEW","i":8886774,"l":"0","z":"0","L":"0","T":1568879465650,"t":0,"R":false,"ot":"LIMIT","ps":"BOTH"}}
+            """);
+        OrderAccepted accepted = await rig.Sink.NextOrderEventAsync<OrderAccepted>();
+        Assert.Equal(new ClientOrderId("O-7"), accepted.ClientOrderId);
     }
 
     [Fact]
@@ -300,6 +310,7 @@ public sealed class BinanceExecutionStreamTests
 
         WsSession reconnected = await rig.Server.NextSessionAsync();
         Assert.Equal("/private/ws/listen-key-1", reconnected.Path);
+        Assert.True(SpinWait.SpinUntil(() => rig.Server.RequestsTo("/fapi/v1/listenKey").Any(r => r.Method == "PUT"), Wait.Timeout));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.Server.NextSessionAsync(TimeSpan.FromMilliseconds(500)));
         Assert.Single(rig.Server.RequestsTo("/fapi/v1/listenKey"), r => r.Method == "POST");
     }
