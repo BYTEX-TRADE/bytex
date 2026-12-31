@@ -996,10 +996,10 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = _credentials.Account },
             ct).ConfigureAwait(false);
 
-        List<OrderStatusReport> reports = new();
+        Dictionary<VenueOrderId, OrderStatusReport> reports = new();
         if (data.ValueKind != JsonValueKind.Array)
         {
-            return reports;
+            return [];
         }
 
         foreach (JsonElement o in data.EnumerateArray())
@@ -1009,7 +1009,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 && (openOnly || ((start is not { } from || report.TsLast >= from)
                     && (end is not { } to || report.TsLast <= to))))
             {
-                reports.Add(report);
+                reports[report.VenueOrderId] = report;
             }
         }
 
@@ -1019,7 +1019,6 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = _credentials.Account },
                 ct).ConfigureAwait(false);
             if (history.ValueKind != JsonValueKind.Array) { throw new InvalidDataException("Expected Hyperliquid order history."); }
-            var known = reports.Select(r => r.VenueOrderId).ToHashSet();
             foreach (var entry in history.EnumerateArray())
             {
                 if (entry.TryGetProperty(OrderField, out var order) && order.ValueKind == JsonValueKind.Object
@@ -1027,14 +1026,19 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                     && ParseOrder(order, status, entry.Has(HyperliquidChannels.StatusTimestamp)
                         ? entry.Ms(HyperliquidChannels.StatusTimestamp) : null) is { } report
                     && (marketKey is null || marketKey == report.MarketKey)
-                    && !(report.TsLast < start || report.TsLast > end) && known.Add(report.VenueOrderId))
+                    && !(report.TsLast < start || report.TsLast > end))
                 {
-                    reports.Add(report);
+                    // The order may have closed between the open snapshot and this history read.
+                    if (!reports.TryGetValue(report.VenueOrderId, out var prior)
+                        || (prior.IsOpen && !report.IsOpen && report.TsLast >= prior.TsLast))
+                    {
+                        reports[report.VenueOrderId] = report;
+                    }
                 }
             }
         }
 
-        return reports;
+        return [.. reports.Values];
     }
 
     /// <summary>

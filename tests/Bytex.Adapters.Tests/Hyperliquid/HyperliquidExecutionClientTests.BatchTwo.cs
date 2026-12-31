@@ -169,6 +169,26 @@ public sealed partial class HyperliquidExecutionClientTests
         Assert.Equal(3m, state.Leverages[rig.Sol.Id]);
     }
 
+    [Theory]
+    [InlineData("canceled", OrderStatus.Canceled)]
+    [InlineData("filled", OrderStatus.Filled)]
+    public async Task Later_terminal_history_supersedes_the_open_order_snapshot(string status, OrderStatus expected)
+    {
+        await using var rig = await new Rig().ConnectAsync();
+        var resting = new { coin = "BTC", oid = 42, side = "B", sz = "0.1", origSz = "0.1",
+            orderType = "Limit", limitPx = "80000", timestamp = 1780000000000L };
+        var closed = resting with { sz = status == "filled" ? "0" : resting.sz };
+        rig.Server.Handler = req => StubResponse.Json(req.Body.Contains("historicalOrders", StringComparison.Ordinal)
+            ? JsonSerializer.Serialize(new[] { new { order = closed, status, statusTimestamp = 1780000000100L } })
+            : JsonSerializer.Serialize(new[] { resting }));
+
+        var report = Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(rig.Btc.Id, null, null, false, default));
+
+        Assert.Equal(expected, report.OrderStatus);
+        Assert.Equal(UnixNanos.FromMilliseconds(1780000000100L), report.TsLast);
+        Assert.Equal(status == "filled" ? 0.1m : 0m, report.FilledQuantity.Value);
+    }
+
     [Fact]
     public async Task Issue4067_BatchTwo_AllOrdersIncludeClosedHistoryExactlyOnce()
     {
