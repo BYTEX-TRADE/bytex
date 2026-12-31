@@ -438,6 +438,11 @@ public static class KucoinHistory
             long oldest = long.MaxValue;
             foreach (JsonElement row in data.EnumerateArray())
             {
+                if (row.Str("symbol") is { Length: > 0 } symbol && !string.Equals(symbol, query["symbol"], StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 long time = row.Long("timepoint");
                 oldest = Math.Min(oldest, time);
                 if (time >= (startMs ?? 0) && time <= to)

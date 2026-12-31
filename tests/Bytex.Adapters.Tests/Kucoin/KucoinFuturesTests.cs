@@ -50,6 +50,30 @@ public sealed class KucoinFuturesTests
     }
 
     [Fact]
+    public async Task A_foreign_funding_row_cannot_replace_the_requested_contracts_boundary_payment()
+    {
+        const long start = 1_700_000_000_000;
+        const long step = 28_800_000;
+        const string path = "/api/v1/contract/funding-rates";
+        var first = KucoinPayloads.FundingRates(Enumerable.Range(0, 100).Reverse()
+            .Select(i => (start + i * step, i == 0 ? "0.99" : "0.0002")).ToArray())
+            .Replace("XBTUSDTM\",\"fundingRate\":0.99", "ETHUSDTM\",\"fundingRate\":0.99", StringComparison.Ordinal);
+        var routes = new Routes().On("GET", path, r => StubResponse.Json(
+            r.Query("to") == (start + step - 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                ? KucoinPayloads.FundingRates((start, "-0.0001")) : first));
+        await using LoopbackServer server = new(routes.Handle);
+        using var http = Http(server);
+
+        var rates = await KucoinHistory.FetchFundingRatesAsync(http, _candleSeries.MarketKey,
+            DateTimeOffset.FromUnixTimeMilliseconds(start), DateTimeOffset.FromUnixTimeMilliseconds(start + 100 * step));
+
+        Assert.Equal(100, rates.Count);
+        Assert.Equal(-0.0001m, rates[0].Rate);
+        Assert.Equal(start, rates[0].EventTime.ToMilliseconds());
+        Assert.Equal(2, server.RequestsTo(path).Count);
+    }
+
+    [Fact]
     public async Task Funding_history_crosses_multiple_hundred_settlement_pages()
     {
         const long start = 1_700_000_000_000;
