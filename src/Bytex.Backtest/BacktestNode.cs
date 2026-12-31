@@ -13,6 +13,13 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Bytex.Backtest;
 
+// A currency code somebody typed into a configuration is read as money amounts are: without regard to case. The code
+// exactly as written would otherwise be registered as a second currency that nothing holds.
+internal static class ConfiguredCurrency
+{
+    public static Currency Of(string code) => Currency.Find(code.ToUpperInvariant()) ?? Currency.FromCode(code);
+}
+
 /// <summary>
 /// Describes one data stream to load from a catalog for a run.
 /// </summary>
@@ -153,7 +160,7 @@ public sealed record BacktestVenueConfig
         Venue = new Venue(Venue),
         OmsType = OmsType,
         AccountType = AccountType,
-        BaseCurrency = BaseCurrency is null ? null : Currency.FromCode(BaseCurrency),
+        BaseCurrency = BaseCurrency is null ? null : ConfiguredCurrency.Of(BaseCurrency),
         StartingBalances = StartingBalances.Select(Money.Parse).ToList(),
         DefaultLeverage = DefaultLeverage,
         BarExecution = BarExecution,
@@ -646,7 +653,7 @@ public sealed partial class BacktestNode
         BacktestSearchObjective objective = search.Objective
             ?? throw new InvalidOperationException("This search has no objective, so there is nothing to judge a candidate by.");
 
-        return RunSearchAsync(search, Currency.FromCode(objective.Currency), objective.Fitness(), ct);
+        return RunSearchAsync(search, ConfiguredCurrency.Of(objective.Currency), objective.Fitness(), ct);
     }
 
     public async Task<BacktestResult> RunAsync(BacktestRunConfig run, CancellationToken ct = default)
