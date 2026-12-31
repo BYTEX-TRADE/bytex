@@ -446,18 +446,19 @@ public sealed class LinearRegression : Indicator
 
     public override void UpdateRaw(decimal value)
     {
-        _window.Add(value);
-        HasInputs = true;
-        if (!_window.IsFull)
+        var next = _window.Prepare(value);
+        if (!next.IsFull)
         {
+            next.Commit();
+            HasInputs = true;
             return;
         }
 
-        int n = _window.Count;
+        int n = next.Count;
         // Center before multiplying. Measure variation in units of the window's range so
         // squaring neither erases small price steps nor overflows on large prices.
-        decimal origin = _window.Min();
-        decimal scale = _window.Max() - origin;
+        decimal origin = next.Min();
+        decimal scale = next.Max() - origin;
         decimal meanX = (n - 1) / 2m;
         decimal sumY = 0m;
         decimal xx = 0m;
@@ -465,33 +466,39 @@ public sealed class LinearRegression : Indicator
         for (int i = 0; i < n; i++)
         {
             decimal x = i - meanX;
-            decimal y = _window[i] - origin;
+            decimal y = next[i] - origin;
             sumY += y;
             xx += x * x;
             xy += x * y;
         }
 
-        Slope = xy / xx;
+        decimal slope = xy / xx;
         decimal meanY = sumY / n;
-        Intercept = origin + (meanY - Slope * meanX);
-        Value = origin + (meanY + Slope * meanX);
-        RSquared = 1m;
+        decimal intercept = origin + (meanY - slope * meanX);
+        decimal fitted = origin + (meanY + slope * meanX);
+        decimal rSquared = 1m;
         if (scale > 0m)
         {
             decimal variation = 0m;
             decimal residual = 0m;
             for (int i = 0; i < n; i++)
             {
-                decimal centered = _window[i] - origin - meanY;
+                decimal centered = next[i] - origin - meanY;
                 decimal deviation = centered / scale;
-                decimal error = (centered - Slope * (i - meanX)) / scale;
+                decimal error = (centered - slope * (i - meanX)) / scale;
                 variation += deviation * deviation;
                 residual += error * error;
             }
 
-            RSquared = Math.Clamp(1m - residual / variation, 0m, 1m);
+            rSquared = Math.Clamp(1m - residual / variation, 0m, 1m);
         }
 
+        next.Commit();
+        Slope = slope;
+        Intercept = intercept;
+        Value = fitted;
+        RSquared = rSquared;
+        HasInputs = true;
         IsInitialized = true;
     }
 
