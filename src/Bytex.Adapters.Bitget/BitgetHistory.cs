@@ -246,8 +246,8 @@ public static class BitgetHistory
                 rates.Add(new FundingRateUpdate(marketKey, row.Dec("fundingRate"), null, at, at));
             }
 
+            // A full page of other contracts says nothing about the requested contract's start.
             if (count < BitgetVenue.FundingPage
-                || oldest == long.MaxValue
                 || (startMs is { } begins && oldest <= begins)
                 || (startMs is null && limit is { } asked && rates.Count >= asked))
             {
