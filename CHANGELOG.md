@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Kraken spot private stream
+
+- Ask again for the WebSocket token when the venue refuses it, at connect or after a reconnect. Previously the client reported itself connected with nothing subscribed and received no order or balance events. It now reports connected once the subscription has been sent.
+
 ## [1.0.3]
 
 ### Node control on macOS
