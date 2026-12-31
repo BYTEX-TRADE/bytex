@@ -417,6 +417,15 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             orders.Add(new RestoredOrder(report, o.LinkedOrderIds.Select(id => new ClientOrderId(id)).ToList()));
         }
 
+        // Only resting orders can be siblings. Opening fills still need distinct client IDs.
+        foreach (var (opening, _) in fills)
+        {
+            if (opening.ClientOrderId is { } id && ids.Contains(id))
+            {
+                throw new InvalidOperationException($"Restored order {id} duplicates a position opening order.");
+            }
+        }
+
         // Validate against the entire batch so forward references are valid.
         foreach (var restored in orders)
         {
