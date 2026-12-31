@@ -439,6 +439,33 @@ public sealed partial class BitgetHistoryTests
 
     // ----- funding -----
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Only_the_requested_contract_can_end_the_funding_page_walk(bool otherContractOnly)
+    {
+        string first = System.Text.Json.JsonSerializer.Serialize(Enumerable.Range(0, BitgetVenue.FundingPage).Reverse().Select(i => new
+        {
+            symbol = otherContractOnly || i == 0 ? "ETHUSDT" : "BTCUSDT",
+            fundingTime = FundingAt(i),
+            fundingRate = i == 0 ? "0.009" : "0.001",
+        }));
+        string second = System.Text.Json.JsonSerializer.Serialize(new[]
+        {
+            new { symbol = "btcusdt", fundingTime = FundingAt(0), fundingRate = "0.002" },
+        });
+        await using LoopbackServer server = new(new Routes().On("GET", BitgetHistory.FundingHistoryPath,
+            r => StubResponse.Json(BitgetPayloads.Envelope(r.Query("pageNo") == "1" ? first : second))).Handle);
+        using BitgetHttp http = Http(server);
+
+        var rates = await BitgetHistory.FetchFundingRatesAsync(http, _perp, FundingAt(0), null, null);
+
+        Assert.Equal(["1", "2"], server.RequestsTo(BitgetHistory.FundingHistoryPath).Select(r => r.Query("pageNo")!));
+        Assert.Equal(otherContractOnly ? 1 : BitgetVenue.FundingPage, rates.Count);
+        Assert.Equal(UnixNanos.FromMilliseconds(FundingAt(0)), rates[0].EventTime);
+        Assert.Equal(0.002m, rates[0].Rate);
+    }
+
     [Fact]
     public async Task Funding_comes_back_oldest_first_although_the_venue_answers_newest_first()
     {
