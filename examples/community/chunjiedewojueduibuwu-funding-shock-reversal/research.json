@@ -1,0 +1,94 @@
+{
+  "run": {
+    "closePositionsAtEnd": true,
+    "engine": {
+      "runId": "funding-shock-2025",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-FUNDING-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": {
+          "logEvents": false
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "margin",
+        "startingBalances": [
+          "10000 USDT"
+        ],
+        "defaultLeverage": 1,
+        "barExecution": "ohlcPath",
+        "barVolumeShare": 0.1,
+        "probSlippage": 0
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./artifacts/funding/catalog-2025",
+        "dataKind": "funding",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP"
+      },
+      {
+        "catalogPath": "./artifacts/funding/catalog-2025",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT-PERP/minute/15/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Bytex.Community.FundingShockReversal.FundingShockReversal",
+        "payload": {
+          "strategyId": "FundingShockReversal-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT-PERP/minute/15/last/provider",
+          "tailFraction": 0.1,
+          "breakoutBars": 8,
+          "signalMinutes": 120,
+          "atrPeriod": 14,
+          "stopAtr": 2,
+          "targetAtr": 3,
+          "maxHoldingBars": 48,
+          "riskPerTrade": 0.005,
+          "maxExposureFraction": 0.5,
+          "maxDrawdownFraction": 0.1,
+          "useFundingFilter": true,
+          "useTailFilter": true,
+          "useProfitTarget": true,
+          "useTimeExit": true
+        }
+      }
+    ],
+    "outputDirectory": "./artifacts/funding/research-2025"
+  },
+  "instruments": [],
+  "periods": [
+    {
+      "label": "2025-H1-in-sample",
+      "start": "2025-01-01T00:00:00Z",
+      "end": "2025-06-30T23:59:59.999Z"
+    },
+    {
+      "label": "2025-H2-holdout",
+      "start": "2025-07-01T00:00:00Z",
+      "end": "2026-01-01T00:00:00Z"
+    }
+  ],
+  "parameterSets": [
+    { "values": { "tailFraction": "0.10" } },
+    { "values": { "useFundingFilter": "false" } },
+    { "values": { "useTailFilter": "false" } },
+    { "values": { "useProfitTarget": "false" } },
+    { "values": { "useTimeExit": "false" } },
+    { "values": { "tailFraction": "0.05" } },
+    { "values": { "tailFraction": "0.20" } },
+    { "values": { "maxHoldingBars": "24" } },
+    { "values": { "maxHoldingBars": "72" } }
+  ],
+  "stopOnFailure": true
+}

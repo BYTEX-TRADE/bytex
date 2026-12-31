@@ -1,0 +1,67 @@
+{
+  "closePositionsAtEnd": true,
+  "engine": {
+    "runId": "funding-shock-sim",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-FUNDING-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "margin",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "defaultLeverage": 1,
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.1,
+      "probSlippage": 0
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./artifacts/funding/catalog-sim",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT-PERP"
+    },
+    {
+      "catalogPath": "./artifacts/funding/catalog-sim",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT-PERP/minute/15/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.FundingShockReversal.FundingShockReversal",
+      "payload": {
+        "strategyId": "FundingShockReversal-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT-PERP",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT-PERP/minute/15/last/provider",
+        "tailFraction": 0.1,
+        "breakoutBars": 8,
+        "signalMinutes": 120,
+        "atrPeriod": 14,
+        "stopAtr": 2,
+        "targetAtr": 3,
+        "maxHoldingBars": 48,
+        "riskPerTrade": 0.005,
+        "maxExposureFraction": 0.5,
+        "maxDrawdownFraction": 0.1,
+        "useFundingFilter": true,
+        "useTailFilter": true,
+        "useProfitTarget": true,
+        "useTimeExit": true
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
