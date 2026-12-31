@@ -74,6 +74,29 @@ public sealed class BatchTwoNodeTests
         return restored;
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(1441)]
+    public void RejectedVwapBarDoesNotAdvanceReplayCutoffOrResetSession(int minute)
+    {
+        using NodeHarness h = new();
+        var node = h.Create("level.vwapBands");
+        var observer = (IBarObserver)node;
+        observer.OnBar(h.Candle(1, 100));
+        observer.OnBar(h.Candle(2, 102));
+        var state = (IStatefulNode)node;
+        var prior = state.SaveState();
+        var valid = h.Candle(minute, 104);
+        var bad = valid with { Volume = new Quantity(1e28m, 0) };
+
+        Assert.Throws<OverflowException>(() => observer.OnBar(bad));
+        Assert.Equal(prior.GetRawText(), state.SaveState().GetRawText());
+        observer.OnBar(valid);
+        observer.OnBar(h.Candle(minute + 1, 106));
+
+        Assert.Equal(minute == 3 ? 103m : 105m, h.Eval(node, minute + 1)["vwap"]);
+    }
+
     [Fact]
     public void Issue3698_AReplayTailDoesNotReplaceOrDuplicateTheSession()
     {
