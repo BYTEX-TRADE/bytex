@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "2.0",
+  "id": "weekly-breakout-trend",
+  "name": "Weekly breakout in an established uptrend",
+  "description": "Buys a close above the highest high of the previous 168 one-hour bars (seven days) only while price is above its 720-hour (30-day) EMA. The position is protected by a 3 x ATR(24) stop sized to risk 1% of the balance, and is closed when price closes below its 168-hour EMA or the stop is hit. No fixed profit target: the exit is the trend break.",
+  "metadata": { "tags": ["trend", "breakout", "donchian", "regime-filter"], "difficulty": "intermediate", "runMode": "constant", "marketRegime": "trending" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/OKX/BTC-USDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "lookback", "type": "int", "label": "Breakout lookback (bars)", "value": "168", "min": "24", "max": "720", "step": "1" },
+    { "name": "regimePeriod", "type": "int", "label": "Regime EMA period (bars)", "value": "720", "min": "168", "max": "1440", "step": "1" },
+    { "name": "exitPeriod", "type": "int", "label": "Exit EMA period (bars)", "value": "168", "min": "24", "max": "720", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period (bars)", "value": "24", "min": "5", "max": "200", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Stop distance (ATR)", "value": "3", "min": "1", "max": "6", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (% of balance)", "value": "1", "min": "0.1", "max": "3", "step": "0.1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss limit (% of balance)", "value": "5", "min": "1", "max": "20", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after a losing close (bars)", "value": "24", "min": "0", "max": "240", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "donch", "type": "ind.donchian", "params": { "period": { "$param": "lookback" }, "excludeCurrent": true } },
+    { "id": "emaRegime", "type": "ind.ema", "params": { "period": { "$param": "regimePeriod" } } },
+    { "id": "emaExit", "type": "ind.ema", "params": { "period": { "$param": "exitPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "donchBreak", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "regimeOk", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" } } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "atrStopDist", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtr" } } },
+    { "id": "stopPrice", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "90" }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": { "anchor": "entry", "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } }, "target": { "unit": "none" }, "trail": { "enabled": false }, "timeStopBars": 0 } },
+    { "id": "emaBreak", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "exitNow", "type": "act.close" }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "donch:bars" },
+    { "from": "bars:bars", "to": "emaRegime:bars" },
+    { "from": "bars:bars", "to": "emaExit:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "donchBreak:value" },
+    { "from": "donch:upper", "to": "donchBreak:reference" },
+    { "from": "bars:close", "to": "regimeOk:a" },
+    { "from": "emaRegime:value", "to": "regimeOk:b" },
+    { "from": "donchBreak:out", "to": "entry:a" },
+    { "from": "regimeOk:out", "to": "entry:b" },
+    { "from": "cooldown:ok", "to": "entry:c" },
+    { "from": "dailyLoss:ok", "to": "entry:d" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "atr:value", "to": "atrStopDist:a" },
+    { "from": "bars:close", "to": "stopPrice:a" },
+    { "from": "atrStopDist:value", "to": "stopPrice:b" },
+    { "from": "stopPrice:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" },
+    { "from": "bars:close", "to": "emaBreak:a" },
+    { "from": "emaExit:value", "to": "emaBreak:b" },
+    { "from": "emaBreak:out", "to": "exitNow:trigger" }
+  ],
+  "phases": [
+    { "id": "scan", "name": "Scanning for a breakout", "nodes": ["donchBreak", "regimeOk", "entry"], "initial": true },
+    { "id": "hold", "name": "In position", "nodes": ["emaBreak", "exitNow"] }
+  ],
+  "transitions": [
+    { "from": "scan", "to": "hold", "on": "buy:filled" },
+    { "from": "hold", "to": "scan", "on": "protect:closed" },
+    { "from": "hold", "to": "scan", "on": "exitNow:done" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}

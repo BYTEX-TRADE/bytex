@@ -1,0 +1,33 @@
+{
+  "engine": {
+    "runId": "weekly-breakout-trend",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "OKX",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["10000 USDT", "0 BTC"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/BTC-USDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Weekly breakout in an established uptrend",
+      "payload": {
+        "documentPath": "./examples/community/projunyoung0-dev-weekly-breakout-trend/strategy.json",
+        "strategyId": "WeeklyBreakoutTrend-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

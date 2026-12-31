@@ -1,0 +1,9 @@
+Backtest weekly-breakout-trend (BACKTESTER-001)
+  Period:      2024-01-01T00:00:00.0000000Z -> 2026-12-29T05:00:00.0000000Z
+  Iterations:  26238 in 1.241s
+  Orders:      163   Positions: 66 (closed 66, open 0)
+  Win rate:    24.2 %   Winners: 16   Losers: 50   Avg duration: 3.13:19:05.4545454
+  [USDT] start 10,000.00  end 10,874.66810714  pnl 874.6681071 (8.75%)  realized 874.6681071  unrealized 0.00  fees 929.18543619
+           max drawdown 2,641.8941463 (19.90%)  sharpe 0.23  sortino 0.36  profit factor 1.16  expectancy 13.25
+  [BTC] start 0.00  end 0.00  pnl 0.00 (0.00%)  realized 0.00  unrealized 0.00  fees 0.00
+           max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
