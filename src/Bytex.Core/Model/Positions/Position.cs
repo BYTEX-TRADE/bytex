@@ -174,7 +174,8 @@ public sealed class Position
         decimal change = fill.IsBuy ? lastQty : -lastQty;
         if (Instrument is CurrencyPair && Instrument.BaseCurrency == fill.Commission.Currency && !Instrument.Multiplier.IsZero)
         {
-            change -= fill.Commission.Amount / Instrument.Multiplier.Value;
+            decimal fee = fill.Commission.Amount / Instrument.Multiplier.Value;
+            change += fill.IsBuy ? -fee : fee;
             precision = Math.Max(precision, Quantity.FromDecimal(Math.Abs(change)).Precision);
         }
         decimal positionQty = Math.Abs(change);
