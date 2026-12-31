@@ -1843,8 +1843,9 @@ public sealed class OrderPolicy : Component
 
         // Reducing commands are trimmed to the actual holding. A spot sale
         // sized from the fill book can require the same trim for fees.
-        return TradingState == TradingState.Reducing || order.Quantity.Value <= Math.Abs(net)
-            || (instrument is CurrencyPair && order.Quantity.Value <= Math.Abs(BookedPosition(order.MarketKey, AccountFor(order.MarketKey.Venue, clientId))));
+        // Only what is still working can trade: a partly filled close has already taken its filled size off the holding.
+        return TradingState == TradingState.Reducing || order.LeavesQuantity.Value <= Math.Abs(net)
+            || (instrument is CurrencyPair && order.LeavesQuantity.Value <= Math.Abs(BookedPosition(order.MarketKey, AccountFor(order.MarketKey.Venue, clientId))));
     }
 
     /// <summary>Shrinks a Reducing close to the held size (stepped). Returns a deny reason when nothing remains.</summary>
