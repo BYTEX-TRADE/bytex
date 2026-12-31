@@ -372,6 +372,23 @@ public sealed class ExposureControlRegressionTests
     }
 
     [Fact]
+    public void Issue6896_BaseCurrencyCommissionOnSellReducesMagnitudeWithoutFlippingLong()
+    {
+        PositionId id = new("sell-base-fee");
+        var buy = TestOrders.Market("entry", Btc, OrderSide.Buy, "1.000");
+        var position = new Position(TestInstruments.BtcUsdt(), TestEvents.Filled(buy, "open", "1.000", "100.00", positionId: id));
+
+        var sell = TestOrders.Market("exit", Btc, OrderSide.Sell, "1.000");
+        var sellFill = TestEvents.Filled(sell, "close", "1.000", "100.00", positionId: id)
+            with { Commission = new Money(0.01m, Currencies.BTC) };
+        position.Apply(sellFill);
+
+        Assert.Equal(PositionSide.Long, position.Side);
+        Assert.Equal(0.01m, position.Quantity.Value);
+        Assert.Equal(0.01m, position.Commissions[Currencies.BTC].Amount);
+    }
+
+    [Fact]
     public void Issue5415_TargetedSpotBuyToCoverUsesTheShortLeg()
     {
         var risk = SpotRisk();
