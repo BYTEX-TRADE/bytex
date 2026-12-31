@@ -777,9 +777,11 @@ public sealed class MarketDataService : Component, IDataClientSink
     public void Resubscribe(IDataClient client)
     {
         ArgumentNullException.ThrowIfNull(client);
-        foreach (SubscribeCommand command in _subscriptions.Values)
+        // An immediate client update may add, remove or replace subscriptions during replay.
+        foreach (SubscribeCommand command in _subscriptions.Values.ToArray())
         {
-            if (command is SubscribeOrderBookSnapshots or SubscribeBars { CandleSeries.IsComputed: true })
+            if (!ReferenceEquals(_subscriptions.GetValueOrDefault(command.Topic), command) ||
+                command is SubscribeOrderBookSnapshots or SubscribeBars { CandleSeries.IsComputed: true })
             {
                 continue;
             }
