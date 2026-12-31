@@ -34,7 +34,12 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
+| Vortex | `VortexIndicator(period)` | `Plus`, `Minus` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
+
+Vortex sums `period` bar-to-bar transitions, so its first initialized value
+is on bar `period + 1`. A window whose true ranges sum to zero (every bar
+flat at one price) reads zero on both lines rather than dividing by zero.
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
