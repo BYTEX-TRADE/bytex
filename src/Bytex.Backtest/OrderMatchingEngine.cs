@@ -41,6 +41,8 @@ internal interface IMatchingEngineHost
 
     bool CanFundFill(Order order, Quantity quantity, Price price, LiquiditySide side) => true;
 
+    bool CanFundFok(Order order, IEnumerable<(Quantity Size, Price Price)> fills) => true;
+
     void OnFilled(Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide, UnixNanos ts, decimal? fillReferencePrice);
 }
 
@@ -1470,7 +1472,9 @@ internal sealed class OrderMatchingEngine
             }
         }
 
-        if (order.TimeInForce == TimeInForce.Fok && planned < target)
+        if (order.TimeInForce == TimeInForce.Fok && (planned < target ||
+            !_host.CanFundFok(order, plan.Select(level => (_instrument.MakeQuantity(level.Size),
+                _instrument.MakePrice(maker ? limit!.Value : level.Price + adjustment))))))
         {
             Close(order);
             Cancel(order);

@@ -13,6 +13,31 @@ namespace Bytex.Backtest.Tests;
 // hand, so every balance below is asserted to the last decimal.
 public sealed class CashAccountTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FillOrKillFundsEveryLevelBeforeTheFirstCashExecution(bool funded)
+    {
+        // Two asks cost 200.01 in total. Each execution costs another 1 USDT.
+        decimal balance = funded ? 202.01m : 201.02m;
+        using var sim = SimHarness.Spot(new SimOptions
+        {
+            BypassRisk = true,
+            StartingBalances = [new Money(balance, Currencies.USDT)],
+            FeeModel = new FixedQuoteFeeModel(1m),
+        });
+        LimitOrder? order = null;
+        sim.BookDepth(1000, 99.99m, 100m, 1m, 2)
+            .At(1100, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(2), sim.Px(100.01m), TimeInForce.Fok)))
+            .BookSnapshot(2000, 99.99m, 100m, 1m, 2).Run();
+
+        Assert.Equal(funded ? 2m : 0m, order!.FilledQuantity.Value);
+        Assert.Equal(funded ? OrderStatus.Filled : OrderStatus.Canceled, order.Status);
+        Assert.Equal(funded ? 0m : balance, sim.Balance(Currencies.USDT));
+        Assert.Equal(funded ? 2m : 0m, sim.Balance(Currencies.BTC));
+        Assert.Equal(0m, sim.Account.BalanceLocked(Currencies.USDT)?.Amount);
+    }
+
     [Fact]
     public void An_equity_purchase_does_not_create_quote_cash_for_the_shares()
     {

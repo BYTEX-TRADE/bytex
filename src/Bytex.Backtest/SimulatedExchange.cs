@@ -1248,6 +1248,28 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public void OnCancelRejected(Order order, string reason, UnixNanos ts) => Client.RaiseCancelRejected(order, reason, ts);
 
+    bool IMatchingEngineHost.CanFundFok(Order order, IEnumerable<(Quantity Size, Price Price)> fills)
+    {
+        if (_config.AccountType != AccountType.Cash || _feeModel is not (FixedFeeModel or FixedQuoteFeeModel))
+        {
+            return true;
+        }
+
+        // Nothing has settled yet. Project each fill including any fee paid from its proceeds.
+        Dictionary<Currency, decimal> spent = new();
+        foreach (var (size, price) in fills)
+        {
+            var required = Requirement(order, size, price, null, converted: true, creditProceeds: true);
+            if (required is null) { continue; }
+            foreach (var (currency, amount) in required)
+            {
+                spent[currency] = spent.GetValueOrDefault(currency) + amount;
+                if (spent[currency] > AvailableTo(order, currency)) { return false; }
+            }
+        }
+        return true;
+    }
+
     bool IMatchingEngineHost.CanFundFill(Order order, Quantity quantity, Price price, LiquiditySide side)
     {
         if (_config.AccountType != AccountType.Cash || order.FilledQuantity.IsZero ||
@@ -1442,7 +1464,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// required - a reduce-only order, an order that would close rather than open, or a buy with no price to judge it
     /// by.
     /// </summary>
-    private Dictionary<Currency, decimal>? Requirement(Order order, Quantity? quantity, Price? price, Price? triggerPrice, bool converted)
+    private Dictionary<Currency, decimal>? Requirement(Order order, Quantity? quantity, Price? price, Price? triggerPrice, bool converted,
+        bool creditProceeds = false)
     {
         if (order.IsReduceOnly)
         {
@@ -1499,7 +1522,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             decimal proceeds = commission.Currency.Equals(received)
                 ? qty.Value * instrument.Multiplier.Value * (order.IsBuy ? 1m : commissionPx)
                 : 0m;
-            if (commission.Amount > proceeds)
+            if (creditProceeds || commission.Amount > proceeds)
             {
                 required[commission.Currency] = required.GetValueOrDefault(commission.Currency) + commission.Amount - proceeds;
             }
@@ -1610,6 +1633,10 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     private decimal SharedHold(Order order, Currency currency) =>
         SharedExit(order) is { } other ? _reserved.GetValueOrDefault(other.ClientOrderId)?.GetValueOrDefault(currency) ?? 0m : 0m;
 
+    private decimal AvailableTo(Order order, Currency currency) =>
+        Free(currency) + Math.Max(SharedHold(order, currency),
+            _reserved.GetValueOrDefault(order.ClientOrderId)?.GetValueOrDefault(currency) ?? 0m);
+
     private string? Unaffordable(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null, bool? converted = null)
     {
         Dictionary<Currency, decimal>? required = Requirement(order, quantity, price, triggerPrice, converted ?? order.QuantityInBase);
@@ -1620,8 +1647,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
         foreach ((Currency currency, decimal amount) in required)
         {
-            decimal available = Free(currency) + Math.Max(SharedHold(order, currency),
-                _reserved.GetValueOrDefault(order.ClientOrderId)?.GetValueOrDefault(currency) ?? 0m);
+            decimal available = AvailableTo(order, currency);
             if (available >= amount)
             {
                 continue;
