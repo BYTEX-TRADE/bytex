@@ -371,7 +371,34 @@ public sealed partial class BybitDataClientTests
         var request = Assert.Single(rig.Server.RequestsTo("/v5/market/kline"));
         Assert.Equal(category, request.Query("category"));
         Assert.Equal(symbol, request.Query("symbol"));
-        Assert.False(response.IsError);
+        Assert.True(response.IsError);
+        Assert.Contains("Incomplete Bybit candle history", response.Error);
+        Assert.Empty(response.Data);
+    }
+
+    [Theory]
+    [InlineData("""{"category":"spot","symbol":"BTCUSDT","list":[]}""")]
+    [InlineData("""{"category":"linear","symbol":"ETHUSDT","list":[]}""")]
+    [InlineData("""{"symbol":"BTCUSDT","list":[]}""")]
+    [InlineData("""{"category":"linear","list":[]}""")]
+    [InlineData("""{"list":[]}""")]
+    public async Task An_unmatched_second_kline_page_reports_an_incomplete_window_without_returning_the_tail(string second)
+    {
+        await using Rig rig = new(barsAtVenue: 1_001);
+        var venue = rig.Server.Handler;
+        int pages = 0;
+        rig.Server.Handler = request => request.Path == "/v5/market/kline" && ++pages == 2
+            ? StubResponse.Json(BybitPayloads.Envelope(second))
+            : venue(request);
+
+        var command = Commands.RequestBars(_candleSeries, UnixNanos.FromMilliseconds(OpenOf(1)),
+            UnixNanos.FromMilliseconds(OpenOf(1_000)), 1);
+        var response = await rig.RequestAsync(command);
+
+        Assert.Equal(2, pages);
+        Assert.True(response.IsError);
+        Assert.Equal(command.CommandId, response.CorrelationId);
+        Assert.Contains("Incomplete Bybit candle history", response.Error);
         Assert.Empty(response.Data);
     }
 

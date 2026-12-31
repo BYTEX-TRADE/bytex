@@ -94,10 +94,10 @@ public static class BybitHistory
             }
 
             JsonElement result = await http.GetPublicAsync("/v5/market/kline", query, ct).ConfigureAwait(false);
-            if ((result.Has("category") && result.Str("category") != http.Category)
-                || (result.Has("symbol") && result.Str("symbol") != query["symbol"]))
+            if (result.Str("category") != http.Category || result.Str("symbol") != query["symbol"])
             {
-                break;
+                throw new InvalidDataException(
+                    $"Incomplete Bybit candle history for {http.Category} {query["symbol"]}. The page category or symbol is missing or mismatched.");
             }
             List<Bar> page = new();
             long oldest = long.MaxValue;

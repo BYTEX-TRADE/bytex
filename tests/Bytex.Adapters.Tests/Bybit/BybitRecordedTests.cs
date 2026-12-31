@@ -103,6 +103,9 @@ public sealed partial class BybitRecordedTests
 
     private static string[] BarAt(long open) => [open.ToString(System.Globalization.CultureInfo.InvariantCulture), "100", "110", "90", "101", "1", "101"];
 
+    private static string CandlePage(string[][] list) =>
+        BybitPayloads.Envelope(JsonSerializer.Serialize(new { category = "linear", symbol = "BTCUSDT", list }));
+
     [Fact]
     public async Task Starting_at_a_close_selects_the_first_requested_candles()
     {
@@ -111,7 +114,7 @@ public sealed partial class BybitRecordedTests
         {
             int take = int.Parse(uri.Query.Split('?','&').Single(x => x.StartsWith("limit=", StringComparison.Ordinal))[6..],
                 System.Globalization.CultureInfo.InvariantCulture);
-            return Page([.. Enumerable.Range(9, 42).Reverse().Take(take).Select(i => BarAt(60000L * i))]);
+            return CandlePage([.. Enumerable.Range(9, 42).Reverse().Take(take).Select(i => BarAt(60000L * i))]);
         };
         var bars = await BybitHistory.FetchBarsAsync(f.History, f.Instrument, f.Series(),
             UnixNanos.FromSeconds(600), UnixNanos.FromSeconds(3000), 5, _now);
@@ -122,7 +125,7 @@ public sealed partial class BybitRecordedTests
     public async Task The_incomplete_latest_candle_does_not_consume_a_closed_slot()
     {
         using Fixture f = new();
-        f.Reply = _ => f.Calls.Count == 1 ? Page([BarAt(120000), BarAt(60000)]) : Page([BarAt(0)]);
+        f.Reply = _ => f.Calls.Count == 1 ? CandlePage([BarAt(120000), BarAt(60000)]) : CandlePage([BarAt(0)]);
         var bars = await BybitHistory.FetchBarsAsync(f.History, f.Instrument, f.Series(), null, null, 2, UnixNanos.FromSeconds(121));
         Assert.Equal([UnixNanos.FromSeconds(60), UnixNanos.FromSeconds(120)], bars.Select(b => b.EventTime));
     }
@@ -135,7 +138,7 @@ public sealed partial class BybitRecordedTests
         using Fixture f = new();
         var open = new DateTimeOffset(2024, month, 1, 0, 0, 0, TimeSpan.Zero);
         var close = UnixNanos.FromDateTimeOffset(open.AddDays(days));
-        f.Reply = _ => Page([BarAt(open.ToUnixTimeMilliseconds())]);
+        f.Reply = _ => CandlePage([BarAt(open.ToUnixTimeMilliseconds())]);
         var series = f.Series(method: SamplingMethod.Month);
         var before = await BybitHistory.FetchBarsAsync(f.History, f.Instrument, series, null, null, null,
             new UnixNanos(close.Value - 1));
