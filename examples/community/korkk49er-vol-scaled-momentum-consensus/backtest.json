@@ -1,0 +1,50 @@
+{
+  "engine": {
+    "runId": "vol-scaled-momentum-consensus",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    },
+    "stopOnRuntimeModuleFault": true
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "fees": {
+        "mode": "custom",
+        "maker": 0.001,
+        "taker": 0.001
+      },
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/vol-scaled-momentum-consensus/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Volatility-scaled momentum consensus",
+      "payload": {
+        "documentPath": "examples/community/korkk49er-vol-scaled-momentum-consensus/strategy.json",
+        "strategyId": "VolScaledConsensus-001",
+        "parameterOverrides": {}
+      }
+    }
+  ],
+  "start": "2021-01-01T04:00:00Z",
+  "end": "2026-12-01T00:00:00Z",
+  "closePositionsAtEnd": true,
+  "outputDirectory": "./reports"
+}
