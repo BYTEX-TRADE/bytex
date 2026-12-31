@@ -1,0 +1,58 @@
+{
+  "engine": {
+    "runId": "quote-microprice-inventory-mm",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "loadState": false,
+      "saveState": false
+    }
+  },
+  "start": 1735689600000000000,
+  "end": 1735693199000000000,
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "margin",
+      "omsType": "netting",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "defaultLeverage": 1,
+      "liquidate": true,
+      "fees": {
+        "mode": "custom",
+        "maker": 0.0001,
+        "taker": 0.0004
+      },
+      "bookType": "l1",
+      "fillSizing": "availableSize",
+      "probFillOnLimit": 0.25,
+      "probSlippage": 1,
+      "fillModelSeed": 103
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "quotes",
+      "marketKey": "bx-market:v2/SIM/ETHUSDT-PERP"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Slx202.QuoteMaker.MicropriceMaker",
+      "payload": {
+        "strategyId": "Microprice-103",
+        "marketKey": "bx-market:v2/SIM/ETHUSDT-PERP",
+        "clip": 0.2,
+        "inventoryLimit": 0.6,
+        "maxDrawdownUsdt": 100,
+        "gamma": 0.5,
+        "micropriceWeight": 1.5,
+        "stopQuotingAt": 1735693185000000000
+      }
+    }
+  ]
+}
