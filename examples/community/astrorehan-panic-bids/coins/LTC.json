@@ -34,7 +34,6 @@
   ],
   "edges": [
     {"from": "candles:bars", "to": "atr:bars"},
-    {"from": "candles:close", "to": "held:stop"},
     {"from": "held:barsHeld", "to": "due:a"},
     {"from": "due:out", "to": "sell:trigger"},
     {"from": "candles:close", "to": "sell:price"},

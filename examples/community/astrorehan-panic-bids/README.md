@@ -22,7 +22,7 @@ all four-hour candles, and on average 1.6% of the ten slots were in use.
 
 **Read this first.** I chose the rules on data up to 2024 and opened January 2025 to November 2026 once ([details](#how-the-rules-were-chosen)). That period was
 profitable, but it is short: its t-statistic is 1.5, so luck is not excluded. The profit has also shrunk, and December 2026, checked last, lost 2.4%. On the worst days
-all ten bids fill together. And the result depends on selling near the close of a candle, which I checked on [one-minute prices](#can-it-really-sell-at-the-close).
+most or all of the bids fill together. And the result depends on selling near the close of a candle, which I checked on [one-minute prices](#can-it-really-sell-at-the-close).
 
 ## Rules
 
@@ -30,15 +30,15 @@ all ten bids fill together. And the result depends on selling near the close of 
 | --- | --- |
 | Markets | BTC, ETH, BNB, BCH, LINK, XRP, EOS, ADA, LTC and ETC against USDT. These were the ten largest of the 112 USDT markets on Binance spot in May 2020, the month before the test starts, without the stablecoin BUSD. The list never changes. EOS ended in May 2025 |
 | Candles | Four hours. Each coin runs its own copy of the document on its own candles |
-| Entry | At each close, if the coin is not held: one limit buy at `close - 3 x ATR(180)`, valid for one candle. It fills when the price touches it. The median fill was 6.4% below the last close |
+| Entry | At each close, if the coin is not held: one limit buy at `close - 3 x ATR(180)`, valid for one candle. The price is rounded to the market's tick and the size down to its step. It fills when the price touches it. The median fill was 6.4% below the last close |
 | ATR | Wilder's: the plain mean of the first 180 true ranges, then smoothed by 1/180 |
-| Exit | At the close of the candle after the one that filled, so 4 to 8 hours after the purchase. The next bid goes out at the same close. If the sale fails, the position is closed with a market order one candle later, and again at every close until it is gone |
-| Size | 800 USDT per bid. Ten bids need 8,000 of the 10,000 USDT and there is no borrowing. While a coin's bid is replaced, both the old and the new one hold cash for a moment, so 8,800 USDT must be free. The account could lose 12% before a bid would shrink |
+| Exit | At the close of the candle after the one that filled, so 4 to 8 hours after the purchase, with a limit order 1% below that close that is filled at once or cancelled ([why](#can-it-really-sell-at-the-close)). The next bid goes out at the same close. If the sale fails, the position is closed with a market order one candle later, and again at every close until it is gone |
+| Size | 800 USDT per bid. Ten bids need 8,000 of the 10,000 USDT and there is no borrowing. While a coin's bid is replaced, both the old and the new one hold cash for a moment, so about 8,815 USDT must be free. The account could lose almost 12% before a bid would shrink |
 | Risk | No stop loss: selling into the panic is what the strategy is paid not to do. The limits are the size, 8% of the starting balance per coin, and the time |
 | Costs | 0.10% fee to buy as a maker, 0.10% fee and 0.05% slippage to sell |
 
 It is a plain JSON document with built-in nodes and four parameters. [strategy.json](strategy.json) trades BTC, and the nine files in [coins](coins) are the same document with another
-market's name, which the audit checks. One document for all ten would run on the candles of its first coin only, so that the others could act on old prices. Each document has two bid nodes
+market's name, which the audit checks. The Engine runs a document on the candles of its first coin, so one shared document could price the other coins from old data. Each document has two bid nodes
 that take turns, because an order node skips its turn while its last order is still working.
 
 ## Reproduce
@@ -143,7 +143,8 @@ To see what the exit would really have cost, `audit.py --minutes` looks up the o
 | The lowest price of the next minute | -0.227% | +117.9% | 1.89 | +11.0% |
 
 The last two lines pay the 0.10% fee and no extra slippage. In 14 of the 1,158 cases that minute ended more than 1% below the close, so there a real limit order could have
-missed. The backtest never needs the market order that follows one candle later. I tested it with an exit that always fails: all 103 BTC positions were closed one candle late.
+missed. The backtest never needs the market order that follows one candle later. I tested it with an exit that always fails: every position was closed one
+candle late, but at the poor price of the Engine's market order, and the profit was gone (-0.3%).
 
 ## How the rules were chosen
 
@@ -155,7 +156,7 @@ missed. The backtest never needs the market order that follows one candle later.
 3. Afterwards the signal, distance and holding time stayed the same. I cut the bid from 1,000 to 800 USDT, to have cash to spare, gave each coin its own document and
    added the market order for a failed exit. The last two do not change the trades.
 
-I knew one thing about the unopened period: on 10 October 2025 many coins fell by half within an hour. It is the worst day in the
+I knew one thing about the unopened period: on 10 October 2025 many coins fell by half within hours. It is the worst day in the
 whole test (-5.8%). I did not use it to choose anything, but I cannot claim I had never heard of it.
 
 **December 2026** came last: **-2.4%** to the 30th, 13 trades, 3 of them winners. It is not in `result.json`, because the monthly files are not published
@@ -163,7 +164,7 @@ yet. `audit.py --more` downloads the daily files and prints this figure, the twe
 
 ## When it fails
 
-- **When the fall goes on.** On 10 October 2025 all ten bids filled on the way down and prices went much lower. The five worst days cost 3.7% to 5.8% each.
+- **When the fall goes on.** On 10 October 2025 the bids of all nine coins still trading filled on the way down, and prices went much lower. The five worst days cost 3.7% to 5.8% each.
 - **When a coin dies.** Under LUNA the same rules would have earned 1,240 USDT up to May 2022, but lost 363 in the last three trades, during its collapse. Only the size and the holding time limit such a loss.
 - **When markets are calm or crowded.** Without sudden falls there is nothing to earn, and other people can leave bids too. The mean trade since 2025 is 40% smaller.
 - **When the exchange stops.** Candles cannot show an outage. In a real panic an exit can be late, and the stress table shows what one candle costs.
