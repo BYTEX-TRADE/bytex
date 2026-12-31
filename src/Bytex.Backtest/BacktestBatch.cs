@@ -331,7 +331,7 @@ public static class BacktestBatchPlanner
                     {
                         // The sweep selects the sampling rule, while the instrument axis owns the market.
                         string applied = instrument is { } selected && strategy == batch.InstrumentStrategy
-                            && batch.CandleSeriesPaths.Contains(path, StringComparer.Ordinal)
+                            && batch.CandleSeriesPaths.Any(series => SamePath(Strategy(run, strategy, path).Payload, series, path))
                             ? BindSeries(value, path, selected) : value;
                         run = WithStrategyValue(run, strategy, path, applied);
                         string key = qualify ? string.Create(CultureInfo.InvariantCulture, $"[{strategy}].{path}") : path;
@@ -444,6 +444,33 @@ public static class BacktestBatchPlanner
         }
 
         return run;
+    }
+
+    private static bool SamePath(JsonElement current, string declared, string swept)
+    {
+        if (declared == swept) { return true; }
+        string[] left = Segments(declared), right = Segments(swept);
+        if (left.Length != right.Length) { return false; }
+
+        for (int i = 0; i < left.Length; i++)
+        {
+            // Numeric spellings are interchangeable only when indexing an array.
+            if (current.ValueKind == JsonValueKind.Array)
+            {
+                if (!int.TryParse(left[i], CultureInfo.InvariantCulture, out int index)
+                    || !int.TryParse(right[i], CultureInfo.InvariantCulture, out int other)
+                    || index != other || index < 0 || index >= current.GetArrayLength()) { return false; }
+                current = current[index];
+            }
+            else
+            {
+                if (left[i] != right[i] || current.ValueKind != JsonValueKind.Object
+                    || !current.TryGetProperty(left[i], out var next)) { return false; }
+                current = next;
+            }
+        }
+
+        return true;
     }
 
     private static string BindSeries(string text, string path, MarketKey instrument) =>

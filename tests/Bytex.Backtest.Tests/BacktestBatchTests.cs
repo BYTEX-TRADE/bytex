@@ -6,6 +6,7 @@ using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Plugins;
+using Bytex.Core.Trading;
 using Bytex.Data;
 
 namespace Bytex.Backtest.Tests;
@@ -133,6 +134,67 @@ public sealed class BacktestBatchTests : IDisposable
         Assert.NotEmpty(eth.Result!.Fills);
         Assert.All(eth.Result.Fills, fill => Assert.Equal(_eth.Id, fill.MarketKey));
         Assert.Equal(Scripted.MinuteBars(_eth).ToString(), eth.Parameters["candleSeries"]);
+    }
+
+    private sealed class LegProvider : IStrategyProvider
+    {
+        public string Id => "tests.leg";
+        public IReadOnlyList<StrategyDescriptor> Describe() => [];
+        public ValidationResult Validate(StrategyDefinition definition) => ValidationResult.Valid;
+        public Strategy Create(StrategyDefinition definition) => new EmaCrossStrategy(new EmaCrossStrategyConfig
+        {
+            StrategyId = new StrategyId("Ema-001"),
+            MarketKey = MarketKey.Parse(definition.Payload.GetProperty("marketKey").GetString()!),
+            CandleSeries = CandleSeries.Parse(definition.Payload.GetProperty("legs")[0].GetProperty("series").GetString()!),
+        });
+    }
+
+    [Theory]
+    [InlineData("legs.0.series", "legs.00.series")]
+    [InlineData("legs.00.series", "legs.0.series")]
+    public async Task Equivalent_array_paths_bind_the_subscription_and_parameter_to_the_same_market(string declared, string swept)
+    {
+        await WriteCatalogAsync();
+        var template = Scripted.MinuteBars(_spot).ToString();
+        var payload = JsonSerializer.SerializeToElement(new { marketKey = _spot.Id.Value, legs = new[] { new { series = template } } });
+        var provider = new LegProvider();
+        var node = new BacktestNode();
+        node.Registry.AddStrategyProvider(provider);
+        var batch = OverInstruments(_eth.Id) with
+        {
+            Run = Run() with { Strategies = [new StrategyDefinition(provider.Id, "ema", payload)] },
+            CandleSeriesPaths = [declared],
+            Sweeps = [new BacktestSweep { Path = swept, Values = [template] }],
+        };
+
+        var eth = Assert.Single((await node.RunBatchAsync(batch)).Runs);
+
+        Assert.Equal(Scripted.MinuteBars(_eth).ToString(), eth.Parameters[swept]);
+        Assert.NotNull(eth.Result);
+        Assert.NotEmpty(eth.Result.Fills);
+        Assert.All(eth.Result.Fills, fill => Assert.Equal(_eth.Id, fill.MarketKey));
+    }
+
+    [Fact]
+    public void Numeric_object_keys_remain_distinct_candle_paths()
+    {
+        string template = Scripted.MinuteBars(_spot).ToString();
+        var payload = JsonSerializer.SerializeToElement(new
+        {
+            legs = new Dictionary<string, string> { ["0"] = template, ["00"] = template },
+        });
+        var batch = OverInstruments(_eth.Id) with
+        {
+            Run = Run() with { Strategies = [new StrategyDefinition("tests.leg", "ema", payload)] },
+            CandleSeriesPaths = ["legs.0"],
+            Sweeps = [new BacktestSweep { Path = "legs.00", Values = [template] }],
+        };
+
+        var (run, description) = Assert.Single(BacktestBatchPlanner.Expand(batch));
+        var legs = run.Strategies[0].Payload.GetProperty("legs");
+        Assert.Equal(Scripted.MinuteBars(_eth).ToString(), legs.GetProperty("0").GetString());
+        Assert.Equal(template, legs.GetProperty("00").GetString());
+        Assert.Equal(template, description.Parameters["legs.00"]);
     }
 
     [Fact]
