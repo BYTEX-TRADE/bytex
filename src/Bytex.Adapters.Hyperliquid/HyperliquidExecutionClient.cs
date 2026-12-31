@@ -655,6 +655,11 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             throw new NotSupportedException("Hyperliquid does not support fill-or-kill (Fok) orders.");
         }
         bool isTrigger = order.Type is OrderType.StopMarket or OrderType.StopLimit or OrderType.MarketIfTouched or OrderType.LimitIfTouched;
+        if (isTrigger && order.TriggerType is not (TriggerType.Default or TriggerType.MarkPrice))
+        {
+            throw new NotSupportedException($"Hyperliquid triggers stops and take-profits on the mark price and cannot use {order.TriggerType}.");
+        }
+
         if (order.Type is not (OrderType.Market or OrderType.Limit) && !isTrigger)
         {
             throw new NotSupportedException($"order type {order.Type} is not supported by Hyperliquid");

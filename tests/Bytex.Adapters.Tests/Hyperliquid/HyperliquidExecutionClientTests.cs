@@ -421,6 +421,22 @@ public sealed partial class HyperliquidExecutionClientTests
         Assert.Equal("Alo", rig.LastAction().GetProperty("orders")[0].GetProperty("t").GetProperty("limit").GetProperty("tif").GetString());
     }
 
+    [Theory]
+    [InlineData(TriggerType.LastPrice)]
+    [InlineData(TriggerType.IndexPrice)]
+    [InlineData(TriggerType.BidAsk)]
+    public async Task Hyperliquid_rejects_stops_that_cannot_use_the_venue_mark_price(TriggerType reference)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var stop = rig.Track(rig.Orders.StopMarket(
+            rig.Btc.Id, OrderSide.Sell, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(80500m), reference, reduceOnly: true));
+
+        await rig.SubmitAsync(stop);
+
+        Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Empty(rig.Server.RequestsTo(HyperliquidVenue.ExchangePath));
+    }
+
     [Fact]
     public async Task A_stop_order_carries_a_trigger_and_says_it_is_a_loss_stop()
     {
