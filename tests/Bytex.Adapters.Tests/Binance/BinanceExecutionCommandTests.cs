@@ -239,6 +239,74 @@ public sealed partial class BinanceExecutionCommandTests
         Assert.Equal("1.5", rig.Server.RequestsTo("/fapi/v1/order").Last().Query("callbackRate"));
     }
 
+    [Theory]
+    [InlineData(BinanceAccountType.Spot)]
+    [InlineData(BinanceAccountType.UsdMFutures)]
+    [InlineData(BinanceAccountType.CoinMFutures)]
+    public async Task Shared_cache_cannot_route_orders_to_another_Binance_product(BinanceAccountType account)
+    {
+        await using BinanceExecRig rig = new(account);
+        Core.Model.Instruments.Instrument other = account == BinanceAccountType.UsdMFutures
+            ? BinanceExecRig.Spot() : BinanceExecRig.Perpetual();
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(other);
+        rig.Routes.On("POST", rig.OrderPath, AckJson);
+        var order = rig.Orders.Limit(other.Id, OrderSide.Buy, other.MakeQuantity(0.5m), other.MakePrice(25000m));
+
+        await rig.SubmitAsync(order);
+
+        Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Empty(rig.Server.RequestsTo(rig.OrderPath));
+    }
+
+    [Theory]
+    [InlineData("amend")]
+    [InlineData("cancel")]
+    [InlineData("cancel-all")]
+    [InlineData("orders")]
+    [InlineData("fills")]
+    public async Task Shared_cache_cannot_route_orders_to_another_Binance_product_after_placement(string action)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        var spot = BinanceExecRig.Spot();
+        var cache = rig.TradingRuntime.TradingRuntime.Cache;
+        cache.AddInstrument(spot);
+        var order = rig.Orders.Limit(spot.Id, OrderSide.Buy, spot.MakeQuantity(0.5m), spot.MakePrice(25000m));
+        cache.AddOrder(order);
+        var venueId = new VenueOrderId("28");
+        rig.Routes.On("PUT", rig.OrderPath, AckJson).On("DELETE", rig.OrderPath, AckJson)
+            .On("GET", "/fapi/v1/userTrades", "[]")
+            .On("GET", "/fapi/v1/openOrders", "[]")
+            .On("DELETE", "/fapi/v1/allOpenOrders", "{}");
+
+        if (action == "amend")
+        {
+            await rig.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, order.StrategyId, spot.Id,
+                order.ClientOrderId, venueId, null, spot.MakePrice(24990m), null, null, Guid.NewGuid(), TestTradingRuntime.Now), default);
+            Assert.IsType<OrderModifyRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        }
+        else if (action == "cancel")
+        {
+            await rig.Client.CancelOrderAsync(new CancelOrder(order.ModuleHostId, order.StrategyId, spot.Id,
+                order.ClientOrderId, venueId, null, Guid.NewGuid(), TestTradingRuntime.Now), default);
+            Assert.IsType<OrderCancelRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        }
+        else if (action == "cancel-all")
+        {
+            await rig.Client.CancelAllOrdersAsync(new CancelAllOrders(order.ModuleHostId, order.StrategyId, spot.Id,
+                null, null, Guid.NewGuid(), TestTradingRuntime.Now), default);
+        }
+        else if (action == "orders")
+        {
+            Assert.Empty(await rig.Client.GenerateOrderStatusReportsAsync(spot.Id, null, null, true, default));
+        }
+        else
+        {
+            Assert.Empty(await rig.Client.GenerateFillReportsAsync(spot.Id, null, null, null, default));
+        }
+
+        Assert.Empty(rig.Server.Requests);
+    }
+
     [Fact]
     public async Task An_order_for_an_instrument_the_client_does_not_know_is_rejected_locally()
     {
