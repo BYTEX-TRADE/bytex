@@ -14,6 +14,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | EMA | `ExponentialMovingAverage(period)` | `Value` |
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
+| TEMA | `TripleExponentialMovingAverage(period)` | `Value` |
 | HMA | `HullMovingAverage(period)` | `Value` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
@@ -35,6 +36,15 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
+
+### DEMA and TEMA warm-up
+
+DEMA (`2 × EMA1 − EMA2`) and TEMA (`3 × EMA1 − 3 × EMA2 + EMA3`) chain EMAs of the same period, each
+seeded with its first input and smoothed with the Engine EMA rule. The formula gives a number from the
+first bar, but `IsInitialized` only turns on once the last stage has received `period` inputs, because a
+value that is still settling is not the one the textbook defines. With `period = 1` each stage passes the
+input through, so both indicators reproduce the input price bar for bar. `Reset()` clears every stage, so
+a replay after a reset produces the same values as the first run.
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper

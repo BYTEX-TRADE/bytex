@@ -95,6 +95,18 @@ internal static class Reference
     }
 
     /// <summary>
+    /// Mulloy's TEMA: 3 * EMA - 3 * EMA(EMA) + EMA(EMA(EMA)), the three stages each seeded with their
+    /// first observation and smoothed with the same period's alpha.
+    /// </summary>
+    public static decimal[] Tema(IReadOnlyList<decimal> x, int period)
+    {
+        decimal[] first = EmaSeededWithFirstValue(x, period);
+        decimal[] second = EmaSeededWithFirstValue(first, period);
+        decimal[] third = EmaSeededWithFirstValue(second, period);
+        return first.Select((v, i) => 3m * v - 3m * second[i] + third[i]).ToArray();
+    }
+
+    /// <summary>
     /// Wilder RSI: the first average gain/loss is the simple mean of the first N changes, later ones are
     /// smoothed as (previous * (N - 1) + current) / N. A flat seed has neither gains nor losses.
     /// </summary>
