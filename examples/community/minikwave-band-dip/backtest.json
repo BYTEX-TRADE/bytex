@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "community-band-dip",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "OKX",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "1 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/BTC-USDT/minute/5/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Bollinger band dip (document)",
+      "payload": {
+        "documentPath": "./examples/community/minikwave-band-dip/strategy.json",
+        "strategyId": "BandDip-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
