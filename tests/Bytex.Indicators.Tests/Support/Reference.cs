@@ -154,6 +154,60 @@ internal static class Reference
     }
 
     /// <summary>
+    /// Trix: the percent change of an EMA applied three times. Each average is seeded with the first value it is
+    /// handed, and an average is only handed a value once the one before it has its period - the engine's rule that
+    /// an indicator built from other averages waits for them to fill. Recomputed from the start for every index.
+    /// </summary>
+    public static decimal?[] Trix(IReadOnlyList<decimal> x, int period)
+    {
+        decimal?[] result = new decimal?[x.Count];
+        for (int i = (3 * period) - 2; i < x.Count; i++)
+        {
+            decimal? previous = ThirdAverage(x, period, i - 1);
+            decimal current = ThirdAverage(x, period, i)!.Value;
+            if (previous is { } p)
+            {
+                result[i] = p == 0m ? 0m : (current - p) / p * 100m;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>The third average after <paramref name="index"/> inputs, or <c>null</c> while it is still filling.</summary>
+    private static decimal? ThirdAverage(IReadOnlyList<decimal> x, int period, int index)
+    {
+        decimal alpha = 2m / (period + 1);
+        decimal? first = null;
+        decimal? second = null;
+        decimal? third = null;
+        int firstCount = 0;
+        int secondCount = 0;
+        int thirdCount = 0;
+        for (int i = 0; i <= index; i++)
+        {
+            first = first is { } f ? (alpha * x[i]) + ((1m - alpha) * f) : x[i];
+            firstCount++;
+            if (firstCount < period)
+            {
+                continue;
+            }
+
+            second = second is { } s ? (alpha * first.Value) + ((1m - alpha) * s) : first;
+            secondCount++;
+            if (secondCount < period)
+            {
+                continue;
+            }
+
+            third = third is { } t ? (alpha * second.Value) + ((1m - alpha) * t) : second;
+            thirdCount++;
+        }
+
+        return thirdCount >= period ? third : null;
+    }
+
+    /// <summary>
     /// Lane's stochastic: %K = (close - lowest low) / (highest high - lowest low) * 100 over kPeriod bars,
     /// %D = SMA(dPeriod) of %K. A zero range is reported as the 50 midpoint.
     /// </summary>
