@@ -171,7 +171,7 @@ internal static class RiskNodes
         };
     }
 
-    private sealed class ExitNode : NodeBase, IPositionEventObserver, IOrderEventObserver, IStatefulNode, IStoppableNode
+    private sealed class ExitNode : NodeBase, IPositionEventObserver, IOrderEventObserver, IStatefulNode, IStoppableNode, IPhaseAware
     {
         private PositionId? _managed;
         private decimal _entry;
@@ -192,9 +192,17 @@ internal static class RiskNodes
         private bool _awaitingTargetLevel;
         private bool _resumed;
         private UnixNanos _resumedAt;
+        private bool _closedWhileAway;
 
         public ExitNode(NodeBuildContext ctx)
             : base(ctx)
+        {
+        }
+
+        public void OnPhaseEntered() =>
+            _closedWhileAway = _pendingClosed || (_managed is { } id && Services.Cache.Position(id) is not { IsOpen: true });
+
+        public void OnPhaseExited()
         {
         }
 
@@ -449,7 +457,13 @@ internal static class RiskNodes
             if (_managed is null && position is { IsOpen: true } && position.MarketKey == instrument.Id && position.StrategyId == Services.StrategyId)
             {
                 Attach(ctx, instrument, position);
+
+                // A position that went after this node's phase was left has no "closed" to report once a new one is
+                // here: a document that takes "closed" to mean this trade is over would leave the trade it just made.
+                closed &= !_closedWhileAway;
             }
+
+            _closedWhileAway = false;
 
             if (_managed is { } managedId)
             {
