@@ -222,6 +222,9 @@ public sealed class TrackedOrder
     /// <summary>True when an execution algorithm was asked to work the order, so the pieces are what to follow.</summary>
     public bool IsWorked { get; set; }
 
+    /// <summary>True when <see cref="WorkedQuantity"/> is denominated in the quote currency.</summary>
+    public bool IsQuoteQuantity { get; set; }
+
     /// <summary>What the instruction asked for, in base units, when it is being worked.</summary>
     public decimal WorkedQuantity { get; set; }
 
@@ -254,6 +257,7 @@ public sealed class TrackedOrder
         FillPrice = null;
         LastReason = null;
         IsWorked = order.OrderScheduleId is not null;
+        IsQuoteQuantity = order.IsQuoteQuantity;
         WorkedQuantity = IsWorked ? order.Quantity.Value : 0m;
         WorkedUntil = IsWorked ? workedUntil : null;
         FilledQuantity = 0m;
@@ -339,7 +343,8 @@ public sealed class TrackedOrder
         FilledValue += f.LastQty.Value * f.LastPx.Value;
         FillPrice = FilledValue / FilledQuantity;
         PositionId = f.PositionId ?? PositionId;
-        if (FilledQuantity >= WorkedQuantity)
+        decimal filled = IsQuoteQuantity ? FilledValue : FilledQuantity;
+        if (filled >= WorkedQuantity)
         {
             // The whole size is in. Filled means filled in full for a worked order: a pace that is still going is not
             // a fill, and a node told otherwise would go on to the next thing with half a position.
@@ -409,6 +414,7 @@ public sealed class TrackedOrder
         position = PositionId?.Value,
         fillPrice = FillPrice,
         worked = IsWorked,
+        quoteQuantity = IsQuoteQuantity,
         workedQuantity = WorkedQuantity,
         filledQuantity = FilledQuantity,
         filledValue = FilledValue,
@@ -434,6 +440,7 @@ public sealed class TrackedOrder
             IsWorking = working,
             FillPrice = fields.Number("fillPrice"),
             IsWorked = fields.Flag("worked"),
+            IsQuoteQuantity = fields.Flag("quoteQuantity"),
             WorkedQuantity = fields.Number("workedQuantity") ?? 0m,
             FilledQuantity = fields.Number("filledQuantity") ?? 0m,
             FilledValue = fields.Number("filledValue") ?? 0m,
@@ -452,6 +459,7 @@ public sealed class TrackedOrder
         IsWorking = state.IsWorking;
         FillPrice = state.FillPrice;
         IsWorked = state.IsWorked;
+        IsQuoteQuantity = state.IsQuoteQuantity;
         WorkedQuantity = state.WorkedQuantity;
         FilledQuantity = state.FilledQuantity;
         FilledValue = state.FilledValue;
