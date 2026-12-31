@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "wai-keltner-bb-squeeze-5k",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "0 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Keltner-Bollinger Volatility Squeeze Expansion",
+      "payload": {
+        "documentPath": "./examples/community/wai-keltner-bb-squeeze/strategy.json",
+        "strategyId": "KeltnerBbSqueeze-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
