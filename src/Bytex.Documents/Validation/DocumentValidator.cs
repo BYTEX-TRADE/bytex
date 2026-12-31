@@ -256,7 +256,7 @@ public sealed class DocumentValidator
                 f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, $"Bar type '{b.Ref}' refers to unknown instrument '{b.Instrument}'."));
             }
 
-            if (!Enum.TryParse<SamplingMethod>(b.Aggregation, true, out _) || !Enum.TryParse<PriceType>(b.PriceType, true, out _) || !Enum.TryParse<CandleOrigin>(b.Source, true, out _) || b.Step <= 0)
+            if (!IsNamedEnum<SamplingMethod>(b.Aggregation) || !IsNamedEnum<PriceType>(b.PriceType) || !IsNamedEnum<CandleOrigin>(b.Source) || b.Step <= 0)
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, $"Bar type '{b.Ref}' has an invalid step, aggregation, price type, or source."));
             }
@@ -1093,6 +1093,16 @@ public sealed class DocumentValidator
     }
 
     private static bool TryDec(string? text, out decimal value) => decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out value);
+
+    // A document names its bar type ("minute", "last", "provider"); it never numbers it. Enum.TryParse alone
+    // accepts more than names: "99" parses to a value no member has, "9" parses to Minute by its number, and
+    // "minute, hour" ORs two names into Day. Requiring the parsed value to be a defined member whose name is
+    // the text that was written (in any casing) leaves exactly the names the schema lists.
+    private static bool IsNamedEnum<TEnum>(string? text)
+        where TEnum : struct, Enum =>
+        Enum.TryParse(text, true, out TEnum value)
+        && Enum.IsDefined(value)
+        && string.Equals(value.ToString(), text?.Trim(), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The provider a document declared for a type, or null where it declared none. Matched on the prefix before the

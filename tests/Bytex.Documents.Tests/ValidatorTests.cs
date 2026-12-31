@@ -140,6 +140,18 @@ public class ValidatorTests
         Block(Sound() with { CandleSeriesDefinitions = [new CandleSeriesRef { Ref = "main", Instrument = "nothing", Step = 1, Aggregation = "minute" }] }, Codes.CandleSeriesInvalid);
         Block(Sound() with { CandleSeriesDefinitions = [new CandleSeriesRef { Ref = "main", Instrument = "primary", Step = 0, Aggregation = "minute" }] }, Codes.CandleSeriesInvalid);
         Block(Sound() with { CandleSeriesDefinitions = [new CandleSeriesRef { Ref = "main", Instrument = "primary", Step = 1, Aggregation = "fortnight" }] }, Codes.CandleSeriesInvalid);
+
+        // Enum.TryParse also accepts numbers and comma-joined names, and neither is a bar type anyone wrote:
+        // "99" and "0" name no aggregation at all, "9" is Minute by number rather than by name, and
+        // "minute, hour" quietly ORs into Day. The document schema lists names, so only a name passes -
+        // in any casing, which is the one freedom the parser was meant to give.
+        Block(Sound() with { CandleSeriesDefinitions = [new CandleSeriesRef { Ref = "main", Instrument = "primary", Step = 1, Aggregation = "99" }] }, Codes.CandleSeriesInvalid);
+        Block(Sound() with { CandleSeriesDefinitions = [new CandleSeriesRef { Ref = "main", Instrument = "primary", Step = 1, Aggregation = "0" }] }, Codes.CandleSeriesInvalid);
+        Block(Sound() with { CandleSeriesDefinitions = [new CandleSeriesRef { Ref = "main", Instrument = "primary", Step = 1, Aggregation = "9" }] }, Codes.CandleSeriesInvalid);
+        Block(Sound() with { CandleSeriesDefinitions = [new CandleSeriesRef { Ref = "main", Instrument = "primary", Step = 1, Aggregation = "minute, hour" }] }, Codes.CandleSeriesInvalid);
+        Block(Sound() with { CandleSeriesDefinitions = [new CandleSeriesRef { Ref = "main", Instrument = "primary", Step = 1, Aggregation = "minute", PriceType = "99" }] }, Codes.CandleSeriesInvalid);
+        Block(Sound() with { CandleSeriesDefinitions = [new CandleSeriesRef { Ref = "main", Instrument = "primary", Step = 1, Aggregation = "minute", Source = "99" }] }, Codes.CandleSeriesInvalid);
+        Assert.True(Check(Sound() with { CandleSeriesDefinitions = [new CandleSeriesRef { Ref = "main", Instrument = "primary", Step = 1, Aggregation = "Minute", PriceType = "LAST", Source = "Provider" }] }).IsValid);
     }
 
     [Fact]
