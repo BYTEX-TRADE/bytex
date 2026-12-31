@@ -1,0 +1,109 @@
+{
+  "run": {
+    "engine": {
+      "runId": "safety-gate",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": {
+          "logEvents": false
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "GATE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "10000 USDT"
+        ],
+        "barExecution": "ohlcPath",
+        "barVolumeShare": "0.1"
+      }
+    ],
+    "data": [
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/USDCUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/TUSDUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/PAXUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/USDPUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/DAIUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/USTUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/BUSDUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/SUSDUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/HUSDUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/FRAXUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/USDDUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/FDUSDUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/PYUSDUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/USDNUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/FEIUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/OUSDUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/CUSDUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/CRVUSDUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/USDGUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/BACUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/ESDUSDT/minute/15/last/provider"},
+      {"catalogPath": "./community-data/gate/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/DSDUSDT/minute/15/last/provider"}
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Square4.SafetyInNumbers.SafetyInNumbersStrategy",
+        "payload": {
+          "strategyId": "SafetyInNumbers-001",
+          "candleSeries": [
+            "bx-candle:v2/GATE/USDCUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/TUSDUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/PAXUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/USDPUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/DAIUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/USTUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/BUSDUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/SUSDUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/HUSDUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/FRAXUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/USDDUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/FDUSDUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/PYUSDUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/USDNUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/FEIUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/OUSDUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/CUSDUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/CRVUSDUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/USDGUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/BACUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/ESDUSDT/minute/15/last/provider",
+            "bx-candle:v2/GATE/DSDUSDT/minute/15/last/provider"
+          ],
+          "buy": "shared",
+          "dip": 0.005,
+          "minOthers": 2,
+          "sellAt": 0.999,
+          "leaveAt": 0.97,
+          "maxDays": 30,
+          "buyOrderMinutes": 60,
+          "coinPercent": 10,
+          "totalPercent": 50,
+          "volumePercent": 1,
+          "feePercent": 0.1,
+          "gatherSeconds": 5
+        }
+      }
+    ],
+    "outputDirectory": "./reports"
+  },
+  "instruments": [],
+  "periods": [
+    {"start": "2018-09-01T00:00:00Z", "end": "2024-06-01T00:00:00Z", "label": "2018-2024"}
+  ],
+  "parameterSets": [
+    {"values": {"buy": "shared"}},
+    {"values": {"buy": "alone"}},
+    {"values": {"buy": "all"}},
+    {"values": {"buy": "shared", "leaveAt": "0"}}
+  ],
+  "maxParallel": 2
+}
