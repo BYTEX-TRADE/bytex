@@ -70,6 +70,35 @@ public partial class DocumentFrameTests
         }
 
         [Fact]
+        public void OlderCalendarDeliveryCannotReopenTheCurrentEntryWindow()
+        {
+            using NodeHarness h = new();
+            using var engine = Engine();
+            var document = Document([Node("gate", "risk.noEntryNear", new { before = 1, after = 1 })],
+                [Wire("gate:ok", "buy:trigger")]);
+            DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document });
+            engine.AddStrategy(strategy);
+            strategy.Start();
+            try
+            {
+                var release = h.Candle(20, 100);
+                Annotation current = new(Guid.NewGuid(), release.EventTime, h.Candle(5, 100).CreatedTime, null,
+                    [AnnotationScope.Global], "calendar", AnnotationSeverity.Critical, "Decision", null, null, "venue");
+                var older = current with { EventTime = h.Candle(30, 100).EventTime, CreatedTime = h.Candle(2, 100).CreatedTime };
+                Invoke(strategy, "OnData", current);
+                Invoke(strategy, "OnData", older);
+                Invoke(strategy, "ProcessBar", release, false);
+
+                Assert.Equal(false, strategy.LastValues["gate:ok"]);
+                Assert.Empty(engine.Cache.Orders());
+            }
+            finally
+            {
+                strategy.Stop();
+            }
+        }
+
+        [Fact]
         public void Issue3952_ReschedulingAnAnnotationReplacesTheOldWindow()
         {
             using NodeHarness h = new();

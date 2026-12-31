@@ -867,6 +867,12 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
     {
         if (data is Annotation annotation)
         {
+            // Rescheduling changes the event time. Compare the publication times for this ID.
+            if (_annotations.Any(a => a.Id == annotation.Id && a.CreatedTime > annotation.CreatedTime))
+            {
+                return;
+            }
+
             if (annotation.TsEnd is { } end && end < annotation.EventTime)
             {
                 annotation = annotation with { TsEnd = annotation.EventTime };
