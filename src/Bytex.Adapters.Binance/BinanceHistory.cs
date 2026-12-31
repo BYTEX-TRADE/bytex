@@ -103,9 +103,8 @@ public static class BinanceHistory
                     long open = k[0].GetInt64();
                     lastOpen = Math.Max(lastOpen, open);
                     UnixNanos closed = UnixNanos.FromMilliseconds(k[6].GetInt64() + 1);
-                    if (open < cursor || open > to || closed > now || closed < start!.Value || !seen.Add(open)) { continue; }
-                    bars.Add(new Bar(candleSeries, instrument.MakePrice(k[1].DecValue()), instrument.MakePrice(k[2].DecValue()), instrument.MakePrice(k[3].DecValue()),
-                        instrument.MakePrice(k[4].DecValue()), instrument.MakeQuantity(k[5].DecValue()), closed, closed));
+                    if (open < cursor || open > to || closed > now || closed < start!.Value) { continue; }
+                    if (ParseBar(k, closed) is { } bar && seen.Add(open)) { bars.Add(bar); }
                 }
 
                 if (read == 0 || read < want || lastOpen < cursor)
@@ -137,9 +136,8 @@ public static class BinanceHistory
             {
                 UnixNanos close = UnixNanos.FromMilliseconds(k[6].GetInt64() + 1);
                 long open = k[0].GetInt64();
-                if (open > to || close > now || !seen.Add(open)) { continue; }
-                pageBars.Add(new Bar(candleSeries, instrument.MakePrice(k[1].DecValue()), instrument.MakePrice(k[2].DecValue()), instrument.MakePrice(k[3].DecValue()), instrument.MakePrice(k[4].DecValue()),
-                    instrument.MakeQuantity(k[5].DecValue()), close, close));
+                if (open > to || close > now) { continue; }
+                if (ParseBar(k, close) is { } bar && seen.Add(open)) { pageBars.Add(bar); }
             }
 
             if (doc.RootElement.GetArrayLength() == 0)
@@ -159,6 +157,14 @@ public static class BinanceHistory
         }
 
         return BarWindow.Capped(BarWindow.Closed(bars, candleSeries, start, end, now), start, count);
+
+        Bar? ParseBar(JsonElement row, UnixNanos time)
+        {
+            decimal open = row[1].DecValue(), high = row[2].DecValue(), low = row[3].DecValue(), close = row[4].DecValue();
+            if (low <= 0m || low > Math.Min(open, close) || high < Math.Max(open, close)) { return null; }
+            return new Bar(candleSeries, instrument.MakePrice(open), instrument.MakePrice(high), instrument.MakePrice(low),
+                instrument.MakePrice(close), instrument.MakeQuantity(row[5].DecValue()), time, time);
+        }
     }
     /// <summary>
     /// Every funding rate charged between <paramref name="start"/> and <paramref name="end"/>, oldest first.

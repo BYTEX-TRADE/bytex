@@ -111,9 +111,10 @@ public static class OkxHistory
 
                 UnixNanos close = Close(openMs, candleSeries.Spec);
                 if (openMs < cursor && openMs * UnixNanos.NanosPerMillisecond <= lastOpen && close <= now
-                    && (start is null || close >= start.Value) && seen.Add(openMs))
+                    && (start is null || close >= start.Value)
+                    && ToBar(k, candleSeries, instrument, close) is { } bar && seen.Add(openMs))
                 {
-                    bars.Add(ToBar(k, candleSeries, instrument, close));
+                    bars.Add(bar);
                 }
             }
 
@@ -175,15 +176,13 @@ public static class OkxHistory
             ? UnixNanos.FromDateTimeOffset(DateTimeOffset.FromUnixTimeMilliseconds(openMs).AddMonths(rule.Step))
             : new UnixNanos(checked(openMs * UnixNanos.NanosPerMillisecond + rule.IntervalNanos));
 
-    private static Bar ToBar(JsonElement k, CandleSeries candleSeries, Instrument instrument, UnixNanos close) =>
-        new(candleSeries,
-            instrument.MakePrice(k[1].DecValue()),
-            instrument.MakePrice(k[2].DecValue()),
-            instrument.MakePrice(k[3].DecValue()),
-            instrument.MakePrice(k[4].DecValue()),
-            instrument.MakeQuantity(BaseVolume(k, instrument)),
-            close,
-            close);
+    private static Bar? ToBar(JsonElement k, CandleSeries candleSeries, Instrument instrument, UnixNanos close)
+    {
+        decimal open = k[1].DecValue(), high = k[2].DecValue(), low = k[3].DecValue(), last = k[4].DecValue();
+        if (low <= 0m || low > Math.Min(open, last) || high < Math.Max(open, last)) { return null; }
+        return new Bar(candleSeries, instrument.MakePrice(open), instrument.MakePrice(high), instrument.MakePrice(low),
+            instrument.MakePrice(last), instrument.MakeQuantity(BaseVolume(k, instrument)), close, close);
+    }
 
     /// <summary>The bar's volume in base currency, from whichever field of the row holds it on this market.</summary>
     private static decimal BaseVolume(JsonElement k, Instrument instrument) =>

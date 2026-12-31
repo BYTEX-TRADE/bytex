@@ -105,8 +105,10 @@ public static class BybitHistory
                 UnixNanos close = monthly
                     ? UnixNanos.FromDateTimeOffset(DateTimeOffset.FromUnixTimeMilliseconds(startMs).AddMonths(1))
                     : UnixNanos.FromMilliseconds(startMs).AddNanos(candleSeries.Spec.IntervalNanos);
-                if (startMs > to || close > now || (start is { } first && close < first) || !seen.Add(startMs)) { continue; }
-                page.Add(new Bar(candleSeries, instrument.MakePrice(k[1].DecValue()), instrument.MakePrice(k[2].DecValue()), instrument.MakePrice(k[3].DecValue()), instrument.MakePrice(k[4].DecValue()),
+                if (startMs > to || close > now || (start is { } first && close < first)) { continue; }
+                decimal open = k[1].DecValue(), high = k[2].DecValue(), low = k[3].DecValue(), last = k[4].DecValue();
+                if (low <= 0m || low > Math.Min(open, last) || high < Math.Max(open, last) || !seen.Add(startMs)) { continue; }
+                page.Add(new Bar(candleSeries, instrument.MakePrice(open), instrument.MakePrice(high), instrument.MakePrice(low), instrument.MakePrice(last),
                     instrument.MakeQuantity(k[5].DecValue()), close, close));
             }
 
