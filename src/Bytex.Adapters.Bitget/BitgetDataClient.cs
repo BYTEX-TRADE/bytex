@@ -49,6 +49,7 @@ public sealed class BitgetDataClient : DataClientBase
     private readonly Dictionary<CandleSeries, Candle> _forming = [];
     private readonly Dictionary<MarketKey, Dictionary<decimal, decimal>> _bids = [];
     private readonly Dictionary<MarketKey, Dictionary<decimal, decimal>> _asks = [];
+    private readonly Dictionary<MarketKey, long> _bookSequences = [];
     private readonly object _gate = new();
     private WebSocketClient? _ws;
     private CancellationTokenSource? _closer;
@@ -102,6 +103,7 @@ public sealed class BitgetDataClient : DataClientBase
                 {
                     _bids.Clear();
                     _asks.Clear();
+                    _bookSequences.Clear();
                     again = [.. _subscriptions];
                 }
 
@@ -146,6 +148,7 @@ public sealed class BitgetDataClient : DataClientBase
         {
             _bids.Clear();
             _asks.Clear();
+            _bookSequences.Clear();
         }
         NotifyDisconnected("disconnect requested");
     }
@@ -244,6 +247,7 @@ public sealed class BitgetDataClient : DataClientBase
             {
                 _bids.Remove(d.MarketKey);
                 _asks.Remove(d.MarketKey);
+                _bookSequences.Remove(d.MarketKey);
                 books = [.. _subscriptions.Where(s => s.InstId == instId && s.Channel.StartsWith(FullBookChannel, StringComparison.Ordinal))];
                 foreach (Subscription book in books)
                 {
@@ -546,15 +550,29 @@ public sealed class BitgetDataClient : DataClientBase
             return;
         }
 
-        lock (_gate)
-        {
-            // Only a full-book snapshot may seed the incremental channel.
-            if (deltas && (!_subscriptions.Contains(Channel(FullBookChannel, instrument.Id))
-                || (!snapshot && !_bids.ContainsKey(instrument.Id)))) { return; }
-        }
-
         foreach (JsonElement d in data.EnumerateArray())
         {
+            if (deltas)
+            {
+                var channel = Channel(FullBookChannel, instrument.Id);
+                lock (_gate)
+                {
+                    if (!_subscriptions.Contains(channel) || (!snapshot && !_bids.ContainsKey(instrument.Id))) { return; }
+                    // Sequence numbers may jump. The previous push named by pseq must still match.
+                    if (!snapshot && _http.ProductType != BitgetProductType.Spot
+                        && d.Has("pseq") && _bookSequences.TryGetValue(instrument.Id, out var last)
+                        && d.Long("pseq") != last)
+                    {
+                        _bids.Remove(instrument.Id);
+                        _asks.Remove(instrument.Id);
+                        _bookSequences.Remove(instrument.Id);
+                        Send("unsubscribe", [channel]);
+                        Send("subscribe", [channel]);
+                        return;
+                    }
+                }
+            }
+
             UnixNanos ts = d.Has("ts") ? d.Ms("ts") : Clock.Timestamp;
             UnixNanos now = Clock.Timestamp;
             ulong sequence = (ulong)d.Long("seq");
@@ -639,6 +657,11 @@ public sealed class BitgetDataClient : DataClientBase
             Dictionary<decimal, decimal> asks = incremental ? Side(_asks, instrument.Id) : [];
             Apply(bids, d, "bids");
             Apply(asks, d, "asks");
+            if (incremental && _http.ProductType != BitgetProductType.Spot)
+            {
+                if (d.Has("seq")) { _bookSequences[instrument.Id] = d.Long("seq"); }
+                else { _bookSequences.Remove(instrument.Id); }
+            }
             if (bids.Count == 0 || asks.Count == 0)
             {
                 return;
