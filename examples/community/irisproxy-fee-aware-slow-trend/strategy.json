@@ -1,0 +1,23 @@
+{
+  "name": "irisproxy-fee-aware-slow-trend",
+  "title": "Fee-aware slow trend",
+  "author": "irisproxy",
+  "description": "Slow trend-following variant of the EMA-crossover example with a fee-aware entry filter: trade far less often and only when the trend move is large enough to plausibly cover transaction costs. Motivated by the real run report in https://github.com/BYTEX-TRADE/bytex/issues/6894 where fees dominated the net result.",
+  "idea": [
+    "Slower trend confirmation than the shipped EMA crossover, to avoid whipsaw flips.",
+    "Fee-aware entry filter: skip entries whose expected move does not clear transaction costs.",
+    "Fewer position flips; stay flat when the trend signal is weak."
+  ],
+  "realRunComparison": {
+    "baseline": { "orders": 173, "fees": 4569, "netResult": -3001 },
+    "feeAwareSlowTrend": { "orders": 6, "fees": 109, "netResult": 2751 },
+    "note": "Really run locally before submission. Full local files: README.md (~8.5 KB), strategy.json (~9.3 KB), backtest.json, result.json (~866 KB). The large result.json could not be uploaded via the GitHub web editor in this session; this file is the strategy summary for the PR and the complete result exists from the real run."
+  },
+  "disclosure": {
+    "smallSample": true,
+    "smallSampleNote": "Only 6 orders in the fee-aware variant; +2751 net is not statistically meaningful and is not evidence of profitability.",
+    "aiAssistanceUsed": true,
+    "environment": "Ubuntu 24.04.5 LTS x86_64 (sandbox VM), .NET SDK 10.0.101",
+    "liveTrading": false
+  }
+}
