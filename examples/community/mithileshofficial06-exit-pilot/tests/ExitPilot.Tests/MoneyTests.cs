@@ -108,8 +108,9 @@ public sealed class MoneyTests
     [Fact]
     public void The_hourly_check_goes_on_while_the_last_money_comes_home()
     {
-        // ETH falls, so the gain of the short is still on its way when the receipt is written. Home has less than nothing to give then.
-        Outcome outcome = new Scenario { Price = minute => 2000m - (minute * 0.1m), Cash = 17_000m }.Run();
+        // ETH falls just before the payout. The gain of the short is on its way when the receipt is written, so there is no money to give.
+        const int Fall = (3 * 1440) - 30;
+        Outcome outcome = new Scenario { Price = minute => minute < Fall ? 2000m : 1800m, Cash = 17_000m }.Run();
         outcome.AddsUp();
         Assert.Equal(Receipt.Kept, outcome.Receipt.Protection);
     }
