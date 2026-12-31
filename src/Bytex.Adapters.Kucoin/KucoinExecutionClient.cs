@@ -382,6 +382,12 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (stop && order.TriggerType is not (TriggerType.Default or TriggerType.LastPrice))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "KuCoin spot stops trigger on the last price only.", Clock.Timestamp);
+            return;
+        }
+
         // A quote quantity - "buy 100 USDT of BTC" - carries that 100 in the same field a base quantity uses, so it is
         // only safe where the venue has a field that MEANS quote. Here that is funds, which this venue takes on a MARKET order and nowhere else. Everywhere else the number was sent as a
         // base size: "100 USDT of BTC" left as "100 BTC", about twenty-five thousand times the intended order. A venue

@@ -658,6 +658,14 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             return;
         }
 
+        // Spot has no working type to choose: its stops watch the last price.
+        if (!_futures && order.Type is not (OrderType.Market or OrderType.Limit)
+            && order.TriggerType is not (TriggerType.Default or TriggerType.LastPrice))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Binance spot stops trigger on the last price only.", Clock.Timestamp);
+            return;
+        }
+
         if (VenueOid(order.ClientOrderId).Length > BinanceVenue.MaxClientOrderIdLength)
         {
             // The broker id prefixes the client order id here, so a long id and a long prefix together can exceed
