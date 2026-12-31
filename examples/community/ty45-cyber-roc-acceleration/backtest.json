@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "roc-acceleration", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./examples/community/ty45-cyber-roc-acceleration/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "ROC acceleration trend entry",
+      "payload": { "documentPath": "./examples/community/ty45-cyber-roc-acceleration/strategy.json", "strategyId": "RocAcceleration-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
