@@ -102,6 +102,27 @@ trading.
 
 ## Spot
 
+### Run the BTC/USD sandbox
+
+The [EMA crossover example](../../examples/configs/sandbox-kraken-ema-cross.json)
+computes one-minute candles from public Kraken trades. Its only execution
+client is `SANDBOX`, with a local cash balance of 100,000 USD and 1 BTC.
+No exchange credentials are needed.
+
+From the repository root with the .NET 10 SDK, run the following in a POSIX shell.
+
+```sh
+dotnet build examples/Bytex.Examples
+mkdir -p plugins
+cp examples/Bytex.Examples/bin/Debug/net10.0/Bytex.Examples.dll plugins/
+dotnet run --project src/Bytex.Cli -- --plugins ./plugins run --config examples/configs/sandbox-kraken-ema-cross.json
+```
+
+Check for `KRAKEN-SANDBOX`, the book subscription for
+`bx-market:v2/KRAKEN/BTC-USD` and an increasing `data` count in successive
+one-minute heartbeats. A simulated fill depends on the 5/13 EMA signal and
+can take longer. Press Ctrl+C to stop the node.
+
 ### Data
 
 - One socket for public market data, `wss://ws.kraken.com/v2`, and a second
