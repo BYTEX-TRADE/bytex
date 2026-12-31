@@ -803,6 +803,14 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             return;
         }
 
+        if ((command.Price is not null && order.Type is (OrderType.Market or OrderType.StopMarket or OrderType.MarketIfTouched))
+            || (command.TriggerPrice is not null && order.Type is (OrderType.Market or OrderType.Limit)))
+        {
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, venueOrderId,
+                $"The requested price or trigger cannot be applied to a Hyperliquid {order.Type} order.", Clock.Timestamp);
+            return;
+        }
+
         if (venueOrderId is not { } vid
             || !ulong.TryParse(vid.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong oid))
         {
