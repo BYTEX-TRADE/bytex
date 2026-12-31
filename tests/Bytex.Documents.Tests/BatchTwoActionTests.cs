@@ -195,6 +195,41 @@ public sealed class BatchTwoActionTests
         Assert.Equal(50m, Assert.Single(h.Orders).Price?.Value);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DcaAtrStepUsesTheAtrFromWhenThePositionOpened(bool restart)
+    {
+        using var h = Lots();
+        h.Open(1m, 100m);
+        var settings = new { count = 1, firstStep = new { unit = "atr", value = 1m } };
+        var n = h.Create("act.dca", settings, ["trigger", "atr"]);
+        h.Eval(n, 1, new() { ["trigger"] = false, ["atr"] = 2m });
+        if (restart)
+        {
+            n = h.Restart(n, "act.dca", settings, ["trigger", "atr"]);
+        }
+
+        h.Eval(n, 5, new() { ["trigger"] = true, ["atr"] = 10m });
+
+        Assert.Equal(98m, Assert.Single(h.Orders).Price?.Value);
+    }
+
+    [Fact]
+    public void DcaAtrStepReadsTheAtrAgainForTheNextPosition()
+    {
+        using var h = Lots();
+        var first = h.Open(1m, 100m);
+        var n = h.Create("act.dca", new { count = 1, firstStep = new { unit = "atr", value = 1m } }, ["trigger", "atr"]);
+        h.Eval(n, 1, new() { ["trigger"] = false, ["atr"] = 2m });
+        h.Change(first, -1m, 100m, n);
+        h.Open(1m, 100m, minute: 3);
+
+        h.Eval(n, 4, new() { ["trigger"] = true, ["atr"] = 4m });
+
+        Assert.Equal(96m, Assert.Single(h.Orders).Price?.Value);
+    }
+
     [Fact]
     public void Issue4391_SynchronousDcaCompletionIsNotLostOnPositionClosure()
     {
