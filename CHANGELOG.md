@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Compatibility
+
+- Report OKX code 50119, a key that does not exist, as `bad_key` instead of `venue_error` in `bytex verify-keys`. See [#6368](https://github.com/BYTEX-TRADE/bytex/issues/6368).
+
 ## [1.0.3]
 
 ### Node control on macOS
