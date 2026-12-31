@@ -1,8 +1,11 @@
 using Bytex.Backtest.Tests.Support;
+using Bytex.Core.Engines;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Timing;
 
 namespace Bytex.Backtest.Tests;
 
@@ -36,6 +39,36 @@ public sealed class BarExecutionTests
         Assert.Equal(Math.Abs(expectedPrice - close), order.Slippage);
         Assert.Equal(order.Slippage, OrderUnpacker.FromEvents(order.Events).Slippage);
         Assert.Equal(Scripted.Ms(60_000), fill.EventTime);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OpenStampedCandleMatchesAtTheCoveredClose(bool expiresAtClose)
+    {
+        using var sim = SimHarness.Spot();
+        var clock = new TestClock(Scripted.Epoch);
+        List<Bar> candles = [];
+        var source = new TimeBarAggregator(sim.Instrument, Scripted.MinuteBars(sim.Instrument), candles.Add, clock,
+            timestampOnClose: false);
+        source.Start();
+        source.HandleTradeTick(Scripted.Trade(sim.Instrument, 1000, 100m, size: 10m));
+        source.HandleTradeTick(Scripted.Trade(sim.Instrument, 45_000, 90m, size: 10m));
+        foreach (var timer in clock.AdvanceTime(Scripted.Ms(60_000))) { timer.Handle(); }
+        var candle = Assert.Single(candles);
+        Assert.Equal(Scripted.Epoch, candle.EventTime);
+        Assert.Equal(Scripted.Ms(60_000), candle.CreatedTime);
+
+        Order? buy = null;
+        sim.Quote(1000, 99m, 100m)
+            .At(10_000, s => buy = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95m),
+                expiresAtClose ? TimeInForce.Gtd : TimeInForce.Gtc, expiresAtClose ? Scripted.Ms(60_000) : null)));
+        sim.Engine.AddData([candle]);
+        sim.Run();
+
+        Assert.Equal(OrderStatus.Filled, buy!.Status);
+        Assert.Equal(Scripted.Ms(60_000), sim.SingleFill(buy).EventTime);
+        Assert.Equal(Scripted.Epoch, sim.Engine.Cache.Bar(candle.CandleSeries)?.EventTime);
     }
 
     [Fact]

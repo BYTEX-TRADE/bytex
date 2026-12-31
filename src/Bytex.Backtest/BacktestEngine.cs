@@ -344,7 +344,7 @@ public sealed class BacktestEngine : IDisposable
                 break;
             }
 
-            MarketKey? closingMarket = element is Bar closing && closing.EventTime == ts &&
+            MarketKey? closingMarket = element is Bar closing && SimulatedExchange.BarCloseTime(closing) == ts &&
                 closing.CandleSeries.Spec.IsTimeAggregated && closing.CandleSeries.Spec.PriceType != PriceType.Mark
                 ? closing.CandleSeries.MarketKey : null;
             Advance(ts, closingMarket);

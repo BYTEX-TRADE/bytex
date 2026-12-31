@@ -456,8 +456,18 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         CheckMargin(trade.EventTime);
     }
 
+    internal static UnixNanos BarCloseTime(Bar bar) =>
+        bar.TimestampOnOpen && bar.CandleSeries.Spec.IsTimeAggregated
+            ? bar.EventTime.AddNanos(bar.CandleSeries.Spec.IntervalNanos)
+            : bar.EventTime;
+
     public void ProcessBar(Bar bar)
     {
+        if (bar.TimestampOnOpen)
+        {
+            // Normalize only the execution copy. Subscribers still see the original opening stamp.
+            bar = bar with { EventTime = BarCloseTime(bar), TimestampOnOpen = false };
+        }
         MarketKey? closing = bar.CandleSeries.Spec.IsTimeAggregated && bar.CandleSeries.Spec.PriceType != PriceType.Mark
             ? bar.CandleSeries.MarketKey : null;
         ProcessDueCommands(bar.EventTime, closing);
