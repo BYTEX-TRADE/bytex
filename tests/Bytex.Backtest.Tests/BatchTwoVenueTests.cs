@@ -297,6 +297,51 @@ public sealed class BatchTwoVenueTests
     }
 
     [Fact]
+    public void Tier_holds_follow_the_surviving_order_when_the_other_bid_leaves_after_a_cancel()
+    {
+        using var sim = SimHarness.Perp(Margin(100m) with { MarginModel = Tiers() });
+        Order? first = null, second = null, replacement = null;
+        decimal? before = null, after = null;
+        sim.Quote(100, 99, 110).At(200, s =>
+        {
+            first = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1), sim.Px(100)));
+            second = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1), sim.Px(100)));
+        }).At(250, s =>
+        {
+            before = sim.Account.BalanceLocked(Currencies.USDT)?.Amount;
+            s.Cancel(first!);
+        }).At(300, s =>
+        {
+            after = sim.Account.BalanceLocked(Currencies.USDT)?.Amount;
+            replacement = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1), sim.Px(100)));
+        }).Quote(400, 99, 110).Run();
+
+        Assert.Equal(OrderStatus.Canceled, first!.Status);
+        Assert.Equal(OrderStatus.Accepted, second!.Status);
+        Assert.Equal(100m, before);
+        Assert.Equal(10m, after);
+        Assert.Equal(OrderStatus.Accepted, replacement!.Status);
+        Assert.Equal(100m, sim.Account.BalanceLocked(Currencies.USDT)?.Amount);
+    }
+
+    [Fact]
+    public void Tier_holds_follow_the_surviving_order_when_the_other_bid_leaves_after_a_fill()
+    {
+        using var sim = SimHarness.Perp(Margin(150m) with { MarginModel = Tiers() });
+        Order? lower = null, higher = null;
+        sim.Quote(100, 99, 110).At(200, s =>
+        {
+            lower = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1), sim.Px(99)));
+            higher = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1), sim.Px(101)));
+        }).Quote(300, 100, 101).Run();
+
+        Assert.Equal(OrderStatus.Accepted, lower!.Status);
+        Assert.Equal(OrderStatus.Filled, higher!.Status);
+        Assert.Equal(1m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Equal(100m, sim.Account.BalanceLocked(Currencies.USDT)?.Amount);
+    }
+
+    [Fact]
     public void Issue6011_SameDirectionPendingOrdersShareTheAttainableMarginTier()
     {
         using var sim = SimHarness.Perp(Margin(45m) with { MarginModel = Tiers() });

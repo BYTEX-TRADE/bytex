@@ -1641,10 +1641,15 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     private bool Reserve(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null, bool converted = false)
     {
         bool changed = Release(order);
+        return Hold(order, quantity, price, triggerPrice, converted) || changed;
+    }
+
+    private bool Hold(Order order, Quantity? quantity, Price? price, Price? triggerPrice, bool converted)
+    {
         Dictionary<Currency, decimal>? required = Requirement(order, quantity, price, triggerPrice, converted);
         if (required is null || required.Count == 0)
         {
-            return changed;
+            return false;
         }
 
         _reserved[order.ClientOrderId] = required;
@@ -1657,6 +1662,34 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     }
 
     private bool Release(Order order)
+    {
+        if (!RemoveHold(order))
+        {
+            return false;
+        }
+
+        if (_config.AccountType == AccountType.Margin && _config.MarginModel is TieredMarginModel)
+        {
+            // A tier increase is charged to whichever order crossed it. Rebuild the remaining
+            // increments against the filled position before publishing the new free balance.
+            var survivors = _reserved.Keys.Select(id => _orders[id])
+                .Where(other => other.MarketKey == order.MarketKey && other.Side == order.Side &&
+                    (_config.OmsType != OmsType.Hedging || ReferenceEquals(HedgeFor(other), HedgeFor(order))))
+                .ToArray();
+            foreach (Order other in survivors)
+            {
+                RemoveHold(other);
+            }
+            foreach (Order other in survivors)
+            {
+                Hold(other, other.LeavesQuantity, other.Price, other.TriggerPrice, other.QuantityInBase);
+            }
+        }
+
+        return true;
+    }
+
+    private bool RemoveHold(Order order)
     {
         if (!_reserved.Remove(order.ClientOrderId, out Dictionary<Currency, decimal>? required))
         {
