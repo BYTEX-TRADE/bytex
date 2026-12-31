@@ -24,6 +24,8 @@ public class IndicatorContractTests
         ["signal"] = "4",
         ["k"] = "5",
         ["d"] = "3",
+        ["rsi"] = "5",
+        ["stoch"] = "5",
         ["atr"] = "4",
         ["conversion"] = "2",
         ["base"] = "3",
@@ -156,6 +158,9 @@ public class IndicatorContractTests
     [InlineData("KC", "period=3;atr=5", 5)]
     // %D with a period of 1 is %K itself, so nothing beyond the %K window is needed.
     [InlineData("STOCH", "k=5;d=1", 5)]
+    // Stochastic RSI: RSI(rsi) needs rsi+1 bars, window adds stoch-1, %K adds k-1, %D adds d-1.
+    [InlineData("STOCHRSI", "rsi=5;stoch=4;k=1;d=1", 9)]
+    [InlineData("STOCHRSI", "rsi=4;stoch=3;k=2;d=2", 9)]
     public void IsInitialized_flips_on_exactly_the_expected_bar(string name, string parameters, int expectedBars)
     {
         IIndicator indicator = Factory.Create(name, Parse(parameters));

@@ -188,6 +188,65 @@ internal static class Reference
         return (k, d);
     }
 
+    /// <summary>
+    /// Chande &amp; Kroll Stochastic RSI: Wilder RSI(rsiPeriod), then min-max normalization over the last
+    /// <paramref name="stochPeriod"/> defined RSI values (midpoint 50 on a flat window), followed by
+    /// SMA(kPeriod) for %K and SMA(dPeriod) of defined %K values for %D.
+    /// </summary>
+    public static (decimal?[] Raw, decimal?[] K, decimal?[] D) StochRsi(
+        IReadOnlyList<decimal> x,
+        int rsiPeriod,
+        int stochPeriod,
+        int kPeriod,
+        int dPeriod)
+    {
+        decimal?[] rsi = RsiWilder(x, rsiPeriod);
+        decimal?[] raw = new decimal?[x.Count];
+        decimal?[] k = new decimal?[x.Count];
+        decimal?[] d = new decimal?[x.Count];
+
+        int firstRaw = rsiPeriod + stochPeriod - 1;
+        for (int i = firstRaw; i < x.Count; i++)
+        {
+            decimal highest = decimal.MinValue;
+            decimal lowest = decimal.MaxValue;
+            for (int j = i - stochPeriod + 1; j <= i; j++)
+            {
+                decimal v = rsi[j]!.Value;
+                highest = Math.Max(highest, v);
+                lowest = Math.Min(lowest, v);
+            }
+
+            raw[i] = highest == lowest ? 50m : (rsi[i]!.Value - lowest) / (highest - lowest) * 100m;
+        }
+
+        int firstK = firstRaw + kPeriod - 1;
+        for (int i = firstK; i < x.Count; i++)
+        {
+            decimal sum = 0m;
+            for (int j = i - kPeriod + 1; j <= i; j++)
+            {
+                sum += raw[j]!.Value;
+            }
+
+            k[i] = sum / kPeriod;
+        }
+
+        int firstD = firstK + dPeriod - 1;
+        for (int i = firstD; i < x.Count; i++)
+        {
+            decimal sum = 0m;
+            for (int j = i - dPeriod + 1; j <= i; j++)
+            {
+                sum += k[j]!.Value;
+            }
+
+            d[i] = sum / dPeriod;
+        }
+
+        return (raw, k, d);
+    }
+
     /// <summary>Granville's OBV: add the volume on an up close, subtract it on a down close, starting from zero.</summary>
     public static decimal[] Obv(IReadOnlyList<Ohlcv> bars)
     {
