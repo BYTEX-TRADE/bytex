@@ -31,6 +31,7 @@ internal static class PayoutDays
         int inMargin = 0;
         int soonerThanAverage = 0;
         int nearTheFirst = 0;
+        List<(double Sooner, bool Choice)> gains = [];
         List<IGrouping<string, ExitEntry>> days = [.. Lists.ReadExits(exits).GroupBy(e => e.Day)];
         foreach (IGrouping<string, ExitEntry> day in days)
         {
@@ -47,6 +48,7 @@ internal static class PayoutDays
             Pick pick = line.Choose([.. day.Select(e => (e.Validator, e.Unlock))]);
             double picked = paid[pick.Validator];
             soonerThanAverage += picked < paid.Values.Average() ? 1 : 0;
+            gains.Add(((paid.Values.Average() - picked) / Day, paid.Values.Average() - paid.Values.Min() > Day / 2));
             nearTheFirst += picked <= paid.Values.Min() + (Day / 2) ? 1 : 0;
             rows.Add(string.Create(CultureInfo.InvariantCulture,
                 $"{day.Key},{paid.Count},{pick.Validator},{Lists.Utc(pick.Expected)},{Lists.Utc((long)picked)},{(pick.Expected - picked) / Hour:0.0},{(picked - asked) / Day:0.00},{(paid.Values.Average() - asked) / Day:0.00},{(paid.Values.Min() - asked) / Day:0.00}"));
@@ -57,6 +59,8 @@ internal static class PayoutDays
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{misses.Count} validators on {days.Count} days. Middle miss {misses[misses.Count / 2] / Hour:0.0} hours."));
         Console.WriteLine($"Within a day of the expected time: {Share(misses.Count(m => m < Day), misses.Count)}. Within the margin of the promise: {Share(inMargin, misses.Count)}.");
         Console.WriteLine($"The pick was paid sooner than the average of its block on {Share(soonerThanAverage, days.Count)} of the days, and within half a day of the first one on {Share(nearTheFirst, days.Count)}.");
+        List<double> choice = [.. gains.Where(g => g.Choice).Select(g => g.Sooner)];
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"It was paid {gains.Average(g => g.Sooner):0.0} days sooner than the average, and {choice.DefaultIfEmpty().Average():0.0} days on the {choice.Count} days on which the first of the block was more than half a day ahead of the average."));
         Console.WriteLine($"Written to {file}.");
     }
 

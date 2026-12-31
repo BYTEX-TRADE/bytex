@@ -199,7 +199,7 @@ internal sealed class Study
     {
         private const int Kept = 8;
 
-        private readonly Dictionary<string, string> _hashes = known.ToDictionary(f => f.File, f => f.Sha256, StringComparer.Ordinal);
+        private readonly Dictionary<string, string> _hashes = known.DistinctBy(f => f.File).ToDictionary(f => f.File, f => f.Sha256, StringComparer.Ordinal);
         private readonly List<(string File, IReadOnlyList<Candle> Candles)> _files = [];
 
         public IReadOnlyList<Candle> Between(string market, long from, long to)

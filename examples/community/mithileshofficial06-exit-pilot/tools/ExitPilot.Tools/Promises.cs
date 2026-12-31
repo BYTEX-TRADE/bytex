@@ -4,7 +4,7 @@ using System.Globalization;
 namespace ExitPilot.Tools;
 
 /// <summary>
-/// Ten promises for validators that asked to leave in December 2026 and had not been paid when this entry was handed in.
+/// Twelve promises for validators that asked to leave in December 2026. On 31 December, when they were written down, the ETH of none of them had unlocked.
 /// Without payments the command shows the promises. With payments it finishes them in Bytex and writes the receipts.
 /// </summary>
 internal static class Promises
@@ -20,7 +20,7 @@ internal static class Promises
         Option<string> line = new("--line") { Description = "Readings of the payout line", DefaultValueFactory = _ => Options.List("payout-line.csv") };
         Option<string> data = Options.Data();
         Option<string> file = new("--out") { Description = "File for the results", DefaultValueFactory = _ => "reports/open-promises.csv" };
-        Command command = new("promises", "Show the ten open promises, or finish them with the payments that have arrived.") { exits, payments, line, data, file };
+        Command command = new("promises", "Show the twelve open promises, or finish them with the payments that have arrived.") { exits, payments, line, data, file };
         command.SetAction((parse, ct) => RunAsync(parse.GetValue(exits)!, parse.GetValue(payments), parse.GetValue(line)!, parse.GetValue(data)!, parse.GetValue(file)!, ct));
         return command;
     }

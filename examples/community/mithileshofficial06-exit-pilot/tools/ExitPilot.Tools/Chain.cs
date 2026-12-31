@@ -79,14 +79,23 @@ internal sealed class Chain : IDisposable
         Option<long> to = new("--to") { Description = "Last block", DefaultValueFactory = _ => 26_746_645 };
         Option<int> step = new("--step") { Description = "Blocks between two readings; 895 blocks are three hours", DefaultValueFactory = _ => 895 };
         Option<string> output = new("--output") { Description = "CSV file to write", DefaultValueFactory = _ => $"{Options.DataFolder}/payout-line.csv" };
-        Command command = new("line", "Read which validators were paid, one block every three hours.") { from, to, step, output };
+        Option<bool> update = new("--update") { Description = "Keep the readings of this entry and add those since then, up to the newest block" };
+        Command command = new("line", "Read which validators were paid, one block every three hours.") { from, to, step, update, output };
         command.SetAction(async (parse, ct) =>
         {
             using Chain chain = new();
+            IReadOnlyList<LineReading> known = parse.GetValue(update) ? Lists.ReadLine(Options.List("payout-line.csv")) : [];
+            long first = known.Count > 0 ? known[^1].Block + parse.GetValue(step) : parse.GetValue(from);
+            long last = known.Count > 0 ? await chain.NewestAsync(ct).ConfigureAwait(false) : parse.GetValue(to);
             List<long> numbers = [];
-            for (long number = parse.GetValue(from); number <= parse.GetValue(to); number += parse.GetValue(step))
+            for (long number = first; number <= last; number += parse.GetValue(step))
             {
                 numbers.Add(number);
+            }
+
+            if (known.Count > 0 && numbers.Count > 0 && numbers[^1] < last)
+            {
+                numbers.Add(last);
             }
 
             LineReading[] line = await chain.MapAsync(numbers, async number =>
@@ -94,8 +103,8 @@ internal sealed class Chain : IDisposable
                 Block block = await chain.BlockAsync(number, ct).ConfigureAwait(false);
                 return new LineReading(block.Number, block.Time, block.First, block.Last);
             }, ct).ConfigureAwait(false);
-            Lists.WriteLine(parse.GetValue(output)!, line);
-            Console.WriteLine($"{line.Length} readings written to {parse.GetValue(output)}.");
+            Lists.WriteLine(parse.GetValue(output)!, [.. known, .. line]);
+            Console.WriteLine($"{known.Count + line.Length} readings written to {parse.GetValue(output)}, {line.Length} of them new.");
             return 0;
         });
         return command;
@@ -204,7 +213,8 @@ internal sealed class Chain : IDisposable
             }
         }
 
-        throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"No payout of validator {exit.Validator} was found."));
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Validator {exit.Validator} had not been paid at the last reading, {Lists.Utc(line[^1].Time)} UTC."));
+        return payments;
     }
 
     private async Task<Payment?> FindAsync(int validator, LineReading from, LineReading to, CancellationToken ct)
@@ -251,6 +261,16 @@ internal sealed class Chain : IDisposable
 
         return null;
     }
+
+    /// <summary>A few minutes behind the newest block, so that every node knows it.</summary>
+    private Task<long> NewestAsync(CancellationToken ct) => AskAsync(async () =>
+    {
+        object question = new { jsonrpc = "2.0", id = 1, method = "eth_blockNumber", @params = Array.Empty<object>() };
+        using HttpResponseMessage response = await _http.PostAsJsonAsync(Nodes[0], question, ct).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        using JsonDocument answer = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false), cancellationToken: ct).ConfigureAwait(false);
+        return Hex(answer.RootElement.GetProperty("result")) - 32;
+    }, ct);
 
     private async Task<Block> BlockAsync(long number, CancellationToken ct)
     {
