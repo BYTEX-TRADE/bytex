@@ -1,0 +1,149 @@
+{
+  "engine": {
+    "runId": "half-kept-six-coins",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "start": "2020-10-01T00:00:00Z",
+  "end": "2026-12-01T00:00:00Z",
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "feeModel": {
+        "kind": "makerTaker"
+      },
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 0
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./half-kept-work/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./half-kept-work/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./half-kept-work/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./half-kept-work/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ADAUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./half-kept-work/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./half-kept-work/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Tomiyato.HalfKept.HalfKept",
+      "payload": {
+        "strategyId": "HalfKept-BNB",
+        "marketKey": "bx-market:v2/BINANCE/BNBUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT/hour/1/last/provider",
+        "window": 100,
+        "jump": 3,
+        "entryBars": 3,
+        "maxBars": 72,
+        "riskPercent": 0.5,
+        "capPercent": 50
+      }
+    },
+    {
+      "providerId": "bytex.importable",
+      "name": "Tomiyato.HalfKept.HalfKept",
+      "payload": {
+        "strategyId": "HalfKept-XRP",
+        "marketKey": "bx-market:v2/BINANCE/XRPUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/XRPUSDT/hour/1/last/provider",
+        "window": 100,
+        "jump": 3,
+        "entryBars": 3,
+        "maxBars": 72,
+        "riskPercent": 0.5,
+        "capPercent": 50
+      }
+    },
+    {
+      "providerId": "bytex.importable",
+      "name": "Tomiyato.HalfKept.HalfKept",
+      "payload": {
+        "strategyId": "HalfKept-LTC",
+        "marketKey": "bx-market:v2/BINANCE/LTCUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/LTCUSDT/hour/1/last/provider",
+        "window": 100,
+        "jump": 3,
+        "entryBars": 3,
+        "maxBars": 72,
+        "riskPercent": 0.5,
+        "capPercent": 50
+      }
+    },
+    {
+      "providerId": "bytex.importable",
+      "name": "Tomiyato.HalfKept.HalfKept",
+      "payload": {
+        "strategyId": "HalfKept-ADA",
+        "marketKey": "bx-market:v2/BINANCE/ADAUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/ADAUSDT/hour/1/last/provider",
+        "window": 100,
+        "jump": 3,
+        "entryBars": 3,
+        "maxBars": 72,
+        "riskPercent": 0.5,
+        "capPercent": 50
+      }
+    },
+    {
+      "providerId": "bytex.importable",
+      "name": "Tomiyato.HalfKept.HalfKept",
+      "payload": {
+        "strategyId": "HalfKept-LINK",
+        "marketKey": "bx-market:v2/BINANCE/LINKUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT/hour/1/last/provider",
+        "window": 100,
+        "jump": 3,
+        "entryBars": 3,
+        "maxBars": 72,
+        "riskPercent": 0.5,
+        "capPercent": 50
+      }
+    },
+    {
+      "providerId": "bytex.importable",
+      "name": "Tomiyato.HalfKept.HalfKept",
+      "payload": {
+        "strategyId": "HalfKept-SOL",
+        "marketKey": "bx-market:v2/BINANCE/SOLUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/1/last/provider",
+        "window": 100,
+        "jump": 3,
+        "entryBars": 3,
+        "maxBars": 72,
+        "riskPercent": 0.5,
+        "capPercent": 50
+      }
+    }
+  ],
+  "outputDirectory": "./half-kept-work/reports"
+}
