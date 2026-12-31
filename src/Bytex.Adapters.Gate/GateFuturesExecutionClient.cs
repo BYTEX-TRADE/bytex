@@ -865,6 +865,9 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             }
 
             decimal contracts = p.Dec("size");
+            UnixNanos received = Clock.Timestamp;
+            UnixNanos updated = p.FractionalSeconds("update_time");
+            if (updated <= UnixNanos.Zero) { updated = received; }
             if (contracts == 0m)
             {
                 // Flat is still a position the venue lists, and reporting it keeps reconciliation able to close one
@@ -874,8 +877,8 @@ public class GateFuturesExecutionClient : ExecutionClientBase
                     instrument.Id,
                     PositionSide.Flat,
                     instrument.MakeQuantity(0m),
-                    Clock.Timestamp,
-                    Clock.Timestamp,
+                    updated,
+                    received,
                     Guid.NewGuid()));
                 continue;
             }
@@ -885,8 +888,8 @@ public class GateFuturesExecutionClient : ExecutionClientBase
                 instrument.Id,
                 contracts > 0m ? PositionSide.Long : PositionSide.Short,
                 GateFuturesVenue.ToQuantity(instrument, Math.Abs(contracts)),
-                Clock.Timestamp,
-                Clock.Timestamp,
+                updated,
+                received,
                 Guid.NewGuid(),
                 null,
                 p.Dec("entry_price") > 0m ? p.Dec("entry_price") : null));
