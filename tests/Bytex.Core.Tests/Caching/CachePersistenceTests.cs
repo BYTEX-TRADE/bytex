@@ -1,4 +1,5 @@
 using Bytex.Core.Caching;
+using Bytex.Core.Messaging;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Events;
@@ -7,6 +8,7 @@ using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Portfolios;
 using Bytex.Core.Tests.Support;
 
 namespace Bytex.Core.Tests.Caching;
@@ -105,6 +107,30 @@ public class CachePersistenceTests
         client.EmitFilled(list.First, "two", "0.500", "50000.00");
         Assert.Equal(OrderStatus.Filled, list.First.Status);
         Assert.Equal(list.Orders.Skip(1), client.Received<Bytex.Core.Model.Commands.SubmitOrder>().Select(c => c.Order));
+    }
+
+    [Fact]
+    public void Reload_replaces_the_position_contributing_to_a_realized_total()
+    {
+        FakeDatabase database = new();
+        CurrencyPair btc = TestInstruments.BtcUsdt();
+        CurrencyPair eth = TestInstruments.EthUsdt();
+        database.Instruments.AddRange([btc, eth]);
+        PositionId id = new("RELOAD");
+        Position Open(CurrencyPair pair, string fee) => new(pair, TestEvents.Filled(
+            TestOrders.Market("ENTRY", pair.Id, OrderSide.Buy, "1"), "T-1", "1", "100", fee, positionId: id));
+        database.Positions.Add(Open(btc, "1"));
+        Cache cache = new(database: database);
+        Portfolio portfolio = new(cache, new MessageBus(TestIds.ModuleHost));
+        cache.LoadFromDatabase();
+        Assert.Equal(Money.Parse("-1 USDT"), portfolio.RealizedPnl(btc.Id));
+        database.Positions[0] = Open(btc, "2");
+        cache.LoadFromDatabase();
+        Assert.Equal(Money.Parse("-2 USDT"), portfolio.RealizedPnl(btc.Id));
+        database.Positions[0] = Open(eth, "3");
+        cache.LoadFromDatabase();
+        Assert.Equal(Money.Parse("0 USDT"), portfolio.RealizedPnl(btc.Id));
+        Assert.Equal(Money.Parse("-3 USDT"), portfolio.RealizedPnl(eth.Id));
     }
 
     private sealed class FakeDatabase : ICacheDatabase

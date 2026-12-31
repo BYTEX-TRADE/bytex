@@ -92,6 +92,9 @@ public sealed class Position
 
     public Money RealizedPnl { get; private set; }
 
+    // The cached object can be filled directly, before the caller updates the cache indexes.
+    internal event Action? RealizedPnlChanged;
+
     /// <summary>Realized return as a fraction of the entry notional.</summary>
     public decimal RealizedReturn { get; private set; }
 
@@ -201,6 +204,7 @@ public sealed class Position
 
         // Retain sub-unit amounts between partial closes. Only the reported balance rounds to currency scale.
         RealizedPnl = new Money(_realized, SettlementCurrency);
+        RealizedPnlChanged?.Invoke();
         _signedQuantity += change;
         if (_signedQuantity != 0m && Math.Sign(previous) != Math.Sign(_signedQuantity))
         {

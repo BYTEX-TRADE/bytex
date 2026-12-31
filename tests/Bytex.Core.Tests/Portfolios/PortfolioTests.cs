@@ -267,6 +267,75 @@ public class PortfolioTests
     }
 
     [Fact]
+    public void Repeated_realized_pnl_reads_do_not_allocate_a_list_of_past_positions_per_bar()
+    {
+        Fixture f = new();
+        for (int i = 0; i < 256; i++)
+        {
+            Position p = f.Open(TestIds.BtcUsdt, OrderSide.Buy, "1", "100");
+            f.Reduce(p, OrderSide.Sell, "1", "101");
+        }
+
+        Assert.Equal(Money.Parse("256 USDT"), f.Portfolio.RealizedPnl(TestIds.BtcUsdt));
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        decimal sum = 0m;
+        for (int i = 0; i < 128; i++)
+        {
+            sum += f.Portfolio.RealizedPnl(TestIds.BtcUsdt)!.Value.Amount;
+        }
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(32768m, sum);
+        // Even one array of 256 references per read would take at least 128 KiB on a 32-bit process.
+        Assert.InRange(allocated, 0L, 32 * 1024L);
+    }
+
+    [Fact]
+    public void Realized_pnl_refreshes_on_new_positions_partial_fills_reopen_and_reset()
+    {
+        Fixture f = new();
+        decimal Total() => f.Portfolio.RealizedPnl(TestIds.BtcUsdt)!.Value.Amount;
+
+        Assert.Equal(0m, Total());
+        Position position = f.Open(TestIds.BtcUsdt, OrderSide.Buy, "2", "100", "1");
+        Assert.Equal(-1m, Total());
+        // A position is a mutable public object. Even before UpdatePosition, its P&L is observable.
+        MarketOrder sale = TestOrders.Market("PART", TestIds.BtcUsdt, OrderSide.Sell, "1");
+        OrderFilled fill = TestEvents.Filled(sale, "PART-1", "1", "110", "2", positionId: position.Id);
+        position.Apply(fill);
+        Assert.Equal(7m, Total());
+        position.Apply(fill);
+        f.Cache.UpdatePosition(position);
+        Assert.Equal(7m, Total());
+        f.Reduce(position, OrderSide.Sell, "1", "96", "1");
+        Assert.Equal(2m, Total());
+        f.Open(TestIds.EthUsdt, OrderSide.Buy, "1", "50", "20");
+        Assert.Equal(2m, Total());
+        f.Open(TestIds.BtcUsdt, OrderSide.Buy, "1", "80", "3");
+        Assert.Equal(-1m, Total());
+        f.Reduce(position, OrderSide.Buy, "1", "90", "1");
+        Assert.Equal(-2m, Total());
+        f.Cache.Reset();
+        Assert.Equal(0m, Total());
+        f.Open(TestIds.BtcUsdt, OrderSide.Buy, "1", "20", "4");
+        Assert.Equal(-4m, Total());
+        f.Cache.Flush();
+        Assert.Null(f.Portfolio.RealizedPnl(TestIds.BtcUsdt));
+    }
+
+    [Fact]
+    public void Realized_pnl_uses_the_current_instrument_definition()
+    {
+        Fixture f = new();
+        f.Open(TestIds.BtcUsdt, OrderSide.Buy, "1", "100", "1");
+        Assert.Equal(Money.Parse("-1 USDT"), f.Portfolio.RealizedPnl(TestIds.BtcUsdt));
+        Currency morePrecise = new("USDT", 12, 0, "Extended", CurrencyType.Crypto);
+        var pair = new CurrencyPair(Model.ModelFixtures.BtcUsdtSpec() with { QuoteCurrency = morePrecise });
+        f.Cache.AddInstrument(pair);
+        Assert.Same(morePrecise, f.Portfolio.RealizedPnl(pair.Id)!.Value.Currency);
+    }
+
+    [Fact]
     public void Realized_pnl_covers_open_and_closed_positions_net_of_commissions()
     {
         Fixture f = new();
