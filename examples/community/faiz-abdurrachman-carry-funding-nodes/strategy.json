@@ -1,0 +1,162 @@
+{
+  "schemaVersion": "2.0",
+  "id": "carry-funding-nodes",
+  "name": "Funding-Carry Crowding Exhaustion (Plugin Nodes)",
+  "description": "Fades crowded perpetual funding extremes once price confirms range exhaustion, collecting positive 8h carry on the uncrowded side while bounding risk via level.range stops, unclamped riskPercent sizing, and a restart-safe MTM equity drawdown guard.",
+  "metadata": {
+    "template": false,
+    "tags": ["perpetual", "funding-rate", "carry", "plugin-nodes", "mean-reversion"],
+    "difficulty": "advanced",
+    "runMode": "constant"
+  },
+  "requires": [
+    { "prefix": "carry", "package": "Bytex.Community.CarryNodes", "minVersion": "1.0" }
+  ],
+  "account": { "leverage": 2 },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "fundingWindow", "type": "int", "label": "Funding settlement window (8h prints)", "value": "90", "min": "30", "max": "300", "step": "10" },
+    { "name": "shortZ", "type": "decimal", "label": "Crowded-long z-score threshold", "value": "1.5", "min": "0.8", "max": "4", "step": "0.1" },
+    { "name": "longZ", "type": "decimal", "label": "Crowded-short z-score threshold", "value": "1.5", "min": "0.8", "max": "4", "step": "0.1" },
+    { "name": "minShortFunding", "type": "decimal", "label": "Min positive funding for short (raw)", "value": "0.00008", "min": "0.00002", "max": "0.001", "step": "0.00001" },
+    { "name": "minLongFunding", "type": "decimal", "label": "Max negative funding for long (raw)", "value": "-0.00002", "min": "-0.001", "max": "0", "step": "0.00001" },
+    { "name": "rangeLookback", "type": "int", "label": "Range exhaustion lookback (hours)", "value": "8", "min": "3", "max": "48", "step": "1" },
+    { "name": "riskPercent", "type": "decimal", "label": "Risk per trade (% balance)", "value": "0.4", "min": "0.1", "max": "2", "step": "0.1" },
+    { "name": "maxNotional", "type": "decimal", "label": "Notional cap (USDT)", "value": "50000", "min": "5000", "max": "200000", "step": "5000" },
+    { "name": "maxPercentOfBalance", "type": "decimal", "label": "Balance share cap (%)", "value": "50", "min": "5", "max": "100", "step": "5" },
+    { "name": "targetR", "type": "decimal", "label": "Reward-to-risk target (R)", "value": "2", "min": "1", "max": "5", "step": "0.5" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (hours)", "value": "24", "min": "8", "max": "168", "step": "8" },
+    { "name": "maxDrawdownPct", "type": "decimal", "label": "MTM drawdown halt (%)", "value": "10", "min": "1", "max": "50", "step": "1" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after loss (hours)", "value": "12", "min": "0", "max": "72", "step": "4" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "price", "type": "data.price" },
+    { "id": "funding", "type": "data.funding", "params": { "instrument": "primary" } },
+    { "id": "range", "type": "level.range", "params": { "lookback": { "$param": "rangeLookback" }, "excludeCurrent": true } },
+    {
+      "id": "carryZ",
+      "type": "carry.fundingZScore",
+      "params": {
+        "window": { "$param": "fundingWindow" },
+        "shortThresholdZ": { "$param": "shortZ" },
+        "longThresholdZ": { "$param": "longZ" },
+        "minShortFunding": { "$param": "minShortFunding" },
+        "minLongFunding": { "$param": "minLongFunding" },
+        "minStdDev": "0.00003",
+        "roundTripFee": "0.001",
+        "expectedHoldSettlements": 3,
+        "minShortCarryToFee": "0.20",
+        "minLongCarryToFee": "0.05"
+      }
+    },
+    {
+      "id": "ddGuard",
+      "type": "carry.equityDrawdownGuard",
+      "params": {
+        "maxDrawdownPct": { "$param": "maxDrawdownPct" },
+        "cooldownBarsAfterLoss": { "$param": "cooldownBars" }
+      }
+    },
+    { "id": "breakLow", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "breakHigh", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "shortSignal", "type": "cond.all" },
+    { "id": "longSignal", "type": "cond.all" },
+    {
+      "id": "shortOrder",
+      "type": "act.order",
+      "params": {
+        "side": "sell",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPercent" },
+          "maxNotional": { "$param": "maxNotional" },
+          "maxPercentOfBalance": { "$param": "maxPercentOfBalance" }
+        },
+        "tag": "carry-short"
+      }
+    },
+    {
+      "id": "longOrder",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPercent" },
+          "maxNotional": { "$param": "maxNotional" },
+          "maxPercentOfBalance": { "$param": "maxPercentOfBalance" }
+        },
+        "tag": "carry-long"
+      }
+    },
+    {
+      "id": "protectShort",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "ticks", "value": "0" } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    },
+    {
+      "id": "protectLong",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "ticks", "value": "0" } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "range:bars" },
+    { "from": "bars:bars", "to": "carryZ:bars" },
+    { "from": "funding:rate", "to": "carryZ:fundingRate" },
+    { "from": "bars:bars", "to": "ddGuard:bars" },
+
+    { "from": "price:value", "to": "breakLow:a" },
+    { "from": "range:low", "to": "breakLow:b" },
+    { "from": "carryZ:crowdedLong", "to": "shortSignal:a" },
+    { "from": "breakLow:out", "to": "shortSignal:b" },
+    { "from": "ddGuard:allowEntry", "to": "shortSignal:c" },
+    { "from": "range:ready", "to": "shortSignal:d" },
+    { "from": "shortSignal:out", "to": "shortOrder:trigger" },
+    { "from": "range:high", "to": "shortOrder:stop" },
+    { "from": "shortOrder:position", "to": "protectShort:position" },
+    { "from": "range:high", "to": "protectShort:stopLevel" },
+
+    { "from": "price:value", "to": "breakHigh:a" },
+    { "from": "range:high", "to": "breakHigh:b" },
+    { "from": "carryZ:crowdedShort", "to": "longSignal:a" },
+    { "from": "breakHigh:out", "to": "longSignal:b" },
+    { "from": "ddGuard:allowEntry", "to": "longSignal:c" },
+    { "from": "range:ready", "to": "longSignal:d" },
+    { "from": "longSignal:out", "to": "longOrder:trigger" },
+    { "from": "range:low", "to": "longOrder:stop" },
+    { "from": "longOrder:position", "to": "protectLong:position" },
+    { "from": "range:low", "to": "protectLong:stopLevel" }
+  ],
+  "phases": [
+    { "id": "scan", "name": "Scan crowding", "nodes": ["breakLow", "breakHigh", "shortSignal", "longSignal"], "initial": true },
+    { "id": "inCarry", "name": "Manage carry", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "scan", "to": "inCarry", "on": "shortOrder:filled" },
+    { "from": "scan", "to": "inCarry", "on": "longOrder:filled" },
+    { "from": "inCarry", "to": "scan", "on": "protectShort:closed" },
+    { "from": "inCarry", "to": "scan", "on": "protectLong:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
