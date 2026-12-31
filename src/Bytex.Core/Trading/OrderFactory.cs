@@ -42,7 +42,7 @@ public sealed class ClientOrderIdGenerator
 
     public ClientOrderId Generate()
     {
-        _count++;
+        _count = checked(_count + 1);
         string stamp = _clock.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         string value = $"O-{stamp}-{_moduleHostId.Tag}-{_strategyId.Tag}-{_count}";
         return new ClientOrderId(_useHyphens ? value : value.Replace("-", string.Empty, StringComparison.Ordinal));
@@ -78,7 +78,7 @@ public sealed class OrderListIdGenerator
 
     public OrderListId Generate()
     {
-        _count++;
+        _count = checked(_count + 1);
         string stamp = _clock.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         return new OrderListId($"OL-{stamp}-{_moduleHostId.Tag}-{_strategyId.Tag}-{_count}");
     }
