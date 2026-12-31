@@ -44,6 +44,10 @@ orders, recent fills, positions). The order coordinator then:
 4. compares net positions with the venue and takes the venue's word for the
    difference, booking it as a fill on an order of its own so that a position
    the node was not carrying exists with the venue's average price behind it.
+   A reduction that nothing prices (no venue price, quote, trade, book, bar or
+   mark, as for a position closed by hand while the node was down) is booked at
+   the position's entry price: it closes, its realized PnL reads as zero, and
+   the loss limits do not see what was lost at the venue.
 
 Reconciliation is the only place an external order is adopted. A venue's
 private stream carries everything that happens to an **account** - a person

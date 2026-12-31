@@ -1871,12 +1871,6 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         decimal? price = report.AvgPxOpen is > 0m ? report.AvgPxOpen :
             _cache.QuoteTick(report.MarketKey)?.Mid.Value ?? _cache.TradeTick(report.MarketKey)?.Price.Value;
-        if (price is not > 0m)
-        {
-            RecordReconciliationFailure($"Cannot reconcile {report.MarketKey} without a price.");
-            return;
-        }
-
         // Reductions belong to the position being reduced. Only genuinely new
         // exposure is adopted under a registered claim or the external strategy.
         var reducing = positions.Where(p => Math.Sign(p.SignedQuantity) != Math.Sign(difference)).ToArray();
@@ -1889,7 +1883,18 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         foreach (Position held in reducing)
         {
             decimal reduction = Math.Sign(difference) * Math.Min(Math.Abs(held.SignedQuantity), Math.Abs(difference));
-            if (!BookPositionDelta(report, instrument, price.Value, reduction, held.StrategyId, held.Id))
+            // What the venue no longer holds is gone whether or not anything prices it, and at start-up nothing has been
+            // subscribed yet. The entry price then stands in, which claims no profit or loss the node cannot know.
+            // Bars, the book and the mark price the position too, so they are asked before giving up on a price.
+            decimal? known = price is > 0m ? price : (_cache.Price(report.MarketKey, held.IsLong ? PriceType.Bid : PriceType.Ask)
+                ?? _cache.Price(report.MarketKey, PriceType.Last) ?? _cache.Price(report.MarketKey, PriceType.Mark))?.Value;
+            if (known is not > 0m)
+            {
+                Log.LogWarning("Nothing prices {MarketKey}: booking the reduction of {PositionId} at its entry price, so its realized PnL is not known",
+                    report.MarketKey, held.Id);
+            }
+
+            if (!BookPositionDelta(report, instrument, known is > 0m ? known.Value : held.AvgPxOpen, reduction, held.StrategyId, held.Id))
             {
                 return;
             }
@@ -1899,6 +1904,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         if (difference != 0m)
         {
+            if (price is not > 0m)
+            {
+                RecordReconciliationFailure($"Cannot reconcile {report.MarketKey} without a price.");
+                return;
+            }
+
             StrategyId strategy = _externalClaims.TryGetValue(report.MarketKey, out StrategyId claimed) ? claimed : StrategyId.External;
             if (report.VenuePositionId is not null && positions is [var named])
             {
