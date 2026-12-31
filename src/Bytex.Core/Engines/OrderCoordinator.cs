@@ -372,6 +372,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     // Restored orders can predate the routing map. Only a client for the exact account may own them.
     private ClientId? Owner(Order order) =>
         _owners.TryGetValue(order.ClientOrderId, out ClientId routed) ? routed :
+        order.IsEmulated ? order.Events.OfType<OrderEmulated>().LastOrDefault()?.ExecutionClient :
         order.AccountId is { } account ? AccountClient(account, order.MarketKey.Venue)?.ClientId : null;
 
     private IExecutionClient? AccountClient(AccountId account, Venue venue)
