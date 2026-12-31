@@ -409,7 +409,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
-            JsonElement data = await _http.PostSignedAsync(path, body, ct).ConfigureAwait(false);
+            JsonElement data = await _http.PostSignedAsync(path, body, ct, retry: false).ConfigureAwait(false);
             if (stop && data.Str("orderId") is { Length: > 0 } stopId)
             {
                 // A stop order's stream messages name the venue id only, so the id is learnt here, from the answer.
@@ -424,6 +424,10 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                 }
             }
         }
+        catch (Exception e) when (KucoinHttp.IsPlacementOutcomeUnknown(e, ct))
+        {
+            await ResolveUncertainPlacementAsync(order, ct).ConfigureAwait(false);
+        }
         catch (KucoinApiException e)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.Msg.Length > 0 ? e.Msg : e.Message, Clock.Timestamp);
@@ -431,6 +435,22 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         catch (Exception e) when (e is not OperationCanceledException)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.Message, Clock.Timestamp);
+        }
+    }
+
+    private async Task ResolveUncertainPlacementAsync(Order order, CancellationToken ct)
+    {
+        // The venue may hold the order even though its answer was lost. A lookup that finds nothing does not prove
+        // the order never arrived, so it is left submitted instead of rejected.
+        Log.LogWarning("KuCoin placement of {ClientOrderId} is unconfirmed. Checking order status", order.ClientOrderId);
+        try
+        {
+            await QueryOrderAsync(new QueryOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+                order.ClientOrderId, null, ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Log.LogWarning("KuCoin could not confirm {ClientOrderId}. Check the venue and reconcile before retrying", order.ClientOrderId);
         }
     }
 

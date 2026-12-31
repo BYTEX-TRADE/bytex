@@ -274,6 +274,15 @@ public sealed class KucoinHttp : IDisposable
     public Task<JsonElement> PostSignedAsync(string path, object? body, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, path, null, body is null ? string.Empty : JsonSerializer.Serialize(body), signed: true, ct);
 
+    // Placement is sent once: after a transport failure or a 5xx the venue may already hold the order.
+    internal Task<JsonElement> PostSignedAsync(string path, object body, CancellationToken ct, bool retry) =>
+        SendAsync(HttpMethod.Post, path, null, JsonSerializer.Serialize(body), signed: true, ct, retry);
+
+    internal static bool IsPlacementOutcomeUnknown(Exception e, CancellationToken ct) =>
+        e is HttpRequestException or JsonException || (e is OperationCanceledException && !ct.IsCancellationRequested)
+        || e is KucoinApiException { HttpStatus: >= 500 }
+        || e is VenueHttpException transport && (int)transport.StatusCode >= 500;
+
 
     /// <summary>
     /// The venue's own clock, so a signed request is stamped with its time rather than this machine's. Public, so
@@ -295,7 +304,7 @@ public sealed class KucoinHttp : IDisposable
     /// <summary>Re-measures only when the offset is stale - after a refusal, or once it has aged out.</summary>
     private Task SyncClockAsync(CancellationToken ct) => _clock.EnsureFreshAsync(ReadVenueTimeMsAsync, ct);
 
-    private async Task<JsonElement> SendAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, string? json, bool signed, CancellationToken ct)
+    private async Task<JsonElement> SendAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, string? json, bool signed, CancellationToken ct, bool retry = true)
     {
         if (signed)
         {
@@ -304,14 +313,14 @@ public sealed class KucoinHttp : IDisposable
 
         try
         {
-            return await SendOnceAsync(method, path, query, json, signed, KeyVersion, ct).ConfigureAwait(false);
+            return await SendOnceAsync(method, path, query, json, signed, KeyVersion, ct, retry).ConfigureAwait(false);
         }
-        catch (KucoinApiException e) when (signed && MayTryFallback(e))
+        catch (KucoinApiException e) when (signed && e.HttpStatus < 500 && MayTryFallback(e))
         {
             // Keep the trial version local to this one request until the venue accepts it.
             _logger?.LogInformation("KuCoin refused a signed request with {Code}, trying key version {Version}",
                 e.Code, KucoinVenue.FallbackApiKeyVersion);
-            return await SendOnceAsync(method, path, query, json, signed, KucoinVenue.FallbackApiKeyVersion, ct).ConfigureAwait(false);
+            return await SendOnceAsync(method, path, query, json, signed, KucoinVenue.FallbackApiKeyVersion, ct, retry).ConfigureAwait(false);
         }
     }
 
@@ -324,7 +333,7 @@ public sealed class KucoinHttp : IDisposable
     }
 
     private async Task<JsonElement> SendOnceAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query,
-        string? json, bool signed, string version, CancellationToken ct)
+        string? json, bool signed, string version, CancellationToken ct, bool retry)
     {
         // The signature covers the path with its query exactly as it is sent, so the query is put into the path here.
         string endpoint = query is { Count: > 0 } ? path + "?" + HttpClientWrapper.BuildQuery(query) : path;
@@ -333,7 +342,7 @@ public sealed class KucoinHttp : IDisposable
         string text;
         try
         {
-            text = await _http.SendAsync(method, endpoint, null, content, headers, 1, ct).ConfigureAwait(false);
+            text = await _http.SendAsync(method, endpoint, null, content, headers, 1, ct, retry).ConfigureAwait(false);
         }
         catch (VenueHttpException e) when (TryError(e.Body) is { } error)
         {
