@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Hyperliquid immediate orders filled in part
+
+- Close a market or IOC order that Hyperliquid ran only in part. The venue ends such an order as `filled` with the dropped quantity still open in `sz`, so the engine kept it `PartiallyFilled`. It is now canceled after its fills, on the order stream and in status reports.
+
 ## [1.0.3]
 
 ### Node control on macOS
