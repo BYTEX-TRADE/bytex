@@ -79,7 +79,13 @@ public sealed class TwapSchedule : OrderSchedule
     {
         foreach (ClientOrderId id in _working.Keys.ToArray())
         {
-            if (Cache.Order(id) is { IsClosed: false } parent) { CancelOrder(parent); }
+            if (Cache.Order(id) is { IsClosed: false } parent)
+            {
+                CancelOrder(parent);
+                // A stopping schedule no longer hears the parent's cancellation, so its slices are withdrawn here.
+                CancelSlices(id);
+            }
+
             Stop(id, "the schedule stopped");
         }
         base.StopOwnedState();
@@ -140,11 +146,16 @@ public sealed class TwapSchedule : OrderSchedule
             Stop(parent.ClientOrderId, "the parent is " + parent.Status.ToString().ToLowerInvariant());
             if (e is OrderCanceled or OrderExpired)
             {
-                foreach (Order child in Cache.OrdersForExecSpawn(parent.ClientOrderId).Where(child => !child.IsClosed && child.Status != OrderStatus.PendingCancel).ToArray())
-                {
-                    CancelOrder(child);
-                }
+                CancelSlices(parent.ClientOrderId);
             }
+        }
+    }
+
+    private void CancelSlices(ClientOrderId parentId)
+    {
+        foreach (Order child in Cache.OrdersForExecSpawn(parentId).Where(child => !child.IsClosed && child.Status != OrderStatus.PendingCancel).ToArray())
+        {
+            CancelOrder(child);
         }
     }
 
