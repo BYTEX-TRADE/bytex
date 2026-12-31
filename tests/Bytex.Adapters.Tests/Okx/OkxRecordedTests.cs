@@ -356,8 +356,11 @@ public sealed partial class OkxRecordedTests
         Assert.Equal(new[] { a.MarketKey, b.MarketKey }, f.Sink.AllOrderEvents.Cast<OrderFilled>().Select(x => x.MarketKey));
     }
 
-    [Fact]
-    public async Task Order_fee_fallback_charges_only_the_increment_for_a_later_fill()
+    [Theory]
+    [InlineData("-0.0003", false)]
+    [InlineData("", false)]
+    [InlineData("-0.0003", true)]
+    public async Task Order_fee_fallback_charges_only_the_increment_for_a_later_fill(string firstFee, bool reconciled)
     {
         using Fixture f = new();
         await f.Client.Instruments.LoadAllAsync(default);
@@ -371,11 +374,26 @@ public sealed partial class OkxRecordedTests
                     fillFee, fee, feeCcy = "BTC", fillTime = "1700000000500" } },
             });
 
-        await f.Account(Frame("41", "partially_filled", "0.5", "-0.0003", "-0.0003"));
-        var first = Assert.IsType<OrderFilled>(Assert.Single(f.Sink.AllOrderEvents));
-        order.Apply(first);
-        await f.Account(Frame("42", "filled", "1", "", "-0.0008"));
+        string partial = Frame("41", "partially_filled", "0.5", firstFee, "-0.0003");
+        using Fixture prior = new();
+        Fixture source = reconciled ? prior : f;
+        if (reconciled)
+        {
+            await prior.Client.Instruments.LoadAllAsync(default);
+            prior.Add(client: order.ClientOrderId);
+        }
 
+        await source.Account(partial);
+        await source.Account(partial);
+        var first = Assert.IsType<OrderFilled>(Assert.Single(source.Sink.AllOrderEvents));
+        Assert.Equal(0.0003m, first.Commission.Amount);
+        if (reconciled)
+        {
+            order.Apply(first);
+        }
+
+        await f.Account(Frame("42", "filled", "1", "", "-0.0008"));
+        Assert.Equal(reconciled ? 1 : 2, f.Sink.AllOrderEvents.Count);
         var second = Assert.IsType<OrderFilled>(f.Sink.AllOrderEvents.Last());
         Assert.Equal("BTC", second.Commission.Currency.Code);
         Assert.Equal(0.0005m, second.Commission.Amount);

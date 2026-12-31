@@ -81,6 +81,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
     private readonly OkxHttp _http;
     private readonly OkxInstrumentProvider _instruments;
     private readonly HashSet<(MarketKey Market, string Trade)> _seenTrades = [];
+    private readonly Dictionary<(MarketKey Market, VenueOrderId Order, Currency Currency), decimal> _emittedFees = [];
     private readonly Dictionary<Currency, AccountBalance> _balances = [];
     private readonly object _gate = new();
     private WebSocketClient? _ws;
@@ -420,14 +421,6 @@ public sealed class OkxExecutionClient : ExecutionClientBase
     private void HandleFill(JsonElement o, Order? order, StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId venueOrderId, Instrument instrument, UnixNanos ts)
     {
         string tradeId = o.Str("tradeId");
-        lock (_gate)
-        {
-            if (!_seenTrades.Add((marketKey, tradeId)))
-            {
-                return;
-            }
-        }
-
         Quantity filled = OkxVenue.FromVenueSize(instrument, o.Dec("fillSz"));
         Price price = instrument.MakePrice(o.Dec("fillPx"));
         LiquiditySide liquidity = o.Str("execType") == MakerExecType ? LiquiditySide.Maker : LiquiditySide.Taker;
@@ -439,23 +432,35 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             : o.Filled("feeCcy") ? Currency.FromCode(o.Str("feeCcy"))
             : instrument.QuoteCurrency;
 
-        Money commission;
-        if (o.Filled("fillFee"))
+        bool cumulative = !o.Filled("fillFee") && o.Filled("fee");
+        Money commission = cumulative
+            ? new Money(-o.Dec("fee"), o.Filled("feeCcy") ? Currency.FromCode(o.Str("feeCcy")) : feeCurrency)
+            : o.Filled("fillFee")
+                ? new Money(-o.Dec("fillFee"), feeCurrency)
+                : instrument.CalculateCommission(filled, price, liquidity);
+
+        lock (_gate)
         {
-            commission = new Money(-o.Dec("fillFee"), feeCurrency);
-        }
-        else if (o.Filled("fee"))
-        {
-            // fee is cumulative for the venue order. Subtract only charges already booked in that asset.
-            Currency currency = o.Filled("feeCcy") ? Currency.FromCode(o.Str("feeCcy")) : feeCurrency;
-            decimal prior = order?.Events.OfType<OrderFilled>()
-                .Where(f => f.VenueOrderId == venueOrderId && f.Commission.Currency == currency)
-                .Sum(f => f.Commission.Amount) ?? 0m;
-            commission = new Money(-o.Dec("fee") - prior, currency);
-        }
-        else
-        {
-            commission = instrument.CalculateCommission(filled, price, liquidity);
+            if (!_seenTrades.Add((marketKey, tradeId)))
+            {
+                return;
+            }
+
+            // Seed from reconciled fills once. The next trade can arrive before the order records this fill.
+            var key = (marketKey, venueOrderId, commission.Currency);
+            if (!_emittedFees.TryGetValue(key, out decimal prior))
+            {
+                prior = order?.Events.OfType<OrderFilled>()
+                    .Where(f => f.VenueOrderId == venueOrderId && f.Commission.Currency == commission.Currency)
+                    .Sum(f => f.Commission.Amount) ?? 0m;
+            }
+
+            if (cumulative)
+            {
+                commission = new Money(commission.Amount - prior, commission.Currency);
+            }
+
+            _emittedFees[key] = prior + commission.Amount;
         }
 
         GenerateOrderFilled(
