@@ -239,6 +239,25 @@ public class OrderScheduleTests
     }
 
     [Fact]
+    public void Stopping_the_schedule_cancels_the_slice_resting_for_a_cancelled_instruction()
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(10), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        var parent = strategy.Factory.Limit(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"), Price.Parse("50000.00"), orderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmit(parent);
+        Order slice = Assert.Single(h.Cache.OrdersForExecSpawn(parent.ClientOrderId));
+        h.Accept(slice);
+
+        schedule.Stop();
+
+        Assert.Equal(OrderStatus.Canceled, parent.Status);
+        CancelOrder cancel = Assert.Single(h.Client.Received<CancelOrder>());
+        Assert.Equal(slice.ClientOrderId, cancel.ClientOrderId);
+    }
+
+    [Fact]
     public void Reset_discards_pending_pieces_and_their_timers()
     {
         using TradingRuntimeHarness h = new();
