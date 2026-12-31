@@ -531,13 +531,16 @@ internal static class RiskNodes
             }
 
             List<Order> exits = Services.Cache.OrdersOpen(marketKey: instrument.Id, strategyId: Services.StrategyId)
-                .Where(o => o.IsReduceOnly && (o.Tags.Count == 0 || o.Tags.Contains("node:" + NodeId, StringComparer.Ordinal))).ToList();
-            if (_stopOrder is not { } savedStop || Services.Cache.Order(savedStop) is not { IsOpen: true })
+                .Where(o => o.IsReduceOnly && position.IsOppositeSide(o.Side) &&
+                    (o.AccountId is null || o.AccountId == position.AccountId) &&
+                    ((o.PositionId ?? Services.Cache.PositionIdFor(o.ClientOrderId)) is not { } leg || leg == position.Id) &&
+                    (o.Tags.Count == 0 || o.Tags.Contains("node:" + NodeId, StringComparer.Ordinal))).ToList();
+            if (_stopOrder is not { } savedStop || !exits.Any(o => o.ClientOrderId == savedStop))
             {
                 _stopOrder = exits.FirstOrDefault(o => o.Tags.Contains("exit:stop", StringComparer.Ordinal) || o.Type is OrderType.StopMarket or OrderType.StopLimit)?.ClientOrderId;
             }
 
-            if (_target is not null && (_targetOrder is not { } savedTarget || Services.Cache.Order(savedTarget) is not { IsOpen: true }))
+            if (_target is not null && (_targetOrder is not { } savedTarget || !exits.Any(o => o.ClientOrderId == savedTarget)))
             {
                 _targetOrder = exits.FirstOrDefault(o => o.Tags.Contains("exit:target", StringComparer.Ordinal) || o.Type == OrderType.Limit)?.ClientOrderId;
             }

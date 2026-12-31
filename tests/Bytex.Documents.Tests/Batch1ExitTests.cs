@@ -121,6 +121,40 @@ public sealed class Batch1ExitTests
         Assert.Same(other, Assert.Single(h.Cache.PositionsOpen(marketKey: chosen.MarketKey)));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ResumeDoesNotAdoptProtectionBoundToAnotherOpenLeg(bool stop)
+    {
+        using var h = Venue();
+        var services = new Batch1NodeServices(h);
+        var chosen = h.Open(1m, 100m);
+        var sibling = h.Open(3m, 100m);
+        var exit = services.Create("risk.exit");
+        Attach(h, exit, chosen);
+        var saved = ((IStatefulNode)exit).SaveState();
+        var missing = h.Orders[stop ? 0 : 1];
+        h.Cancel(exit, missing);
+
+        Order other = stop
+            ? h.OrderFactory.StopMarket(h.Market.Id, OrderSide.Sell, sibling.Quantity, h.Market.MakePrice(95m),
+                reduceOnly: true, tags: missing.Tags)
+            : h.OrderFactory.Limit(h.Market.Id, OrderSide.Sell, sibling.Quantity, h.Market.MakePrice(120m),
+                reduceOnly: true, tags: missing.Tags);
+        h.Store.AddOrder(other, sibling.Id);
+        Batch1NodeServices.Accept(h, other);
+        services.Routed.Clear();
+        var resumed = services.Create("risk.exit");
+        ((IStatefulNode)resumed).LoadState(saved);
+        h.Eval(resumed, 1);
+
+        Assert.DoesNotContain(h.Modified, change => change.Order == other);
+        var replacement = Assert.Single(services.Routed);
+        Assert.Equal(chosen.Id, replacement.Position);
+        Assert.Equal(missing.Type, replacement.Order.Type);
+        Assert.Equal(chosen.Quantity, replacement.Order.Quantity);
+    }
+
     [Fact]
     public void Issue4214_Restart_cancels_the_surviving_order_for_an_offline_close()
     {
