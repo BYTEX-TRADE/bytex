@@ -188,6 +188,33 @@ internal static class Reference
         return (k, d);
     }
 
+    /// <summary>
+    /// Chaikin money flow: sum of multiplier times volume over the last period bars, divided by their total volume,
+    /// where the multiplier is (2 * close - high - low) / (high - low). A zero-range bar has multiplier 0, and a
+    /// window with zero total volume reads 0. Recomputed from scratch at every index.
+    /// </summary>
+    public static decimal?[] ChaikinMoneyFlow(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] result = new decimal?[bars.Count];
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            decimal signed = 0m;
+            decimal total = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                Ohlcv bar = bars[j];
+                decimal range = bar.High - bar.Low;
+                decimal multiplier = range == 0m ? 0m : (2m * bar.Close - bar.High - bar.Low) / range;
+                signed += multiplier * bar.Volume;
+                total += bar.Volume;
+            }
+
+            result[i] = total == 0m ? 0m : signed / total;
+        }
+
+        return result;
+    }
+
     /// <summary>Granville's OBV: add the volume on an up close, subtract it on a down close, starting from zero.</summary>
     public static decimal[] Obv(IReadOnlyList<Ohlcv> bars)
     {
