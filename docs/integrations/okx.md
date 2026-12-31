@@ -171,6 +171,11 @@ plain order would be accepted as an ordinary working order with no trigger at al
 stop that looks armed and is not. Refused with a reason naming why. This is a real
 capability gap against KuCoin futures.
 
+**A spot market order can come back smaller than it was sent.** With `banAmend` at
+its default the venue shrinks one the balance cannot cover and fills what is left.
+The part that was cut is reported canceled after the fill. An order sized in quote
+currency is not treated this way, since its executed size is in another unit.
+
 ### Amendment
 
 `POST /api/v5/trade/amend-order` is one endpoint independent of instrument type, so all
