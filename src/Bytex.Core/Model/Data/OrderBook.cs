@@ -63,7 +63,7 @@ public sealed class OrderBook
 
     public void Apply(OrderBookDelta delta)
     {
-        RequireMarket(delta.MarketKey);
+        ValidateDelta(delta);
         switch (delta.Action)
         {
             case BookAction.Clear:
@@ -90,7 +90,21 @@ public sealed class OrderBook
         // Validate the entire batch before applying a leading clear.
         foreach (OrderBookDelta delta in deltas.Deltas)
         {
-            RequireMarket(delta.MarketKey);
+            ValidateDelta(delta);
+        }
+
+        if (BookType == BookType.L1 && (deltas.Flags & RecordFlags.Snapshot) != 0)
+        {
+            // Recover each complete side before selecting its touch. Level order is venue-specific.
+            var snapshot = new OrderBook(MarketKey, BookType.L2);
+            foreach (OrderBookDelta delta in deltas.Deltas) { snapshot.Apply(delta); }
+            Clear();
+            foreach (BookLevel bid in snapshot.Bids(1)) { SetSnapshotLevel(OrderSide.Buy, bid); }
+            foreach (BookLevel ask in snapshot.Asks(1)) { SetSnapshotLevel(OrderSide.Sell, ask); }
+            Sequence = deltas.Sequence;
+            TsLast = deltas.EventTime;
+            UpdateCount += deltas.Deltas.Count;
+            return;
         }
 
         foreach (OrderBookDelta delta in deltas.Deltas)
@@ -131,6 +145,8 @@ public sealed class OrderBook
     public void Apply(QuoteTick quote)
     {
         RequireMarket(quote.MarketKey);
+        // A top quote has no venue order IDs and cannot update an order-by-order book.
+        if (BookType == BookType.L3) { return; }
         Clear();
         Add(new BookOrder(OrderSide.Buy, quote.Bid, quote.BidSize, 1));
         Add(new BookOrder(OrderSide.Sell, quote.Ask, quote.AskSize, 2));
@@ -215,14 +231,27 @@ public sealed class OrderBook
         SideOf(order.Side).Remove(order.Price.Value);
     }
 
-    private SortedDictionary<decimal, Level> SideOf(OrderSide side) => side == OrderSide.Buy ? _bids : _asks;
+    private void ValidateDelta(OrderBookDelta delta)
+    {
+        RequireMarket(delta.MarketKey);
+        // An L3 removal can identify the resting order by ID alone, without routing by side.
+        if (BookType == BookType.L3 && delta.Action == BookAction.Delete && delta.Order.Side == default) { return; }
+        if (delta.Action != BookAction.Clear) { _ = SideOf(delta.Order.Side); }
+    }
+
+    private SortedDictionary<decimal, Level> SideOf(OrderSide side, bool opposite = false) => side switch
+    {
+        OrderSide.Buy => opposite ? _asks : _bids,
+        OrderSide.Sell => opposite ? _bids : _asks,
+        _ => throw new ArgumentOutOfRangeException(nameof(side)),
+    };
 
     /// <summary>
     /// Simulates walking the book for a given quantity and returns the average fill price, or null if liquidity is insufficient.
     /// </summary>
     public Price? SimulateAveragePrice(OrderSide side, Quantity quantity)
     {
-        SortedDictionary<decimal, Level> levels = side == OrderSide.Buy ? _asks : _bids;
+        SortedDictionary<decimal, Level> levels = SideOf(side, opposite: true);
         decimal remaining = quantity.Value;
         decimal cost = 0m;
         byte precision = 0;
@@ -251,6 +280,7 @@ public sealed class OrderBook
     /// </summary>
     public IReadOnlyList<(Price Price, Quantity Size)> SimulateFills(OrderSide side, Quantity quantity, Price? limitPrice = null)
     {
+        SortedDictionary<decimal, Level> levels = SideOf(side, opposite: true);
         if (quantity.Value <= 0m)
         {
             // An order for nothing fills nothing, rather than filling nothing at the best price.
@@ -258,7 +288,6 @@ public sealed class OrderBook
         }
 
         byte precision = quantity.Precision;
-        SortedDictionary<decimal, Level> levels = side == OrderSide.Buy ? _asks : _bids;
         List<(Price, Quantity)> fills = new();
         decimal remaining = quantity.Value;
         foreach (Level level in levels.Values)

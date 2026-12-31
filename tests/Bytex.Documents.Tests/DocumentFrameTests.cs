@@ -12,7 +12,7 @@ using Bytex.Documents.Validation;
 
 namespace Bytex.Documents.Tests;
 
-public class DocumentFrameTests
+public partial class DocumentFrameTests
 {
     private static readonly StrategyDocument Sample = Fixtures.Example("ema-cross");
 

@@ -171,4 +171,16 @@ public sealed class DisplayPriceTests
         Assert.Contains("DisplayPriceInstruments", said, StringComparison.Ordinal);
         Assert.Contains(TradingNode.MaxDisplayPriceInstruments.ToString(System.Globalization.CultureInfo.InvariantCulture), said, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Issue4842_Repeated_display_keys_have_one_complete_subscription_cycle()
+    {
+        var key = TestInstruments.BtcUsdt("FAKE").Id;
+        await using Rig rig = await StartAsync(named: [key, key, key]);
+        Assert.Equal(key, Assert.Single(rig.Node.DisplayPriceInstruments));
+        Assert.Equal(key, Assert.Single(QuoteSubscriptions(rig)).MarketKey);
+        await rig.Node.StopAsync().WaitAsync(_timeout);
+        Assert.Empty(rig.Node.DisplayPriceInstruments);
+        Assert.Equal(key, Assert.Single(rig.Data.Unsubscriptions.OfType<UnsubscribeQuoteTicks>()).MarketKey);
+    }
 }

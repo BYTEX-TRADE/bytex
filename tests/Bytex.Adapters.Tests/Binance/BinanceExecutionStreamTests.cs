@@ -37,7 +37,8 @@ public sealed class BinanceExecutionStreamTests
         Assert.Equal("/ws-api/v3", session.Path);
         Assert.Equal(new AccountId("BINANCE-SPOT"), state.AccountId);
         Assert.True(state.Reported);
-        Assert.Equal(["BTC", "USDT"], state.Balances.Select(b => b.Currency.Code)); // the all-zero LTC row is dropped
+        Assert.Equal(["BTC", "USDT", "LTC"], state.Balances.Select(b => b.Currency.Code));
+        Assert.Equal(0m, state.Balances[2].Total.Amount);
         AccountBalance btc = state.Balances[0];
         Assert.Equal(2.0m, btc.Total.Amount);
         Assert.Equal(0.5m, btc.Locked.Amount);

@@ -221,7 +221,20 @@ public sealed record VenueKeyPart(string Name, string Variable, bool Secret, boo
 /// </summary>
 /// <param name="Maker">The maker rate; negative where the venue pays a rebate.</param>
 /// <param name="Taker">The taker rate, which a venue always charges.</param>
-public sealed record VenueFees(decimal Maker, decimal Taker);
+public sealed record VenueFees(decimal Maker, decimal Taker)
+{
+    public decimal Taker
+    {
+        get;
+        init => field = ValidateTaker(value);
+    } = ValidateTaker(Taker);
+
+    private static decimal ValidateTaker(decimal rate)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(rate, nameof(Taker));
+        return rate;
+    }
+}
 
 /// <summary>A dataset a venue publishes for free: what it holds and where it is.</summary>
 public sealed record VenueDataset(string Kind, string Address);

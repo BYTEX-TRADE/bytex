@@ -198,8 +198,8 @@ internal static class LevelNodes
         {
             _bars.Clear();
             _bars.AddRange(state.GetProperty("bars").Deserialize<Bar[]>(BytexJson.Options) ?? []);
-            _high = state.TryGetProperty("high", out var h) ? h.GetDecimal() : null;
-            _low = state.TryGetProperty("low", out var l) ? l.GetDecimal() : null;
+            _high = state.TryGetProperty("high", out var h) ? h.Deserialize<decimal?>() : null;
+            _low = state.TryGetProperty("low", out var l) ? l.Deserialize<decimal?>() : null;
             _newHigh = _newLow = false;
         }
 
@@ -357,13 +357,30 @@ internal static class LevelNodes
         }
     }
 
-    private sealed class VwapBandsNode : NodeBase, IBarObserver
+    private sealed class VwapBandsNode : NodeBase, IBarObserver, IStatefulNode
     {
         private readonly decimal _k;
         private readonly History _deviations;
         private DateOnly? _day;
         private decimal _pv;
         private decimal _volume;
+        private long? _last;
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
+        {
+            day = _day, pv = _pv, volume = _volume, last = _last,
+            deviations = Enumerable.Range(0, _deviations.Count).Select(i => _deviations[i]).ToArray(),
+        });
+
+        public void LoadState(JsonElement state)
+        {
+            _day = state.GetProperty("day").Deserialize<DateOnly?>();
+            _pv = state.GetProperty("pv").GetDecimal();
+            _volume = state.GetProperty("volume").GetDecimal();
+            _last = state.GetProperty("last").Deserialize<long?>();
+            _deviations.Clear();
+            foreach (var sample in state.GetProperty("deviations").EnumerateArray()) { _deviations.Add(sample.GetDecimal()); }
+        }
 
         public VwapBandsNode(NodeBuildContext ctx)
             : base(ctx)
@@ -374,6 +391,8 @@ internal static class LevelNodes
 
         public void OnBar(Bar bar)
         {
+            if (bar.EventTime.Value <= _last) { return; }
+            _last = bar.EventTime.Value;
             DateOnly day = DateOnly.FromDateTime(BarMath.SessionTime(bar).UtcDateTime);
             if (_day != day)
             {
@@ -468,8 +487,21 @@ internal static class LevelNodes
 
         public void LoadState(JsonElement state)
         {
+            if (state.ValueKind != JsonValueKind.Array)
+            {
+                throw new InvalidDataException("Expected an array of previous bars.");
+            }
+            Bar[] bars;
+            try
+            {
+                bars = state.Deserialize<Bar[]>(BytexJson.Options)!;
+            }
+            catch (Exception ex) when (ex is JsonException or ArgumentException or FormatException or OverflowException)
+            {
+                throw new InvalidDataException("Invalid previous bar checkpoint.", ex);
+            }
             _bars.Clear();
-            _bars.AddRange(state.Deserialize<Bar[]>(BytexJson.Options) ?? []);
+            _bars.AddRange(bars);
         }
 
         public PrevBarNode(NodeBuildContext ctx)

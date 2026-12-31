@@ -139,12 +139,25 @@ public sealed class EvaluationPlan
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(services);
 
+        if (document.Instruments.Count == 0)
+        {
+            throw new InvalidOperationException($"{Codes.InstrumentMissing}: the plan requires an instrument.");
+        }
+
+        if (document.CandleSeriesDefinitions.Count == 0)
+        {
+            throw new InvalidOperationException($"{Codes.CandleSeriesMissing}: the plan requires a candle series.");
+        }
+
         IReadOnlyDictionary<string, decimal> parameters = DocumentValidator.ResolveParameters(document, overrides);
         IReadOnlyDictionary<string, string> textParameters = DocumentValidator.ResolveTextParameters(document);
 
         Dictionary<string, MarketKey> instrumentRefs = document.Instruments.ToDictionary(i => i.Ref, i => MarketKey.Parse(i.MarketKey), StringComparer.Ordinal);
         MarketKey primaryInstrument = instrumentRefs[document.Instruments[0].Ref];
-        Dictionary<string, CandleSeries> candleSeriesDefinitions = document.CandleSeriesDefinitions.ToDictionary(b => b.Ref, b => DocumentValidator.ToCandleSeries(b, instrumentRefs[b.Instrument]), StringComparer.Ordinal);
+        Dictionary<string, CandleSeries> candleSeriesDefinitions = document.CandleSeriesDefinitions.ToDictionary(b => b.Ref, b =>
+            instrumentRefs.TryGetValue(b.Instrument, out var market)
+                ? DocumentValidator.ToCandleSeries(b, market)
+                : throw new InvalidOperationException($"{Codes.CandleSeriesInvalid}: '{b.Ref}' refers to unknown instrument '{b.Instrument}'."), StringComparer.Ordinal);
         CandleSeries primaryCandleSeries = candleSeriesDefinitions[document.CandleSeriesDefinitions[0].Ref];
 
         List<NodeDef> active = document.Nodes.Where(n => !n.Disabled).ToList();
@@ -220,7 +233,9 @@ public sealed class EvaluationPlan
             NodeParams nodeParams = new(node.Params, parameters, textParameters);
             Dictionary<string, string> nodeInputs = inputs.GetValueOrDefault(id) ?? new Dictionary<string, string>(StringComparer.Ordinal);
 
-            CandleSeries? source = sources[id] is { } reference ? candleSeriesDefinitions[reference] : null;
+            CandleSeries? source = sources[id] is not { } reference ? null
+                : candleSeriesDefinitions.TryGetValue(reference, out var series) ? series
+                : throw new InvalidOperationException($"{Codes.CandleSeriesInvalid}: node '{id}' refers to unknown series '{reference}'.");
 
             MarketKey marketKey = nodeParams.StrOrNull("instrument") is { } iref && instrumentRefs.TryGetValue(iref, out MarketKey resolved) ? resolved : source?.MarketKey ?? primaryInstrument;
             Instrument? instrument = services.Cache.Instrument(marketKey);

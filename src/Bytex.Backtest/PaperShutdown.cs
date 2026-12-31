@@ -16,11 +16,12 @@ internal static class PaperShutdown
         Action<SubmitOrder, Action>? recovery = null) =>
         Flatten(strategy.StrategyId, strategy.Config, runtime, cancelOrders, closePositions, recovery);
 
-    internal static void FlattenExternal(TradingRuntime runtime)
+    internal static void FlattenExternal(TradingRuntime runtime, bool cancelOrders = true, bool closePositions = true,
+        Action<SubmitOrder, Action>? recovery = null)
     {
         if (runtime.ModuleHost.Strategy(StrategyId.External) is null)
         {
-            Flatten(StrategyId.External, null, runtime, true, true, null);
+            Flatten(StrategyId.External, null, runtime, cancelOrders, closePositions, recovery);
         }
     }
 
@@ -31,8 +32,8 @@ internal static class PaperShutdown
         UnixNanos now = runtime.Clock.Timestamp;
         if (cancelOrders)
         {
-            foreach (MarketKey marketKey in runtime.Cache.OrdersOpen(strategyId: owner)
-                .Concat(runtime.Cache.OrdersEmulated(strategyId: owner)).Select(o => o.MarketKey).Distinct().ToList())
+            foreach (MarketKey marketKey in runtime.OrderPolicy.OrdersForFlatten().Where(order => order.StrategyId == owner)
+                .Select(order => order.MarketKey).Distinct().ToList())
             {
                 runtime.MessageBus.Send(Endpoints.OrderPolicyExecute,
                     new CancelAllOrders(moduleHostId, owner, marketKey, null, null, Guid.NewGuid(), now));
@@ -43,7 +44,7 @@ internal static class PaperShutdown
         {
             StrategyId idOwner = config?.OrderIdTag is { } tag ? new StrategyId($"{owner.Value.Split('-')[0]}-{tag}") : owner;
             OrderFactory factory = new(moduleHostId, owner, runtime.Clock, runtime.Cache.Orders(strategyId: owner).Count + 1000,
-                useHyphens: config?.UseHyphensInClientOrderIds ?? true, idOwner: idOwner);
+                useHyphens: config?.UseHyphensInClientOrderIds ?? true, idOwner: idOwner) { OwnershipCache = runtime.Cache };
             bool halted = runtime.OrderPolicy.TradingState == TradingState.Halted;
             try
             {
@@ -73,7 +74,7 @@ internal static class PaperShutdown
         MarketOrder order = factory.Market(position.MarketKey, position.Side.ClosingSide(), position.Quantity, reduceOnly: true, tags: ["SHUTDOWN"]);
         runtime.Cache.AddOrder(order, position.Id);
         var command = new SubmitOrder(runtime.ModuleHostId, position.StrategyId, order, position.Id, null, null, Guid.NewGuid(), runtime.Clock.Timestamp);
-        void Dispatch() => runtime.MessageBus.Send(Endpoints.OrderPolicyExecute, command);
+        void Dispatch() => runtime.OrderPolicy.SubmitShutdownClose(command);
         if (recovery is null) { Dispatch(); }
         else { recovery(command, Dispatch); }
         return order;

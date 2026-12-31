@@ -17,7 +17,7 @@ using Bytex.Live.Network;
 
 namespace Bytex.Adapters.Tests.Binance;
 
-public sealed class BinanceRecordedTests
+public sealed partial class BinanceRecordedTests
 {
     private static readonly UnixNanos _now = TestTradingRuntime.Now;
     private static readonly StrategyId _strategy = BinanceExecRig.Strategy;

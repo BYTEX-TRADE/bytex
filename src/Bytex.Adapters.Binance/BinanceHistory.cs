@@ -185,7 +185,7 @@ public static class BinanceHistory
         FetchFundingRatesAsync(
             http,
             marketKey,
-            UnixNanos.FromDateTimeOffset(start).ToMilliseconds(),
+            start.ToUnixTimeMilliseconds() + (start.Ticks % TimeSpan.TicksPerMillisecond == 0 ? 0L : 1L),
             end is { } e ? UnixNanos.FromDateTimeOffset(e).ToMilliseconds() : null,
             null,
             ct);
@@ -227,6 +227,7 @@ public static class BinanceHistory
             long newest = long.MinValue;
             foreach (JsonElement r in doc.RootElement.EnumerateArray())
             {
+                if (!string.Equals(r.StrOpt("symbol"), query["symbol"], StringComparison.OrdinalIgnoreCase)) { continue; }
                 long ms = r.Long("fundingTime");
                 newest = Math.Max(newest, ms);
                 if (ms < from || (endMs.HasValue && ms > endMs.Value) || !seen.Add(ms)) { continue; }

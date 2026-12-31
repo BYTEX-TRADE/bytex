@@ -68,6 +68,7 @@ internal static class SnapshotCommands
             Candle? first = null, last = null;
             await foreach (var b in archive.StreamBarsAsync(candle, from, to, ct))
             {
+                if (b.IsRevision) { continue; }
                 var value = new Candle(b.EventTime.ToDateTimeOffset(), b.Open.Value, b.High.Value, b.Low.Value, b.Close.Value, b.Volume.Value);
                 if (stats)
                 {

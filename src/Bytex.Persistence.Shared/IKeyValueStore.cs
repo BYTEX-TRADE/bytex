@@ -49,5 +49,6 @@ internal interface IKeyValueStore
 
     IReadOnlyDictionary<string, byte[]> HashGetAll(string key);
 
+    /// <summary>Atomically replaces the complete field map. Fields absent from the new map are removed.</summary>
     void HashSet(string key, IReadOnlyDictionary<string, byte[]> fields);
 }

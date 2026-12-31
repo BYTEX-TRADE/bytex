@@ -25,6 +25,10 @@ internal static class CsvImport
 
     public static CsvColumns Columns(string timestampFormat, bool noHeader, string? mapping, string separator)
     {
+        if (string.IsNullOrWhiteSpace(timestampFormat))
+        {
+            throw new ArgumentException("--timestamp-format requires a non-blank format.", nameof(timestampFormat));
+        }
         CsvColumns columns = new()
         {
             TimestampFormat = timestampFormat,
@@ -93,7 +97,8 @@ internal static class CsvImport
     private static char Separator(string separator) => separator switch
     {
         "tab" or "TAB" or "Tab" or @"\t" => '\t',
-        { Length: 1 } one => one[0],
+        { Length: 1 } one when one[0] is not ('"' or '\r' or '\n') => one[0],
+        { Length: 1 } => throw new ArgumentException("--separator cannot be a quote, line feed or carriage return.", nameof(separator)),
         _ => throw new ArgumentException($"'{separator}' is not a separator: give one character, or 'tab'.", nameof(separator)),
     };
 

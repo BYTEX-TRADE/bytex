@@ -70,8 +70,19 @@ internal sealed class RedisStore : IRedisStore
     public IReadOnlyDictionary<string, byte[]> HashGetAll(string key) =>
         _db.HashGetAll(key).ToDictionary(e => (string)e.Name!, e => (byte[])e.Value!, StringComparer.Ordinal);
 
-    public void HashSet(string key, IReadOnlyDictionary<string, byte[]> fields) =>
-        _db.HashSet(key, fields.Select(kv => new HashEntry(kv.Key, kv.Value)).ToArray());
+    public void HashSet(string key, IReadOnlyDictionary<string, byte[]> fields)
+    {
+        var entries = fields.Select(kv => new HashEntry(kv.Key, kv.Value)).ToArray();
+        ITransaction transaction = _db.CreateTransaction();
+        Task<bool> deleted = transaction.KeyDeleteAsync(key);
+        Task inserted = transaction.HashSetAsync(key, entries);
+        if (!transaction.Execute())
+        {
+            throw new InvalidOperationException("Checkpoint replacement was not committed.");
+        }
+        deleted.GetAwaiter().GetResult();
+        inserted.GetAwaiter().GetResult();
+    }
 
     public void StreamAdd(string key, IReadOnlyDictionary<string, byte[]> fields, int maxLength) =>
         _db.StreamAdd(
