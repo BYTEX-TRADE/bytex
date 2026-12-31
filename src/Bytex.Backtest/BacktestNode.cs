@@ -684,7 +684,8 @@ public sealed partial class BacktestNode
     ///
     /// <para>
     /// The merge takes whichever source's next element is earliest, so what is held is one element per source and
-    /// one chunk - never a period. Reading each source into a list and sorting them together would put the whole
+    /// one chunk - never a period, apart from the warm-up rows before the run starts, which are all held in the
+    /// first chunk. Reading each source into a list and sorting them together would put the whole
     /// dataset back in memory while still looking as though a chunk size applied, which is the way this feature
     /// fails quietly.
     /// </para>
