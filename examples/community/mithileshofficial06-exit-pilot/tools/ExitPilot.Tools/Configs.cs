@@ -49,7 +49,7 @@ internal static class Configs
             {
                 "main" => MainRun(),
                 "day" => Day(parse.GetValue(day)!),
-                _ => MainRun() with { Name = "failure", Fails = (FailingExchange, parse.GetValue(kind), Seconds(parse.GetValue(at)!)) },
+                _ => WithFailure(parse.GetValue(kind), Seconds(parse.GetValue(at)!)),
             };
             string path = parse.GetValue(file) ?? (chosen.Name == MainName ? $"{Options.Entry}/backtest.json" : $"{Options.DataFolder}/{chosen.Name}.json");
             Write(path, chosen);
@@ -101,6 +101,17 @@ internal static class Configs
 
     public static long Seconds(string utc) =>
         DateTimeOffset.Parse(utc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal).ToUnixTimeSeconds();
+
+    private static Run WithFailure(Failure kind, long at)
+    {
+        string name = kind switch
+        {
+            Failure.WithdrawalsPaused => "failure-paused",
+            Failure.WithdrawalMissing => "failure-missing",
+            _ => "failure",
+        };
+        return MainRun() with { Name = name, Fails = (FailingExchange, kind, at) };
+    }
 
     private static Run Day(string day)
     {
