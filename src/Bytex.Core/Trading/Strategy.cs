@@ -42,6 +42,7 @@ public abstract class Strategy : RuntimeModule
     private readonly Dictionary<ClientOrderId, string> _gtdTimers = new();
     private readonly Dictionary<ClientOrderId, Quantity> _pendingRemainders = new();
     private readonly HashSet<ClientOrderId> _ocoCancellations = new();
+    private readonly Queue<Action> _startupEvents = new();
     private OrderFactory? _orderFactory;
 
     protected Strategy(StrategyConfig? config = null)
@@ -208,7 +209,7 @@ public abstract class Strategy : RuntimeModule
             ManageContingencies(e);
         }
 
-        Guarded(() =>
+        WhenRunning(() =>
         {
             switch (e)
             {
@@ -267,7 +268,7 @@ public abstract class Strategy : RuntimeModule
         });
     }
 
-    public void HandlePositionEvent(PositionEvent e) => Guarded(() =>
+    public void HandlePositionEvent(PositionEvent e) => WhenRunning(() =>
     {
         switch (e)
         {
@@ -285,6 +286,28 @@ public abstract class Strategy : RuntimeModule
         OnPositionEvent(e);
         OnEvent(e);
     });
+
+    // An outcome can be known before OnStart or OnResume returns (a refused order, a simulated venue's answer).
+    private void WhenRunning(Action handler)
+    {
+        // Whatever is raised while held events are being delivered goes behind them.
+        if (State is ComponentState.Starting or ComponentState.Resuming || (IsRunning && _startupEvents.Count > 0))
+        {
+            _startupEvents.Enqueue(handler);
+            return;
+        }
+
+        Guarded(handler);
+    }
+
+    internal override void OnRunning()
+    {
+        base.OnRunning();
+        while (_startupEvents.TryDequeue(out Action? handler))
+        {
+            Guarded(handler);
+        }
+    }
 
     // ----- Trading commands -----
 
@@ -463,6 +486,7 @@ public abstract class Strategy : RuntimeModule
         _gtdTimers.Clear();
         _pendingRemainders.Clear();
         _ocoCancellations.Clear();
+        _startupEvents.Clear();
     }
 
     private void RestoreGtdTimers()
