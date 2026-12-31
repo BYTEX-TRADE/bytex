@@ -516,6 +516,40 @@ public sealed class ExposureControlRegressionTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PositionTargetedListMustRouteAsAUnitToTheOwningAccount(bool nameWrongClient)
+    {
+        ExecHarness h = new();
+        var owner = new SecondAccount(h.Services);
+        h.Engine.RegisterClient(owner);
+        PositionId lot = new("second-lot");
+        var entry = TestOrders.Market("entry", Btc, OrderSide.Buy, "1.000");
+        h.Cache.AddPosition(new Position(TestInstruments.BtcUsdt(),
+            TestEvents.Filled(entry, "fill", "1.000", "100.00", positionId: lot) with { AccountId = owner.AccountId }));
+        OrderList exits = new(new OrderListId("exits"),
+        [
+            TestOrders.Limit("first", Btc, OrderSide.Sell, "0.500", "110.00"),
+            TestOrders.Limit("second", Btc, OrderSide.Sell, "0.500", "120.00"),
+        ]);
+
+        h.Engine.Execute(new SubmitOrderList(TestIds.ModuleHost, TestIds.Strategy, exits, lot, null,
+            nameWrongClient ? h.Client.ClientId : null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Empty(h.Client.Commands);
+        if (nameWrongClient)
+        {
+            Assert.Empty(owner.Received);
+            Assert.All(exits.Orders, order => Assert.Equal(OrderStatus.Denied, order.Status));
+        }
+        else
+        {
+            Assert.Equal(exits.Orders, owner.Received.OfType<SubmitOrder>().Select(c => c.Order));
+            Assert.All(owner.Received.OfType<SubmitOrder>(), c => Assert.Equal(lot, c.PositionId));
+        }
+    }
+
     [Fact]
     public void Issue3682_ExplicitClientUsesItsOwnCashForAdmission()
     {
