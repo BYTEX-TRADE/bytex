@@ -650,7 +650,8 @@ public sealed class OrderPolicy : Component
         orders.TakeWhile(leg => leg.ClientOrderId != order.ClientOrderId)
             .Where(leg => leg.IsReduceOnly && !leg.IsQuoteQuantity && leg.Side == order.Side && leg.MarketKey == order.MarketKey &&
                 order.Contingency is ContingencyType.Oco or ContingencyType.Ouo && leg.Contingency == order.Contingency &&
-                order.LinkedOrderIds.Contains(leg.ClientOrderId) && leg.LinkedOrderIds.Contains(order.ClientOrderId))
+                order.LinkedOrderIds is [var other] && other == leg.ClientOrderId &&
+                leg.LinkedOrderIds is [var back] && back == order.ClientOrderId)
             .Select(leg => leg.Quantity.Value)
             .DefaultIfEmpty(0m)
             .Max();

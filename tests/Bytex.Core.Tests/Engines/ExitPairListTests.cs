@@ -41,6 +41,30 @@ public sealed class ExitPairListTests
         Assert.Equal(2, risk.Denied.Count);
     }
 
+    [Fact]
+    public void A_pair_of_unequal_sizes_claims_only_its_larger_leg()
+    {
+        RiskHarness risk = Harness(OrderSide.Buy);
+        Order[] pair = Pair(OrderSide.Buy, ContingencyType.Oco, "1.000", "0.500");
+
+        risk.SubmitList(pair);
+
+        Assert.Empty(risk.Denied);
+        Assert.Single(risk.Forwarded);
+    }
+
+    [Fact]
+    public void An_independent_reduction_beside_a_pair_still_cannot_claim_the_position_again()
+    {
+        RiskHarness risk = Harness(OrderSide.Buy);
+
+        risk.SubmitList([.. Pair(OrderSide.Buy, ContingencyType.Oco, "1.000"),
+            TestOrders.Limit("extra", Perp, OrderSide.Sell, "0.500", "120.0", reduceOnly: true)]);
+
+        Assert.Empty(risk.Forwarded);
+        Assert.Equal(3, risk.Denied.Count);
+    }
+
     private static MarketKey Perp => TestInstruments.BtcPerp().Id;
 
     private static RiskHarness Harness(OrderSide opened)
@@ -54,12 +78,12 @@ public sealed class ExitPairListTests
     }
 
     // Only one leg of the pair can ever close the position: filling one cancels or shrinks the other.
-    private static Order[] Pair(OrderSide opened, ContingencyType contingency, string quantity)
+    private static Order[] Pair(OrderSide opened, ContingencyType contingency, string quantity, string? targetQuantity = null)
     {
         bool isLong = opened == OrderSide.Buy;
         OrderSide exit = isLong ? OrderSide.Sell : OrderSide.Buy;
         var list = new OrderListId("OL-1");
-        OrderParams Leg(string id, string other) => TestOrders.Params(id, Perp, exit, quantity, reduceOnly: true) with
+        OrderParams Leg(string id, string other, string size) => TestOrders.Params(id, Perp, exit, size, reduceOnly: true) with
         {
             Contingency = contingency,
             OrderListId = list,
@@ -68,8 +92,8 @@ public sealed class ExitPairListTests
 
         return
         [
-            StopMarketOrder.Create(Leg("stop", "target"), Price.Parse(isLong ? "90.0" : "110.0")),
-            LimitOrder.Create(Leg("target", "stop"), Price.Parse(isLong ? "110.0" : "90.0")),
+            StopMarketOrder.Create(Leg("stop", "target", quantity), Price.Parse(isLong ? "90.0" : "110.0")),
+            LimitOrder.Create(Leg("target", "stop", targetQuantity ?? quantity), Price.Parse(isLong ? "110.0" : "90.0")),
         ];
     }
 }
