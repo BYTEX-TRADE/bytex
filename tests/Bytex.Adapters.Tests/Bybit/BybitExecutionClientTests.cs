@@ -96,6 +96,21 @@ public sealed partial class BybitExecutionClientTests
         BybitExecRig.AssertBody(Assert.Single(rig.Server.Requests), expected, absent);
     }
 
+    [Theory]
+    [InlineData(TriggerType.BidAsk, TriggerType.LastPrice)]
+    [InlineData(TriggerType.Default, TriggerType.BidAsk)]
+    public async Task Bybit_rejects_bid_ask_stops_instead_of_submitting_a_last_trade_trigger(TriggerType trigger, TriggerType configured)
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear, configured);
+        rig.Routes.On("POST", "/v5/order/create", _ok);
+        var stop = rig.Orders.StopMarket(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(24_000m), trigger);
+
+        await rig.SubmitAsync(stop);
+
+        Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Empty(rig.Server.Requests);
+    }
+
     [Fact]
     public async Task The_configured_default_trigger_type_is_used_when_the_order_does_not_choose_one()
     {
