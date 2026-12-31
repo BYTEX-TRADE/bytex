@@ -3,6 +3,7 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Positions;
+using Bytex.Core.Model.Primitives;
 using Bytex.Documents.Runtime;
 
 namespace Bytex.Documents.Tests;
@@ -207,6 +208,85 @@ public sealed class Batch1ExitTests
         Assert.True(p.IsClosed);
         Assert.Equal(false, state["managing"]);
         Assert.DoesNotContain(h.Orders, o => o.Quantity.IsZero);
+    }
+
+    [Fact]
+    public void ExitResizesToTradableLotsAfterASpotScaleInPaysBaseFees()
+    {
+        using var h = Venue();
+        var position = h.Open(1m, 100m);
+        var exit = h.Create("risk.exit");
+        Attach(h, exit, position);
+        position.Apply(h.Fill(1m, 100m, position.Id) with { Commission = new Money(0.00000025m, Currencies.BTC) });
+        h.Store.UpdatePosition(position);
+        Assert.Equal(1.99999975m, position.SignedQuantity);
+
+        h.Eval(exit, 1);
+
+        Assert.Equal(2, h.Modified.Count);
+        foreach (var change in h.Modified)
+        {
+            var order = change.Order;
+            var tradable = h.Market.MakeQuantity(position.Quantity.Value);
+            Assert.Equal(1.999999m, tradable.Value);
+            Assert.Equal(tradable, change.Quantity);
+            order.Apply(new OrderUpdated(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+                order.VenueOrderId, order.AccountId, tradable, order.Price, order.TriggerPrice, Guid.NewGuid(), default, default));
+            h.Store.UpdateOrder(order);
+        }
+        h.Modified.Clear();
+        h.Eval(exit, 2);
+        Assert.Empty(h.Modified);
+    }
+
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 0)]
+    [InlineData(true, 0.25)]
+    [InlineData(false, 0.25)]
+    public void RefusedSpotResizeReplacesOnlyTheRemainingTradableLots(bool stop, decimal filled)
+    {
+        using var h = Venue();
+        var position = h.Open(1m, 100m);
+        var exit = h.Create("risk.exit");
+        Attach(h, exit, position);
+        var old = h.Orders[stop ? 0 : 1];
+        position.Apply(h.Fill(1m, 100m, position.Id) with { Commission = new Money(0.00000025m, Currencies.BTC) });
+        h.Store.UpdatePosition(position);
+        h.Eval(exit, 1);
+        Assert.Equal(h.Market.MakeQuantity(1.999999m), Assert.Single(h.Modified, m => m.Order == old).Quantity);
+
+        if (filled > 0m)
+        {
+            h.Execute(exit, old, filled, 100m);
+            h.Change(position, -filled, 100m);
+        }
+        RefuseAmend(exit, old);
+
+        var replacement = Assert.Single(h.Orders.Skip(2));
+        Assert.Equal(old.Type, replacement.Type);
+        Assert.True(replacement.IsReduceOnly);
+        Assert.Equal(h.Market.MakeQuantity(1.999999m - filled), replacement.Quantity);
+        Assert.Same(old, Assert.Single(h.Canceled));
+    }
+
+    [Fact]
+    public void RefusedSpotResizeKeepsExistingProtectionForLessThanOneLot()
+    {
+        using var h = Venue();
+        var position = h.Open(1m, 100m);
+        var exit = h.Create("risk.exit");
+        Attach(h, exit, position);
+        h.Change(position, 1m, 100m, exit);
+        position.Apply(h.Fill(-1.999999m, 100m, position.Id) with { Commission = new Money(0.00000025m, Currencies.BTC) });
+        h.Store.UpdatePosition(position);
+        Assert.Equal(0.00000075m, position.Quantity.Value);
+
+        RefuseAmend(exit, h.Orders[0]);
+        RefuseAmend(exit, h.Orders[1]);
+
+        Assert.Equal(2, h.Orders.Count);
+        Assert.Empty(h.Canceled);
     }
 
     [Fact]
