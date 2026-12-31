@@ -2,6 +2,8 @@ using System.Globalization;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Primitives;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Bytex.Documents")]
+
 namespace Bytex.Core.Model.Data;
 
 /// <summary>

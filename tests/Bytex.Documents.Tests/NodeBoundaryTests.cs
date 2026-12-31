@@ -1,7 +1,9 @@
+using Bytex.Core.Engines;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Timing;
 using Bytex.Documents.Annotations;
 using Bytex.Documents.Runtime;
 
@@ -202,6 +204,29 @@ public class NodeBoundaryTests
             [AnnotationScope.Global], "news", AnnotationSeverity.Critical, "Event", null, null, "fixture")];
         INodeEvaluator node = h.Create(type);
         Assert.Equal(expected, h.Eval(node, 420, trade: Trade(h, 481))[output]);
+    }
+
+    [Fact]
+    public void Open_stamped_candles_apply_the_entry_blackout_at_decision_time()
+    {
+        using NodeHarness h = new();
+        UnixNanos open = UnixNanos.FromSeconds(7 * 3600);
+        UnixNanos close = UnixNanos.FromSeconds(8 * 3600);
+        TestClock clock = new(open);
+        List<Bar> bars = [];
+        var series = new CandleSeries(h.Market.Id, new SamplingRule(1, SamplingMethod.Hour, PriceType.Last), CandleOrigin.Computed);
+        TimeBarAggregator aggregator = new(h.Market, series, bars.Add, clock, timestampOnClose: false);
+        aggregator.HandleTradeTick(Trade(h, 421));
+        foreach (var handler in clock.AdvanceTime(close)) { handler.Handle(); }
+        Bar bar = Assert.Single(bars) with { CreatedTime = close.Add(TimeSpan.FromMinutes(2)) };
+        Assert.Equal(open, bar.EventTime);
+        h.Annotations = [new Annotation(Guid.NewGuid(), close, close, close.Add(TimeSpan.FromMinutes(5)),
+            [AnnotationScope.Global], "news", AnnotationSeverity.Critical, "Event", null, null, "fixture")];
+        h.Store.AddFundingRate(new FundingRateUpdate(h.Market.Id, .0001m, close.Add(TimeSpan.FromHours(1)), open, open));
+
+        Assert.Equal(false, h.Eval(h.Create("risk.noEntryNear"), 0, bar: bar)["ok"]);
+        Assert.Equal(true, h.Eval(h.Create("cond.time.window"), 0, bar: bar)["out"]);
+        Assert.Equal(1m, h.Eval(h.Create("data.funding"), 0, bar: bar)["hoursToNext"]);
     }
 
     [Fact]
