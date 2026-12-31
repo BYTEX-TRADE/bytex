@@ -357,4 +357,90 @@ public class OrderEmulationTests
         Assert.Equal(other.ClientId, routed.ClientId);
         Assert.Equal("2", routed.Order.OrderScheduleParams!["depth"]);
     }
+
+    private static void Candle(ExecHarness h, UnixNanos close, string high, string low, string last, SamplingMethod unit = SamplingMethod.Hour)
+    {
+        CandleSeries series = new(TestIds.BtcUsdt, new SamplingRule(1, unit, PriceType.Last), CandleOrigin.Provider);
+        Bar bar = new(series, Price.Parse(last), Price.Parse(high), Price.Parse(low), Price.Parse(last), Quantity.Parse("1.000"), close, close);
+        h.Cache.AddBar(bar);
+        h.Bus.Publish(Topics.Bars(series), bar);
+    }
+
+    [Fact]
+    public void A_candle_that_had_closed_when_the_stop_was_placed_does_not_release_it()
+    {
+        ExecHarness h = new();
+        h.Submit(StopMarketOrder.Create(Emulated("O-1", OrderSide.Buy), Price.Parse("51000.00")));
+
+        // An hourly candle that ends on the instant of the order, delivered after it: its high traded before.
+        Candle(h, TestOrders.T0, high: "51500.00", low: "49900.00", last: "50000.00");
+
+        Assert.Empty(h.Client.Commands);
+        Assert.Equal(1, h.Engine.OrdersHeldLocally);
+    }
+
+    [Theory]
+    [InlineData(false)] // the finer data is one-minute candles
+    [InlineData(true)] // the finer data is trades
+    public void A_coarse_candle_does_not_release_a_stop_on_prices_that_finer_data_printed_before_it(bool trades)
+    {
+        ExecHarness h = new();
+        h.Clock.SetTime(TestOrders.T0 + TimeSpan.FromMinutes(30));
+        if (trades)
+        {
+            Traded(h, "50000.00");
+        }
+        else
+        {
+            Candle(h, h.Clock.Timestamp, high: "50100.00", low: "49900.00", last: "50000.00", SamplingMethod.Minute);
+        }
+
+        h.Submit(StopMarketOrder.Create(Emulated("O-1", OrderSide.Buy), Price.Parse("51000.00")));
+        h.Clock.SetTime(TestOrders.T0 + TimeSpan.FromHours(1));
+
+        // The hour's high of 51,500 traded before the stop: the finer data since then never reached 51,000.
+        Candle(h, h.Clock.Timestamp, high: "51500.00", low: "49900.00", last: "50000.00");
+
+        Assert.Empty(h.Client.Commands);
+
+        // The next hour began after the stop, so its high is a real touch.
+        h.Clock.SetTime(TestOrders.T0 + TimeSpan.FromHours(2));
+        Candle(h, h.Clock.Timestamp, high: "51200.00", low: "49900.00", last: "50000.00");
+
+        Assert.IsType<MarketOrder>(Routed(h));
+    }
+
+    [Fact]
+    public void A_coarse_candle_does_not_release_a_stop_on_prices_from_before_its_trigger_was_moved()
+    {
+        ExecHarness h = new();
+        StopMarketOrder stop = StopMarketOrder.Create(Emulated("O-1", OrderSide.Sell), Price.Parse("48000.00"));
+        h.Submit(stop);
+        h.Clock.SetTime(TestOrders.T0 + TimeSpan.FromMinutes(30));
+        Candle(h, h.Clock.Timestamp, high: "50100.00", low: "49900.00", last: "50000.00", SamplingMethod.Minute);
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new ModifyOrder(stop.ModuleHostId, stop.StrategyId, stop.MarketKey,
+            stop.ClientOrderId, null, null, null, Price.Parse("49000.00"), null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        // The low of 48,500 traded while the stop still stood at 48,000.
+        h.Clock.SetTime(TestOrders.T0 + TimeSpan.FromHours(1));
+        Candle(h, h.Clock.Timestamp, high: "50100.00", low: "48500.00", last: "50000.00");
+
+        Assert.Empty(h.Client.Commands);
+        Assert.Equal(1, h.Engine.OrdersHeldLocally);
+    }
+
+    [Theory]
+    [InlineData(1)] // placed a moment after a close, as a live strategy does
+    [InlineData(1800)] // placed half way through
+    public void With_nothing_finer_a_candle_under_way_is_still_read_in_full(int secondsIn)
+    {
+        ExecHarness h = new();
+        h.Clock.SetTime(TestOrders.T0 + TimeSpan.FromSeconds(secondsIn));
+        h.Submit(StopMarketOrder.Create(Emulated("O-1", OrderSide.Buy), Price.Parse("51000.00")));
+        h.Clock.SetTime(TestOrders.T0 + TimeSpan.FromHours(1));
+
+        Candle(h, h.Clock.Timestamp, high: "51500.00", low: "49900.00", last: "50000.00");
+
+        Assert.IsType<MarketOrder>(Routed(h));
+    }
 }

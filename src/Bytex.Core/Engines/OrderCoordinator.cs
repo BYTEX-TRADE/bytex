@@ -288,6 +288,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         LastReconciliationFailure = null;
         ClearHeldTimers();
         _emulated.Clear();
+        _triggerMoved.Clear();
         _cancelOnArrival.Clear();
         _scheduledEntries.Clear();
         _routed.Clear();
@@ -583,6 +584,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return;
         }
 
+        if (command.TriggerPrice is { } moved && moved != held.TriggerPrice)
+        {
+            _triggerMoved[held.ClientOrderId] = Clock.Timestamp;
+        }
+
         Process(new OrderUpdated(held.ModuleHostId, held.StrategyId, held.MarketKey, held.ClientOrderId, null, null,
             command.Quantity ?? held.Quantity, command.Price ?? held.Price, command.TriggerPrice ?? held.TriggerPrice,
             Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
@@ -685,6 +691,9 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     /// <summary>The orders held here instead of at the venue, by the instrument whose price will release them.</summary>
     private readonly Dictionary<MarketKey, HashSet<ClientOrderId>> _emulated = new();
 
+    /// <summary>When a held order's trigger was last moved: prices printed before then were never tested against it.</summary>
+    private readonly Dictionary<ClientOrderId, UnixNanos> _triggerMoved = new();
+
     /// <summary>How many orders the engine is holding locally: what a venue has not been told about yet.</summary>
     public int OrdersHeldLocally => _emulated.Values.Sum(held => held.Count);
 
@@ -773,6 +782,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         {
             Clock.CancelTimer(HeldExpiryTimer(order));
         }
+        _triggerMoved.Remove(order.ClientOrderId);
         MarketKey key = order.TriggerMarketKey ?? order.MarketKey;
         if (_emulated.TryGetValue(key, out HashSet<ClientOrderId>? held) && held.Remove(order.ClientOrderId) && held.Count == 0)
         {
@@ -869,7 +879,9 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         Price? seen = order.EmulationTrigger switch
         {
             TriggerType.LastPrice when update is Bar bar => bar.CandleSeries.Spec.PriceType == PriceType.Last &&
-                !bar.IsRevision && bar.EventTime >= order.CreatedTime ? rising ? bar.High : bar.Low : null,
+                !bar.IsRevision && bar.EventTime >= order.CreatedTime
+                    ? HoldsOlderPrices(bar, order) ? bar.Close : rising ? bar.High : bar.Low
+                    : null,
             TriggerType.LastPrice => _cache.TradeTick(id)?.Price ?? _cache.CandleSeriesDefinitions(id)
                 .Where(s => s.Spec.PriceType == PriceType.Last).Select(s => _cache.Bar(s))
                 .OfType<Bar>().OrderByDescending(b => b.EventTime).Select(b => (Price?)b.Close).FirstOrDefault(),
@@ -890,6 +902,45 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         bool reached = rising ? price.Value >= trigger.Value : price.Value <= trigger.Value;
         return reached ? price : null;
+    }
+
+    /// <summary>
+    /// Whether a bar's high and low may come from before the order's trigger was in place, so that only its close can
+    /// be judged. That is so for a bar already over by then, and for one already under way while finer data was also
+    /// arriving: the finer data has judged everything since. A bar under way with nothing finer is read in full, as the
+    /// simulated venue reads it.
+    /// </summary>
+    private bool HoldsOlderPrices(Bar bar, Order order)
+    {
+        UnixNanos since = _triggerMoved.TryGetValue(order.ClientOrderId, out UnixNanos moved) ? moved
+            : order.Events.OfType<OrderEmulated>().FirstOrDefault()?.EventTime ?? order.CreatedTime;
+        SamplingRule rule = bar.CandleSeries.Spec;
+
+        // A bar that closes on a count or an amount does not say when it began; the one before it bounds that.
+        UnixNanos? opened = bar.TimestampOnOpen ? bar.EventTime
+            : !rule.IsTimeAggregated ? _cache.Bar(bar.CandleSeries, 1)?.EventTime
+            : rule.Aggregation == SamplingMethod.Month
+                ? UnixNanos.FromDateTimeOffset(bar.EventTime.ToDateTimeOffset().AddMonths(-rule.Step))
+                : bar.EventTime.AddNanos(-rule.IntervalNanos);
+        if (opened >= since)
+        {
+            return false;
+        }
+
+        if (!bar.TimestampOnOpen && bar.EventTime <= since)
+        {
+            return true;
+        }
+
+        MarketKey id = bar.CandleSeries.MarketKey;
+        if (opened is not { } from)
+        {
+            return _cache.TradeTick(id) is not null;
+        }
+
+        return _cache.TradeTick(id)?.EventTime > from || (rule.IsTimeAggregated && _cache.CandleSeriesDefinitions(id).Any(series =>
+            series.Spec.PriceType == PriceType.Last && series.Spec.IsTimeAggregated && series.Spec.IntervalNanos < rule.IntervalNanos &&
+            _cache.Bar(series) is { IsRevision: false } finer && finer.EventTime > from));
     }
 
     /// <summary>
