@@ -198,6 +198,10 @@ Order events arrive on the user data stream (`executionReport` /
 `ACCOUNT_UPDATE` and an initial REST snapshot. The listen key is refreshed
 every 30 minutes and recreated on expiry.
 
+A spot market order sized in the quote currency buys whole lots, so the venue can
+report it filled without spending the whole amount. The engine's order is then
+filled for what traded and canceled for the rest.
+
 ## Reconciliation
 
 Mass status combines open orders, recent trades per instrument, and (futures)

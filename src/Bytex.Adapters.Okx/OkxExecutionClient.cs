@@ -397,6 +397,14 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 break;
         }
 
+        // A quote budget buys whole lots, so the venue can finish the order without spending all of it. Nothing
+        // further follows, so what was not spent is closed here.
+        if (IsSpot && order.IsQuoteQuantity && !order.IsClosed && state == "filled"
+            && o.Dec("accFillSz") * o.Dec("avgPx") is > 0m and var spent && spent < order.Quantity.Value)
+        {
+            GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+        }
+
         // An amendment the venue applied, which it reports on the order rather than as an event of its own.
         if (o.Str("amendResult") == "-1")
         {

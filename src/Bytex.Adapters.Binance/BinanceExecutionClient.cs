@@ -524,12 +524,25 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     var price = instrument.MakePrice(o.Dec("L"));
                     if (price.Value <= 0m || size.Value <= 0m) { return; }
                     var fillTime = o.Has("T") ? o.Ms("T") : ts;
+                    bool unbooked;
                     lock (_replaceGate)
                     {
-                        if (order.TradeIds.Contains(trade) || !history.Trades.Add((venueOrderId, trade))) { return; }
+                        unbooked = !order.TradeIds.Contains(trade) && history.Trades.Add((venueOrderId, trade));
                     }
-                    GenerateOrderFilled(strategyId, marketKey, clientOrderId, venueOrderId, null, trade, side, type,
-                        size, price, instrument.QuoteCurrency, commission, maker ? LiquiditySide.Maker : LiquiditySide.Taker, fillTime);
+                    if (unbooked)
+                    {
+                        GenerateOrderFilled(strategyId, marketKey, clientOrderId, venueOrderId, null, trade, side, type,
+                            size, price, instrument.QuoteCurrency, commission, maker ? LiquiditySide.Maker : LiquiditySide.Taker, fillTime);
+                    }
+
+                    // A quote budget buys whole lots, so the venue can finish the order without spending all of it.
+                    // Nothing further follows, so what was not spent is closed here, even when a query booked the trade first.
+                    if (!_futures && order.IsQuoteQuantity && !order.IsClosed && status == "FILLED"
+                        && o.Dec("Z") is > 0m and var spent && spent < order.Quantity.Value)
+                    {
+                        GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                    }
+
                     break;
                 }
 

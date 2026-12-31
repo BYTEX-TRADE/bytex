@@ -442,6 +442,15 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         if (IsFill(status))
         {
             HandleFill(o, order, strategyId, instrument, clientOrderId, venueOrderId, o.Long("fillTime") > 0 ? o.Ms("fillTime") : ts);
+
+            // A quote budget buys whole lots, so the venue can finish the order without spending all of it.
+            // Nothing further follows, so what was not spent is closed here.
+            if (!IsFutures && order.IsQuoteQuantity && !order.IsClosed && status is "filled" or "full_fill"
+                && o.Dec("accBaseVolume") * o.Dec("priceAvg") is > 0m and var spent && spent < order.Quantity.Value)
+            {
+                GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+            }
+
             return;
         }
 
