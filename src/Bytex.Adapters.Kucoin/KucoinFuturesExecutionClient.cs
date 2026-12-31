@@ -963,6 +963,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         OrderStatus status = !active
             ? (filled.Value >= size.Value && size.Value > 0m ? OrderStatus.Filled : OrderStatus.Canceled)
             : filled.Value > 0m ? OrderStatus.PartiallyFilled
+            : trigger > 0m && o.Bool("stopTriggered") ? OrderStatus.Triggered
             : OrderStatus.Accepted;
 
         UnixNanos created = o.Has("createdAt") ? o.Ms("createdAt") : Clock.Timestamp;
