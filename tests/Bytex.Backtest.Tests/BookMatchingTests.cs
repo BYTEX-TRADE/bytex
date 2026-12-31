@@ -1,7 +1,9 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Backtest.Tests;
 
@@ -27,6 +29,26 @@ public sealed class BookMatchingTests
         Assert.Equal(OrderStatus.Filled, order.Status);
         Assert.Equal([100.00m, 100.01m, 100.02m], sim.Fills(order).Select(f => f.LastPx.Value));
         Assert.Equal([1m, 1m, 1m], sim.Fills(order).Select(f => f.LastQty.Value));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Numerically_unchanged_quotes_preserve_book_depth_across_feed_precisions(bool pricePrecision)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.BookDepth(1000, 99.90m, 100.00m, size: 1m, levels: 2);
+        Price bid = pricePrecision ? new Price(99.9m, 1) : sim.Px(99.90m);
+        Price ask = pricePrecision ? new Price(100m, 1) : sim.Px(100.00m);
+        Quantity size = pricePrecision ? sim.Qty(1m) : new Quantity(1m, 0);
+        sim.Engine.AddData([new QuoteTick(sim.Id, bid, ask, size, size, Scripted.Ms(1200), Scripted.Ms(1200))]);
+        sim.At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(100.01m), TimeInForce.Fok)))
+            .Quote(2000, 101m, 101.1m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal([100m, 100.01m], sim.Fills(order).Select(f => f.LastPx.Value));
     }
 
     [Fact]
