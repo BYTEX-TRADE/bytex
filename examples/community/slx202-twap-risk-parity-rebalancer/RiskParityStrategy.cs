@@ -106,15 +106,16 @@ public sealed class RiskParityStrategy : Strategy<RiskParityConfig>, INeedsOrder
             return;
         }
 
-        // Count only inventory that actually filled. No assumed future sale funds a buy.
-        if (gap || now >= Config.WindDown.Value)
+        // A gap can arrive mid-TWAP. Stay flat through warm-up and retry any
+        // remaining inventory once each active schedule has finished.
+        if (_returns.Count < Lookback || now >= Config.WindDown.Value)
         {
             Work(new decimal[Markets.Length], liquidate: true);
             return;
         }
 
         DateTime close = bar.EventTime.ToDateTimeUtc();
-        if (close.DayOfWeek == DayOfWeek.Monday && close.Hour == 0 && _returns.Count == Lookback &&
+        if (close.DayOfWeek == DayOfWeek.Monday && close.Hour == 0 &&
             Config.WindDown.Value - now >= UnixNanos.NanosPerDay)
         {
             Work(RiskBudget.Allocate(_returns, Config.RiskTarget, Config.GrossCap), liquidate: false);
