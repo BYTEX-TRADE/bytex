@@ -174,6 +174,37 @@ public sealed class NodeControlTests
     }
 
     [Fact]
+    public async Task Accept_refuses_to_delete_a_regular_file_at_the_socket_path()
+    {
+        if (ControlTransport.UseNamedPipes) { return; }
+        string path = Path.Combine(Path.GetTempPath(), "bytex-ctl-" + Guid.NewGuid().ToString("N")[..12] + ".sock");
+        await File.WriteAllTextAsync(path, "operator data, not a socket");
+        try
+        {
+            using CancellationTokenSource cts = new(TimeSpan.FromSeconds(2));
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                ControlTransport.AcceptAsync(path, cts.Token).WaitAsync(_timeout));
+            Assert.Equal("operator data, not a socket", await File.ReadAllTextAsync(path));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task Accept_refuses_to_take_over_a_live_nodes_socket()
+    {
+        if (ControlTransport.UseNamedPipes) { return; }
+        string name = "ctl-" + Guid.NewGuid().ToString("N")[..12];
+        using CancellationTokenSource cts = new(_timeout);
+        Task<Stream> first = ControlTransport.AcceptAsync(name, cts.Token);
+        await Task.Delay(300); // first listener is bound and listening
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ControlTransport.AcceptAsync(name, cts.Token).WaitAsync(TimeSpan.FromSeconds(5)));
+        await using Stream client = await ControlTransport.ConnectAsync(name, _timeout, cts.Token);
+        await using Stream server = await first.WaitAsync(_timeout);
+        Assert.True(server.CanWrite);
+    }
+
+    [Fact]
     public async Task Disposing_twice_detaches_exactly_the_servers_relays()
     {
         await using TradingNode node = new(new TradingNodeConfig());
