@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Binance futures user stream
+
+- Replace a listen key that expired or was deleted while the user stream was down. The venue accepts a socket on such a key without sending anything, so after reconnecting the client now sends a keep-alive, and it renews the stream when the keep-alive (then or later) reports that the key does not exist or that the account holds another one. A keep-alive that times out no longer ends the keep-alive loop.
+
 ## [1.0.3]
 
 ### Node control on macOS

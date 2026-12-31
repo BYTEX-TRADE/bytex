@@ -272,7 +272,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         ct.ThrowIfCancellationRequested();
         _listenKey = doc.RootElement.Str("listenKey");
         _cts = new CancellationTokenSource();
-        _keepAlive = KeepAliveLoopAsync(_cts.Token);
+        CancellationToken session = _cts.Token;
+        _keepAlive = KeepAliveLoopAsync(session);
 
         _userStream = new WebSocketClient(new WebSocketClientConfig { Url = UserStreamUri(_listenKey) }, Log)
         {
@@ -290,6 +291,10 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     {
                         if (_rotationLifetime is not null) { NotifyConnected(); }
                     }
+
+                    // The venue accepts a socket on a key that no longer exists and says nothing on it, so a key
+                    // that expired while the socket was down is only found by asking.
+                    _ = KeepListenKeyAliveAsync(session);
                 }
 
                 return Task.CompletedTask;
@@ -372,24 +377,53 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
     private async Task KeepAliveLoopAsync(CancellationToken ct)
     {
-        string path = BinanceVenue.ListenKeyPath(_config.AccountType);
         try
         {
             using PeriodicTimer timer = new(BinanceVenue.ListenKeyKeepAlive);
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
-                try
-                {
-                    await _http.SendKeyedAsync(HttpMethod.Put, path, _futures || _listenKey is null ? null : new Dictionary<string, string> { ["listenKey"] = _listenKey }, ct).ConfigureAwait(false);
-                }
-                catch (Exception e) when (e is not OperationCanceledException)
-                {
-                    Log.LogWarning(e, "Binance listen key keep-alive failed");
-                }
+                await KeepListenKeyAliveAsync(ct).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
         {
+        }
+    }
+
+    /// <summary>Extends the futures listen key, and replaces the stream when the venue no longer has that key.</summary>
+    private async Task KeepListenKeyAliveAsync(CancellationToken ct)
+    {
+        try
+        {
+            using JsonDocument doc = await _http.SendKeyedAsync(HttpMethod.Put, BinanceVenue.ListenKeyPath(_config.AccountType), null, ct).ConfigureAwait(false);
+            // The request names no key, so it extends whichever one the account holds now.
+            if (!ct.IsCancellationRequested && doc.RootElement.StrOpt("listenKey") is { } extended && extended != _listenKey)
+            {
+                RenewUserStream("the account now holds another listen key", keyIsGone: true);
+            }
+        }
+        catch (VenueHttpException e) when (!ct.IsCancellationRequested && BinanceVenue.IsNoSuchListenKey(e))
+        {
+            RenewUserStream("listen key no longer exists", keyIsGone: true);
+        }
+        catch (Exception e)
+        {
+            // An HTTP timeout is a cancellation too, and letting it out would end the keep-alive loop.
+            if (!ct.IsCancellationRequested) { Log.LogWarning(e, "Binance listen key keep-alive failed"); }
+        }
+    }
+
+    private void RenewUserStream(string reason, bool keyIsGone = false)
+    {
+        lock (_rotationGate)
+        {
+            if (_rotationLifetime is null || _rotation is { IsCompleted: false }) { return; }
+            Log.LogWarning("Binance {Reason}, reconnecting user stream", reason);
+            // Closing the stream deletes the account's key, which by now may be somebody else's.
+            if (keyIsGone) { _listenKey = null; }
+            var token = _rotationLifetime.Token;
+            // Never dispose the socket from its own receive loop.
+            _rotation = Task.Run(() => RotateAsync(token));
         }
     }
 
@@ -421,15 +455,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     _userStream?.SendText(_http.SpotSubscription(Interlocked.Increment(ref _spotRequest)));
                     break;
                 case "listenKeyExpired" when _futures:
-                    lock (_rotationGate)
-                    {
-                        if (_rotationLifetime is null || _rotation is { IsCompleted: false }
-                            || (root.StrOpt("listenKey") is { } expired && expired != _listenKey)) { break; }
-                        Log.LogWarning("Binance listen key expired, reconnecting user stream");
-                        var token = _rotationLifetime.Token;
-                        // Never dispose the socket from its own receive loop.
-                        _rotation = Task.Run(() => RotateAsync(token));
-                    }
+                    if (root.StrOpt("listenKey") is { } expired && expired != _listenKey) { break; }
+                    RenewUserStream("listen key expired");
                     break;
             }
         }
