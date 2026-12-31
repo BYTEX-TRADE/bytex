@@ -519,6 +519,8 @@ public sealed class GateHttp : IDisposable
     {
         const int limit = 100;
         int offset = 0;
+        bool fills = path.EndsWith("/my_trades", StringComparison.Ordinal)
+            || path.EndsWith("/my_trades_timerange", StringComparison.Ordinal);
         query["limit"] = limit.ToString(CultureInfo.InvariantCulture);
         HashSet<(string Symbol, string Order, string Id)> seen = [];
         while (true)
@@ -541,7 +543,9 @@ public sealed class GateHttp : IDisposable
                 string symbol = row.Str(ProductType == GateProductType.Spot ? "currency_pair" : "contract");
                 string id = row.Has("trade_id") ? row.Str("trade_id") : row.Str("id");
                 if (id.Length == 0) { throw new InvalidDataException($"Gate returned an unidentified row for {path}."); }
-                if (seen.Add((symbol, row.Str("order_id"), id))) { yield return row; }
+                // Raw IDs measure page progress. A corrected fill must reach the market's price and size checks.
+                bool first = seen.Add((symbol, row.Str("order_id"), id));
+                if (first || fills) { yield return row; }
             }
 
             if (page.GetArrayLength() < limit) { yield break; }
