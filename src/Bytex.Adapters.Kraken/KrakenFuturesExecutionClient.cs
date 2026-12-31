@@ -715,6 +715,8 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         if (command.Quantity is { } quantity)
         {
             form["size"] = Json.Fmt(quantity.Value);
+            // The engine's quantity is the order total; the venue's default reads size as the open remainder.
+            form["qtyMode"] = "ABSOLUTE";
         }
 
         if (command.Price is { } price)

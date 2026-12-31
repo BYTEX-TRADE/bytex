@@ -891,6 +891,29 @@ public sealed partial class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task A_futures_amend_states_that_the_size_is_the_order_total()
+    {
+        // editorder reads size as the OPEN quantity unless qtyMode says otherwise, and the engine's quantity is the
+        // total including fills. On a partly filled order the default would rest the filled part a second time.
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+
+        LimitOrder order = rig.Orders.Limit(_perp, OrderSide.Buy, rig.Instrument.MakeQuantity(0.001m), rig.Instrument.MakePrice(50_000m));
+        await rig.SubmitAsync(order);
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                rig.TradingRuntime.Services.ModuleHostId, _strategy, _perp, order.ClientOrderId,
+                new VenueOrderId("179f9af8-e45e-469d-b3e9-2fd4675cb7d0"),
+                rig.Instrument.MakeQuantity(0.0008m), null, null, null,
+                Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        IReadOnlyDictionary<string, string> amend = Form(rig.Server.RequestsTo("/derivatives/api/v3/editorder").Single());
+        Assert.Equal("0.0008", amend["size"]);
+        Assert.Equal("ABSOLUTE", amend["qtyMode"]);
+    }
+
+    [Fact]
     public async Task A_refused_amend_arrives_inside_a_successful_answer_here_too()
     {
         await using FuturesRig rig = await new FuturesRig().ConnectAsync();
