@@ -123,6 +123,28 @@ public sealed partial class KucoinDataClientTests
             Assert.All(bars, x => Assert.Equal(2m, x.Volume.Value));
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task Invalid_spot_candles_cannot_seed_or_replace_the_forming_bar(bool invalidSeed)
+        {
+            string rows = invalidSeed
+                ? """[["1699999980","105","150","115","104","17"],["1699999920","98","100","101","96","1"]]"""
+                : """[["1699999980","105","111","115","104","17"]]""";
+            await using Rig rig = await new Rig(_ => StubResponse.Json(KucoinPayloads.Envelope(rows))).ConnectAsync();
+            await rig.Client.SubscribeAsync(Commands.Bars(_candleSeries), default);
+            await OfflineVenue.Delegate<Func<CandleSeries, CancellationToken, Task>>(rig.Client, "SeedAsync")(_candleSeries, default);
+            if (!invalidSeed)
+            {
+                await rig.Session.SendTextAsync(KucoinPayloads.Candle(FormingStart, "105", "150", "115", "104", "18"));
+            }
+            await rig.Session.SendTextAsync(KucoinPayloads.Candle(FormingStart + Minute, "111", "112", "112", "110", "1"));
+
+            Bar bar = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+            Assert.Equal(invalidSeed ? 100m : 111m, bar.Close.Value);
+            Assert.Equal(invalidSeed ? 0m : 17m, bar.Volume.Value);
+        }
+
         [Fact]
         public async Task Issue5452_Seed_keeps_the_trades_that_preceded_the_mid_minute_subscription()
         {

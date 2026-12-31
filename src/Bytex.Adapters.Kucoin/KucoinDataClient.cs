@@ -346,6 +346,7 @@ public sealed class KucoinDataClient : DataClientBase
         }
 
         JsonElement c = d.GetProperty("candles");
+        if (!KucoinHistory.ValidSpotCandle(c)) { return; }
         Candle update = new(c[0].LongValue(), c[1].DecValue(), c[3].DecValue(), c[4].DecValue(), c[2].DecValue(), c[5].DecValue());
         Candle? closed = null;
         lock (_gate)

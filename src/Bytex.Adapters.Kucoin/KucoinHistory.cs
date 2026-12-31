@@ -36,6 +36,16 @@ public static class KucoinHistory
             ? DateTimeOffset.FromUnixTimeSeconds(openSeconds).AddMonths(spec.Step).ToUnixTimeSeconds()
             : openSeconds + spec.IntervalNanos / UnixNanos.NanosPerSecond;
 
+    internal static bool ValidSpotCandle(JsonElement row)
+    {
+        if (row.ValueKind != JsonValueKind.Array || row.GetArrayLength() < 6) { return false; }
+        decimal open = row[1].DecValue();
+        decimal close = row[2].DecValue();
+        decimal low = row[4].DecValue();
+        return low > 0m && low <= Math.Min(open, close) && row[3].DecValue() >= Math.Max(open, close)
+            && row[5].DecValue() >= 0m;
+    }
+
     internal static async Task<JsonElement?> SpotSeedAsync(KucoinHttp http, CandleSeries series, UnixNanos now, CancellationToken ct)
     {
         long through = now.Value / UnixNanos.NanosPerSecond;
@@ -45,6 +55,7 @@ public static class KucoinHistory
         long newest = -1;
         foreach (JsonElement row in rows.EnumerateArray())
         {
+            if (!ValidSpotCandle(row)) { continue; }
             long open = row[0].LongValue();
             if (open <= through && open > newest) { newest = open; latest = row; }
         }
