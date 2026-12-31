@@ -156,6 +156,6 @@ For each day from 10 to 21 December 2026, the rule picked one of 16 validators t
 | Payments and payout line | Ethereum's blocks, from public nodes | `lists/payments*.csv`, `lists/payout-line.csv` |
 | Length of the exit queue | [validatorqueue.com](https://www.validatorqueue.com), its [history](https://github.com/etheralpha/validatorqueue-com) is under the MIT licence | `lists/queue-waits.csv` |
 
-Built and run with Bytex 1.0.1, commit `0cc833dadc17d5e616a2109f1c7f184541184ab8`. The runs use no random numbers, except the made-up sample with its fixed seed.
+Built and run with Bytex 1.0.1, commit `0cc833dadc17d5e616a2109f1c7f184541184ab8`. Bytex 1.0.2, commit `0d9470cd9988c7e00a25ac668cf1ea1655908b67`, gives the same result. The runs use no random numbers, except the made-up sample with its fixed seed.
 
 This entry was made with the help of an AI assistant (Claude), for research, code, tests and text. The numbers on this page come from the commands above and in `DETAILS.md`.
