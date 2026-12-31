@@ -1,5 +1,7 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Commands;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
 
@@ -160,6 +162,34 @@ public sealed class BookMatchingTests
         BacktestResult onQuotes = quoted.Engine.GetResult();
         Assert.Contains(SimulationCapabilities.BookDepth, onQuotes.Simulation);
         Assert.DoesNotContain(SimulationCapabilities.BookDepth, onQuotes.Applied);
+    }
+
+    [Fact]
+    public void A_snapshot_subscription_cannot_increase_available_backtest_liquidity()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        Order? first = null, retry = null, refreshed = null;
+        int snapshots = 0;
+        sim.Engine.TradingRuntime.MessageBus.Subscribe(Topics.BookSnapshots(sim.Id), _ => snapshots++);
+        sim.BookDepth(1000, 99m, 100m, 1m, 1)
+            .At(1100, s =>
+            {
+                sim.Engine.TradingRuntime.MarketDataService.Execute(new SubscribeOrderBookSnapshots(
+                    sim.Id, BookType.L2, 1, TimeSpan.FromMilliseconds(100), null, Guid.NewGuid(), s.Now));
+                first = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m)));
+            })
+            .At(1250, s => retry = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1450, s => refreshed = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(1500, 99m, 101m);
+        var time = Scripted.Ms(1400);
+        sim.Engine.AddData([new OrderBookDepth(sim.Id, [new BookLevel(sim.Px(99), sim.Qty(1))],
+            [new BookLevel(sim.Px(100), sim.Qty(1))], RecordFlags.Snapshot, 2, time, time)]);
+        sim.Run();
+
+        Assert.True(snapshots > 1);
+        Assert.Equal(1m, first!.FilledQuantity.Value);
+        Assert.Empty(sim.Fills(retry!));
+        Assert.Equal(1m, refreshed!.FilledQuantity.Value);
     }
 
     [Fact]
