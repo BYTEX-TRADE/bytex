@@ -26,6 +26,28 @@ public class OrderBookTests
         return book;
     }
 
+    [Theory]
+    [InlineData("quote")]
+    [InlineData("size")]
+    [InlineData("book")]
+    public void RepresentableMarketMidpointsDoNotRequireARepresentableSum(string source)
+    {
+        const decimal high = decimal.MaxValue;
+        const decimal low = high - 2m;
+        var quote = new QuoteTick(_btc, new Price(low, 0), new Price(high, 0),
+            new Quantity(low, 0), new Quantity(high, 0), T0, T0);
+        var book = new OrderBook(_btc, BookType.L1);
+        book.Apply(quote);
+
+        decimal midpoint = source switch
+        {
+            "quote" => quote.ExtractPrice(PriceType.Mid).Value,
+            "size" => quote.ExtractSize(PriceType.Mid).Value,
+            _ => book.MidPrice!.Value,
+        };
+        Assert.Equal(high - 1m, midpoint);
+    }
+
     [Fact]
     public void L3_identity_follows_readds_side_changes_and_unspecified_deletes()
     {
