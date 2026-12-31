@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "free-roll-ratchet", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Free-roll ratchet breakout (document)",
+      "payload": { "documentPath": "./examples/community/alex1993azo-collab-free-roll-ratchet/strategy.json", "strategyId": "FreeRollRatchet-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
