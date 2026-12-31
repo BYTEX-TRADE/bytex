@@ -90,17 +90,19 @@ public sealed class DatabentoDataClient : DataClientBase
             }
 
             UnixNanos end = request.End ?? Clock.Timestamp;
+            // Tick requests include the end instant. The range loaders exclude it.
+            UnixNanos until = end.Value == long.MaxValue ? end : new UnixNanos(end.Value + 1);
             switch (request)
             {
                 case RequestTradeTicks trades when trades.Start is { } start:
                     var ticks = await LoadTradesAsync(trades.MarketKey, RequireInstrument(trades.MarketKey).RawSymbol.Value,
-                        start, end, ct).ConfigureAwait(false);
+                        start, until, ct).ConfigureAwait(false);
                     SendResponse(trades, typeof(TradeTick), ticks.Where(t => t.EventTime >= start && t.EventTime <= end)
                         .OrderBy(t => t.EventTime).Take(trades.Limit ?? int.MaxValue).Cast<IData>().ToArray());
                     break;
                 case RequestQuoteTicks quotes when quotes.Start is { } from:
                     var book = await LoadQuotesAsync(quotes.MarketKey, RequireInstrument(quotes.MarketKey).RawSymbol.Value,
-                        from, end, ct).ConfigureAwait(false);
+                        from, until, ct).ConfigureAwait(false);
                     SendResponse(quotes, typeof(QuoteTick), book.Where(t => t.EventTime >= from && t.EventTime <= end)
                         .OrderBy(t => t.EventTime).Take(quotes.Limit ?? int.MaxValue).Cast<IData>().ToArray());
                     break;
