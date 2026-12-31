@@ -1125,12 +1125,24 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         Publish(order, e);
-        if (order.IsClosed && order.Contingency == ContingencyType.Oto && order.FilledQuantity.IsZero)
+        if (order.IsClosed)
         {
-            CancelHeldExits(order, e.EventTime);
+            CancelExitsIfNothingOpened(order, e.EventTime);
         }
 
         RetryEarlyCancel(order);
+    }
+
+    private void CancelExitsIfNothingOpened(Order order, UnixNanos ts)
+    {
+        // An entry worked in slices never fills itself, and a slice still out when it closes may yet open a position.
+        // Its exits are dropped only once it and every slice are done with nothing filled.
+        Order? entry = order.ExecSpawnId is { } parent ? _cache.Order(parent) : order;
+        if (entry is { IsClosed: true, Contingency: ContingencyType.Oto } && entry.FilledQuantity.IsZero &&
+            !_cache.OrdersForExecSpawn(entry.ClientOrderId).Any(slice => !slice.IsClosed || !slice.FilledQuantity.IsZero))
+        {
+            CancelHeldExits(entry, ts);
+        }
     }
 
     private void RetryEarlyCancel(Order order)
