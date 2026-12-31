@@ -1,0 +1,83 @@
+{
+  "engine": {
+    "runId": "slx202-multi-venue-eth-lead-lag-maker",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "50000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 101,
+      "fillSizing": "availableSize",
+      "barVolumeShare": 0.01,
+      "fees": {
+        "mode": "custom",
+        "maker": 0.001,
+        "taker": 0.001
+      }
+    },
+    {
+      "venue": "OKX",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "50000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 101,
+      "fillSizing": "availableSize",
+      "barVolumeShare": 0.01,
+      "fees": {
+        "mode": "custom",
+        "maker": 0.0008,
+        "taker": 0.001
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/ETH-USDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "slx202.eth-maker",
+      "name": "Multi-Venue ETH Lead-Lag Maker",
+      "payload": {
+        "strategyId": "EthMaker-001",
+        "omsType": "netting",
+        "binance": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider",
+        "okx": "bx-candle:v2/OKX/ETH-USDT/hour/4/last/provider",
+        "lookback": 42,
+        "entryScore": 2.25,
+        "minGapBps": 1.5,
+        "quoteNotional": 3500,
+        "inventoryLimit": 8000,
+        "maxAgeBars": 6,
+        "reduceOnlyFrom": 1767052800000000000
+      }
+    }
+  ],
+  "start": 1704081600000000000,
+  "end": 1767225600000000000,
+  "closePositionsAtEnd": false,
+  "outputDirectory": "./reports"
+}
