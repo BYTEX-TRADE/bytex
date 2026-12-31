@@ -29,6 +29,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
+| CMF | `ChaikinMoneyFlow(period)` | `Value` −1–1 (signed share of window volume; a zero-range bar adds volume but no signed flow, and a full window with zero total volume reads 0) |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
 | Linear regression | `LinearRegression(period)` | `Value`, `Slope`, `Intercept`, `RSquared` |
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
@@ -66,7 +67,7 @@ rather than measuring nothing:
 
 - **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
   single value, a quote or a trade is refused.
-- **The money flow index** needs volume, which a quote does not carry.
+- **The money flow index and Chaikin money flow** need a bar's volume (and, for CMF, its range), which a quote does not carry.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
 
@@ -96,8 +97,8 @@ zero.
 do and may withdraw, and the side with more of it is not the side that wins.
 
 **A strategy document cannot use it yet.** A document's indicator nodes are fed
-bars, and a document has no book input; the other seven are all available as
-nodes (`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
+bars, and a document has no book input; the other eight are all available as
+nodes (`ind.cci`, `ind.mfi`, `ind.cmf`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
 `ind.psar`, `ind.ichimoku`).
 
 ## Using them in a strategy
