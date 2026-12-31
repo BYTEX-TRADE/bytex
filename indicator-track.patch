@@ -1,0 +1,169 @@
+diff --git a/api/Bytex.Indicators.txt b/api/Bytex.Indicators.txt
+index da6d5ab..52608f2 100644
+--- a/api/Bytex.Indicators.txt
++++ b/api/Bytex.Indicators.txt
+@@ -259,6 +259,15 @@ class Bytex.Indicators.VolumeWeightedAveragePrice : Bytex.Indicators.Indicator,
+     UpdateRaw(System.Decimal price, System.Decimal volume, System.DateOnly day) -> System.Void
+     UpdateRaw(System.Decimal value) -> System.Void
+     Value : System.Decimal { get; }
++class Bytex.Indicators.WilliamsPercentR : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
++    .ctor(System.Int32 period = 14)
++    DefaultPeriod = 14 : System.Int32
++    Period : System.Int32 { get; }
++    Reset() -> System.Void
++    Update(Bytex.Core.Model.Data.Bar bar) -> System.Void
++    Update(System.Decimal high, System.Decimal low, System.Decimal close) -> System.Void
++    UpdateRaw(System.Decimal value) -> System.Void
++    Value : System.Decimal { get; }
+ class Bytex.Indicators.WeightedMovingAverage : Bytex.Indicators.MovingAverage, Bytex.Core.Indicators.IIndicator
+     .ctor(System.Int32 period, Bytex.Core.Model.PriceType priceType = 4)
+     Reset() -> System.Void
+diff --git a/docs/concepts/indicators.md b/docs/concepts/indicators.md
+index 79b2684..7c41a0e 100644
+--- a/docs/concepts/indicators.md
++++ b/docs/concepts/indicators.md
+@@ -19,6 +19,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
+ | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
+ | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
+ | ROC | `RateOfChange(period)` | `Value` (%) |
++| Williams %R (`WILLR`) | `WilliamsPercentR(period=14)` | `Value` −100–0, flat window −50, initialized after `period` bars |
+ | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
+ | OBV | `OnBalanceVolume()` | `Value` |
+ | ATR | `AverageTrueRange(period)` | `Value` |
+diff --git a/src/Bytex.Indicators/IndicatorFactory.cs b/src/Bytex.Indicators/IndicatorFactory.cs
+index d44a774..088e2a2 100644
+--- a/src/Bytex.Indicators/IndicatorFactory.cs
++++ b/src/Bytex.Indicators/IndicatorFactory.cs
+@@ -20,6 +20,7 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
+         ["RSI"] = p => new RelativeStrengthIndex(Int(p, "period", RelativeStrengthIndex.DefaultPeriod), PriceTypeOf(p)),
+         ["MACD"] = p => new MovingAverageConvergenceDivergence(Int(p, "fast", MovingAverageConvergenceDivergence.DefaultFastPeriod), Int(p, "slow", MovingAverageConvergenceDivergence.DefaultSlowPeriod), Int(p, "signal", MovingAverageConvergenceDivergence.DefaultSignalPeriod), PriceTypeOf(p)),
+         ["ROC"] = p => new RateOfChange(Int(p, "period", RateOfChange.DefaultPeriod), PriceTypeOf(p)),
++        ["WILLR"] = p => new WilliamsPercentR(Int(p, "period", WilliamsPercentR.DefaultPeriod)),
+         ["STOCH"] = p => new Stochastics(Int(p, "k", Stochastics.DefaultKPeriod), Int(p, "d", Stochastics.DefaultDPeriod)),
+         ["OBV"] = _ => new OnBalanceVolume(),
+         ["ATR"] = p => new AverageTrueRange(Int(p, "period", AverageTrueRange.DefaultPeriod)),
+diff --git a/src/Bytex.Indicators/Oscillators.cs b/src/Bytex.Indicators/Oscillators.cs
+index de5f253..875e821 100644
+--- a/src/Bytex.Indicators/Oscillators.cs
++++ b/src/Bytex.Indicators/Oscillators.cs
+@@ -233,6 +233,38 @@ public sealed class Stochastics : Indicator
+     }
+ }
+ 
++
++/// <summary>
++/// Williams %R: where the latest close sits in the high-low range of the last period bars.
++/// </summary>
++public sealed class WilliamsPercentR : Indicator
++{
++    public const int DefaultPeriod = 14;
++    private const decimal NeutralValue = -50m;
++    private readonly RollingWindow _highs;
++    private readonly RollingWindow _lows;
++    public WilliamsPercentR(int period = DefaultPeriod) : base($"WILLR({period})")
++    {
++        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
++        Period = period;
++        _highs = new RollingWindow(period);
++        _lows = new RollingWindow(period);
++    }
++    public int Period { get; }
++    /// <summary>Value in the range -100 to 0; a flat window reads -50.</summary>
++    public decimal Value { get; private set; }
++    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
++    public override void UpdateRaw(decimal value) => Update(value, value, value);
++    public void Update(decimal high, decimal low, decimal close)
++    {
++        _highs.Add(high); _lows.Add(low); HasInputs = true;
++        decimal highest = _highs.Max(); decimal lowest = _lows.Min(); decimal range = highest - lowest;
++        Value = range == 0m ? NeutralValue : -Scales.Percent * (highest - close) / range;
++        IsInitialized = _highs.IsFull;
++    }
++    public override void Reset() { base.Reset(); _highs.Clear(); _lows.Clear(); Value = 0m; }
++}
++
+ /// <summary>
+ /// On-balance volume.
+ /// </summary>
+diff --git a/tests/Bytex.Indicators.Tests/WilliamsPercentRTests.cs b/tests/Bytex.Indicators.Tests/WilliamsPercentRTests.cs
+new file mode 100644
+index 0000000..d4b73e2
+--- /dev/null
++++ b/tests/Bytex.Indicators.Tests/WilliamsPercentRTests.cs
+@@ -0,0 +1,76 @@
++using Bytex.Indicators.Tests.Support;
++
++namespace Bytex.Indicators.Tests;
++
++// Williams %R = -100 * (HH - close) / (HH - LL) over the last period bars, current bar included.
++public class WilliamsPercentRTests
++{
++    [Fact]
++    public void First_complete_value_matches_hand_computed_example()
++    {
++        WilliamsPercentR willr = new(3);
++        willr.Update(Make.Bar(high: 10m, low: 8m, close: 9m));
++        Assert.False(willr.IsInitialized);
++        willr.Update(Make.Bar(high: 12m, low: 9m, close: 10m));
++        Assert.False(willr.IsInitialized);
++        willr.Update(Make.Bar(high: 11m, low: 8m, close: 9m));
++        Assert.True(willr.IsInitialized);
++        Check.Close(-75m, willr.Value); // HH=12, LL=8, close=9
++    }
++
++    [Fact]
++    public void Close_at_highest_high_gives_zero_and_at_lowest_low_gives_minus_100()
++    {
++        WilliamsPercentR willr = new(2);
++        willr.Update(Make.Bar(high: 10m, low: 5m, close: 7m));
++        willr.Update(Make.Bar(high: 12m, low: 6m, close: 12m));
++        Assert.Equal(0m, willr.Value);
++        willr.Update(Make.Bar(high: 11m, low: 4m, close: 4m));
++        Assert.Equal(-100m, willr.Value);
++    }
++
++    [Fact]
++    public void Flat_window_gives_minus_50()
++    {
++        WilliamsPercentR willr = new(3);
++        for (int i = 0; i < 3; i++)
++        {
++            willr.Update(Make.Bar(high: 100m, low: 100m, close: 100m));
++        }
++        Assert.Equal(-50m, willr.Value);
++        Assert.True(willr.IsInitialized);
++    }
++
++    [Fact]
++    public void Rolling_window_drops_old_extremes_and_reset_clears_state()
++    {
++        WilliamsPercentR willr = new(2);
++        willr.Update(Make.Bar(high: 100m, low: 0m, close: 50m));
++        willr.Update(Make.Bar(high: 10m, low: 0m, close: 10m));
++        willr.Update(Make.Bar(high: 10m, low: 0m, close: 5m));
++        Check.Close(-50m, willr.Value);
++        willr.Reset();
++        Assert.False(willr.HasInputs);
++        Assert.False(willr.IsInitialized);
++        Assert.Equal(0m, willr.Value);
++    }
++
++    [Theory]
++    [InlineData(0)]
++    [InlineData(-1)]
++    public void Period_below_one_is_rejected(int period) =>
++        Assert.Throws<ArgumentOutOfRangeException>(() => new WilliamsPercentR(period));
++
++    [Fact]
++    public void Factory_creates_willr_with_default_and_custom_period()
++    {
++        BuiltinIndicatorFactory factory = new();
++        Assert.Contains("WILLR", factory.Names);
++        WilliamsPercentR custom = Assert.IsType<WilliamsPercentR>(
++            factory.Create("WILLR", new Dictionary<string, string> { ["period"] = "3" }));
++        Assert.Equal(3, custom.Period);
++        WilliamsPercentR fallback = Assert.IsType<WilliamsPercentR>(
++            factory.Create("willr", new Dictionary<string, string>()));
++        Assert.Equal(WilliamsPercentR.DefaultPeriod, fallback.Period);
++    }
++}
