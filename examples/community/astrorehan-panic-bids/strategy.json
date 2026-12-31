@@ -1,0 +1,1660 @@
+{
+  "schemaVersion": "2.0",
+  "id": "astrorehan-panic-bids",
+  "name": "Panic Bids",
+  "description": "Rests one limit buy far below each of ten spot markets, moves it every four hours, and sells one candle after a fill. It is paid for buying from forced sellers and is in cash almost all of the time.",
+  "metadata": {
+    "tags": [
+      "liquidity-provision",
+      "limit-orders",
+      "mean-reversion",
+      "multi-asset",
+      "spot"
+    ],
+    "createdWith": "hand-written",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "volatile"
+  },
+  "instruments": [
+    {
+      "ref": "btc",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    },
+    {
+      "ref": "eth",
+      "marketKey": "bx-market:v2/BINANCE/ETHUSDT"
+    },
+    {
+      "ref": "bnb",
+      "marketKey": "bx-market:v2/BINANCE/BNBUSDT"
+    },
+    {
+      "ref": "bch",
+      "marketKey": "bx-market:v2/BINANCE/BCHUSDT"
+    },
+    {
+      "ref": "link",
+      "marketKey": "bx-market:v2/BINANCE/LINKUSDT"
+    },
+    {
+      "ref": "xrp",
+      "marketKey": "bx-market:v2/BINANCE/XRPUSDT"
+    },
+    {
+      "ref": "eos",
+      "marketKey": "bx-market:v2/BINANCE/EOSUSDT"
+    },
+    {
+      "ref": "ada",
+      "marketKey": "bx-market:v2/BINANCE/ADAUSDT"
+    },
+    {
+      "ref": "ltc",
+      "marketKey": "bx-market:v2/BINANCE/LTCUSDT"
+    },
+    {
+      "ref": "etc",
+      "marketKey": "bx-market:v2/BINANCE/ETCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "btc4h",
+      "instrument": "btc",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "eth4h",
+      "instrument": "eth",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "bnb4h",
+      "instrument": "bnb",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "bch4h",
+      "instrument": "bch",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "link4h",
+      "instrument": "link",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "xrp4h",
+      "instrument": "xrp",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "eos4h",
+      "instrument": "eos",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "ada4h",
+      "instrument": "ada",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "ltc4h",
+      "instrument": "ltc",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "etc4h",
+      "instrument": "etc",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "distance",
+      "type": "decimal",
+      "label": "Bid distance below the close (x ATR)",
+      "value": "3",
+      "min": "1",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "atrCandles",
+      "type": "int",
+      "label": "ATR length (four-hour candles)",
+      "value": "180",
+      "min": "20",
+      "max": "720",
+      "step": "10"
+    },
+    {
+      "name": "holdCandles",
+      "type": "int",
+      "label": "Candles to hold after the one that filled",
+      "value": "1",
+      "min": "0",
+      "max": "12",
+      "step": "1"
+    },
+    {
+      "name": "slot",
+      "type": "decimal",
+      "label": "USDT per bid",
+      "value": "900",
+      "min": "10",
+      "max": "1000000",
+      "step": "10"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "oddCandles",
+      "type": "flow.timer",
+      "params": {
+        "everyBars": 2,
+        "fireImmediately": true
+      }
+    },
+    {
+      "id": "evenCandles",
+      "type": "flow.timer",
+      "params": {
+        "everyBars": 2
+      }
+    },
+    {
+      "id": "btcCandles",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "btc4h"
+      }
+    },
+    {
+      "id": "btcAtr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrCandles"
+        }
+      }
+    },
+    {
+      "id": "btcHeld",
+      "type": "data.position",
+      "params": {}
+    },
+    {
+      "id": "btcDue",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "holdCandles"
+        }
+      }
+    },
+    {
+      "id": "btcSell",
+      "type": "act.order",
+      "params": {
+        "side": "sell",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "fixed",
+          "value": "1"
+        },
+        "offset": {
+          "unit": "percent",
+          "value": "-1"
+        },
+        "tif": "ioc",
+        "onlyWhenFlat": false,
+        "tag": "exit"
+      }
+    },
+    {
+      "id": "btcBidOdd",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    },
+    {
+      "id": "btcBidEven",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    },
+    {
+      "id": "ethCandles",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "eth4h"
+      }
+    },
+    {
+      "id": "ethAtr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrCandles"
+        }
+      }
+    },
+    {
+      "id": "ethHeld",
+      "type": "data.position",
+      "params": {}
+    },
+    {
+      "id": "ethDue",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "holdCandles"
+        }
+      }
+    },
+    {
+      "id": "ethSell",
+      "type": "act.order",
+      "params": {
+        "side": "sell",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "fixed",
+          "value": "1"
+        },
+        "offset": {
+          "unit": "percent",
+          "value": "-1"
+        },
+        "tif": "ioc",
+        "onlyWhenFlat": false,
+        "tag": "exit"
+      }
+    },
+    {
+      "id": "ethBidOdd",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    },
+    {
+      "id": "ethBidEven",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    },
+    {
+      "id": "bnbCandles",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "bnb4h"
+      }
+    },
+    {
+      "id": "bnbAtr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrCandles"
+        }
+      }
+    },
+    {
+      "id": "bnbHeld",
+      "type": "data.position",
+      "params": {}
+    },
+    {
+      "id": "bnbDue",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "holdCandles"
+        }
+      }
+    },
+    {
+      "id": "bnbSell",
+      "type": "act.order",
+      "params": {
+        "side": "sell",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "fixed",
+          "value": "1"
+        },
+        "offset": {
+          "unit": "percent",
+          "value": "-1"
+        },
+        "tif": "ioc",
+        "onlyWhenFlat": false,
+        "tag": "exit"
+      }
+    },
+    {
+      "id": "bnbBidOdd",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    },
+    {
+      "id": "bnbBidEven",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    },
+    {
+      "id": "bchCandles",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "bch4h"
+      }
+    },
+    {
+      "id": "bchAtr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrCandles"
+        }
+      }
+    },
+    {
+      "id": "bchHeld",
+      "type": "data.position",
+      "params": {}
+    },
+    {
+      "id": "bchDue",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "holdCandles"
+        }
+      }
+    },
+    {
+      "id": "bchSell",
+      "type": "act.order",
+      "params": {
+        "side": "sell",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "fixed",
+          "value": "1"
+        },
+        "offset": {
+          "unit": "percent",
+          "value": "-1"
+        },
+        "tif": "ioc",
+        "onlyWhenFlat": false,
+        "tag": "exit"
+      }
+    },
+    {
+      "id": "bchBidOdd",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    },
+    {
+      "id": "bchBidEven",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    },
+    {
+      "id": "linkCandles",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "link4h"
+      }
+    },
+    {
+      "id": "linkAtr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrCandles"
+        }
+      }
+    },
+    {
+      "id": "linkHeld",
+      "type": "data.position",
+      "params": {}
+    },
+    {
+      "id": "linkDue",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "holdCandles"
+        }
+      }
+    },
+    {
+      "id": "linkSell",
+      "type": "act.order",
+      "params": {
+        "side": "sell",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "fixed",
+          "value": "1"
+        },
+        "offset": {
+          "unit": "percent",
+          "value": "-1"
+        },
+        "tif": "ioc",
+        "onlyWhenFlat": false,
+        "tag": "exit"
+      }
+    },
+    {
+      "id": "linkBidOdd",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    },
+    {
+      "id": "linkBidEven",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    },
+    {
+      "id": "xrpCandles",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "xrp4h"
+      }
+    },
+    {
+      "id": "xrpAtr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrCandles"
+        }
+      }
+    },
+    {
+      "id": "xrpHeld",
+      "type": "data.position",
+      "params": {}
+    },
+    {
+      "id": "xrpDue",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "holdCandles"
+        }
+      }
+    },
+    {
+      "id": "xrpSell",
+      "type": "act.order",
+      "params": {
+        "side": "sell",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "fixed",
+          "value": "1"
+        },
+        "offset": {
+          "unit": "percent",
+          "value": "-1"
+        },
+        "tif": "ioc",
+        "onlyWhenFlat": false,
+        "tag": "exit"
+      }
+    },
+    {
+      "id": "xrpBidOdd",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    },
+    {
+      "id": "xrpBidEven",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    },
+    {
+      "id": "eosCandles",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "eos4h"
+      }
+    },
+    {
+      "id": "eosAtr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrCandles"
+        }
+      }
+    },
+    {
+      "id": "eosHeld",
+      "type": "data.position",
+      "params": {}
+    },
+    {
+      "id": "eosDue",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "holdCandles"
+        }
+      }
+    },
+    {
+      "id": "eosSell",
+      "type": "act.order",
+      "params": {
+        "side": "sell",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "fixed",
+          "value": "1"
+        },
+        "offset": {
+          "unit": "percent",
+          "value": "-1"
+        },
+        "tif": "ioc",
+        "onlyWhenFlat": false,
+        "tag": "exit"
+      }
+    },
+    {
+      "id": "eosBidOdd",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    },
+    {
+      "id": "eosBidEven",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    },
+    {
+      "id": "adaCandles",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "ada4h"
+      }
+    },
+    {
+      "id": "adaAtr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrCandles"
+        }
+      }
+    },
+    {
+      "id": "adaHeld",
+      "type": "data.position",
+      "params": {}
+    },
+    {
+      "id": "adaDue",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "holdCandles"
+        }
+      }
+    },
+    {
+      "id": "adaSell",
+      "type": "act.order",
+      "params": {
+        "side": "sell",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "fixed",
+          "value": "1"
+        },
+        "offset": {
+          "unit": "percent",
+          "value": "-1"
+        },
+        "tif": "ioc",
+        "onlyWhenFlat": false,
+        "tag": "exit"
+      }
+    },
+    {
+      "id": "adaBidOdd",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    },
+    {
+      "id": "adaBidEven",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    },
+    {
+      "id": "ltcCandles",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "ltc4h"
+      }
+    },
+    {
+      "id": "ltcAtr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrCandles"
+        }
+      }
+    },
+    {
+      "id": "ltcHeld",
+      "type": "data.position",
+      "params": {}
+    },
+    {
+      "id": "ltcDue",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "holdCandles"
+        }
+      }
+    },
+    {
+      "id": "ltcSell",
+      "type": "act.order",
+      "params": {
+        "side": "sell",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "fixed",
+          "value": "1"
+        },
+        "offset": {
+          "unit": "percent",
+          "value": "-1"
+        },
+        "tif": "ioc",
+        "onlyWhenFlat": false,
+        "tag": "exit"
+      }
+    },
+    {
+      "id": "ltcBidOdd",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    },
+    {
+      "id": "ltcBidEven",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    },
+    {
+      "id": "etcCandles",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "etc4h"
+      }
+    },
+    {
+      "id": "etcAtr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrCandles"
+        }
+      }
+    },
+    {
+      "id": "etcHeld",
+      "type": "data.position",
+      "params": {}
+    },
+    {
+      "id": "etcDue",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "holdCandles"
+        }
+      }
+    },
+    {
+      "id": "etcSell",
+      "type": "act.order",
+      "params": {
+        "side": "sell",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "fixed",
+          "value": "1"
+        },
+        "offset": {
+          "unit": "percent",
+          "value": "-1"
+        },
+        "tif": "ioc",
+        "onlyWhenFlat": false,
+        "tag": "exit"
+      }
+    },
+    {
+      "id": "etcBidOdd",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    },
+    {
+      "id": "etcBidEven",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "slot"
+          }
+        },
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "distance"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "panic-bid"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "btcCandles:bars",
+      "to": "btcAtr:bars"
+    },
+    {
+      "from": "btcHeld:barsHeld",
+      "to": "btcDue:a"
+    },
+    {
+      "from": "btcDue:out",
+      "to": "btcSell:trigger"
+    },
+    {
+      "from": "btcCandles:close",
+      "to": "btcSell:price"
+    },
+    {
+      "from": "btcHeld:quantity",
+      "to": "btcSell:quantity"
+    },
+    {
+      "from": "btcCandles:close",
+      "to": "btcHeld:stop"
+    },
+    {
+      "from": "btcCandles:close",
+      "to": "btcBidOdd:price"
+    },
+    {
+      "from": "btcAtr:value",
+      "to": "btcBidOdd:atr"
+    },
+    {
+      "from": "oddCandles:tick",
+      "to": "btcBidOdd:trigger"
+    },
+    {
+      "from": "btcCandles:close",
+      "to": "btcBidEven:price"
+    },
+    {
+      "from": "btcAtr:value",
+      "to": "btcBidEven:atr"
+    },
+    {
+      "from": "evenCandles:tick",
+      "to": "btcBidEven:trigger"
+    },
+    {
+      "from": "ethCandles:bars",
+      "to": "ethAtr:bars"
+    },
+    {
+      "from": "ethHeld:barsHeld",
+      "to": "ethDue:a"
+    },
+    {
+      "from": "ethDue:out",
+      "to": "ethSell:trigger"
+    },
+    {
+      "from": "ethCandles:close",
+      "to": "ethSell:price"
+    },
+    {
+      "from": "ethHeld:quantity",
+      "to": "ethSell:quantity"
+    },
+    {
+      "from": "ethCandles:close",
+      "to": "ethHeld:stop"
+    },
+    {
+      "from": "ethCandles:close",
+      "to": "ethBidOdd:price"
+    },
+    {
+      "from": "ethAtr:value",
+      "to": "ethBidOdd:atr"
+    },
+    {
+      "from": "oddCandles:tick",
+      "to": "ethBidOdd:trigger"
+    },
+    {
+      "from": "ethCandles:close",
+      "to": "ethBidEven:price"
+    },
+    {
+      "from": "ethAtr:value",
+      "to": "ethBidEven:atr"
+    },
+    {
+      "from": "evenCandles:tick",
+      "to": "ethBidEven:trigger"
+    },
+    {
+      "from": "bnbCandles:bars",
+      "to": "bnbAtr:bars"
+    },
+    {
+      "from": "bnbHeld:barsHeld",
+      "to": "bnbDue:a"
+    },
+    {
+      "from": "bnbDue:out",
+      "to": "bnbSell:trigger"
+    },
+    {
+      "from": "bnbCandles:close",
+      "to": "bnbSell:price"
+    },
+    {
+      "from": "bnbHeld:quantity",
+      "to": "bnbSell:quantity"
+    },
+    {
+      "from": "bnbCandles:close",
+      "to": "bnbHeld:stop"
+    },
+    {
+      "from": "bnbCandles:close",
+      "to": "bnbBidOdd:price"
+    },
+    {
+      "from": "bnbAtr:value",
+      "to": "bnbBidOdd:atr"
+    },
+    {
+      "from": "oddCandles:tick",
+      "to": "bnbBidOdd:trigger"
+    },
+    {
+      "from": "bnbCandles:close",
+      "to": "bnbBidEven:price"
+    },
+    {
+      "from": "bnbAtr:value",
+      "to": "bnbBidEven:atr"
+    },
+    {
+      "from": "evenCandles:tick",
+      "to": "bnbBidEven:trigger"
+    },
+    {
+      "from": "bchCandles:bars",
+      "to": "bchAtr:bars"
+    },
+    {
+      "from": "bchHeld:barsHeld",
+      "to": "bchDue:a"
+    },
+    {
+      "from": "bchDue:out",
+      "to": "bchSell:trigger"
+    },
+    {
+      "from": "bchCandles:close",
+      "to": "bchSell:price"
+    },
+    {
+      "from": "bchHeld:quantity",
+      "to": "bchSell:quantity"
+    },
+    {
+      "from": "bchCandles:close",
+      "to": "bchHeld:stop"
+    },
+    {
+      "from": "bchCandles:close",
+      "to": "bchBidOdd:price"
+    },
+    {
+      "from": "bchAtr:value",
+      "to": "bchBidOdd:atr"
+    },
+    {
+      "from": "oddCandles:tick",
+      "to": "bchBidOdd:trigger"
+    },
+    {
+      "from": "bchCandles:close",
+      "to": "bchBidEven:price"
+    },
+    {
+      "from": "bchAtr:value",
+      "to": "bchBidEven:atr"
+    },
+    {
+      "from": "evenCandles:tick",
+      "to": "bchBidEven:trigger"
+    },
+    {
+      "from": "linkCandles:bars",
+      "to": "linkAtr:bars"
+    },
+    {
+      "from": "linkHeld:barsHeld",
+      "to": "linkDue:a"
+    },
+    {
+      "from": "linkDue:out",
+      "to": "linkSell:trigger"
+    },
+    {
+      "from": "linkCandles:close",
+      "to": "linkSell:price"
+    },
+    {
+      "from": "linkHeld:quantity",
+      "to": "linkSell:quantity"
+    },
+    {
+      "from": "linkCandles:close",
+      "to": "linkHeld:stop"
+    },
+    {
+      "from": "linkCandles:close",
+      "to": "linkBidOdd:price"
+    },
+    {
+      "from": "linkAtr:value",
+      "to": "linkBidOdd:atr"
+    },
+    {
+      "from": "oddCandles:tick",
+      "to": "linkBidOdd:trigger"
+    },
+    {
+      "from": "linkCandles:close",
+      "to": "linkBidEven:price"
+    },
+    {
+      "from": "linkAtr:value",
+      "to": "linkBidEven:atr"
+    },
+    {
+      "from": "evenCandles:tick",
+      "to": "linkBidEven:trigger"
+    },
+    {
+      "from": "xrpCandles:bars",
+      "to": "xrpAtr:bars"
+    },
+    {
+      "from": "xrpHeld:barsHeld",
+      "to": "xrpDue:a"
+    },
+    {
+      "from": "xrpDue:out",
+      "to": "xrpSell:trigger"
+    },
+    {
+      "from": "xrpCandles:close",
+      "to": "xrpSell:price"
+    },
+    {
+      "from": "xrpHeld:quantity",
+      "to": "xrpSell:quantity"
+    },
+    {
+      "from": "xrpCandles:close",
+      "to": "xrpHeld:stop"
+    },
+    {
+      "from": "xrpCandles:close",
+      "to": "xrpBidOdd:price"
+    },
+    {
+      "from": "xrpAtr:value",
+      "to": "xrpBidOdd:atr"
+    },
+    {
+      "from": "oddCandles:tick",
+      "to": "xrpBidOdd:trigger"
+    },
+    {
+      "from": "xrpCandles:close",
+      "to": "xrpBidEven:price"
+    },
+    {
+      "from": "xrpAtr:value",
+      "to": "xrpBidEven:atr"
+    },
+    {
+      "from": "evenCandles:tick",
+      "to": "xrpBidEven:trigger"
+    },
+    {
+      "from": "eosCandles:bars",
+      "to": "eosAtr:bars"
+    },
+    {
+      "from": "eosHeld:barsHeld",
+      "to": "eosDue:a"
+    },
+    {
+      "from": "eosDue:out",
+      "to": "eosSell:trigger"
+    },
+    {
+      "from": "eosCandles:close",
+      "to": "eosSell:price"
+    },
+    {
+      "from": "eosHeld:quantity",
+      "to": "eosSell:quantity"
+    },
+    {
+      "from": "eosCandles:close",
+      "to": "eosHeld:stop"
+    },
+    {
+      "from": "eosCandles:close",
+      "to": "eosBidOdd:price"
+    },
+    {
+      "from": "eosAtr:value",
+      "to": "eosBidOdd:atr"
+    },
+    {
+      "from": "oddCandles:tick",
+      "to": "eosBidOdd:trigger"
+    },
+    {
+      "from": "eosCandles:close",
+      "to": "eosBidEven:price"
+    },
+    {
+      "from": "eosAtr:value",
+      "to": "eosBidEven:atr"
+    },
+    {
+      "from": "evenCandles:tick",
+      "to": "eosBidEven:trigger"
+    },
+    {
+      "from": "adaCandles:bars",
+      "to": "adaAtr:bars"
+    },
+    {
+      "from": "adaHeld:barsHeld",
+      "to": "adaDue:a"
+    },
+    {
+      "from": "adaDue:out",
+      "to": "adaSell:trigger"
+    },
+    {
+      "from": "adaCandles:close",
+      "to": "adaSell:price"
+    },
+    {
+      "from": "adaHeld:quantity",
+      "to": "adaSell:quantity"
+    },
+    {
+      "from": "adaCandles:close",
+      "to": "adaHeld:stop"
+    },
+    {
+      "from": "adaCandles:close",
+      "to": "adaBidOdd:price"
+    },
+    {
+      "from": "adaAtr:value",
+      "to": "adaBidOdd:atr"
+    },
+    {
+      "from": "oddCandles:tick",
+      "to": "adaBidOdd:trigger"
+    },
+    {
+      "from": "adaCandles:close",
+      "to": "adaBidEven:price"
+    },
+    {
+      "from": "adaAtr:value",
+      "to": "adaBidEven:atr"
+    },
+    {
+      "from": "evenCandles:tick",
+      "to": "adaBidEven:trigger"
+    },
+    {
+      "from": "ltcCandles:bars",
+      "to": "ltcAtr:bars"
+    },
+    {
+      "from": "ltcHeld:barsHeld",
+      "to": "ltcDue:a"
+    },
+    {
+      "from": "ltcDue:out",
+      "to": "ltcSell:trigger"
+    },
+    {
+      "from": "ltcCandles:close",
+      "to": "ltcSell:price"
+    },
+    {
+      "from": "ltcHeld:quantity",
+      "to": "ltcSell:quantity"
+    },
+    {
+      "from": "ltcCandles:close",
+      "to": "ltcHeld:stop"
+    },
+    {
+      "from": "ltcCandles:close",
+      "to": "ltcBidOdd:price"
+    },
+    {
+      "from": "ltcAtr:value",
+      "to": "ltcBidOdd:atr"
+    },
+    {
+      "from": "oddCandles:tick",
+      "to": "ltcBidOdd:trigger"
+    },
+    {
+      "from": "ltcCandles:close",
+      "to": "ltcBidEven:price"
+    },
+    {
+      "from": "ltcAtr:value",
+      "to": "ltcBidEven:atr"
+    },
+    {
+      "from": "evenCandles:tick",
+      "to": "ltcBidEven:trigger"
+    },
+    {
+      "from": "etcCandles:bars",
+      "to": "etcAtr:bars"
+    },
+    {
+      "from": "etcHeld:barsHeld",
+      "to": "etcDue:a"
+    },
+    {
+      "from": "etcDue:out",
+      "to": "etcSell:trigger"
+    },
+    {
+      "from": "etcCandles:close",
+      "to": "etcSell:price"
+    },
+    {
+      "from": "etcHeld:quantity",
+      "to": "etcSell:quantity"
+    },
+    {
+      "from": "etcCandles:close",
+      "to": "etcHeld:stop"
+    },
+    {
+      "from": "etcCandles:close",
+      "to": "etcBidOdd:price"
+    },
+    {
+      "from": "etcAtr:value",
+      "to": "etcBidOdd:atr"
+    },
+    {
+      "from": "oddCandles:tick",
+      "to": "etcBidOdd:trigger"
+    },
+    {
+      "from": "etcCandles:close",
+      "to": "etcBidEven:price"
+    },
+    {
+      "from": "etcAtr:value",
+      "to": "etcBidEven:atr"
+    },
+    {
+      "from": "evenCandles:tick",
+      "to": "etcBidEven:trigger"
+    }
+  ]
+}

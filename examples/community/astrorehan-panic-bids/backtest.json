@@ -1,0 +1,83 @@
+{
+  "engine": {
+    "runId": "panic-bids",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BCHUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/EOSUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ADAUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETCUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Panic Bids",
+      "payload": {
+        "documentPath": "examples/community/astrorehan-panic-bids/strategy.json",
+        "strategyId": "PANIC-001"
+      }
+    }
+  ],
+  "closePositionsAtEnd": true,
+  "outputDirectory": "./artifacts/reports"
+}
