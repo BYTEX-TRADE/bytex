@@ -874,7 +874,9 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             throw new HyperliquidApiException(refusal, 200);
         }
 
-        bool acknowledged = false;
+        // A single amendment is not answered per action: the bare default response is its whole acknowledgement. A
+        // placement or a cancellation answers one status per order, so it proves nothing about those.
+        bool acknowledged = requireAcknowledgement && response.Str("type") == "default";
         VenueOrderId? venueId = null;
         if (response.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
             && data.TryGetProperty("statuses", out var statuses) && statuses.ValueKind == JsonValueKind.Array)
