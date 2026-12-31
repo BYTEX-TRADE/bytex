@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rebuild every trade from the candle files without the Engine, compare it with the Engine's report, print the README.
 
-audit.py            compare fills and final balance, print the tables, check result.json
+audit.py            check the ten documents, compare fills, fees and final balance, print the tables, check result.json
 audit.py --stress   the variations in the README (needs no Engine run)
 audit.py --more     the same rules on the next twenty coins, on December 2026 and on LUNA (downloads about 1,900 small files)
 audit.py --minutes  what each exit would have cost on real one-minute candles (downloads about 1,100 small files)
@@ -25,13 +25,14 @@ from prepare_data import COINS, candles, fetch, months
 
 getcontext().prec = 28
 HERE = Path(__file__).resolve().parent
-CAPITAL, SLOT = Decimal(10_000), Decimal(900)
+CAPITAL, SLOT = Decimal(10_000), Decimal(800)
 MAKER, TAKER = Decimal("0.001"), Decimal("0.0015")
 SPLIT = "2025-01-01"  # the rules were fixed on data before this day
 # Places 11 to 30 by the same May 2020 volume, stablecoins left out.
 NEXT = "XTZ TRX MATIC TFUEL XLM VET THETA OMG NEO ZEC ONT DASH ZRX XMR ZIL BAT IOST QTUM ATOM ALGO".split()
 Candle = namedtuple("Candle", "time open high low close")
 Trade = namedtuple("Trade", "coin entered left size bought sold fees profit")
+UNSEEN = {"TFUEL", "THETA", "OMG", "ZRX", "IOST"}
 
 
 def stamp(text):
@@ -79,11 +80,12 @@ def replay(coin, candles, distance="3", length=180, hold=1, maker=MAKER, taker=T
             i += 1
             continue
         bought = candle.close if at_close else min(bid, candle.open)
+        entry_fee = max(maker, taker) if at_close else maker
         out = min(i + hold + late, len(candles) - 1)
         sold = candles[out].close
         if market_exit:  # the Engine's rule for a market order sent at a candle's close
             sold = (sold - (sold - candles[out].low) / 2).quantize(tick, ROUND_HALF_EVEN)
-        fees = size * (bought * maker + sold * taker)
+        fees = size * (bought * entry_fee + sold * taker)
         trades.append(Trade(coin, i, out, size, bought, sold, fees, size * (sold - bought) - fees))
         i = out + 1
     return trades
@@ -160,18 +162,29 @@ def head(report):
     return json.loads(text[: text.index('"orders":')].rstrip().rstrip(",") + "}")
 
 
+def documents():
+    """The ten strategy documents may differ in the name of the market only."""
+    base = (HERE / "strategy.json").read_text()
+    swap = lambda coin: base.replace("BTC", coin).replace("-btc", f"-{coin.lower()}")
+    same = all((HERE / f"coins/{coin}.json").read_text() == swap(coin) for coin in COINS if coin != "BTC")
+    print("The ten documents " + ("differ in the market's name only" if same else "ARE NOT the same rules"))
+    return same
+
+
 def compare(book, trades, report):
+    fee = lambda value: value.quantize(Decimal("1e-8"), ROUND_HALF_EVEN)
     mine = []
     for t in trades:
-        mine.append((book[t.coin][t.entered].time, t.coin, "Buy", t.size, t.bought))
-        mine.append((book[t.coin][t.left].time, t.coin, "Sell", t.size, t.sold))
+        mine.append((book[t.coin][t.entered].time, t.coin, "Buy", t.size, t.bought, fee(t.size * t.bought * MAKER)))
+        mine.append((book[t.coin][t.left].time, t.coin, "Sell", t.size, t.sold, fee(t.size * t.sold * TAKER)))
     theirs = []
     with open(report / "fills.csv", newline="") as file:
         for r in csv.DictReader(file):
             time = stamp(r["EventTime"][:19])
-            theirs.append((time, r["MarketKey"].split("/")[-1][:-4], r["Side"], Decimal(r["LastQty"]), Decimal(r["LastPx"])))
+            theirs.append((time, r["MarketKey"].split("/")[-1][:-4], r["Side"], Decimal(r["LastQty"]),
+                           Decimal(r["LastPx"]), Decimal(r["Commission"].split()[0])))
     same = len(set(mine) & set(theirs))
-    print(f"Engine fills {len(theirs)}, rebuilt {len(mine)}, identical in time, coin, side, size and price: {same}")
+    print(f"Engine fills {len(theirs)}, rebuilt {len(mine)}, identical in time, coin, side, size, price and fee: {same}")
     end = Decimal(str(head(report)["currencies"][0]["endingBalance"]))
     ours = CAPITAL + sum(t.profit for t in trades)
     print(f"Final USDT: Engine {end:.4f}, rebuilt {ours:.4f}")
@@ -215,6 +228,9 @@ def tables(book, trades):
           f"{float(equity[-1][1] - CAPITAL - sum(days[d] for d in ranked[-10:])) / 100:+.1f}%")  # fmt: skip
     recent = [d for d in ranked if d >= SPLIT]
     print(f"Since 2025 without its best day {recent[-1]}: {float(sum(days[d] for d in recent[:-1])) / 100:+.1f}%")
+    recent = measure(equity, between(book, trades, split, None), split)
+    years = (equity[-1][0] - split) / 86_400_000 / 365
+    print(f"t-statistic of the daily results since 2025: {recent['sharpe'] * years**0.5:.1f}")
     held = {}
     for t in trades:
         for k in range(t.entered, t.left + 1):
@@ -248,7 +264,7 @@ def stress(book):
         cases += [(f"Without {late}, the best coin since 2025", dict(coins=[c for c in COINS if c != late]))]
     cases += [(f"Distance {d} ATR", dict(distance=d)) for d in ("2.4", "2.7", "3.3", "3.6")]
     cases += [(f"ATR over {n} candles", dict(length=n)) for n in (90, 144, 216, 360)]
-    cases += [("Sold at the close of the candle that filled", dict(hold=0))]
+    cases += [("Sold at the close of the candle that filled (only here, not in the document)", dict(hold=0))]
     cases += [("Control: buy at that candle's close instead", dict(at_close=True))]
     for name, rules in cases:
         trades = run(book, **rules)
@@ -273,10 +289,13 @@ def more(book):
     wide = {**book, **download(NEXT, list(months()))}
     trades = run(wide, coins=NEXT, slot=SLOT / 2)
     equity = curve(wide, trades)
-    print(f"| The next twenty coins, 450 USDT a bid | {head}")
+    print(f"| The next twenty coins, 400 USDT a bid | {head}")
     period("June 2020 to November 2026", wide, trades, equity)
     period("June 2020 to 2024", wide, trades, equity, None, split)
     period("2025 to November 2026", wide, trades, equity, split)
+    new = [t for t in trades if t.coin in UNSEEN]
+    period("Only the five never looked at before", wide, new, curve(wide, new))
+    period("The same five, 2025 to November 2026", wide, new, curve(wide, new), split)
     profit = {c: sum(t.profit for t in trades if t.coin == c) for c in NEXT}
     print(f"\n{sum(p > 0 for p in profit.values())} of 20 coins made money: "
           + ", ".join(f"{c} {p:+.0f}" for c, p in sorted(profit.items(), key=lambda x: -x[1])))  # fmt: skip
@@ -290,7 +309,7 @@ def more(book):
     luna = {**book, **download(["LUNA"], [m for m in months() if m <= "2022-05"])}
     trades = replay("LUNA", luna["LUNA"])
     crash = between(luna, trades, stamp("2022-05-07"), None)
-    print(f"\nLUNA, 900 USDT a bid: {sum(t.profit for t in trades):+.0f} USDT in {len(trades)} trades up to May 2022, of which "
+    print(f"\nLUNA, 800 USDT a bid: {sum(t.profit for t in trades):+.0f} USDT in {len(trades)} trades up to May 2022, of which "
           f"{sum(t.profit for t in crash):+.0f} in {len(crash)} trades from 7 May 2022. Worst trade "
           f"{min(t.profit for t in trades):+.0f}")  # fmt: skip
 
@@ -321,7 +340,8 @@ def minutes(book):
         files = dict(zip(jobs, pool.map(minute_file, jobs)))
     first = [files[t.coin, day(leave(t) + 1)].get(leave(t)) for t in trades]
     known = [(t, m) for t, m in zip(trades, first) if m]
-    print(f"{len(known)} of {len(trades)} exits have a traded minute right after them\n")
+    print(f"{len(known)} of {len(trades)} exits have a traded minute right after them. "
+          f"In {sum(m[1] < t.sold * Decimal('0.99') for t, m in known)} of them that minute ended more than 1% below the close\n")
     print("| Sold at | Mean against the close | Since June 2020 | Sharpe | Since 2025 | Sharpe |\n|---|---:|---:|---:|---:|---:|")
     prices = {
         "The candle's close, 0.15% (as submitted)": None,
@@ -361,7 +381,7 @@ def main():
     if args.minutes:
         return minutes(book)
     trades = run(book)
-    good = compare(book, trades, args.report)
+    good = documents() & compare(book, trades, args.report)
     result, path = compact(args.report), HERE / "result.json"
     if args.write_result:
         path.write_bytes((json.dumps(result, indent=2) + "\n").encode())
