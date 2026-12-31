@@ -266,19 +266,30 @@ public sealed class Portfolio : Component, IPortfolio
 
     public Money? RealizedPnl(MarketKey marketKey)
     {
-        IReadOnlyList<Position> positions = _cache.Positions(marketKey: marketKey);
         Instrument? instrument = _cache.Instrument(marketKey);
         if (instrument is null)
         {
             return null;
         }
 
+        // Currency equality compares codes only. A replacement definition may change precision.
+        Cache.RealizedPnlState? state = _writableCache?.RealizedPnlFor(marketKey);
+        if (state?.Saved is { } saved && ReferenceEquals(saved.Settlement, instrument.SettlementCurrency))
+        {
+            return saved.Total;
+        }
+
+        // Preserve the original summation order and rounding, also for third-party caches.
         Money total = Money.Zero(instrument.SettlementCurrency);
-        foreach (Position position in positions)
+        foreach (Position position in _cache.Positions(marketKey: marketKey))
         {
             total += position.RealizedPnl;
         }
 
+        if (state is not null)
+        {
+            state.Saved = (instrument.SettlementCurrency, total);
+        }
         return total;
     }
 

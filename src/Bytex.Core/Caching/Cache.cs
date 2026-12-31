@@ -163,6 +163,7 @@ public sealed class Cache : ICache
     private readonly Dictionary<VenueOrderId, ClientOrderId> _venueOrderIndex = new();
     private readonly Dictionary<OrderListId, OrderList> _orderLists = new();
     private readonly Dictionary<PositionId, Position> _positions = new();
+    private readonly Dictionary<MarketKey, RealizedPnlState> _realizedPnl = new();
     private readonly Dictionary<AccountId, Account> _accounts = new();
     private readonly Dictionary<Venue, AccountId> _venueAccounts = new();
 
@@ -283,6 +284,11 @@ public sealed class Cache : ICache
         _orders.Clear();
         _venueOrderIndex.Clear();
         _orderLists.Clear();
+        foreach (Position position in _positions.Values)
+        {
+            position.RealizedPnlChanged -= _realizedPnl[position.MarketKey].Invalidate;
+        }
+        _realizedPnl.Clear();
         _positions.Clear();
         _accounts.Clear();
         _venueAccounts.Clear();
@@ -1176,6 +1182,16 @@ public sealed class Cache : ICache
 
     // ----- Positions -----
 
+    // A position holds only this market's invalidation callback, never the entire cache.
+    internal sealed class RealizedPnlState
+    {
+        internal (Currency Settlement, Money Total)? Saved { get; set; }
+
+        internal void Invalidate() => Saved = null;
+    }
+
+    internal RealizedPnlState? RealizedPnlFor(MarketKey marketKey) => _realizedPnl.GetValueOrDefault(marketKey);
+
     public void AddPosition(Position position)
     {
         ArgumentNullException.ThrowIfNull(position);
@@ -1190,6 +1206,21 @@ public sealed class Cache : ICache
 
     private void AddPositionInternal(Position position, bool persist)
     {
+        // Database reloads can replace an existing id, even with a position in another market.
+        if (_positions.TryGetValue(position.Id, out Position? prior))
+        {
+            RealizedPnlState old = _realizedPnl[prior.MarketKey];
+            prior.RealizedPnlChanged -= old.Invalidate;
+            old.Invalidate();
+        }
+
+        if (!_realizedPnl.TryGetValue(position.MarketKey, out RealizedPnlState? state))
+        {
+            state = new RealizedPnlState();
+            _realizedPnl.Add(position.MarketKey, state);
+        }
+        state.Invalidate();
+        position.RealizedPnlChanged += state.Invalidate;
         _positions[position.Id] = position;
         _positionStrategy[position.Id] = position.StrategyId;
         foreach (ClientOrderId orderId in position.ClientOrderIds)
