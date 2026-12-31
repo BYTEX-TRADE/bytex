@@ -578,6 +578,20 @@ public sealed partial class BybitExecutionClientTests
     }
 
     [Fact]
+    public async Task Unspecified_position_side_cannot_create_a_short()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        rig.Routes.On("GET", "/v5/position/list", BybitPayloads.Envelope("""
+            {"list":[{"symbol":"BTCUSDT","side":"","size":"0.4","avgPrice":"25000"},
+                     {"symbol":"BTCUSDT","side":"Sell","size":"0.2","avgPrice":"25100"}]}
+            """));
+
+        var positions = await rig.Client.GeneratePositionStatusReportsAsync(rig.Instrument.Id, null, null, default);
+
+        Assert.Equal(-0.2m, Assert.Single(positions).SignedQuantity);
+    }
+
+    [Fact]
     public async Task Spot_reports_no_positions_without_calling_the_venue()
     {
         await using BybitExecRig rig = new(BybitProductType.Spot);

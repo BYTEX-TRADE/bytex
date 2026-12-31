@@ -1033,6 +1033,21 @@ public sealed partial class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task Unspecified_position_side_cannot_create_a_short()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        rig.Routes.On("GET", "/derivatives/api/v3/openpositions", """
+            {"result":"success","openPositions":[
+                {"symbol":"PF_XBTUSD","size":0.4,"price":50000,"fillTime":"2023-10-01T10:01:02Z"},
+                {"symbol":"PF_XBTUSD","side":"short","size":0.2,"price":50100,"fillTime":"2023-10-01T10:01:03Z"}]}
+            """);
+
+        var positions = await rig.Client.GeneratePositionStatusReportsAsync(_perp, null, null, default);
+
+        Assert.Equal(-0.2m, Assert.Single(positions).SignedQuantity);
+    }
+
+    [Fact]
     public async Task This_family_holds_positions_and_reports_them()
     {
         await using FuturesRig rig = await new FuturesRig().ConnectAsync();

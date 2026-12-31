@@ -910,9 +910,11 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                     if (target.HasValue && id != target.Value) { continue; }
                     if (Find(id) is not { } instrument) { continue; }
 
+                    string direction = p.Str("side");
+                    if (size != 0m && direction is not ("Buy" or "Sell")) { continue; }
                     reported.Add(id);
                     PositionSide side = size == 0m ? PositionSide.Flat :
-                        p.Str("side") == "Buy" ? PositionSide.Long : PositionSide.Short;
+                        direction == "Buy" ? PositionSide.Long : PositionSide.Short;
                     reports.Add(new PositionStatusReport(AccountId, id, side, instrument.MakeQuantity(size),
                         p.Long("updatedTime") > 0 ? p.Ms("updatedTime") : Clock.Timestamp, Clock.Timestamp, Guid.NewGuid(), null, p.Dec("avgPrice") > 0m ? p.Dec("avgPrice") : null));
                 }
