@@ -213,12 +213,13 @@ public static class BitgetHistory
                 nameof(http));
         }
 
+        string symbol = http.ToRawSymbol(marketKey);
         List<FundingRateUpdate> rates = [];
         HashSet<long> timestamps = [];
         for (int page = BitgetVenue.FirstPage; page < BitgetVenue.FirstPage + BitgetVenue.MaxFundingPages; page++)
         {
             Dictionary<string, string> query = http.Query(
-                ("symbol", http.ToRawSymbol(marketKey)),
+                ("symbol", symbol),
                 ("pageSize", BitgetVenue.FundingPage.ToString(CultureInfo.InvariantCulture)),
                 ("pageNo", page.ToString(CultureInfo.InvariantCulture)));
 
@@ -233,6 +234,7 @@ public static class BitgetHistory
             foreach (JsonElement row in data.EnumerateArray())
             {
                 count++;
+                if (row.Has("symbol") && !string.Equals(row.Str("symbol"), symbol, StringComparison.OrdinalIgnoreCase)) { continue; }
                 long ms = row.Long("fundingTime");
                 oldest = Math.Min(oldest, ms);
                 if ((startMs is { } from && ms < from) || (endMs is { } to && ms > to) || !timestamps.Add(ms))
