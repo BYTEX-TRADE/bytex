@@ -344,6 +344,33 @@ public sealed class ExposureControlRegressionTests
         Assert.Equal(0.980m, sell.Quantity.Value);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InversePositionCapAdmitsExactlyOneBaseUnitWithoutRoundingDown(bool alreadyHolding)
+    {
+        var instrument = new CryptoPerpetual(new InstrumentSpec
+        {
+            Id = TestIds.BtcPerp, AssetClass = AssetClass.Crypto, InstrumentClass = InstrumentClass.Swap,
+            IsInverse = true, BaseCurrency = Currencies.BTC, SettlementCurrency = Currencies.BTC, QuoteCurrency = Currencies.USD,
+            Multiplier = Quantity.Parse("100"), PricePrecision = 2, SizePrecision = 0,
+            PriceIncrement = Price.Parse("0.01"), SizeIncrement = Quantity.Parse("1"),
+        });
+        var risk = new RiskHarness(new OrderPolicyConfig { Limits = new RiskLimits
+        {
+            MaxPositionBase = new Dictionary<string, decimal> { [instrument.Id.Value] = 1m },
+        } });
+        risk.Cache.AddInstrument(instrument);
+        if (alreadyHolding) { risk.AddPosition(instrument, OrderSide.Buy, "200", "60000.00"); }
+
+        // 600 contracts of USD 100 at USD 60,000 per BTC are exactly one BTC.
+        risk.Submit(TestOrders.Limit("at-cap", instrument.Id, OrderSide.Buy, alreadyHolding ? "400" : "600", "60000.00"));
+        Assert.Empty(risk.Denied);
+        Assert.Single(risk.Forwarded);
+        risk.Submit(TestOrders.Limit("above-cap", instrument.Id, OrderSide.Buy, alreadyHolding ? "401" : "601", "60000.00"));
+        Assert.StartsWith("MAX_POSITION", Assert.Single(risk.Denied).Reason, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Issue5636_ContractMultiplierConsumesTheBaseUnitLimit()
     {

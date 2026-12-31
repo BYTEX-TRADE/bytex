@@ -1728,14 +1728,16 @@ public sealed class OrderPolicy : Component
             return null;
         }
 
-        decimal basePerContract = instrument.Multiplier.Value;
+        decimal multiplier = instrument.Multiplier.Value;
+        if (multiplier <= 0m) { return "MAX_POSITION: invalid contract multiplier"; }
+        decimal capacity = cap;
         if (instrument.IsInverse)
         {
             if (ReferencePrice(order) is not { Value: > 0m } price) { return "MAX_POSITION: base conversion needs a price"; }
-            basePerContract /= price.Value;
+            // Convert the whole base allowance to face value before dividing into contracts.
+            capacity *= price.Value;
         }
-        if (basePerContract <= 0m) { return "MAX_POSITION: invalid contract multiplier"; }
-        decimal room = cap / basePerContract - Math.Abs(held);
+        decimal room = capacity / multiplier - Math.Abs(held);
         if (room <= 0m)
         {
             return $"MAX_POSITION: position {held} is already at the cap of {cap} {instrument.BaseCurrency?.Code ?? "base"}";
