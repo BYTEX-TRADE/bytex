@@ -317,18 +317,35 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
             return;
         }
 
+        if (_pendingOrderId == e.ClientOrderId && Cache.Order(e.ClientOrderId) is not { IsOpen: true })
+        {
+            _pendingOrderId = null;
+        }
+
         decimal quantity = e.LastQty.Value;
         decimal price = e.LastPx.Value;
         decimal commission = CommissionInQuote(e, price, quantity);
+        // LastQty is gross. Mirror the spot inventory change, without adjusting the engine position.
+        if (_instrument is CurrencyPair && _instrument.BaseCurrency == e.Commission.Currency && !_instrument.Multiplier.IsZero)
+        {
+            decimal feeQuantity = e.Commission.Amount / _instrument.Multiplier.Value;
+            quantity += e.OrderSide == OrderSide.Buy ? -feeQuantity : feeQuantity;
+        }
+
         if (e.OrderSide == OrderSide.Buy)
         {
+            _realizedPnl -= commission;
+            if (quantity <= 0m)
+            {
+                return;
+            }
+
             decimal oldQuantity = _positionQuantity;
             decimal newQuantity = oldQuantity + quantity;
             _averageEntry = oldQuantity == 0m
                 ? price
                 : ((_averageEntry * oldQuantity) + (price * quantity)) / newQuantity;
             _positionQuantity = newQuantity;
-            _realizedPnl -= commission;
             if (oldQuantity == 0m)
             {
                 _highestClose = price;
@@ -347,11 +364,6 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
                 _highestClose = 0m;
                 _trailingStop = 0m;
             }
-        }
-
-        if (_pendingOrderId == e.ClientOrderId && Cache.Order(e.ClientOrderId) is not { IsOpen: true })
-        {
-            _pendingOrderId = null;
         }
     }
 
@@ -489,12 +501,7 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
         Quantity quantity = _instrument.MakeQuantity(sellable);
         if (quantity.IsZero || (_instrument.MinQuantity is { } minQuantity && quantity.Value < minQuantity.Value))
         {
-            // Clear unsellable base-currency fee dust so the exit latch does not retry indefinitely.
-            _positionQuantity = 0m;
-            _exitRequested = false;
-            _averageEntry = 0m;
-            _highestClose = 0m;
-            _trailingStop = 0m;
+            // A temporarily locked balance does not mean the position is closed.
             return;
         }
 
