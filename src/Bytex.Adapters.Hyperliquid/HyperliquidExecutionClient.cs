@@ -52,6 +52,8 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     private readonly HyperliquidCredentials _credentials;
     private readonly Dictionary<string, ClientOrderId> _byCloid = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<ClientOrderId, VenueOrderId> _venueIds = new();
+    private const int ReductionCapacity = 1024;
+    private readonly OrderedDictionary<(MarketKey, VenueOrderId), decimal> _reductionSizes = new();
     private readonly HashSet<(ClientOrderId Order, string Trade)> _seenTrades = new();
     private readonly object _gate = new();
     private WebSocketClient? _ws;
@@ -623,10 +625,19 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         try
         {
             var response = await _http.ExchangeAsync(HyperliquidActions.Order([wire]), _http.NextNonce(), ct).ConfigureAwait(false);
-            if (CheckStatus(response) is { } venueId)
+            var (acknowledged, executed) = CheckStatus(response);
+            if (acknowledged is { } venueId)
             {
                 // A stream update racing the HTTP reply may already have advanced the mapping.
-                lock (_gate) { _venueIds.TryAdd(order.ClientOrderId, venueId); }
+                lock (_gate)
+                {
+                    _venueIds.TryAdd(order.ClientOrderId, venueId);
+                    if (order.IsReduceOnly && executed > 0m && executed <= order.Quantity.Value)
+                    {
+                        _reductionSizes[(order.MarketKey, venueId)] = executed;
+                        if (_reductionSizes.Count > ReductionCapacity) { _reductionSizes.RemoveAt(0); }
+                    }
+                }
             }
         }
         catch (HyperliquidApiException e)
@@ -861,12 +872,12 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     }
 
     /// <summary>The exchange can acknowledge transport while refusing one or more actions.</summary>
-    private static VenueOrderId? CheckStatus(JsonElement response, bool requireAcknowledgement = false)
+    private static (VenueOrderId? Id, decimal Executed) CheckStatus(JsonElement response, bool requireAcknowledgement = false)
     {
         if (response.ValueKind != JsonValueKind.Object)
         {
             if (requireAcknowledgement) { throw new HyperliquidApiException("Missing amendment response.", 200); }
-            return null;
+            return default;
         }
 
         if (response.Str("error") is { Length: > 0 } refusal)
@@ -876,6 +887,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
 
         bool acknowledged = false;
         VenueOrderId? venueId = null;
+        decimal executed = 0m;
         if (response.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
             && data.TryGetProperty("statuses", out var statuses) && statuses.ValueKind == JsonValueKind.Array)
         {
@@ -896,6 +908,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                     && ulong.TryParse(accepted.Str(Oid), NumberStyles.None, CultureInfo.InvariantCulture, out var oid) && oid > 0)
                 {
                     venueId = new VenueOrderId(accepted.Str(Oid));
+                    executed = status.Has("filled") ? accepted.Dec("totalSz") : 0m;
                     acknowledged = true;
                 }
             }
@@ -906,7 +919,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             throw new HyperliquidApiException("No acknowledgement for the amendment.", 200);
         }
 
-        return venueId;
+        return (venueId, executed);
     }
 
     private VenueOrderId? VenueId(ClientOrderId id)
@@ -978,10 +991,16 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             },
             ct).ConfigureAwait(false);
 
-        return answer.TryGetProperty(OrderField, out JsonElement wrapped) && wrapped.TryGetProperty(OrderField, out JsonElement o)
-            ? ParseOrder(o, wrapped.Str(HyperliquidChannels.Status),
-                wrapped.Has(HyperliquidChannels.StatusTimestamp) ? wrapped.Ms(HyperliquidChannels.StatusTimestamp) : null)
-            : null;
+        if (!answer.TryGetProperty(OrderField, out JsonElement wrapped) || !wrapped.TryGetProperty(OrderField, out JsonElement o)
+            || ParseOrder(o, wrapped.Str(HyperliquidChannels.Status),
+                wrapped.Has(HyperliquidChannels.StatusTimestamp) ? wrapped.Ms(HyperliquidChannels.StatusTimestamp) : null) is not { } report)
+        {
+            return null;
+        }
+
+        OrderStatusReport[] reports = [report];
+        await ReconcileReductionsAsync(reports, ct).ConfigureAwait(false);
+        return reports[0];
     }
 
     /// <summary>
@@ -1032,9 +1051,48 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                     reports.Add(report);
                 }
             }
+
+            await ReconcileReductionsAsync(reports, ct).ConfigureAwait(false);
         }
 
         return reports;
+    }
+
+    private async Task ReconcileReductionsAsync(IList<OrderStatusReport> reports, CancellationToken ct)
+    {
+        // A closed reduction can retain the requested size even when the position was smaller.
+        static bool NeedsSize(OrderStatusReport r) =>
+            r is { ReduceOnly: true, OrderStatus: OrderStatus.Filled, LeavesQuantity.IsZero: true };
+
+        ILookup<(MarketKey, VenueOrderId), FillReport>? trades = null;
+        for (int i = 0; i < reports.Count; i++)
+        {
+            var report = reports[i];
+            if (!NeedsSize(report)) { continue; }
+
+            var key = (report.MarketKey, report.VenueOrderId);
+            decimal executed;
+            lock (_gate) { _reductionSizes.TryGetValue(key, out executed); }
+            if (executed == 0m)
+            {
+                // Read the whole order lifetime once for the batch, including fills before the report window.
+                if (trades is null)
+                {
+                    var since = reports.Where(NeedsSize).Min(r => r.TsAccepted);
+                    var fills = await GenerateFillReportsAsync(null, null, since, null, ct).ConfigureAwait(false);
+                    trades = fills.ToLookup(f => (f.MarketKey, f.VenueOrderId));
+                }
+
+                executed = trades[key].Where(f => f.OrderSide == report.OrderSide).Sum(f => f.LastQty.Value);
+                if (executed <= 0m || (report.Quantity.IsPositive && executed > report.Quantity.Value))
+                {
+                    throw new InvalidDataException($"Cannot confirm the filled size of Hyperliquid reduction {report.VenueOrderId}.");
+                }
+            }
+
+            var size = new Quantity(executed, report.Quantity.Precision);
+            reports[i] = report with { Quantity = size, FilledQuantity = size };
+        }
     }
 
     /// <summary>
@@ -1208,6 +1266,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         bool isMarket = o.Str(OrderTypeField).Contains("Market", StringComparison.OrdinalIgnoreCase);
         decimal size = o.Dec(HyperliquidChannels.Size);
         decimal original = o.Has(OriginalSize) ? o.Dec(OriginalSize) : size;
+        VenueOrderId venueId = new(o.Str(HyperliquidChannels.Oid));
 
         bool takeProfit = o.Str(OrderTypeField).Contains("Take Profit", StringComparison.OrdinalIgnoreCase);
         OrderType type = (isTrigger || takeProfit, isMarket) switch
@@ -1225,7 +1284,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             AccountId,
             instrument.Id,
             Resolve(o.Str(HyperliquidChannels.Cloid)),
-            new VenueOrderId(o.Str(HyperliquidChannels.Oid)),
+            venueId,
             o.Str(HyperliquidChannels.Side) == HyperliquidChannels.BuyAggressor ? OrderSide.Buy : OrderSide.Sell,
             type,
 
