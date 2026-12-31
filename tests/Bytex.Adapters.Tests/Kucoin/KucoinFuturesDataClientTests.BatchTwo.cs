@@ -91,6 +91,24 @@ public sealed partial class KucoinFuturesDataClientTests
         }
 
         [Fact]
+        public async Task A_missing_funding_timepoint_cannot_end_a_full_page()
+        {
+            var rows = Enumerable.Range(2, 99).Reverse().Select(i => new { timepoint = i * 1000L, fundingRate = 0.1m });
+            string page = JsonSerializer.Serialize(rows.Cast<object>().Append(new { fundingRate = 0.9m }));
+            int calls = 0;
+            await using LoopbackServer server = new(new Routes().On("GET", "/api/v1/contract/funding-rates",
+                _ => StubResponse.Json(KucoinPayloads.Envelope(++calls == 1 ? page : """[{"timepoint":1000,"fundingRate":0.2}]"""))).Handle);
+            using KucoinHttp http = new(new KucoinDataClientConfig { ProductType = KucoinProductType.Futures, BaseUrlHttp = server.HttpBase });
+
+            var rates = await KucoinHistory.FetchFundingRatesAsync(http, _btc, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddSeconds(100));
+
+            Assert.Equal(2, calls);
+            Assert.Equal(100, rates.Count);
+            Assert.Equal(UnixNanos.FromMilliseconds(1000), rates[0].EventTime);
+            Assert.Equal(0.2m, rates[0].Rate);
+        }
+
+        [Fact]
         public async Task Issue4583_Funding_cutoff_is_inclusive_only_from_the_first_eligible_millisecond()
         {
             await using Rig rig = await new Rig().ConnectAsync();
