@@ -230,6 +230,28 @@ public sealed class BitgetInstrumentProviderTests
         Assert.NotEqual(0.025m, btc.MarginMaint);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("0")]
+    public async Task First_position_tier_enforces_the_leverage_ceiling_without_maxLever(string maximum)
+    {
+        string contracts = BitgetPayloads.UsdtContracts.Replace("\"maxLever\":\"150\"", $"\"maxLever\":\"{maximum}\"", StringComparison.Ordinal);
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", ContractsPath, contracts)
+            .On("GET", TiersPath, Tiers).Handle);
+        using BitgetHttp http = Http(server, BitgetProductType.UsdtFutures);
+        BitgetInstrumentProvider provider = new(http);
+        var id = MarketKey.Parse("bx-market:v2/BITGET/BTCUSDT-PERP");
+
+        await provider.LoadAsync(id, default);
+        var btc = Assert.IsAssignableFrom<Instrument>(provider.Find(id));
+
+        Assert.Equal(1m / 150m, btc.MarginInit);
+        Assert.Throws<ArgumentOutOfRangeException>(() => LeverageGuard.EnsureGranted(151m, [btc], "BITGET"));
+        Assert.Equal(150m, btc.MaxLeverage);
+        Assert.Equal("150", btc.Info![BitgetInstrumentProvider.MaxLeverageInfo]);
+    }
+
     [Fact]
     public async Task The_maximum_leverage_the_venue_allows_is_kept_on_the_instrument()
     {

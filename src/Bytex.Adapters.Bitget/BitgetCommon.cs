@@ -1222,6 +1222,10 @@ public sealed class BitgetInstrumentProvider : InstrumentProviderBase
         // initial rate is the reciprocal of the leverage the venue allows there, which was measured to be the same
         // figure the contract list publishes as maxLever on all twelve contracts checked.
         BitgetPositionTier? first = tiers?.FirstOrDefault();
+        if (maxLeverage <= 0m && first is { Leverage: > 0m })
+        {
+            maxLeverage = first.Leverage;
+        }
         decimal marginInit = first is { Leverage: > 0m } ? 1m / first.Leverage : maxLeverage > 0m ? 1m / maxLeverage : 0m;
         decimal marginMaint = first?.KeepMarginRate ?? 0m;
         UnixNanos now = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow);
