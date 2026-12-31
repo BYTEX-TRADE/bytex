@@ -11,7 +11,7 @@ using Bytex.Live.Network;
 
 namespace Bytex.Adapters.Tests.Gate;
 
-public sealed class GateRecordedDataTests
+public sealed partial class GateRecordedDataTests
 {
     private static readonly MarketKey _btc = GateVenue.ToMarketKey("BTC_USDT");
     private static readonly CandleSeries _series = new(_btc, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last), CandleOrigin.Provider);

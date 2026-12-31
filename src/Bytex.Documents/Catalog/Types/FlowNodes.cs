@@ -184,7 +184,7 @@ internal static class FlowNodes
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(new { on = _on });
 
-        public void LoadState(JsonElement state) => _on = state.TryGetProperty("on", out JsonElement o) && o.ValueKind == JsonValueKind.True;
+        public void LoadState(JsonElement state) => _on = new NodeCheckpoint(state).Flag("on");
 
         public override void Evaluate(EvalContext ctx)
         {
@@ -233,9 +233,13 @@ internal static class FlowNodes
         public override void Evaluate(EvalContext ctx) => ctx.Set("out", ctx.Bool("in") && ctx.Bool("enable"));
     }
 
-    private sealed class DelayNode : NodeBase, IStatefulNode
+    private sealed class DelayNode : NodeBase, IStatefulNode, IPhaseAware
     {
         private readonly Queue<long> _due = new();
+
+        public void OnPhaseEntered() => _due.Clear();
+
+        public void OnPhaseExited() => _due.Clear();
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(_due);
 

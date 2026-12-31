@@ -66,7 +66,7 @@ public static class OkxHistory
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(instrument);
 
-        long interval = candleSeries.Spec.IntervalNanos;
+        long interval = candleSeries.Spec.IsTimeAggregated ? candleSeries.Spec.IntervalNanos : 0;
         if (interval <= 0)
         {
             throw new ArgumentException($"Bar type {candleSeries} is not time-aggregated; OKX history has time bars only.", nameof(candleSeries));
@@ -256,6 +256,7 @@ public static class OkxHistory
             foreach (JsonElement row in Items(data))
             {
                 rows++;
+                if (row.Str("instId") != OkxVenue.ToRawSymbol(marketKey)) { continue; }
                 long at = row.Long("fundingTime");
                 oldest = Math.Min(oldest, at);
                 if (at < from || at >= cursor || !seen.Add(at))

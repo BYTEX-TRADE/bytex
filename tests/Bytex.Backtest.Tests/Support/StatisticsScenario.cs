@@ -39,6 +39,15 @@ public static class StatisticsScenario
         return sim.Run();
     }
 
+    internal static void AssertDailyRatios(CurrencyStatistics stats, IReadOnlyList<double> returns)
+    {
+        double mean = returns.Average();
+        double deviation = Math.Sqrt(returns.Sum(r => Math.Pow(r - mean, 2)) / (returns.Count - 1));
+        double downside = Math.Sqrt(returns.Where(r => r < 0).Sum(r => r * r) / returns.Count);
+        Assert.Equal(mean / deviation * Math.Sqrt(252), stats.SharpeRatio, 8);
+        Assert.Equal(mean / downside * Math.Sqrt(252), stats.SortinoRatio, 8);
+    }
+
     private static void RoundTrip(SimHarness sim, long dayStart, OrderSide entry, decimal entryPrice, decimal exitPrice, long holdMs)
     {
         OrderSide exit = entry == OrderSide.Buy ? OrderSide.Sell : OrderSide.Buy;

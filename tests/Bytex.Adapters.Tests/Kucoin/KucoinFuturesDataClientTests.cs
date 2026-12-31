@@ -24,7 +24,7 @@ namespace Bytex.Adapters.Tests.Kucoin;
 // volume, and what unit the clock is in. Reading either with the other's layout gives four real prices in the wrong
 // places and a volume out by the contract size, with nothing to catch it. Every one of those is pinned below with
 // values chosen so that any permutation fails.
-public sealed class KucoinFuturesDataClientTests
+public sealed partial class KucoinFuturesDataClientTests
 {
     private static readonly MarketKey _btc = MarketKey.Parse("bx-market:v2/KUCOIN/XBTUSDT-PERP");
     private static readonly CandleSeries _candleSeries = CandleSeries.Parse("bx-candle:v2/KUCOIN/XBTUSDT-PERP/minute/1/last/provider");

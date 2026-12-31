@@ -266,6 +266,32 @@ public sealed class NodeCatalog
     public void Register(NodeTypeDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
+        ArgumentException.ThrowIfNullOrWhiteSpace(descriptor.Type);
+        CheckNames(descriptor.Inputs.Select(p => p.Name), "input");
+        CheckNames(descriptor.Outputs.Select(p => p.Name), "output");
+        CheckParams(descriptor.Params);
+
+        void CheckNames(IEnumerable<string> names, string kind)
+        {
+            HashSet<string> seen = new(StringComparer.Ordinal);
+            foreach (var name in names)
+            {
+                if (string.IsNullOrWhiteSpace(name) || !seen.Add(name))
+                {
+                    throw new ArgumentException($"Node '{descriptor.Type}' has a blank or duplicate {kind} name '{name}'.", nameof(descriptor));
+                }
+            }
+        }
+
+        void CheckParams(IReadOnlyList<ParamSpec> specs)
+        {
+            CheckNames(specs.Select(p => p.Name), "parameter");
+            foreach (var field in specs)
+            {
+                if (field.Fields is { } nested) { CheckParams(nested); }
+            }
+        }
+
         if (_types.ContainsKey(descriptor.Type))
         {
             throw new InvalidOperationException($"Node type '{descriptor.Type}' is already registered.");

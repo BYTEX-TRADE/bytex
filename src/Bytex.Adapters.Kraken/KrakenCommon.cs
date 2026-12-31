@@ -676,8 +676,8 @@ internal static class Json
     public static UnixNanos Iso(this JsonElement e, string name) =>
         e.TryGetProperty(name, out JsonElement p)
         && p.ValueKind == JsonValueKind.String
-        && DateTimeOffset.TryParse(p.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTimeOffset at)
-            ? UnixNanos.FromDateTimeOffset(at)
+        && UnixNanos.TryParse(p.GetString(), out var at)
+            ? at
             : default;
 
     public static UnixNanos Ms(this JsonElement e, string name) => UnixNanos.FromMilliseconds(e.Long(name));
@@ -838,8 +838,7 @@ public sealed class KrakenInstrumentProvider : InstrumentProviderBase
         // socket's instrument channel publishes the increment - 1e-8 against lot_decimals 8 on BTC/USD, which is how
         // this reading was confirmed rather than assumed.
         (byte pricePrecision, _) = VenuePrecision.FromDeclaredPlaces(item.Long("pair_decimals"));
-        (byte sizePrecision, _) = VenuePrecision.FromDeclaredPlaces(item.Long("lot_decimals"));
-        decimal step = Json.IncrementFor(sizePrecision);
+        (byte sizePrecision, decimal step) = VenuePrecision.FromDeclaredPlaces(item.Long("lot_decimals"));
         Currency baseCurrency = Currency.FromCode(wire[..slash], 8);
         Currency quote = Currency.FromCode(wire[(slash + 1)..], 8);
         decimal minQty = item.Dec("ordermin");

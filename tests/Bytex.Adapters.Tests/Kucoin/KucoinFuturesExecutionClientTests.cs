@@ -24,7 +24,7 @@ namespace Bytex.Adapters.Tests.Kucoin;
 //
 // The private side cannot be exercised against the real venue without a key, so the shapes below are the venue's own
 // published ones and what it is NOT known to do is listed in docs/integrations/kucoin.md.
-public sealed class KucoinFuturesExecutionClientTests
+public sealed partial class KucoinFuturesExecutionClientTests
 {
     private const string ApiKey = "6705f5c311545b000157d3eb";
     private const string ApiSecret = "c1f1e3e4-5a6b-4c7d-8e9f-0a1b2c3d4e5f";

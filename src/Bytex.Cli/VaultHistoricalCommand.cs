@@ -80,21 +80,31 @@ internal static class VaultHistoricalCommand
             throw new InvalidDataException("Expected version 2 and a single run or batch.");
         }
         var run = request.Run ?? request.Batch!.Run;
-        if (run.Strategies is not [{ ProviderId: DocumentStrategyProvider.ProviderId }] ||
-            run.RuntimeModules.Count != 0 || run.OutputDirectory != null)
+        if (run is null || !SelfContained(run))
         {
             throw new InvalidDataException("Expected one self-contained historical document.");
         }
         if (request.Batch is { } batch)
         {
             // Bound the cross-product before the native planner allocates the grid.
-            int points = checked(Math.Max(1, batch.Instruments.Count) * Math.Max(1, batch.Periods.Count) *
-                Math.Max(1, batch.ParameterSets.Count));
-            foreach (var sweep in batch.Sweeps)
+            int points = 1;
+            void Dimension(int? count)
             {
-                points = checked(points * Math.Max(1, sweep.Values.Count));
+                if (count is null) { throw new InvalidDataException("A Vault batch dimension is null."); }
+                if (count > MaxPoints / points) { throw new InvalidDataException("Oversized Vault batch."); }
+                points *= Math.Max(1, count.Value);
             }
-            if (points > MaxPoints) { throw new InvalidDataException("Oversized Vault batch."); }
+            Dimension(batch.Instruments?.Count);
+            Dimension(batch.Periods?.Count);
+            Dimension(batch.ParameterSets?.Count);
+            foreach (var sweep in batch.Sweeps ?? throw new InvalidDataException("Missing Vault batch sweeps."))
+            {
+                Dimension(sweep?.Values?.Count);
+            }
+            if (BacktestBatchPlanner.Expand(batch).Any(point => !SelfContained(point.Run)))
+            {
+                throw new InvalidDataException("Expected a self-contained historical document at each batch point.");
+            }
         }
 
         var captured = new CaptureProvider();
@@ -157,6 +167,14 @@ internal static class VaultHistoricalCommand
         }
         return JsonSerializer.SerializeToUtf8Bytes(response);
     }
+
+    private static bool SelfContained(BacktestRunConfig run) =>
+        run.Strategies is [{ ProviderId: DocumentStrategyProvider.ProviderId } strategy]
+        && run.Engine is not null && run.Venues is not null && run.Data is not null
+        && run.Venues.All(v => v is not null) && run.Data.All(d => d is not null)
+        && run.RuntimeModules is { Count: 0 } && run.OutputDirectory is null
+        && strategy.Payload.ValueKind == JsonValueKind.Object
+        && !strategy.Payload.EnumerateObject().Any(p => p.Name.Equals("documentPath", StringComparison.OrdinalIgnoreCase));
 
     private sealed class CaptureProvider : IStrategyProvider
     {

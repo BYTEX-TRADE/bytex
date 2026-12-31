@@ -29,7 +29,7 @@ namespace Bytex.Adapters.Tests.Bitget;
 //
 // The routes were confirmed to exist against the live venue: every path below answers 40006 without a key and a path
 // that does not exist answers 40404 "Request URL NOT FOUND", so none of them is a guess.
-public sealed class BitgetExecutionClientTests
+public sealed partial class BitgetExecutionClientTests
 {
     private const string Key = "bg-test-key";
     private const string Secret = "bg-test-secret";
@@ -159,12 +159,17 @@ public sealed class BitgetExecutionClientTests
             ? open ? "/api/v2/mix/order/orders-pending" : "/api/v2/mix/order/orders-history"
             : open ? SpotOpenOrders : "/api/v2/spot/trade/history-orders";
         rig.Routes.On("GET", path, r => Page(r, futures, false));
-        var orders = await rig.Client.GenerateOrderStatusReportsAsync(rig.Instrument, UnixNanos.FromMilliseconds(20), UnixNanos.FromMilliseconds(60), open, CancellationToken.None);
+        if (!open)
+        {
+            rig.Routes.On("GET", futures ? "/api/v2/mix/order/orders-pending" : SpotOpenOrders, BitgetPayloads.Envelope("[]"));
+        }
+        var orders = await rig.Client.GenerateOrderStatusReportsAsync(rig.Instrument,
+            UnixNanos.FromMilliseconds(1699999999999), UnixNanos.FromMilliseconds(1700000000001), open, CancellationToken.None);
         var requests = rig.Server.RequestsTo(path);
         Assert.All(requests, r =>
         {
-            Assert.Equal(open ? null : "20", r.Query("startTime"));
-            Assert.Equal(open ? null : "60", r.Query("endTime"));
+            Assert.Equal(open ? null : "1699999999999", r.Query("startTime"));
+            Assert.Equal(open ? null : "1700000000001", r.Query("endTime"));
             Assert.Equal("BTCUSDT", r.Query("symbol"));
         });
         Assert.Equal(103, orders.Count);
@@ -748,14 +753,14 @@ public sealed class BitgetExecutionClientTests
     }
 
     [Fact]
-    public async Task Cancelling_everything_on_an_instrument_is_one_request_per_market()
+    public async Task An_empty_strategy_does_not_cancel_Bitget_spot_or_futures_orders()
     {
         await using Rig spot = await new Rig().ConnectAsync();
         await spot.Client.CancelAllOrdersAsync(
             new CancelAllOrders(spot.TradingRuntime.Services.ModuleHostId, _strategy, spot.Instrument, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
             CancellationToken.None).WaitAsync(Wait.Timeout);
 
-        Assert.Equal("BTCUSDT", spot.LastBody(SpotCancelSymbol).RootElement.GetProperty("symbol").GetString());
+        Assert.Empty(spot.Server.RequestsTo(SpotCancelSymbol));
 
         await using Rig futures = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
         await futures.Client.CancelAllOrdersAsync(
@@ -763,10 +768,7 @@ public sealed class BitgetExecutionClientTests
             CancellationToken.None).WaitAsync(Wait.Timeout);
 
         Assert.Empty(futures.Server.RequestsTo("/api/v2/mix/order/cancel-all-orders"));
-        using JsonDocument body = futures.LastBody(FuturesBatchCancel);
-        Assert.Equal("BTCUSDT", body.RootElement.GetProperty("symbol").GetString());
-        Assert.Equal("USDT-FUTURES", body.RootElement.GetProperty("productType").GetString());
-        Assert.Equal("USDT", body.RootElement.GetProperty("marginCoin").GetString());
+        Assert.Empty(futures.Server.RequestsTo(FuturesBatchCancel));
     }
 
     // ----- leverage, which this venue holds per side -----
