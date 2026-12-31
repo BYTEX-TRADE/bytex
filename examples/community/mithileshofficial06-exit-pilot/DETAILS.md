@@ -19,6 +19,19 @@ Each validator's ETH is booked into the wallet as a purchase at the promised pri
 
 **The cash.** The guide looks at every wait of the same length since January 2021 that had already ended, and asks for enough for 95% of them. If the wallet can't pay the deposits, there is no promise.
 
+**How good is the expected day?** `payout-days` compares it with three simpler forecasts. All of them only use what was known at the exit, except the last one, which even knows the middle delay of all these validators. Paid within a day of the forecast:
+
+| | 5,393 validators on 341 other days | Of these, unlock more than 20 days away (176, on 11 days) | 1,600 validators on the 100 days of the main run |
+|---|---|---|---|
+| **ExitPilot** | 97.7% | 46.6% | 92.3% |
+| The last round again, without the change | 99.5% | 100% | 55.4% |
+| Unlock plus half a round | 26.3% | 22.7% | 23.4% |
+| Unlock plus the middle delay | 27.2% | 20.5% | 20.9% |
+
+So reading the line is what counts. The change of the round length helped a lot on the days of the main run, but those days were used to make the rule. On the other days it did a little harm, and on the long waits among them a lot. 97.7% of these were still paid within the margin of three days. The rule stays as it is, because it was fixed before the first run in Bytex and the open predictions were made with it.
+
+**What the pick adds.** In the main run, the picked validator was paid 1.3 days sooner than the average of its 16, and 2.7 days sooner on the 50 days on which the choice made a difference (the first of the 16 was more than half a day ahead of the average). On the 341 other days, with shorter waits, it was 0.5 days, and 1.4 days on the 112 days with a difference.
+
 ## All commands
 
 They start with `dotnet run --project examples/community/mithileshofficial06-exit-pilot/tools/ExitPilot.Tools -c Release --no-build --`.
@@ -30,8 +43,9 @@ They start with `dotnet run --project examples/community/mithileshofficial06-exi
 | `check --config <file>` | Checks the receipts of any of these runs |
 | `pick --validators 1,2,3 --now <time> --unlock <time>` | Says which of your validators should be paid first, and when |
 | `cash --day 2025-07-25` | The cash guide (first `download --set guide`) |
-| `study` | The 369 validators, about four minutes (first the sets `main`, `guide` and `study`, 180 MB in all) |
-| `payout-days` | The test of the expected payout day. With `--exits examples/community/mithileshofficial06-exit-pilot/lists/exits.csv`, what the pick adds in the main run |
+| `study` | The 369 validators, about five minutes (first the sets `main`, `guide` and `study`, 180 MB in all) |
+| `payout-days` | The test of the expected payout day, next to simpler forecasts. With `--exits examples/community/mithileshofficial06-exit-pilot/lists/exits.csv`, the same for the days of the main run |
+| `plain` | ExitPilot against a plain short on one exchange, about twelve minutes (only the set `main`) |
 | `worst-funding` | The most expensive 31 days of funding since 2021 |
 | `promises` | The twelve open predictions, see below |
 | `forecast` | The expected payout of all 192 validators in these groups |
@@ -40,6 +54,8 @@ They start with `dotnet run --project examples/community/mithileshofficial06-exi
 | `charts` | Draws the charts of the README |
 
 The groups of 2 to 7 December 2026: `chain exits --from 2026-12-02 --days 6 --output data/exit-pilot/december.csv`, then `forecast --exits data/exit-pilot/december.csv`.
+
+A small example without any download, four owners with made-up prices, seed 2030: `sample`, then `backtest --config data/exit-pilot/sample/backtest.json` with the same `--plugins` and `--output` as in the README.
 
 The tests: `dotnet test examples/community/mithileshofficial06-exit-pilot/tests/ExitPilot.Tests -c Release`
 
@@ -77,7 +93,24 @@ The main run, but EXCHANGE2 fails during the crash of 10 October 2025. The price
 | A withdrawal goes missing from 21:10 | 508,748 (3.8%) | 19,508,323.50 | 100 of 100 |
 | No answer from 21:21, right after the low | 626,418 (4.7%) | 19,391,174.29 | 100 of 100 |
 
+In the last case, 70 of the 100 stay within 1% of their promise. The other 30 share the loss and end between -16.6% and -13.6%.
+
 The lower the price, the more a short has gained, and the more money is on the exchange when it fails. The other two exchanges take over in the next minute. The loss is shared by the validators that had a short there at that moment. The last row is `config failure --at 2025-10-10T21:21:00Z`.
+
+## ExitPilot and a plain short
+
+`plain` runs the 100 days of the main run again, once with ExitPilot and once with a plain short. Both get 49.4% cash, and each validator has its own wallet, so nobody pays for somebody else. The plain short takes the first validator of the block, sends all its cash to one exchange, opens an equal short and does nothing until the ETH has arrived.
+
+| | Within 1% | Lowest and highest | Protected to the end | Average wait | Lost on the exchange |
+|---|---|---|---|---|---|
+| ExitPilot | 100 of 100 | -0.5% and +0.5% | 100 | 31.7 days | |
+| Plain short | 100 of 100 | -0.4% and +0.6% | 100 | 32.7 days | |
+| ExitPilot, an exchange fails | 0 of 30 | -16.4% and -11.2% | 30 | 44.7 days | 548,256 (13.0%) |
+| Plain short, its exchange fails | 0 of 30 | -91.5% and -59.8% | 0 | 45.7 days | 2,977,831 (70.7%) |
+
+The exchange stops answering on 10 October 2025 at 21:21 UTC. The last two rows are the 30 validators that were waiting at that moment. Percentages are shares of what they were promised. Without a failure the plain short even ends slightly higher (+0.2% instead of +0.1%), mostly because it pays fewer fees. Somebody who keeps most of the cash at home, spreads the rest over three exchanges and looks after it every hour does by hand what ExitPilot does.
+
+For the plain short, the payout is the moment at which the payout line reached the validator, with 32 ETH. `results/plain-short.csv` has all 260 receipts.
 
 ## The study of 369 validators
 
@@ -142,6 +175,15 @@ Binance publishes the funding rates of a month when the month is over, so the re
 - **Exchanges only pay out realised gains.** So a part of the short is bought back and sold again before a gain can leave.
 - **Less than 32 ETH.** A few validators were penalised and got a little less back. The receipt shows the difference as a loss.
 
+## Where the data comes from
+
+| Data | Source | In this folder |
+|---|---|---|
+| ETH/USDT candles and funding rates | [Binance public data](https://github.com/binance/binance-public-data), CC BY-NC-SA 4.0 | Not included. `lists/downloads.csv` has the address and SHA-256 checksum of each file |
+| Exits | [Xatu by ethPandaOps](https://github.com/ethpandaops/xatu-data), CC BY 4.0 | `lists/exits*.csv` |
+| Payments and payout line | Ethereum's blocks, from public nodes | `lists/payments*.csv`, `lists/payout-line.csv` |
+| Length of the exit queue | [validatorqueue.com](https://www.validatorqueue.com), its [history](https://github.com/etheralpha/validatorqueue-com) is under the MIT licence | `lists/queue-waits.csv` |
+
 ## What did not work
 
 These ideas were tested on the same data, outside Bytex, and dropped:
@@ -150,3 +192,5 @@ These ideas were tested on the same data, outside Bytex, and dropped:
 - Letting the short go at a fixed price and coming back later: the worst result went from -16.7% to -29.8%.
 - Earning money while waiting, by buying staked ETH at a discount: the discount was 0.5% or more on only 19 days in 3.6 years.
 - A smarter cash rule: a flat share did just as well.
+
+And one that is still in the rule: the change of the round length, see "How good is the expected day?" above.
