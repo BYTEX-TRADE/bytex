@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the Choppiness Index (`ChoppinessIndex`, factory key `CHOP`) to Bytex.Indicators: 100 × log10(sum of true ranges / high–low range) / log10(period), reading near 100 in sideways chop and near 0 in a clean trend; a zero-range window reads 100.
+
 ## [1.0.3]
 
 ### Node control on macOS

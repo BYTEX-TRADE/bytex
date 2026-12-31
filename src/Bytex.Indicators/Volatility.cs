@@ -424,3 +424,80 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Choppiness Index: 100 * log10(sum of true ranges / high-low range) / log10(period)
+/// over the last <c>period</c> bars. Near 100 the market is chopping sideways inside
+/// its range; near 0 it is trending cleanly through it. The first bar's true range is
+/// its high-low range; later bars use the previous close. When the whole window has
+/// zero range (every high equals every low) the ratio is undefined and the value is
+/// reported as 100, the perfectly sideways reading, rather than refusing the input.
+/// </summary>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly int _period;
+    private readonly RollingWindow _trueRanges;
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    private decimal _lastClose;
+
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base($"CHOP({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _period = period;
+        _trueRanges = new RollingWindow(period);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+    }
+
+    public int Period => _period;
+
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        _trueRanges.Add(trueRange);
+        _highs.Add(high);
+        _lows.Add(low);
+        _lastClose = close;
+        HasInputs = true;
+        IsInitialized = _trueRanges.IsFull;
+
+        decimal range = _highs.Max() - _lows.Min();
+        if (range == 0m)
+        {
+            Value = 100m;
+            return;
+        }
+
+        // The logarithm is a dimensionless ratio, not money: double is exact enough
+        // here and the result is clamped to the documented 0-100 scale.
+        double ratio = (double)(_trueRanges.Sum / range);
+        double value = 100d * Math.Log10(ratio) / Math.Log10(_period);
+        Value = (decimal)Math.Clamp(value, 0d, 100d);
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _trueRanges.Clear();
+        _highs.Clear();
+        _lows.Clear();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+}
