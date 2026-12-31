@@ -1,0 +1,332 @@
+{
+  "schemaVersion": "2.0",
+  "id": "fuenzer-chop-meter",
+  "name": "Fuenzer Chop Meter",
+  "description": "Buys a 20-bar breakout only when at least two earlier breakouts failed during the last 120 bars. A breakout fails when the close falls back through the middle of the range within 12 bars. Failures are counted from price, also while the strategy is flat.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "breakout",
+      "failed-breakout",
+      "counter"
+    ]
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "lookback",
+      "type": "int",
+      "value": "20",
+      "min": "5",
+      "max": "200",
+      "label": "Range lookback (bars)"
+    },
+    {
+      "name": "failBars",
+      "type": "int",
+      "value": "12",
+      "min": "2",
+      "max": "100",
+      "label": "Failure limit (bars)"
+    },
+    {
+      "name": "window",
+      "type": "int",
+      "value": "120",
+      "min": "10",
+      "max": "1000",
+      "label": "Meter window (bars)"
+    },
+    {
+      "name": "minFails",
+      "type": "decimal",
+      "value": "1.5",
+      "min": "-1",
+      "max": "20",
+      "label": "Meter must be above"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "lookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "breakout",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "lost",
+      "type": "cond.cross",
+      "params": {
+        "direction": "below",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "age",
+      "type": "cond.time.afterBars",
+      "params": {
+        "bars": {
+          "$param": "failBars"
+        }
+      }
+    },
+    {
+      "id": "young",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "failBars"
+        }
+      }
+    },
+    {
+      "id": "lostYoung",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "rearm",
+      "type": "flow.delay",
+      "params": {
+        "bars": 1
+      }
+    },
+    {
+      "id": "failed",
+      "type": "cond.once",
+      "params": {}
+    },
+    {
+      "id": "tally",
+      "type": "flow.counter",
+      "params": {
+        "target": 1000000
+      }
+    },
+    {
+      "id": "rate",
+      "type": "ind.slope",
+      "params": {
+        "lookback": {
+          "$param": "window"
+        }
+      }
+    },
+    {
+      "id": "meter",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "window"
+        }
+      }
+    },
+    {
+      "id": "enough",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "minFails"
+        }
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": "0.5",
+          "maxPercentOfBalance": "50"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "exit",
+      "type": "act.close",
+      "params": {}
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0.5"
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false
+        },
+        "timeStopBars": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "range:high",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "bars:close",
+      "to": "lost:value"
+    },
+    {
+      "from": "range:mid",
+      "to": "lost:reference"
+    },
+    {
+      "from": "breakout:out",
+      "to": "age:since"
+    },
+    {
+      "from": "age:elapsed",
+      "to": "young:a"
+    },
+    {
+      "from": "lost:out",
+      "to": "lostYoung:a"
+    },
+    {
+      "from": "young:out",
+      "to": "lostYoung:b"
+    },
+    {
+      "from": "lostYoung:out",
+      "to": "failed:in"
+    },
+    {
+      "from": "breakout:out",
+      "to": "rearm:in"
+    },
+    {
+      "from": "rearm:out",
+      "to": "failed:reset"
+    },
+    {
+      "from": "failed:out",
+      "to": "tally:increment"
+    },
+    {
+      "from": "tally:count",
+      "to": "rate:value"
+    },
+    {
+      "from": "rate:value",
+      "to": "meter:a"
+    },
+    {
+      "from": "meter:value",
+      "to": "enough:a"
+    },
+    {
+      "from": "breakout:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "enough:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "range:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "lost:out",
+      "to": "exit:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "range:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
