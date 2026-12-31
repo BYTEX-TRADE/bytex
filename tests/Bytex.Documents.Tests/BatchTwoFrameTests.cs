@@ -312,6 +312,30 @@ public partial class DocumentFrameTests
         }
 
         [Theory]
+        [InlineData(false, 1, 2)]
+        [InlineData(false, 2, 1)]
+        [InlineData(false, 3, 0)]
+        [InlineData(true, 1, 2)]
+        [InlineData(true, 2, 1)]
+        [InlineData(true, 3, 0)]
+        public void ALossClosedByTheDocumentItselfCoolsDownForTheWholeCount(bool cooldownRunsFirst, int barsAfterTheLoss, int remaining)
+        {
+            using NodeHarness h = new();
+            NodeDef close = Node("out", "act.close"), cool = Node("cool", "risk.cooldown", new { bars = 2 });
+            var d = Document([Node("up", "cond.compare", new { op = "gt", value = 105 }), Node("down", "cond.compare", new { op = "lt", value = 100 }),
+                    .. cooldownRunsFirst ? new[] { cool, close } : [close, cool]],
+                [Wire("bars:close", "up:a"), Wire("bars:close", "down:a"), Wire("up:out", "buy:trigger"), Wire("down:out", "out:trigger")]);
+
+            // Bought at 106 on the second bar and closed at 99, a loss, by the third bar's own frame.
+            decimal[] closes = [104, 106, 99, 104, 104, 104];
+            var run = Run(d, closes.Take(3 + barsAfterTheLoss).Select((price, i) => (IData)h.Candle(i + 1, price)));
+
+            Assert.Equal(2, run.Result.Fills.Count);
+            Assert.Equal((decimal)remaining, run.Strategy.LastValues["cool:barsLeft"]);
+            Assert.Equal(remaining == 0, run.Strategy.LastValues["cool:ok"]);
+        }
+
+        [Theory]
         [InlineData(2, 1)]
         [InlineData(4, 0)]
         public void Issue6022_InactiveBarsStillCountTowardsTheLossCooldown(int inactiveBars, int remaining)

@@ -80,6 +80,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
     private ServicesImpl? _services;
     private string? _phase;
     private long _index;
+    private bool _inBarFrame;
 
     /// <summary>
     /// The last CLOSED bar of the primary type, and the reason a tick frame can only happen after one. A frame whose
@@ -954,6 +955,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         // and every "after N bars" in the catalog would fire a bar early.
         _frame.Index = trigger == FrameTrigger.BarClose ? _index : _index - 1;
         _frame.Trigger = trigger;
+        _inBarFrame = trigger == FrameTrigger.BarClose;
         _frame.Quote = quote;
         _frame.Trade = trade;
         if (trigger == FrameTrigger.BarClose)
@@ -1042,6 +1044,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         // moved the index would silently turn every "after N bars" in the document into "after N ticks".
         if (trigger == FrameTrigger.BarClose)
         {
+            _inBarFrame = false;
             _index++;
             _barFrames++;
         }
@@ -1228,7 +1231,8 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
     private sealed class ServicesImpl : IPositionStrategyServices, IBarProgress
     {
-        public long NextBarIndex => _s._index;
+        // While a closed bar is being evaluated, its own index is still the current one, so the next bar is one further.
+        public long NextBarIndex => _s._inBarFrame ? _s._index + 1 : _s._index;
 
         private readonly DocumentStrategy _s;
 
