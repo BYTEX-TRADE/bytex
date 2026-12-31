@@ -1,3 +1,4 @@
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Events;
@@ -689,6 +690,38 @@ public class OrderCoordinatorReconciliationTests
         Assert.Equal(49980m, order.Events.OfType<OrderFilled>().Last().LastPx.Value);
         Assert.Equal(49995m, order.AvgPx);
         Assert.Equal(49995m, Assert.Single(h.Cache.PositionsOpen()).AvgPxOpen);
+    }
+
+    [Fact]
+    public void Missing_execution_price_of_an_inverse_contract_is_the_residual_of_the_coin_cost()
+    {
+        ExecHarness h = new();
+        MarketKey id = new(new Symbol("BTCUSD-PERP"), TestIds.Binance);
+        h.Cache.AddInstrument(new CryptoPerpetual(new InstrumentSpec
+        {
+            Id = id,
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            BaseCurrency = Currencies.BTC,
+            QuoteCurrency = Currencies.USD,
+            SettlementCurrency = Currencies.BTC,
+            IsInverse = true,
+            PricePrecision = 1,
+            SizePrecision = 0,
+            PriceIncrement = Price.Parse("0.5"),
+            SizeIncrement = Quantity.Parse("1"),
+        }));
+        var order = h.SubmitAndAccept(TestOrders.Limit("A", id, OrderSide.Buy, "300", "60000.0"));
+        FillReport Trade(string tradeId, string price) => new(TestIds.BinanceAccount, id, new VenueOrderId("V-A"), new TradeId(tradeId), OrderSide.Buy,
+            Quantity.Parse("100"), Price.Parse(price), Money.Parse("0 BTC"), LiquiditySide.Maker, At(2), At(2), Guid.NewGuid());
+
+        // The known trades cost 100/60,000 and 100/30,000 BTC. 300 contracts averaging 40,000 cost 0.0075 BTC,
+        // which leaves 0.0025 BTC for the missing 100: a price of 40,000.
+        var report = Report("V-A", OrderStatus.Filled, "300", "300", "A", price: "60000.0", avgPx: 40000m, marketKey: id);
+        h.Engine.ReconcileOrderReport(report, [Trade("T1", "60000.0"), Trade("T2", "30000.0")]);
+
+        Assert.Equal(40000m, decimal.Round(order.Events.OfType<OrderFilled>().Last().LastPx.Value, 6));
+        Assert.Equal(40000m, decimal.Round(Assert.Single(h.Cache.PositionsOpen()).AvgPxOpen, 6));
     }
 
     [Fact]

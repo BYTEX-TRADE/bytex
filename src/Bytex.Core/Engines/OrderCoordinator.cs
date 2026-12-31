@@ -1731,9 +1731,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         {
             Quantity missing = report.FilledQuantity - order.FilledQuantity;
             decimal? missingPrice = report.AvgPx;
+            Instrument? instrument = _cache.Instrument(order.MarketKey);
             if (report.AvgPx is { } avg && order.AvgPx is { } previous && missing.Value > 0m)
             {
-                decimal residual = (avg * report.FilledQuantity.Value - previous * order.FilledQuantity.Value) / missing.Value;
+                decimal residual = instrument is { IsInverse: true }
+                    ? InverseResidualPrice(order, report.FilledQuantity.Value, avg, missing.Value)
+                    : (avg * report.FilledQuantity.Value - previous * order.FilledQuantity.Value) / missing.Value;
                 if (residual > 0m)
                 {
                     missingPrice = residual;
@@ -1745,7 +1748,6 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             Price fillPx = missingPrice is { } pxMissing
                 ? new Price(pxMissing, Math.Max(Price.InferPrecision(pxMissing), order.Price?.Precision ?? _cache.Instrument(order.MarketKey)?.PricePrecision ?? (byte)8))
                 : order.Price ?? report.Price ?? Price.Zero(0);
-            Instrument? instrument = _cache.Instrument(order.MarketKey);
             Currency currency = instrument?.QuoteCurrency ?? Currencies.USD;
             decimal before = order.FilledQuantity.Value;
             Process(new OrderFilled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId,
@@ -1766,6 +1768,21 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 applyReported(new OrderExpired(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
                 break;
         }
+    }
+
+    // Inverse contracts cost their face value divided by the price, so the venue's average is harmonic. What the
+    // missing size cost in coin is the cumulative cost less what each known execution cost.
+    private static decimal InverseResidualPrice(Order order, decimal filled, decimal average, decimal missing)
+    {
+        OrderFilled[] known = order.Events.OfType<OrderFilled>().ToArray();
+        // An execution booked without a price has no coin cost to subtract, so the venue's average stands.
+        if (average <= 0m || known.Any(f => f.LastPx.Value <= 0m))
+        {
+            return 0m;
+        }
+
+        decimal remaining = (filled / average) - known.Sum(f => f.LastQty.Value / f.LastPx.Value);
+        return remaining > 0m ? missing / remaining : 0m;
     }
 
     private static bool AlreadyApplied(Order order, TradeId trade) =>
