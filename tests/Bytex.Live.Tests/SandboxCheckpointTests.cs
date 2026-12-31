@@ -136,8 +136,10 @@ public sealed class SandboxCheckpointTests
         await Assert.ThrowsAsync<InvalidDataException>(() => rig.Start());
     }
 
-    [Fact]
-    public async Task Recovery_close_cancels_the_retained_order_before_matching_at_a_fresh_price()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Recovery_close_cancels_the_retained_order_before_matching_at_a_fresh_price(bool useBar)
     {
         using TestDirectory dir = new();
         await using (Rig first = new(dir.Path, halted: false))
@@ -156,9 +158,22 @@ public sealed class SandboxCheckpointTests
         restored.Node.Build();
         restored.Venue.RequireRecoveryCloseOnly();
         await restored.Start();
-        await restored.Quote();
+        if (!useBar) { await restored.Quote(); }
         await restored.Read(() =>
         {
+            if (useBar)
+            {
+                var runtime = restored.Node.TradingRuntime;
+                var market = restored.Market;
+                var print = runtime.Clock.Timestamp.Add(TimeSpan.FromSeconds(30));
+                var close = print.Add(TimeSpan.FromSeconds(31));
+                var series = new CandleSeries(market.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last), CandleOrigin.Provider);
+                runtime.MarketDataService.Process(new TradeTick(market.Id, market.MakePrice(95m), market.MakeQuantity(1m),
+                    AggressorSide.Seller, new TradeId("recovery-print"), print, print));
+                runtime.MarketDataService.Process(new Bar(series, market.MakePrice(99m), market.MakePrice(101m),
+                    market.MakePrice(98m), market.MakePrice(100m), market.MakeQuantity(10m), close, close));
+                Assert.Equal("bar", restored.Venue.CleanupLiquidityVersion(market.Id)?.Source);
+            }
             Assert.True(restored.Venue.RecoveryReady);
             Assert.True(restored.Node.IsHalted);
             Assert.Throws<InvalidOperationException>(restored.Node.Resume);
