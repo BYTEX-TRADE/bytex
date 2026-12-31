@@ -1,0 +1,7 @@
+{
+  "engine": { "runId": "zscore-adx-reversion-guarded", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [ { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] } ],
+  "data": [ { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" } ],
+  "strategies": [ { "providerId": "bytex.document", "name": "Z-Score ADX-Filtered Mean Reversion (Risk-Guarded)", "payload": { "documentPath": "./examples/community/shani112233558800-gif-zscore-adx-reversion/strategy.json", "strategyId": "ZScoreAdxRev-001" } } ],
+  "outputDirectory": "./reports"
+}
