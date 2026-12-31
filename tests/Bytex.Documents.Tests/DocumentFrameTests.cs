@@ -4,6 +4,8 @@ using Bytex.Backtest;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
+using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.TradingRuntime;
 using Bytex.Documents.Runtime;
@@ -236,6 +238,73 @@ public partial class DocumentFrameTests
         DocumentStrategy strategy = Run(Sample with { Evaluation = EvaluationModes.Trade }, [tick], [previous], saved).Strategy;
         Assert.Equal(1, strategy.TickFrames);
         Assert.Equal(20, strategy.BarIndex);
+    }
+
+    [Fact]
+    public void A_position_size_with_nothing_wired_into_it_is_computed_for_the_market_that_takes_it()
+    {
+        // The document's first market trades near 2,000 and the one it buys near 50,000. 1,000 USDT of the second is
+        // 0.02 of it; priced at the first market it would be 0.5, twenty-five times what was asked for.
+        const string TwoMarkets = """
+            {
+              "schemaVersion": "2.0",
+              "id": "size-the-second-market",
+              "name": "Buy the second market",
+              "instruments": [
+                { "ref": "primary", "marketKey": "bx-market:v2/SIM/ETHUSDT" },
+                { "ref": "second", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+              ],
+              "candleSeriesDefinitions": [
+                { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" },
+                { "ref": "other", "instrument": "second", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+              ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "btc", "type": "data.bars", "params": { "candleSeries": "other" } },
+                { "id": "zero", "type": "level.pinned", "params": { "price": 1 } },
+                { "id": "up", "type": "cond.compare", "params": { "op": "gt" } },
+                { "id": "size", "type": "risk.sizing", "params": { "sizing": { "mode": "notional", "value": "1000" } } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "btc:close", "to": "up:a" },
+                { "from": "zero:price", "to": "up:b" },
+                { "from": "up:out", "to": "buy:trigger" },
+                { "from": "size:quantity", "to": "buy:quantity" }
+              ]
+            }
+            """;
+        CurrencyPair btc = Fixtures.BtcUsdt();
+        CurrencyPair eth = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("ETHUSDT"), Fixtures.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.ETH,
+            PricePrecision = 2,
+            SizePrecision = 6,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(0.000001m, 6),
+        });
+        StrategyDocument d = DocumentJson.Deserialize(TwoMarkets);
+        Bar Flat(CurrencyPair instrument, int minute, decimal price)
+        {
+            UnixNanos time = UnixNanos.FromSeconds(60L * minute);
+            Price at = instrument.MakePrice(price);
+            return new Bar(Fixtures.MinuteBars(instrument), at, at, at, at, instrument.MakeQuantity(10m), time, time);
+        }
+
+        using BacktestEngine engine = Engine();
+        engine.AddInstrument(eth);
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = d });
+        engine.AddStrategy(strategy);
+        engine.AddData(new IData[] { Flat(btc, 1, 50_000m), Flat(eth, 1, 2_000m), Flat(btc, 2, 50_000m), Flat(eth, 2, 2_000m) });
+        engine.Run();
+
+        Order order = Assert.Single(engine.TradingRuntime.Cache.Orders());
+        Assert.Equal(btc.Id, order.MarketKey);
+        Assert.Equal(0.02m, order.Quantity.Value);
     }
 
     [Fact]

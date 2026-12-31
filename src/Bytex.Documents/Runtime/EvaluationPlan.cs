@@ -238,6 +238,20 @@ public sealed class EvaluationPlan
                 : throw new InvalidOperationException($"{Codes.CandleSeriesInvalid}: node '{id}' refers to unknown series '{reference}'.");
 
             MarketKey marketKey = nodeParams.StrOrNull("instrument") is { } iref && instrumentRefs.TryGetValue(iref, out MarketKey resolved) ? resolved : source?.MarketKey ?? primaryInstrument;
+
+            // A position size with nothing wired into it says nothing about its market: it is the market of the orders
+            // that take its quantity. Left to the primary instrument, it would size them at another market's price.
+            if (node.Type == "risk.sizing" && source is null)
+            {
+                MarketKey[] takers = inputs.Where(taker => taker.Value.ContainsValue(id + ":quantity"))
+                    .Select(taker => sources[taker.Key] is { } taken ? candleSeriesDefinitions[taken].MarketKey : primaryInstrument)
+                    .Distinct().ToArray();
+                if (takers.Length == 1)
+                {
+                    marketKey = takers[0];
+                }
+            }
+
             Instrument? instrument = services.Cache.Instrument(marketKey);
             NodeBuildContext build = new(document, node, descriptor, nodeParams, instrument, marketKey, source, nodeInputs.Keys.ToHashSet(StringComparer.Ordinal), services);
             INodeEvaluator evaluator = (descriptor.Factory ?? throw new InvalidOperationException($"Node type '{node.Type}' has no runtime."))(build);
