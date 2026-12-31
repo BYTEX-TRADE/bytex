@@ -57,6 +57,15 @@ The family is selected by `productType` on the client configuration, and a **mar
 choice — because this venue makes `marginMode` a required field on every derivative
 order. A client that did not know it could not place one at all.
 
+## Sandbox
+
+Pair the Bitget data client with the sandbox execution client for paper trading on live
+public prices: `examples/configs/sandbox-bitget-ema-cross.json` runs the EMA crossover
+example on `bx-market:v2/BITGET/BTCUSDT` spot with a simulated cash account and needs no
+credentials. `productType` is `spot` on the data client, the one-minute candles are
+computed from public trades (`bx-candle:v2/BITGET/BTCUSDT/minute/1/last/computed`), and
+the simulated account starts with `100000 USDT` and `1 BTC`.
+
 ## Hosts
 
 | | Address |
