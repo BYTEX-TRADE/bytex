@@ -30,6 +30,7 @@ public record RuntimeModuleConfig
 public abstract class RuntimeModule : Component
 {
     private readonly List<(string Topic, Action<object> Handler, ClientId? Client, SubscribeCommand? Stream)> _subscriptions = new();
+    private string[] _registeredSignals = [];
     private readonly Dictionary<MarketKey, List<IIndicator>> _quoteIndicators = new();
     private readonly Dictionary<MarketKey, List<IIndicator>> _tradeIndicators = new();
     private readonly Dictionary<CandleSeries, List<IIndicator>> _barIndicators = new();
@@ -109,6 +110,7 @@ public abstract class RuntimeModule : Component
         Initialize(clock, loggerFactory);
         _registered = true;
         OnRegistered();
+        _registeredSignals = _subscriptions.Where(IsSignal).Select(s => s.Topic).ToArray();
     }
 
     protected virtual void OnRegistered()
@@ -123,6 +125,13 @@ public abstract class RuntimeModule : Component
         // Reset clears the data service's stream counts. A subsequent start needs fresh
         // market subscriptions while the module's order and position topics remain attached.
         ReleaseStreams();
+        // A signal subscription made while running belongs to that run. One made at registration stays,
+        // because nothing would make it again.
+        foreach (var item in _subscriptions.Where(s => IsSignal(s) && !_registeredSignals.Contains(s.Topic)).ToArray())
+        {
+            UnsubscribeTopic(item.Topic, item.Client);
+        }
+
         _pendingRequests.Clear();
         _startupResponses.Clear();
         _indicatorWindows.Clear();
@@ -132,6 +141,9 @@ public abstract class RuntimeModule : Component
             indicator.Reset();
         }
     }
+
+    private static bool IsSignal((string Topic, Action<object> Handler, ClientId? Client, SubscribeCommand? Stream) subscription) =>
+        subscription.Topic.StartsWith(Topics.Signal(string.Empty), StringComparison.Ordinal);
 
     private void ReleaseStreams()
     {
