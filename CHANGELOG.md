@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Strategy documents
+
+- `risk.maxOrders` counts an order being worked in slices as one working order while it has more to send and no slice is out. Between slices it saw none, and let another order out beside it.
+
 ## [1.0.3]
 
 ### Node control on macOS
