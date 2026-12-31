@@ -726,7 +726,9 @@ public sealed partial class BacktestNode
 
                 // A book snapshot or several data sources may share one timestamp. Dispatch them together.
                 IData next = sources[earliest].Current;
+                // Warm-up rows stay held until the run itself starts, so the strategies can still ask for them.
                 if (batch.Count >= chunk && next.CreatedTime > batch[^1].CreatedTime &&
+                    (run.Start is null || batch[^1].CreatedTime >= run.Start.Value) &&
                     (run.End is null || batch[^1].CreatedTime < run.End.Value))
                 {
                     engine.AddData(batch);
@@ -935,8 +937,10 @@ public sealed partial class BacktestNode
             run.Engine.RunId, run.Venues.Count, marketKeys.Count, engine.Data.Count, run.Strategies.Count);
     }
 
+    // Only the end is clipped to the run. A stream that starts before the run is warm-up: the engine holds those rows
+    // for history requests and dispatches none of them.
     private static (UnixNanos? Start, UnixNanos? End) StreamBounds(BacktestDataConfig stream, BacktestRunConfig run) =>
-        (stream.Start is null || run.Start > stream.Start ? run.Start : stream.Start,
+        (stream.Start ?? run.Start,
          stream.End is null || run.End < stream.End ? run.End : stream.End);
 
     private static MarketKey Require(MarketKey? id, BacktestDataConfig config) =>
