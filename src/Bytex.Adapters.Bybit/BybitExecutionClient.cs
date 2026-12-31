@@ -316,6 +316,15 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         }
     }
 
+    private static bool TryExecutionTerms(JsonElement row, Instrument instrument, out Quantity quantity, out Price price)
+    {
+        decimal size = row.Dec("execQty");
+        decimal px = row.Dec("execPrice");
+        quantity = size > 0m ? instrument.MakeQuantity(size) : default;
+        price = px > 0m ? instrument.MakePrice(px) : default;
+        return quantity.Value > 0m && price.Value > 0m;
+    }
+
     private void HandleExecution(JsonElement x)
     {
         if (x.Str("category") != Category)
@@ -335,7 +344,8 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         if (OrderPlacedHere(x.Str("orderLinkId"), x.Str("orderId")) is not { } order
             || Find(order.MarketKey) is not { } instrument) { return; }
         string execId = x.Str("execId");
-        if (execId.Length == 0 || !_seenExecutions.Add(execId)) { return; }
+        if (execId.Length == 0 || !TryExecutionTerms(x, instrument, out var quantity, out var price)
+            || !_seenExecutions.Add(execId)) { return; }
         ClientOrderId clientOrderId = order.ClientOrderId;
         MarketKey marketKey = order.MarketKey;
         StrategyId strategyId = order.StrategyId;
@@ -344,7 +354,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             x.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell,
             order.Type is OrderType.MarketIfTouched or OrderType.LimitIfTouched ? order.Type
                 : MapOrderType(x.Str("orderType"), x.Str("stopOrderType"), x.Str("side"), x.Long("triggerDirection")),
-            instrument.MakeQuantity(x.Dec("execQty")), instrument.MakePrice(x.Dec("execPrice")), instrument.QuoteCurrency, new Money(x.Dec("execFee"), feeCurrency),
+            quantity, price, instrument.QuoteCurrency, new Money(x.Dec("execFee"), feeCurrency),
             x.Bool("isMaker") ? LiquiditySide.Maker : LiquiditySide.Taker, x.Ms("execTime"));
     }
 
@@ -872,6 +882,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             if (instrument is null || (marketKey.HasValue && fillInstrument != marketKey.Value)
                 || (venueOrderId.HasValue && x.Str("orderId") != venueOrderId.Value.Value)
                 || (start.HasValue && time < start.Value) || (end.HasValue && time > end.Value)
+                || !TryExecutionTerms(x, instrument, out var quantity, out var price)
                 || !ids.Add(x.Str("execId")))
             {
                 continue;
@@ -880,7 +891,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             string linkId = x.Str("orderLinkId");
             Currency feeCurrency = x.Str("feeCurrency").Length > 0 ? Currency.FromCode(x.Str("feeCurrency")) : instrument.SettlementCurrency;
             fills.Add(new FillReport(AccountId, fillInstrument, new VenueOrderId(x.Str("orderId")), new TradeId(x.Str("execId")), x.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell,
-                instrument.MakeQuantity(x.Dec("execQty")), instrument.MakePrice(x.Dec("execPrice")), new Money(x.Dec("execFee"), feeCurrency),
+                quantity, price, new Money(x.Dec("execFee"), feeCurrency),
                 x.Bool("isMaker") ? LiquiditySide.Maker : LiquiditySide.Taker, x.Ms("execTime"), Clock.Timestamp, Guid.NewGuid(), string.IsNullOrEmpty(linkId) ? null : new ClientOrderId(linkId)));
         }
 
