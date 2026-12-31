@@ -566,6 +566,13 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             return;
         }
 
+        // A delayed tick from before the close cannot be evaluated against the
+        // indicators that close produced. A tick exactly on the boundary is eligible.
+        if ((quote?.EventTime ?? trade?.EventTime) < bar.EventTime)
+        {
+            return;
+        }
+
         if (!_leverageChecked)
         {
             CheckLeverage();

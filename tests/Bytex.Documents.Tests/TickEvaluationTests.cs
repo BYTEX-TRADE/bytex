@@ -206,6 +206,33 @@ public sealed class TickEvaluationTests
         Assert.Equal(0, strategy.TickFrames);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_delayed_tick_before_the_latest_close_cannot_cross_that_closes_average(bool quote)
+    {
+        Instrument instrument = Instrument();
+        CandleSeries series = Bars(instrument);
+        UnixNanos close = _start.AddNanos(2 * Minute);
+        IData Tick(long offset, long delay, decimal price) => quote
+            ? Quote(instrument, 2, offset, price) with { CreatedTime = close.AddNanos(delay) }
+            : Trade(instrument, 2, offset, price) with { CreatedTime = close.AddNanos(delay) };
+        List<IData> data =
+        [
+            Bar(instrument, series, 1, 101m, 101m, 101m, 101m),
+            Bar(instrument, series, 2, 101m, 106m, 99m, 99m),
+            Tick(-100_000_000, 100_000_000, 106m),
+            Tick(0, 200_000_000, 101m),
+        ];
+
+        var (result, strategy) = Run(Document(EvaluationModes.Either, confirm: "instant"), data);
+
+        // The delayed 106 belongs to the closed candle. Only the boundary tick can cross its SMA of 100.
+        Assert.Equal(101m, Assert.Single(result.Fills).LastPx.Value);
+        Assert.Equal(1, strategy.TickFrames);
+        Assert.Equal(2, strategy.BarFrames);
+    }
+
     [Fact]
     public void The_bar_index_counts_bars_however_often_the_graph_is_walked()
     {
