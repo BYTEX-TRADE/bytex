@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
@@ -6,6 +7,7 @@ using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Trading;
 using Microsoft.Extensions.Logging;
 using Bytex.Documents.Annotations;
 using Bytex.Documents.Runtime;
@@ -967,10 +969,33 @@ internal static class RiskNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            int count = Services.Cache.Orders(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId)
-                .Count(o => o.IsOpen || o.Status == OrderStatus.Submitted);
+            var orders = Services.Cache.Orders(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId);
+            int count = orders.Count(AtVenue) + orders.Count(BetweenPieces);
             ctx.Set("count", (decimal)count);
             ctx.Set("ok", count < P.Int("max", 2));
+        }
+
+        private static bool AtVenue(Order order) => order.IsOpen || order.Status == OrderStatus.Submitted;
+
+        // An order worked in pieces never reaches a venue itself. While it has more to send and no piece is out, it is
+        // still the order that was asked for, and is counted as one.
+        private bool BetweenPieces(Order order)
+        {
+            if (!order.IsActiveLocal || order.OrderScheduleId is null || order.IsSpawned)
+            {
+                return false;
+            }
+
+            var pieces = Services.Cache.OrdersForExecSpawn(order.ClientOrderId);
+            if (pieces.Any(AtVenue) || pieces.Sum(piece => piece.Quantity.Value) >= order.Quantity.Value)
+            {
+                return false;
+            }
+
+            // Past its horizon nothing more is sent, whatever is left: an instruction stranded by a restart is not working.
+            return order.OrderScheduleParams?.GetValueOrDefault(TwapSchedule.HorizonParam) is not { } text
+                || !TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out TimeSpan horizon)
+                || Services.Clock.Timestamp < order.CreatedTime + horizon;
         }
     }
 

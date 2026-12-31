@@ -284,6 +284,22 @@ public sealed class WorkedOrderTests
         Assert.All(pieces, p => Assert.Equal(instruction.Price, p.Price));
     }
 
+    [Theory]
+    [InlineData(6, "market", "1")]
+    [InlineData(6, "limit", "1")]
+    [InlineData(40, "market", "0")]
+    public void An_order_still_being_worked_counts_as_one_working_order(int bars, string orderType, string expected)
+    {
+        // Ten minutes at a piece a minute. After six bars the run ends between two pieces, with nothing at the venue
+        // and more to send; a limit on working orders that saw none would let another one out beside it.
+        string document = Document(Twap(horizonMinutes: 10m, intervalMinutes: 1m), orderType: orderType)
+            .Replace("""{ "id": "fills",""", """{ "id": "most", "type": "risk.maxOrders", "params": { "max": 1 } }, { "id": "fills",""", StringComparison.Ordinal);
+
+        using Run run = Backtest(document, bars);
+
+        Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), run.Strategy.LastValues["most:count"]);
+    }
+
     [Fact]
     public void The_run_log_says_how_the_order_is_being_worked()
     {
