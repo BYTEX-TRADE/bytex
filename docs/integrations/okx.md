@@ -171,6 +171,10 @@ plain order would be accepted as an ordinary working order with no trigger at al
 stop that looks armed and is not. Refused with a reason naming why. This is a real
 capability gap against KuCoin futures.
 
+A spot market order sized in the quote currency buys whole lots, so OKX can
+report it filled without spending the whole amount. The engine's order is then
+filled for what traded and canceled for the rest.
+
 ### Amendment
 
 `POST /api/v5/trade/amend-order` is one endpoint independent of instrument type, so all

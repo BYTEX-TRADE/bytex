@@ -689,6 +689,28 @@ public sealed partial class OkxExecutionClientTests
     }
 
     [Fact]
+    public async Task A_quote_sized_market_order_the_venue_finished_below_its_budget_is_closed()
+    {
+        // 100 USDT buys whole lots only: the venue spends 99.91, calls the order filled and says nothing more.
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+
+        MarketOrder order = rig.Orders.Market(_pair, OrderSide.Buy, new Bytex.Core.Model.Primitives.Quantity(100m, 2), quoteQuantity: true);
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        await rig.Session.SendTextAsync(OkxPayloads.OrderFilled(order.ClientOrderId.Value)
+            .Replace("\"ordType\":\"limit\"", "\"ordType\":\"market\"", StringComparison.Ordinal)
+            .Replace("\"sz\":\"1\"", "\"sz\":\"100\",\"tgtCcy\":\"quote_ccy\"", StringComparison.Ordinal)
+            .Replace("\"accFillSz\":\"1\"", "\"accFillSz\":\"0.00103\"", StringComparison.Ordinal)
+            .Replace("\"fillSz\":\"1\"", "\"fillSz\":\"0.00103\"", StringComparison.Ordinal)
+            .Replace("\"fillPx\":\"100\"", "\"fillPx\":\"97000\"", StringComparison.Ordinal)
+            .Replace("\"avgPx\":\"100\"", "\"avgPx\":\"97000\"", StringComparison.Ordinal));
+
+        Assert.Equal(0.00103m, (await rig.Sink.NextOrderEventAsync<OrderFilled>()).LastQty.Value);
+        Assert.Equal(order.ClientOrderId, (await rig.Sink.NextOrderEventAsync<OrderCanceled>()).ClientOrderId);
+    }
+
+    [Fact]
     public async Task A_derivative_fills_size_is_contracts_and_becomes_base_currency()
     {
         await using Rig rig = new(OkxInstrumentType.Swap);

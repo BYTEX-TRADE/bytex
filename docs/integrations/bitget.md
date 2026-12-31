@@ -175,7 +175,9 @@ half-sent, and naming the instruments is the way out of it.
 
 - **A spot market buy is refused unless the order carries a quote quantity.** Bitget sizes
   a spot market buy in the **quote** currency and offers no field for a base amount;
-  converting would need a price the client does not have.
+  converting would need a price the client does not have. The order buys whole lots, so
+  the venue can report it filled without spending the whole amount; the engine's order is
+  then filled for what traded and canceled for the rest.
 - Spot has no amend. `cancel-replace-order` takes the cancellation and the replacement
   together, so there is no window in which neither order exists — `AmendOrders` is true
   for it on those terms. The venue refuses a replacement reusing the id being cancelled,

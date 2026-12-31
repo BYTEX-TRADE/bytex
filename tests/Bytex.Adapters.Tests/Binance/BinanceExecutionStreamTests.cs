@@ -118,6 +118,63 @@ public sealed class BinanceExecutionStreamTests
         Assert.All(rig.Sink.AllOrderEvents, e => Assert.NotEqual(StrategyId.External, e.StrategyId));
     }
 
+    private static string QuoteMarketFill(string clientId, string spent) =>
+        ExecutionReport(clientId, string.Empty, "TRADE", "FILLED", "0.00103000", "97000.00")
+            .Replace("\"o\":\"LIMIT\"", "\"o\":\"MARKET\"", StringComparison.Ordinal)
+            .Replace("\"Z\":\"0.00000000\"", "\"Z\":\"" + spent + "\"", StringComparison.Ordinal)
+            .Replace("\"Q\":\"0.00000000\"", "\"Q\":\"100.00000000\"", StringComparison.Ordinal);
+
+    [Fact]
+    public async Task A_quote_sized_market_order_that_spent_its_whole_budget_is_not_canceled()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        WsSession session = await rig.ConnectAsync(SpotAccount);
+        MarketOrder order = rig.Orders.Market(rig.Instrument.Id, OrderSide.Buy, new Quantity(100m, 2), quoteQuantity: true);
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        LimitOrder next = rig.Placed("O-1");
+
+        await session.SendTextAsync(QuoteMarketFill(order.ClientOrderId.Value, "100.00000000"));
+        await session.SendTextAsync(ExecutionReport(next.ClientOrderId.Value, string.Empty, "NEW", "NEW"));
+
+        await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(next.ClientOrderId, (await rig.Sink.NextOrderEventAsync<OrderAccepted>()).ClientOrderId);
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderCanceled);
+    }
+
+    [Fact]
+    public async Task A_finished_report_whose_trade_is_already_booked_still_closes_the_order()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        WsSession session = await rig.ConnectAsync(SpotAccount);
+        MarketOrder order = rig.Orders.Market(rig.Instrument.Id, OrderSide.Buy, new Quantity(100m, 2), quoteQuantity: true);
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        string report = QuoteMarketFill(order.ClientOrderId.Value, "99.91000000");
+
+        // The trade is booked from a partial report first, as a query or reconciliation would have booked it.
+        await session.SendTextAsync(report.Replace("\"X\":\"FILLED\"", "\"X\":\"PARTIALLY_FILLED\"", StringComparison.Ordinal));
+        order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            new AccountId("BINANCE-SPOT"), Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderFilled>());
+        await session.SendTextAsync(report);
+
+        Assert.Equal(order.ClientOrderId, (await rig.Sink.NextOrderEventAsync<OrderCanceled>()).ClientOrderId);
+    }
+
+    [Fact]
+    public async Task A_quote_sized_market_order_the_venue_finished_below_its_budget_is_closed()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        WsSession session = await rig.ConnectAsync(SpotAccount);
+        MarketOrder order = rig.Orders.Market(rig.Instrument.Id, OrderSide.Buy, new Quantity(100m, 2), quoteQuantity: true);
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        // 100 USDT buys whole lots only: the venue spends 99.91, calls the order FILLED and says nothing more.
+        await session.SendTextAsync(QuoteMarketFill(order.ClientOrderId.Value, "99.91000000"));
+
+        Assert.Equal(0.00103m, (await rig.Sink.NextOrderEventAsync<OrderFilled>()).LastQty.Value);
+        Assert.Equal(order.ClientOrderId, (await rig.Sink.NextOrderEventAsync<OrderCanceled>()).ClientOrderId);
+    }
+
     [Fact]
     public async Task A_TRADE_execution_report_becomes_a_fill_with_last_quantity_price_commission_and_liquidity()
     {

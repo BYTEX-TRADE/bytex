@@ -299,6 +299,23 @@ public sealed partial class BitgetExecutionClientTests
         Assert.Equal("next", (await rig.Sink.NextOrderEventAsync<OrderFilled>()).TradeId.Value);
     }
 
+    [Fact]
+    public async Task A_quote_sized_market_buy_the_venue_finished_below_its_budget_is_closed()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        MarketOrder order = rig.Orders.Market(rig.Instrument, OrderSide.Buy, new Quantity(100m, 2), quoteQuantity: true);
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        // 100 USDT buys whole lots only: the venue spends 99.91, calls the order filled and says nothing more.
+        await rig.Session.SendTextAsync(Fill(order.ClientOrderId.Value, "only", "0.00103")
+            .Replace("\"orderType\":\"limit\"", "\"orderType\":\"market\"", StringComparison.Ordinal)
+            .Replace("\"status\":\"partially_filled\"", "\"status\":\"filled\",\"accBaseVolume\":\"0.00103\",\"priceAvg\":\"97000\",\"newSize\":\"100\"", StringComparison.Ordinal)
+            .Replace("\"fillPrice\":\"50000\"", "\"fillPrice\":\"97000\"", StringComparison.Ordinal));
+
+        Assert.Equal(0.00103m, (await rig.Sink.NextOrderEventAsync<OrderFilled>()).LastQty.Value);
+        Assert.Equal(order.ClientOrderId, (await rig.Sink.NextOrderEventAsync<OrderCanceled>()).ClientOrderId);
+    }
+
     private static Instrument OtherPerpetual(int index, Currency settlement)
     {
         string symbol = "ALT" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + settlement.Code;
