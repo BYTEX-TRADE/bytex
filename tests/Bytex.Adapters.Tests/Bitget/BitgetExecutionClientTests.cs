@@ -1128,6 +1128,38 @@ public sealed class BitgetExecutionClientTests
     }
 
     [Fact]
+    public async Task Bitget_futures_reconciles_lowercase_order_and_fill_symbols_against_the_catalog()
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        var eth = MarketKey.Parse("bx-market:v2/BITGET/ETHUSDT-PERP");
+        var orderId = new VenueOrderId("121212");
+        // Bitget's v2 order detail and fills examples spell the catalog's ETHUSDT as ethusdt.
+        rig.Routes.On("GET", "/api/v2/mix/order/detail", BitgetPayloads.Envelope("""
+            {"symbol":"ethusdt","orderId":"121212","clientOid":"c-1","side":"buy","orderType":"limit",
+             "state":"filled","size":"1","baseVolume":"1","price":"1900","priceAvg":"1900",
+             "force":"gtc","cTime":"1790358274804","uTime":"1790358274900"}
+            """));
+        rig.Routes.On("GET", FuturesFills, BitgetPayloads.Envelope("""
+            {"fillList":[{"symbol":"ethusdt","orderId":"121212","tradeId":"123","price":"1900","side":"buy",
+              "baseVolume":"1","quoteVolume":"1900","tradeScope":"taker","cTime":"1790358274900",
+              "feeDetail":[{"feeCoin":"USDT","totalFee":"-1.14","deduction":"no"}]}],"endId":"123"}
+            """));
+
+        var order = await rig.Client.GenerateOrderStatusReportAsync(eth, null, orderId, CancellationToken.None);
+        var fills = await rig.Client.GenerateFillReportsAsync(eth, orderId, null, null, CancellationToken.None);
+
+        Assert.Equal(eth, order?.MarketKey);
+        Assert.Equal(OrderStatus.Filled, order!.OrderStatus);
+        Assert.Equal(orderId, order.VenueOrderId);
+        var fill = Assert.Single(fills);
+        Assert.Equal(eth, fill.MarketKey);
+        Assert.Equal(orderId, fill.VenueOrderId);
+        Assert.Equal(1m, fill.LastQty.Value);
+        Assert.Equal(1.14m, fill.Commission.Amount);
+        Assert.Equal("USDT", fill.Commission.Currency.Code);
+    }
+
+    [Fact]
     public async Task Fills_are_read_from_both_shapes_the_venue_puts_a_fee_in()
     {
         // Spot puts the fee in a feeDetail OBJECT and the derivatives in a feeDetail ARRAY, and both report it as a
@@ -1154,6 +1186,24 @@ public sealed class BitgetExecutionClientTests
         FillReport fromFutures = Assert.Single(await futures.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None));
         Assert.Equal(0.30m, fromFutures.Commission.Amount);
         Assert.Equal(LiquiditySide.Taker, fromFutures.LiquiditySide);
+    }
+
+    [Fact]
+    public async Task A_lowercase_position_cannot_flatten_an_exact_catalog_match()
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        rig.Routes.On("GET", FuturesPositions, BitgetPayloads.Envelope("""
+            [{"symbol":"BTCUSDT","holdSide":"long","total":"1","openPriceAvg":"50000"},
+             {"symbol":"btcusdt","holdSide":"long","total":"0","openPriceAvg":"0"},
+             {"symbol":"ETHUSDT","holdSide":"long","total":"0","openPriceAvg":"0"}]
+            """));
+
+        var reports = await rig.Client.GeneratePositionStatusReportsAsync(rig.Instrument, null, null, CancellationToken.None);
+
+        var position = Assert.Single(reports);
+        Assert.Equal(rig.Instrument, position.MarketKey);
+        Assert.Equal(PositionSide.Long, position.PositionSide);
+        Assert.Equal(1m, position.Quantity.Value);
     }
 
     [Fact]
