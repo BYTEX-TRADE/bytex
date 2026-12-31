@@ -302,6 +302,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     public void Reset()
     {
         _fillModel.Reset();
+        _pendingBarCloses.Clear();
         _engines.Clear();
         foreach (Instrument instrument in _instruments.Values)
         {
@@ -458,8 +459,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public void ProcessBar(Bar bar)
     {
-        MarketKey? closing = bar.CandleSeries.Spec.IsTimeAggregated && bar.CandleSeries.Spec.PriceType != PriceType.Mark
-            ? bar.CandleSeries.MarketKey : null;
+        MarketKey? closing = IsMatchingClose(bar) ? bar.CandleSeries.MarketKey : null;
         ProcessDueCommands(bar.EventTime, closing);
         if (_engines.TryGetValue(bar.CandleSeries.MarketKey, out OrderMatchingEngine? engine))
         {
@@ -471,7 +471,11 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
             engine.ProcessBar(bar, _config.AccountType == AccountType.Margin && _config.Liquidate ? CheckMargin : null);
         }
-        if (closing.HasValue) { ExpireOrders(bar.EventTime, null); }
+        if (closing is { } market)
+        {
+            if (AwaitingBarClose(market, bar.EventTime)) { _pendingBarCloses.Remove(market); }
+            ExpireOrders(bar.EventTime, null);
+        }
     }
 
     /// <summary>
@@ -782,10 +786,26 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         return position.SignedQuantity > 0m ? raw : -raw;
     }
 
-    /// <summary>When the next command in flight comes due, or null when none is waiting.</summary>
-    public UnixNanos? NextDueTime => NextDue(null, default);
+    private readonly Dictionary<MarketKey, UnixNanos> _pendingBarCloses = new();
 
-    internal UnixNanos? NextDue(MarketKey? closingMarket, UnixNanos close)
+    // A coarser signal bar cannot consume the matching interval's expiry deferral.
+    private bool IsMatchingClose(Bar bar) =>
+        bar.CandleSeries.Spec.IsTimeAggregated && bar.CandleSeries.Spec.PriceType != PriceType.Mark &&
+        _engines.TryGetValue(bar.CandleSeries.MarketKey, out var engine) &&
+        engine.CanMatchInterval(bar.CandleSeries.Spec.IntervalNanos);
+
+    internal void ExpectBarClose(Bar bar)
+    {
+        if (IsMatchingClose(bar)) { _pendingBarCloses[bar.CandleSeries.MarketKey] = bar.EventTime; }
+    }
+
+    private bool AwaitingBarClose(MarketKey market, UnixNanos time) =>
+        _pendingBarCloses.TryGetValue(market, out var close) && close == time;
+
+    /// <summary>When the next command or resting order deadline comes due.</summary>
+    public UnixNanos? NextDueTime => NextDue();
+
+    private UnixNanos? NextDue()
     {
         UnixNanos? next = _inflight.TryPeek(out _, out var priority) ? new UnixNanos(priority.Due) : null;
         foreach (var engine in _engines.Values)
@@ -797,21 +817,22 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
         void Consider(Order order, UnixNanos? value)
         {
-            if (value is { } time && (closingMarket != order.MarketKey || time != close) &&
+            if (value is { } time && !AwaitingBarClose(order.MarketKey, time) &&
                 (next is null || time < next.Value)) { next = time; }
         }
     }
 
     private void ExpireOrders(UnixNanos now, MarketKey? closing)
     {
+        bool Closing(MarketKey market) => market == closing || AwaitingBarClose(market, now);
         foreach (var (market, engine) in _engines)
         {
-            engine.ExpireResting(market == closing && now.Value > long.MinValue ? now.AddNanos(-1) : now);
+            engine.ExpireResting(Closing(market) && now.Value > long.MinValue ? now.AddNanos(-1) : now);
         }
         foreach (Order child in _pendingChildren.ToArray())
         {
             if (_engines[child.MarketKey].Deadline(child) is { } expiry &&
-                (now > expiry || (now == expiry && child.MarketKey != closing)) && _pendingChildren.Remove(child))
+                (now > expiry || (now == expiry && !Closing(child.MarketKey))) && _pendingChildren.Remove(child))
             {
                 OnExpired(child, expiry);
             }

@@ -315,6 +315,8 @@ internal sealed class OrderMatchingEngine
         }
     }
 
+    internal bool CanMatchInterval(long length) => _finestBar is not { } finest || length <= finest;
+
     public void ProcessBar(Bar bar, Action<UnixNanos>? marginCheck = null)
     {
         // A signal series can overlap prices the execution path has already
@@ -322,7 +324,7 @@ internal sealed class OrderMatchingEngine
         if (bar.CandleSeries.Spec.IsTimeAggregated)
         {
             long length = bar.CandleSeries.Spec.IntervalNanos;
-            if (_finestBar is { } finest && length > finest)
+            if (!CanMatchInterval(length))
             {
                 return;
             }

@@ -1,5 +1,6 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
@@ -11,6 +12,61 @@ namespace Bytex.Backtest.Tests;
 // bar's open or close.
 public sealed class TimeInForceTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void GtdClosingBarFillIsIndependentOfAnotherMarketsDispatchOrder(bool siblingFirst)
+    {
+        using var sim = SimHarness.Spot();
+        var sibling = TestInstruments.EthSpot();
+        sim.Engine.AddInstrument(sibling);
+        LimitOrder? order = null;
+        sim.Engine.AddData([Scripted.Bar(sim.Instrument, 60_000, 100m, 100m, 100m, 100m)]);
+        sim.At(90_000, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1), sim.Px(95),
+            TimeInForce.Gtd, Scripted.Ms(120_000))));
+        var own = Scripted.Bar(sim.Instrument, 120_000, 100m, 105m, 90m, 104m);
+        var other = Scripted.Bar(sibling, 120_000, 50m, 52m, 49m, 50m);
+        sim.Engine.AddData([siblingFirst ? other : own, siblingFirst ? own : other]);
+        sim.Run();
+
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(95m, sim.SingleFill(order).LastPx.Value);
+        Assert.DoesNotContain(order.Events, e => e is OrderExpired);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void GtdDeadlineWaitsOnlyForAnExecutableClosingInterval(bool coarseFirst, bool includeMinute)
+    {
+        using var sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        var expiry = Scripted.Ms(120_000);
+        sim.Bar(60_000, 100m, 100m, 100m, 100m)
+            .At(90_000, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1), sim.Px(95),
+                TimeInForce.Gtd, expiry)));
+        var minute = Scripted.Bar(sim.Instrument, 120_000, 100m, 105m, 90m, 104m);
+        var coarse = minute with { CandleSeries = new CandleSeries(sim.Id, new SamplingRule(2, SamplingMethod.Minute, PriceType.Last)) };
+        if (includeMinute && !coarseFirst) { sim.Engine.AddData([minute]); }
+        sim.Engine.AddData([coarse]);
+        if (includeMinute && coarseFirst) { sim.Engine.AddData([minute]); }
+        sim.Run();
+
+        if (includeMinute)
+        {
+            Assert.Equal(OrderStatus.Filled, order!.Status);
+            Assert.Equal(95m, sim.SingleFill(order).LastPx.Value);
+            Assert.DoesNotContain(order.Events, e => e is OrderExpired);
+        }
+        else
+        {
+            Assert.Equal(OrderStatus.Expired, order!.Status);
+            Assert.Equal(expiry, Assert.Single(order.Events.OfType<OrderExpired>()).EventTime);
+            Assert.Empty(sim.Fills(order));
+        }
+    }
+
     [Theory]
     [InlineData(TimeInForce.Ioc)]
     [InlineData(TimeInForce.Fok)]
