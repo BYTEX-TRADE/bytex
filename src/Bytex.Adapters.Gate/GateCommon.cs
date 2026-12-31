@@ -431,17 +431,39 @@ public sealed class GateHttp : IDisposable
 
         string endpoint = GateVenue.ApiPrefix + path;
         string queryString = query is { Count: > 0 } ? HttpClientWrapper.BuildQuery(query) : string.Empty;
-        Dictionary<string, string>? headers = signed ? Sign(method.Method, endpoint, queryString, json ?? string.Empty) : null;
-        StringContent? content = string.IsNullOrEmpty(json)
-            ? null
-            : new StringContent(json, Encoding.UTF8, new System.Net.Http.Headers.MediaTypeHeaderValue("application/json"));
+
+        // The venue checks the timestamp on arrival, so the request is signed when it leaves the rate limiter, and again
+        // for every retry. A POST is the exception: it places orders, so a retry keeps the signature of the first
+        // attempt, and a replay that arrives too late is refused rather than accepted.
+        Dictionary<string, string>? headers = null;
+        HttpRequestMessage AtDispatch()
+        {
+            HttpRequestMessage request = new(method, queryString.Length > 0 ? endpoint + "?" + queryString : endpoint);
+            if (signed)
+            {
+                if (headers is null || method != HttpMethod.Post)
+                {
+                    headers = Sign(method.Method, endpoint, queryString, json ?? string.Empty);
+                }
+
+                foreach ((string key, string value) in headers)
+                {
+                    request.Headers.TryAddWithoutValidation(key, value);
+                }
+            }
+
+            if (!string.IsNullOrEmpty(json))
+            {
+                request.Content = new StringContent(json, Encoding.UTF8, new System.Net.Http.Headers.MediaTypeHeaderValue("application/json"));
+            }
+
+            return request;
+        }
 
         string text;
         try
         {
-            text = await _http
-                .SendAsync(method, queryString.Length > 0 ? endpoint + "?" + queryString : endpoint, null, content, headers, 1, ct)
-                .ConfigureAwait(false);
+            text = await _http.SendAsync(AtDispatch, 1, ct).ConfigureAwait(false);
         }
         catch (VenueHttpException e)
         {

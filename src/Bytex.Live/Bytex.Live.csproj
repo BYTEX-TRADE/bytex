@@ -2,7 +2,10 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Bytex.Adapters.Binance" />
+    <InternalsVisibleTo Include="Bytex.Adapters.Bitget" />
     <InternalsVisibleTo Include="Bytex.Adapters.Bybit" />
+    <InternalsVisibleTo Include="Bytex.Adapters.Gate" />
+    <InternalsVisibleTo Include="Bytex.Adapters.Kucoin" />
     <InternalsVisibleTo Include="Bytex.Live.Hosting" />
     <InternalsVisibleTo Include="Bytex.Live.Tests" />
   </ItemGroup>

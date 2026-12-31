@@ -695,19 +695,46 @@ public sealed class BitgetHttp : IDisposable
         // The signature covers the path with its query exactly as it is sent, so the query is folded into the path
         // here and the wrapper is given nothing more to append.
         string endpoint = query is { Count: > 0 } ? path + "?" + HttpClientWrapper.BuildQuery(query) : path;
-        Dictionary<string, string> headers = signed ? Sign(method.Method, endpoint, json ?? string.Empty) : new Dictionary<string, string>(StringComparer.Ordinal);
-        if (_brokerId is { Length: > 0 } broker)
+
+        // The venue checks the timestamp on arrival, so the request is signed when it leaves the rate limiter, and again
+        // for every retry. A POST is the exception: it places orders, so a retry keeps the signature of the first
+        // attempt, and a replay that arrives too late is refused rather than accepted.
+        Dictionary<string, string>? headers = null;
+        HttpRequestMessage AtDispatch()
         {
-            // Outside the signature, so an id changes nothing about the request the venue authenticates. Untagged,
-            // these headers are byte-for-byte what they were before the field existed.
-            headers[BitgetVenue.BrokerIdHeader] = broker;
+            HttpRequestMessage request = new(method, endpoint);
+            if (signed)
+            {
+                if (headers is null || method != HttpMethod.Post)
+                {
+                    headers = Sign(method.Method, endpoint, json ?? string.Empty);
+                }
+
+                foreach ((string key, string value) in headers)
+                {
+                    request.Headers.TryAddWithoutValidation(key, value);
+                }
+            }
+
+            if (_brokerId is { Length: > 0 } broker)
+            {
+                // Outside the signature, so an id changes nothing about the request the venue authenticates. Untagged,
+                // these headers are byte-for-byte what they were before the field existed.
+                request.Headers.TryAddWithoutValidation(BitgetVenue.BrokerIdHeader, broker);
+            }
+
+            if (!string.IsNullOrEmpty(json))
+            {
+                request.Content = new StringContent(json, Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
+            }
+
+            return request;
         }
 
-        StringContent? content = string.IsNullOrEmpty(json) ? null : new StringContent(json, Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
         string text;
         try
         {
-            text = await _http.SendAsync(method, endpoint, null, content, headers.Count > 0 ? headers : null, 1, ct).ConfigureAwait(false);
+            text = await _http.SendAsync(AtDispatch, 1, ct).ConfigureAwait(false);
         }
         catch (VenueHttpException e) when (TryError(e.Body) is { } error)
         {
