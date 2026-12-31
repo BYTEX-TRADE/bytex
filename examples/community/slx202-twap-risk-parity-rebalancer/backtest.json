@@ -1,0 +1,69 @@
+{
+  "engine": {
+    "runId": "twap-risk-parity-rebalancer",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "loadState": false,
+      "saveState": false
+    }
+  },
+  "start": 1704067200000000000,
+  "end": 1767225600000000000,
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "fees": {
+        "mode": "custom",
+        "maker": 0.001,
+        "taker": 0.001
+      },
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.01,
+      "probFillOnLimit": 0.25,
+      "probSlippage": 1,
+      "fillModelSeed": 103
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Slx202.TwapParity.RiskParityStrategy",
+      "payload": {
+        "strategyId": "RiskParity-103",
+        "riskTarget": 0.2,
+        "grossCap": 0.65,
+        "band": 0.0075,
+        "slices": 4,
+        "windDown": 1767139200000000000
+      }
+    }
+  ]
+}
