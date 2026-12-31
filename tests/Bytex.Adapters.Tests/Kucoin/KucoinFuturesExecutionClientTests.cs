@@ -34,6 +34,26 @@ public sealed partial class KucoinFuturesExecutionClientTests
     private const decimal Contract = 0.001m;
 
     [Theory]
+    [InlineData(OrderType.StopMarket, TimeInForce.Gtd)]
+    [InlineData(OrderType.MarketIfTouched, TimeInForce.Gtd)]
+    [InlineData(OrderType.StopMarket, TimeInForce.Day)]
+    public async Task Conditional_market_orders_cannot_outlive_the_requested_deadline(OrderType type, TimeInForce lifetime)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        UnixNanos? expiry = lifetime == TimeInForce.Gtd ? TestTradingRuntime.Now.AddNanos(90 * UnixNanos.NanosPerSecond) : null;
+        Order order = type == OrderType.StopMarket
+            ? rig.Orders.StopMarket(rig.Contract.Id, OrderSide.Sell, rig.Qty(0.02m), rig.Px(80000m),
+                timeInForce: lifetime, expireTime: expiry)
+            : rig.Orders.MarketIfTouched(rig.Contract.Id, OrderSide.Sell, rig.Qty(0.02m), rig.Px(90000m),
+                timeInForce: lifetime, expireTime: expiry);
+
+        await rig.SubmitAsync(rig.Track(order));
+
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/orders"));
+        Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+    }
+
+    [Theory]
     [InlineData(TimeInForce.Fok)]
     [InlineData(TimeInForce.Gtd)]
     public async Task Unsupported_limit_expiration_never_becomes_GTC(TimeInForce tif)
