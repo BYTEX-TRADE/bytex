@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Strategy documents
+
+- `act.grid` no longer drops a level that still holds a position. When an entry is cancelled or expires part filled, the grid takes the profit on what filled, and an exit that expires is placed again for the rest.
+
 ## [1.0.3]
 
 ### Node control on macOS
