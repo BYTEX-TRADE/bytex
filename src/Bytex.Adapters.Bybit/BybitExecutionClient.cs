@@ -339,13 +339,27 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         ClientOrderId clientOrderId = order.ClientOrderId;
         MarketKey marketKey = order.MarketKey;
         StrategyId strategyId = order.StrategyId;
-        Currency feeCurrency = x.Has("feeCurrency") && x.Str("feeCurrency").Length > 0 ? Currency.FromCode(x.Str("feeCurrency")) : instrument.SettlementCurrency;
+        Currency feeCurrency = FeeCurrency(x, instrument);
         GenerateOrderFilled(strategyId, marketKey, clientOrderId, new VenueOrderId(x.Str("orderId")), null, new TradeId(execId),
             x.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell,
             order.Type is OrderType.MarketIfTouched or OrderType.LimitIfTouched ? order.Type
                 : MapOrderType(x.Str("orderType"), x.Str("stopOrderType"), x.Str("side"), x.Long("triggerDirection")),
             instrument.MakeQuantity(x.Dec("execQty")), instrument.MakePrice(x.Dec("execPrice")), instrument.QuoteCurrency, new Money(x.Dec("execFee"), feeCurrency),
             x.Bool("isMaker") ? LiquiditySide.Maker : LiquiditySide.Taker, x.Ms("execTime"));
+    }
+
+    private static Currency FeeCurrency(JsonElement row, Instrument instrument)
+    {
+        if (row.Str("feeCurrency") is { Length: > 0 } code) { return Currency.FromCode(code); }
+        if (instrument.InstrumentClass != InstrumentClass.Spot || instrument.BaseCurrency is not { } basis)
+        {
+            return instrument.SettlementCurrency;
+        }
+
+        // Spot fees come out of the asset received. Maker rebates are paid in the asset delivered.
+        bool rebate = row.Bool("isMaker") && (row.Dec("execFee") < 0m || row.Dec("feeRate") < 0m);
+        bool inBase = rebate ? row.Str("side") == "Sell" : row.Str("side") == "Buy";
+        return inBase ? basis : instrument.QuoteCurrency;
     }
 
     private void HandleWallet(JsonElement w, UnixNanos ts)
@@ -878,7 +892,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             }
 
             string linkId = x.Str("orderLinkId");
-            Currency feeCurrency = x.Str("feeCurrency").Length > 0 ? Currency.FromCode(x.Str("feeCurrency")) : instrument.SettlementCurrency;
+            Currency feeCurrency = FeeCurrency(x, instrument);
             fills.Add(new FillReport(AccountId, fillInstrument, new VenueOrderId(x.Str("orderId")), new TradeId(x.Str("execId")), x.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell,
                 instrument.MakeQuantity(x.Dec("execQty")), instrument.MakePrice(x.Dec("execPrice")), new Money(x.Dec("execFee"), feeCurrency),
                 x.Bool("isMaker") ? LiquiditySide.Maker : LiquiditySide.Taker, x.Ms("execTime"), Clock.Timestamp, Guid.NewGuid(), string.IsNullOrEmpty(linkId) ? null : new ClientOrderId(linkId)));
