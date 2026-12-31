@@ -439,6 +439,31 @@ public sealed partial class KrakenRecordedTests
     }
 
     [Fact]
+    public async Task Kraken_closed_orders_include_a_cancellation_of_an_older_resting_limit()
+    {
+        using Fixture f = new();
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        // Kraken's default closetime=both also requires opentm to follow start.
+        f.Reply = (uri, body) => KrakenPayloads.Envelope(uri.AbsolutePath.EndsWith("OpenOrders", StringComparison.Ordinal)
+            ? """{"open":{}}"""
+            : body.Contains("closetime=close", StringComparison.Ordinal)
+                ? """
+                  {"closed":{"O4QIK4-GWRWR-4RIO4K":{"status":"canceled","opentm":1700000000,"closetm":1700007200.25,
+                    "descr":{"pair":"XBTUSD","type":"buy","ordertype":"limit","price":"35000.0"},
+                    "vol":"0.10000000","vol_exec":"0.00000000","timeinforce":"GTC"}},"count":1}
+                  """
+                : """{"closed":{},"count":0}""");
+
+        var rows = await f.Client.GenerateOrderStatusReportsAsync(_btc, UnixNanos.FromSeconds(1700007100),
+            UnixNanos.FromSeconds(1700007300), false, CancellationToken.None);
+
+        var canceled = Assert.Single(rows);
+        Assert.Equal(OrderStatus.Canceled, canceled.OrderStatus);
+        Assert.Equal(UnixNanos.FromMilliseconds(1700007200250), canceled.TsLast);
+        Assert.DoesNotContain("closetime=", f.Calls[0].Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_combined_view_reads_unbounded_open_orders_before_history()
     {
         using Fixture f = new();
