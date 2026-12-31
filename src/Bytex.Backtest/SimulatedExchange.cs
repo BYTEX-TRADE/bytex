@@ -621,6 +621,10 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// One check per currency and per price the venue sees, because that is when an account gets into trouble. A cash
     /// account cannot be liquidated: it owns what it bought.
     /// </para>
+    /// <para>
+    /// Positions that settle in one currency share that collateral, so it is not judged while one of them has no price,
+    /// as after a restored or resumed venue has heard only some of its instruments again.
+    /// </para>
     /// </summary>
     private void CheckMargin(UnixNanos ts)
     {
@@ -631,16 +635,21 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
         Dictionary<Currency, decimal> unrealized = new();
         Dictionary<Currency, decimal> maintenance = new();
+        HashSet<Currency> unvalued = new();
         foreach ((MarketKey marketKey, VenuePosition position) in Exposure())
         {
-            if (position.SignedQuantity == 0m
-                || !_instruments.TryGetValue(marketKey, out Instrument? instrument)
-                || MarkPrice(marketKey) is not { } price)
+            if (position.SignedQuantity == 0m || !_instruments.TryGetValue(marketKey, out Instrument? instrument))
             {
                 continue;
             }
 
             Currency currency = instrument.SettlementCurrency;
+            if (MarkPrice(marketKey) is not { } price)
+            {
+                unvalued.Add(currency);
+                continue;
+            }
+
             unrealized[currency] = unrealized.GetValueOrDefault(currency) + Unrealized(instrument, position, price);
             Quantity size = new(Math.Abs(position.SignedQuantity), instrument.SizePrecision);
             maintenance[currency] = maintenance.GetValueOrDefault(currency)
@@ -650,7 +659,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         foreach ((Currency currency, decimal owed) in maintenance)
         {
             decimal equity = _balances.GetValueOrDefault(currency) + unrealized.GetValueOrDefault(currency);
-            if (equity >= owed)
+            if (equity >= owed || unvalued.Contains(currency))
             {
                 continue;
             }
