@@ -1,0 +1,67 @@
+{
+  "schemaVersion": "2.0",
+  "id": "trend-pullback-reclaim",
+  "name": "Trend pullback reclaim",
+  "description": "Long-only pullback strategy: in an established uptrend (fast EMA above slow EMA), buy when price reclaims the fast EMA on a bar close while RSI is still below the momentum cap, so entries happen after a dip rather than chasing strength. Position is sized by risk percent, stopped 1.5 ATR below the range low, targeted at 2R, trailed to breakeven after 1R, and time-stopped after 240 bars.",
+  "metadata": { "template": false, "tags": ["trend", "pullback", "community"], "difficulty": "simple", "runMode": "constant", "marketRegime": "trending" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 15, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "fastEma", "type": "int", "label": "Fast EMA (bars)", "value": "21", "min": "5", "max": "100", "step": "1" },
+    { "name": "slowEma", "type": "int", "label": "Slow EMA (bars)", "value": "55", "min": "20", "max": "300", "step": "1" },
+    { "name": "rsiCap", "type": "decimal", "label": "RSI cap at entry", "value": "55", "min": "40", "max": "80", "step": "1" },
+    { "name": "atrMult", "type": "decimal", "label": "Stop distance (ATR)", "value": "1.5", "min": "0.5", "max": "5", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.5", "min": "0.1", "max": "5", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "fast", "type": "ind.ema", "params": { "period": { "$param": "fastEma" } } },
+    { "id": "slow", "type": "ind.ema", "params": { "period": { "$param": "slowEma" } } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": 14 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "range", "type": "level.range", "params": { "lookback": 20, "excludeCurrent": true } },
+    { "id": "uptrend", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "reclaim", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "rsiOk", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "rsiCap" } } },
+    { "id": "trendAndReclaim", "type": "cond.all" },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" } }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "atrMult" } } },
+        "target": { "unit": "r", "value": "2" },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": 240 } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "fast:bars" },
+    { "from": "bars:bars", "to": "slow:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "range:bars" },
+    { "from": "fast:value", "to": "uptrend:a" },
+    { "from": "slow:value", "to": "uptrend:b" },
+    { "from": "bars:close", "to": "reclaim:value" },
+    { "from": "fast:value", "to": "reclaim:reference" },
+    { "from": "rsi:value", "to": "rsiOk:a" },
+    { "from": "uptrend:out", "to": "trendAndReclaim:a" },
+    { "from": "reclaim:out", "to": "trendAndReclaim:b" },
+    { "from": "trendAndReclaim:out", "to": "entry:a" },
+    { "from": "rsiOk:out", "to": "entry:b" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "range:low", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "range:low", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["uptrend", "reclaim", "rsiOk", "trendAndReclaim", "entry"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
