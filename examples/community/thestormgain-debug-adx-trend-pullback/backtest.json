@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "adx-trend-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "OKX",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/BTC-USDT/minute/15/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "adx-trend-pullback",
+      "payload": {
+        "documentPath": "examples/community/thestormgain-debug-adx-trend-pullback/strategy.json",
+        "strategyId": "adx-trend-pullback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
