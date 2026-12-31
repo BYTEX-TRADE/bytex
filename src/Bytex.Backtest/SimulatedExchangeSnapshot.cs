@@ -2,6 +2,7 @@ using System.Text.Json;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Serialization;
@@ -49,6 +50,17 @@ public sealed partial class SimulatedExchange
             _config.OmsType == OmsType.Hedging ? _hedges.SelectMany(pair => pair.Value.Select(leg =>
                 new SimulatedHedgeSnapshot(pair.Key, leg.Id, leg.SignedQuantity, leg.AvgPx))).ToArray() : null);
     }
+
+    private static bool ValidPositionSize(Instrument instrument, decimal signed)
+    {
+        decimal size = Math.Abs(signed);
+        if (instrument.MakeQuantity(size).Value == size) { return true; }
+        // A fee in the base asset can leave inventory between tradable lots.
+        if (instrument is not CurrencyPair || instrument.BaseCurrency is not { } asset || instrument.Multiplier.IsZero) { return false; }
+        decimal remainder = size % instrument.SizeIncrement.Value * instrument.Multiplier.Value;
+        return new Money(remainder, asset).Amount == remainder;
+    }
+
     internal IReadOnlyList<Order> RestoreDurableState(SimulatedVenueSnapshot snapshot)
     {
         if (snapshot.Venue != Venue || snapshot.AccountType != _config.AccountType || snapshot.OmsType != _config.OmsType
@@ -66,7 +78,7 @@ public sealed partial class SimulatedExchange
         foreach (var position in snapshot.Positions)
         {
             if (!_instruments.TryGetValue(position.Instrument, out var instrument) || position.SignedQuantity == 0
-                || position.AveragePrice <= 0 || instrument.MakeQuantity(Math.Abs(position.SignedQuantity)).Value != Math.Abs(position.SignedQuantity))
+                || position.AveragePrice <= 0 || !ValidPositionSize(instrument, position.SignedQuantity))
             { throw new InvalidDataException("Invalid durable sandbox native position."); }
         }
         foreach (var owner in snapshot.Owners)
@@ -92,7 +104,7 @@ public sealed partial class SimulatedExchange
                 hedges.Where(leg => leg.Id is not null).GroupBy(leg => (leg.Instrument, leg.Id)).Any(group => group.Count() > 1) ||
                 hedges.Any(leg => !_instruments.TryGetValue(leg.Instrument, out var instrument) ||
                     leg.SignedQuantity == 0m || leg.AveragePrice <= 0m ||
-                    instrument.MakeQuantity(Math.Abs(leg.SignedQuantity)).Value != Math.Abs(leg.SignedQuantity)))
+                    !ValidPositionSize(instrument, leg.SignedQuantity)))
             { throw new InvalidDataException("Invalid recovered hedge leg."); }
             var nets = hedges.GroupBy(leg => leg.Instrument).ToDictionary(group => group.Key, group => group.Sum(leg => leg.SignedQuantity));
             var totals = snapshot.Positions.ToDictionary(position => position.Instrument, position => position.SignedQuantity);
