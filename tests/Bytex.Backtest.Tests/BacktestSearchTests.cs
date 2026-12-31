@@ -411,6 +411,14 @@ public sealed class BacktestSearchTests : IDisposable
         Assert.Equal(configured.BaseCurrency, Assert.Single(configured.StartingBalances).Currency);
     }
 
+    [Fact]
+    public void A_lower_case_code_the_engine_does_not_ship_is_not_registered_as_a_second_currency()
+    {
+        SimulatedVenueConfig configured = new BacktestVenueConfig { Venue = "SIM", StartingBalances = ["1 USDT"], BaseCurrency = "qzx" }.ToVenueConfig();
+
+        Assert.Equal("QZX", configured.BaseCurrency!.Code);
+    }
+
     private sealed class BrokenProvider(bool duringBuild) : IStrategyProvider
     {
         public string Id => EmaCrossProvider.ProviderId;

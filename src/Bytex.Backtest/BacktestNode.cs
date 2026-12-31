@@ -17,7 +17,16 @@ namespace Bytex.Backtest;
 // exactly as written would otherwise be registered as a second currency that nothing holds.
 internal static class ConfiguredCurrency
 {
-    public static Currency Of(string code) => Currency.Find(code.ToUpperInvariant()) ?? Currency.FromCode(code);
+    public static Currency Of(string code)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(code);
+        string upper = code.ToUpperInvariant();
+
+        // A code all in lower case that nothing has registered yet is taken in capitals too: it is read before the
+        // catalog's instruments are, and they are what register a currency this engine does not ship.
+        return Currency.Find(upper) ?? Currency.Find(code)
+            ?? Currency.FromCode(code == code.ToLowerInvariant() ? upper : code);
+    }
 }
 
 /// <summary>
