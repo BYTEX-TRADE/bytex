@@ -1,0 +1,388 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "hour",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only spot dip buyer: waits for price at least 2.5 percent below the 72-bar rolling high with RSI oversold and price still above the long-term EMA200, then buys a small fixed size only when RSI recovers back above the oversold ceiling - catching the dip after it stabilises, not while it is still falling. Protects every entry with a 2 percent stop, a +5 percent target, a breakeven trail after 1R, a 336-bar time stop, and a 24-bar cooldown after a losing close. Tlaten: small, patient, consistent - never chase, never average down.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "dipDistance:value"
+    },
+    {
+      "from": "range:high",
+      "to": "dipDistance:reference"
+    },
+    {
+      "from": "dipDistance:value",
+      "to": "dipDeepEnough:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiOversold:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "uptrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "uptrend:b"
+    },
+    {
+      "from": "dipDeepEnough:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "rsiOversold:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "uptrend:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setup:d"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "trigger:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "setup:out",
+      "to": "armed:set"
+    },
+    {
+      "from": "uptrend:out",
+      "to": "trendBroken:in"
+    },
+    {
+      "from": "trendBroken:out",
+      "to": "armed:reset"
+    },
+    {
+      "from": "armed:out",
+      "to": "trigger:a"
+    },
+    {
+      "from": "rsiOversold:out",
+      "to": "rsiRecovered:in"
+    },
+    {
+      "from": "rsiRecovered:out",
+      "to": "trigger:b"
+    }
+  ],
+  "id": "anggakalih-tlaten-dip-buyer",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "dip-buying",
+      "spot",
+      "long-only",
+      "community"
+    ],
+    "template": false
+  },
+  "name": "Tlaten Dip Buyer",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "range",
+      "params": {
+        "excludeCurrent": true,
+        "lookback": {
+          "$param": "rangeLookback"
+        }
+      },
+      "type": "level.range"
+    },
+    {
+      "id": "dipDistance",
+      "params": {
+        "unit": "percent"
+      },
+      "type": "ind.distance"
+    },
+    {
+      "id": "dipDeepEnough",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "dipPct"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "rsiOversold",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiMax"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "trend",
+      "params": {
+        "period": {
+          "$param": "trendEma"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "uptrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "percent",
+          "offset": {
+            "unit": "percent",
+            "value": {
+              "$param": "stopPct"
+            }
+          }
+        },
+        "target": {
+          "unit": "percent",
+          "value": {
+            "$param": "targetPct"
+          }
+        },
+        "timeStopBars": 336,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0.2"
+        }
+      },
+      "type": "risk.exit"
+    },
+    {
+      "id": "trigger",
+      "type": "cond.all"
+    },
+    {
+      "id": "armed",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "trendBroken",
+      "type": "cond.not"
+    },
+    {
+      "id": "rsiRecovered",
+      "type": "cond.not"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Rolling high lookback (bars)",
+      "max": "500",
+      "min": "12",
+      "name": "rangeLookback",
+      "step": "1",
+      "type": "int",
+      "value": "72"
+    },
+    {
+      "label": "Dip threshold vs rolling high (% , negative)",
+      "max": "-0.5",
+      "min": "-20",
+      "name": "dipPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "-2.5"
+    },
+    {
+      "label": "RSI period",
+      "max": "100",
+      "min": "2",
+      "name": "rsiPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "RSI oversold ceiling",
+      "max": "60",
+      "min": "5",
+      "name": "rsiMax",
+      "step": "1",
+      "type": "decimal",
+      "value": "35"
+    },
+    {
+      "label": "Long-term trend EMA period (bars)",
+      "max": "500",
+      "min": "5",
+      "name": "trendEma",
+      "step": "1",
+      "type": "int",
+      "value": "200"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "1",
+      "min": "0.0001",
+      "name": "size",
+      "step": "0.001",
+      "type": "decimal",
+      "value": "0.01"
+    },
+    {
+      "label": "Stop loss (% from fill)",
+      "max": "20",
+      "min": "0.5",
+      "name": "stopPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Take profit (% from entry)",
+      "max": "50",
+      "min": "0.5",
+      "name": "targetPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "5"
+    },
+    {
+      "label": "Cooldown after a losing close (bars)",
+      "max": "500",
+      "min": "1",
+      "name": "cooldownBars",
+      "step": "1",
+      "type": "int",
+      "value": "24"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Waiting for a dip",
+      "nodes": [
+        "dipDeepEnough",
+        "rsiOversold",
+        "uptrend",
+        "setup",
+        "trigger",
+        "armed",
+        "trendBroken",
+        "rsiRecovered"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
