@@ -279,7 +279,7 @@ public sealed class TrackedOrder
                 return;
             }
 
-            OnPieceEvent(e);
+            OnPieceEvent(e, cache);
             return;
         }
 
@@ -328,16 +328,28 @@ public sealed class TrackedOrder
     /// refused, or cancelled unfilled, does not end it, because the algorithm goes on sending and the deadline is what
     /// decides that nothing more is coming.
     /// </summary>
-    private void OnPieceEvent(OrderEvent e)
+    private void OnPieceEvent(OrderEvent e, ICache cache)
     {
         if (e is not OrderFilled f)
         {
             return;
         }
 
+        decimal previous = FilledQuantity;
         FilledQuantity += f.LastQty.Value;
-        FilledValue += f.LastQty.Value * f.LastPx.Value;
-        FillPrice = FilledValue / FilledQuantity;
+        if (cache.Instrument(f.MarketKey) is { IsInverse: true } inverse)
+        {
+            // Inverse contracts have fixed quote face. Each piece buys face / price in base.
+            FilledValue = FilledQuantity * inverse.Multiplier.Value;
+            FillPrice = previous == 0m || FillPrice is not { } average || average == f.LastPx.Value
+                ? f.LastPx.Value
+                : FilledQuantity / (previous / average + f.LastQty.Value / f.LastPx.Value);
+        }
+        else
+        {
+            FilledValue += f.LastQty.Value * f.LastPx.Value;
+            FillPrice = FilledValue / FilledQuantity;
+        }
         PositionId = f.PositionId ?? PositionId;
         if (FilledQuantity >= WorkedQuantity)
         {

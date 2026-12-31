@@ -168,6 +168,43 @@ public sealed class Batch1ActionTests
     }
 
     [Fact]
+    public void Inverse_TWAP_pieces_keep_the_position_cost_basis_across_restart()
+    {
+        var spec = Spec("XBTUSD") with
+        {
+            InstrumentClass = InstrumentClass.Swap, IsInverse = true,
+            SettlementCurrency = Currencies.BTC, Multiplier = new Quantity(100m, 0),
+        };
+        using NodeHarness h = new(new CryptoPerpetual(spec));
+        var schedule = new OrderScheduleId("TWAP");
+        var parent = h.OrderFactory.Market(spec.Id, OrderSide.Buy, new Quantity(3, 0), orderScheduleId: schedule);
+        TrackedOrder tracked = new();
+        tracked.Track(parent, 0);
+        OrderFilled Piece(decimal size, decimal price)
+        {
+            var order = h.OrderFactory.Market(spec.Id, OrderSide.Buy, new Quantity(size, 0), orderScheduleId: schedule);
+            MarketOrder piece = new(order.InitEvent with { ExecSpawnId = parent.ClientOrderId });
+            h.SubmitOrder(piece);
+            var fill = h.Fill(size, price, new PositionId("inverse"), order: piece);
+            piece.Apply(fill);
+            h.Store.UpdateOrder(piece);
+            tracked.OnOrderEvent(fill, h.Cache);
+            return fill;
+        }
+
+        Position position = new(h.Market, Piece(1m, 20_000m));
+        var saved = tracked.Save();
+        tracked = new TrackedOrder();
+        tracked.Load(saved);
+        position.Apply(Piece(2m, 40_000m));
+
+        Assert.True(tracked.PendingFilled);
+        Assert.Equal(30_000m, position.AvgPxOpen);
+        Assert.Equal(position.AvgPxOpen, tracked.FillPrice);
+        Assert.Equal(300m, tracked.FilledValue);
+    }
+
+    [Fact]
     public void Issue5957_Reconciliation_includes_missing_partial_fill_in_final_average()
     {
         using NodeHarness h = Venue();
