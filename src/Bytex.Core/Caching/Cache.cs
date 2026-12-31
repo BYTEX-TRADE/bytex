@@ -474,7 +474,8 @@ public sealed class Cache : ICache
     /// waiting for its trigger is a promise to the venue rather than size in the book, and a market order never
     /// rests at a price at all.
     /// </summary>
-    private static decimal? QueuedAt(Order order) => order.Price is not { } price
+    private static decimal? QueuedAt(Order order) =>
+        order.TimeInForce is TimeInForce.AtTheOpen or TimeInForce.AtTheClose || order.Price is not { } price
         ? null
         : order.Type switch
         {
