@@ -592,6 +592,32 @@ public sealed partial class KucoinFuturesExecutionClientTests
     }
 
     [Fact]
+    public async Task Cancel_all_without_a_side_leaves_another_strategys_orders_on_the_contract()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        foreach (var (strategy, client, venue) in new[] { (Rig.Strategy, "Mine", "901"), (new StrategyId("Other-002"), "Theirs", "902") })
+        {
+            var factory = new OrderFactory(rig.TradingRuntime.Services.ModuleHostId, strategy, rig.TradingRuntime.TradingRuntime.Clock);
+            LimitOrder limit = factory.Limit(rig.Contract.Id, OrderSide.Buy, rig.Qty(0.01m), rig.Px(80000m), clientOrderId: new ClientOrderId(client));
+            TrackedOrders.Accept(limit, rig.Client.AccountId, venue);
+            rig.Track(limit);
+            StopMarketOrder stop = factory.StopMarket(rig.Contract.Id, OrderSide.Sell, rig.Qty(0.01m), rig.Px(70000m), clientOrderId: new ClientOrderId(client + "Stop"));
+            TrackedOrders.Accept(stop, rig.Client.AccountId, venue + "5");
+            rig.Track(stop);
+        }
+
+        rig.Routes.On("DELETE", "/api/v1/orders/client-order/Mine", KucoinPayloads.Envelope("{}"));
+        rig.Routes.On("DELETE", "/api/v1/orders/client-order/MineStop", KucoinPayloads.Envelope("{}"));
+        await rig.Client.CancelAllOrdersAsync(
+            new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Contract.Id, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.Equal(
+            ["/api/v1/orders/client-order/Mine", "/api/v1/orders/client-order/MineStop"],
+            rig.Server.Requests.Where(r => r.Method == "DELETE").Select(r => r.Path).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task A_position_is_reported_in_base_currency_with_its_side_from_the_sign()
     {
         await using Rig rig = await new Rig().ConnectAsync();

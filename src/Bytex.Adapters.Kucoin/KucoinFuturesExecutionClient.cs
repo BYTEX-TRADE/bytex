@@ -640,34 +640,8 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         }
     }
 
-    public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(command);
-        if (command.OrderSide is not null)
-        {
-            await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
-            return;
-        }
-
-        Dictionary<string, string> query = new(StringComparer.Ordinal) { ["symbol"] = Raw(command.MarketKey) };
-        try
-        {
-            await _http.DeleteSignedAsync("/api/v1/orders", query, ct).ConfigureAwait(false);
-        }
-        catch (KucoinApiException e)
-        {
-            Log.LogWarning("KuCoin futures refused a cancel-all for {Instrument}: {Reason}", command.MarketKey, e.Msg);
-        }
-
-        try
-        {
-            await _http.DeleteSignedAsync("/api/v1/stopOrders", query, ct).ConfigureAwait(false);
-        }
-        catch (KucoinApiException e)
-        {
-            Log.LogWarning("KuCoin futures refused a stop cancel-all for {Instrument}: {Reason}", command.MarketKey, e.Msg);
-        }
-    }
+    public override Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
+        => base.CancelAllOrdersAsync(command, ct);
 
     // ----- reports -----
 

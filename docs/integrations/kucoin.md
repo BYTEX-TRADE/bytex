@@ -289,7 +289,9 @@ new stop order with the new trigger, price or size:
   log line says that the position has no stop at the venue.
 
 Plain orders are modified with `hf/orders/alter` (price and size) and cancelled
-by client order id. Cancel-all clears both lists for the symbol.
+by client order id. Cancel-all cancels the requesting strategy's orders one by
+one, on spot and futures alike, so another strategy's orders on the same symbol
+stay working.
 
 Client order ids map to `clientOid`, which the venue limits to 40 characters of
 letters, digits, `_` and `-`; a longer id is rejected before anything is sent.

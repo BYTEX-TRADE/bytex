@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### KuCoin futures
+
+- A cancel-all without a side now cancels only the requesting strategy's orders, as KuCoin spot already does. It used to clear every order and stop on the contract, including other strategies' protective stops. Orders at the venue that the node does not hold are no longer removed by it.
+
 ## [1.0.3]
 
 ### Node control on macOS
