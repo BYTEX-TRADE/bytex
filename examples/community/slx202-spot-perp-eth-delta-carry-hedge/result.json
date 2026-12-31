@@ -1,11 +1,11 @@
 {
   "runId": "slx202-spot-perp-eth-delta-carry-hedge",
   "moduleHostId": "BACKTESTER-001",
-  "runStarted": 1798213814096692300,
-  "runFinished": 1798213814873299800,
+  "runStarted": 1798726109645218300,
+  "runFinished": 1798726110423932700,
   "backtestStart": 1735693200000000000,
   "backtestEnd": 1767225600000000000,
-  "elapsedSeconds": 0.7764341,
+  "elapsedSeconds": 0.778605,
   "iterations": 17520,
   "totalEvents": 167,
   "totalOrders": 37,
@@ -36570,8 +36570,8 @@
       "timestamp": 1738548000000000000,
       "currency": "USDT",
       "total": 50000,
-      "locked": 3659.14119666,
-      "free": 46340.85880334
+      "locked": 3658.81195626,
+      "free": 46341.18804374
     },
     {
       "accountId": "BINANCEUSDM-001",
@@ -36634,8 +36634,8 @@
       "timestamp": 1743516000000000000,
       "currency": "USDT",
       "total": 49990.64829053,
-      "locked": 5776.03919889,
-      "free": 44214.60909164
+      "locked": 5775.51948529,
+      "free": 44215.12880524
     },
     {
       "accountId": "BINANCE-001",
@@ -36706,8 +36706,8 @@
       "timestamp": 1752602400000000000,
       "currency": "USDT",
       "total": 50021.83548350,
-      "locked": 4338.97275207,
-      "free": 45682.86273143
+      "locked": 4338.58234212,
+      "free": 45683.25314138
     },
     {
       "accountId": "BINANCE-001",
@@ -36778,8 +36778,8 @@
       "timestamp": 1752739200000000000,
       "currency": "USDT",
       "total": 50116.61774308,
-      "locked": 4355.77374127,
-      "free": 45760.84400181
+      "locked": 4355.38181961,
+      "free": 45761.23592347
     },
     {
       "accountId": "BINANCE-001",
@@ -36850,8 +36850,8 @@
       "timestamp": 1752804000000000000,
       "currency": "USDT",
       "total": 50070.33177780,
-      "locked": 4505.26651512,
-      "free": 45565.06526268
+      "locked": 4504.86114248,
+      "free": 45565.47063532
     },
     {
       "accountId": "BINANCE-001",
@@ -36922,8 +36922,8 @@
       "timestamp": 1755100800000000000,
       "currency": "USDT",
       "total": 50031.53795929,
-      "locked": 4534.90108191,
-      "free": 45496.63687738
+      "locked": 4534.49304282,
+      "free": 45497.04491647
     },
     {
       "accountId": "BINANCE-001",
@@ -36994,8 +36994,8 @@
       "timestamp": 1755144000000000000,
       "currency": "USDT",
       "total": 50098.06767502,
-      "locked": 5997.73097798,
-      "free": 44100.33669704
+      "locked": 5997.19131711,
+      "free": 44100.87635791
     },
     {
       "accountId": "BINANCE-001",
@@ -37066,8 +37066,8 @@
       "timestamp": 1755172800000000000,
       "currency": "USDT",
       "total": 50078.49234630,
-      "locked": 5998.28055534,
-      "free": 44080.21179096
+      "locked": 5997.74084502,
+      "free": 44080.75150128
     },
     {
       "accountId": "BINANCE-001",
@@ -37138,8 +37138,8 @@
       "timestamp": 1762444800000000000,
       "currency": "USDT",
       "total": 49942.56787057,
-      "locked": 4393.38476167,
-      "free": 45549.18310890
+      "locked": 4392.98945587,
+      "free": 45549.57841470
     },
     {
       "accountId": "BINANCE-001",

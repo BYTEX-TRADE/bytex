@@ -27,6 +27,8 @@ The [unaltered Engine result](result.json) covers **17,520 bar events** from 202
 
 The [configuration](backtest.json) uses netting, the OHLC path, zero added latency, seed 101, available-size fills capped at 1% of bar volume, no fills on an exact limit touch and one adverse tick on market orders. No fill reached the participation cap. Commissions settle in USDT. The Engine samples equity once per timestamp after all feeds have updated. Intrabar losses can be larger. The cutoff belongs to the strategy and `closePositionsAtEnd` is false. No parameter overrides or performance-based selection of a test period were used.
 
+Engine 1.0.3 reserves the 1.6 bp maker fee for post-only Binance spot bids. Using the maker rate in place of the 2.5 bp taker rate changed the free and locked USDT amounts in 9 account snapshots. Total cash, fills and final balances stayed the same.
+
 ### Basis capture and execution
 
 For each opening and closing **decision** use the synchronized closing prices `S` and `F`. For matched size `q` the marked basis contribution in USDT is `q × [(F_in − S_in) − (F_out − S_out)]`. This is a price benchmark. Actual gross P&L uses all four fill prices, including the lagging hedge close. [verify.py](verify.py) reconstructs every decision and reconciles the following ledger.
@@ -65,9 +67,9 @@ Reversing the feeds preserved the economics and equity curve. A run ending at 20
 - This premium uses last trades on hourly bars. The tradable spread, queue depth and urgency of a margin call can all be different. There is no guaranteed exit price. Missing data delays risk assessment.
 - Nine pairs are a small, clustered sample. The VIP schedule is a material eligibility assumption. An adverse funding payment, fee change, partial execution or liquidation on one book can change the result substantially.
 
-## Reproduce on BYTEX Engine 1.0.1
+## Reproduce on BYTEX Engine 1.0.3
 
-Use the repository root with this directory present and the Engine pinned to [`0cc833dadc17d5e616a2109f1c7f184541184ab8`](https://github.com/BYTEX-TRADE/bytex/commit/0cc833dadc17d5e616a2109f1c7f184541184ab8). Use a .NET 10 SDK and Python 3.11+ with assertions enabled, no additional Python packages. In one Bash session, start without `catalog` or `reports`. The submitted run used .NET SDK 10.0.405 on Windows.
+Use the repository root with this directory present and the Engine pinned to [`3019939dab7045b6fc9102ba1a93f1e6407f760e`](https://github.com/BYTEX-TRADE/bytex/commit/3019939dab7045b6fc9102ba1a93f1e6407f760e). Use a .NET 10 SDK and Python 3.11+ with assertions enabled, no additional Python packages. In one Bash session, start without `catalog` or `reports`. The submitted run used .NET SDK 10.0.405 on Windows.
 
 ### Download, verify and import
 
@@ -169,7 +171,7 @@ python "$example/verify.py" "$tmp" ./reports "$tmp/repeat"
 dotnet test tests/Bytex.Cli.Tests/Bytex.Cli.Tests.csproj --no-restore --nologo --verbosity minimal --filter "FullyQualifiedName~ShippedExampleTests|FullyQualifiedName~ExampleStrategyTests|FullyQualifiedName~TestSuiteAuditTests"
 ```
 
-[verify.py](verify.py) compares the two new reports byte for byte after deleting only `runStarted`, `runFinished` and `elapsedSeconds`. It permits a line-ending conversion only for the comparison with the saved report. Both local runs and a fresh import from public downloads matched. The SHA-256 after excluding the three lines was `71007fd3cd20309fec6a56cb28dbaa83760c85a0da17d003c3d2c1c5a0adf66c` with CRLF and `4fbaa35e628735653d55145c37cb5aee3d359f196ca8b92b630fa7f16fad5946` with LF. The saved file keeps the timing fields. The plugin compiled with zero warnings or errors and the filtered suite passed all 22 tests.
+[verify.py](verify.py) compares the two new reports byte for byte after deleting only `runStarted`, `runFinished` and `elapsedSeconds`. It permits a line-ending conversion only for the comparison with the saved report. Both Engine 1.0.3 runs used the close-stamped CSVs verified against the hashes above and matched. The SHA-256 after excluding the three lines was `fd846fc23abfd51151b4ab8ad6f94ef7854d8d9ca972ca417f00057dd7fec36d` with CRLF and `993a3fa4f31717157bc4f2167dd15ecccbbcbd6ded0fa13d243eaae2a2cd7ac7` with LF. The saved file keeps the timing fields. The plugin compiled with zero warnings or errors and the filtered suite passed all 22 tests.
 
 ### Check fees and partial fills separately
 
