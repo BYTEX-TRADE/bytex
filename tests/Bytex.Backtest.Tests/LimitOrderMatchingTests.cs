@@ -131,6 +131,23 @@ public sealed class LimitOrderMatchingTests
     }
 
     [Fact]
+    public void RestingQuoteIcebergShowsOnlyOneSliceAcrossBookLevels()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.BookDepth(1000, 99m, 101m, 1m, 3)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(500m), sim.Px(100m),
+                quoteQuantity: true, displayQuantity: sim.Qty(1m))))
+            .BookSnapshot(2000, 98m, 99m, 1m, 3)
+            .Run();
+
+        Assert.Equal(1m, order!.FilledQuantity.Value);
+        Assert.Equal(4m, order.LeavesQuantity.Value);
+        Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
+        Assert.Equal(100m, sim.SingleFill(order).LastPx.Value);
+    }
+
+    [Fact]
     public void Iceberg_limit_order_shows_one_slice_at_a_time()
     {
         // R8.24. What an iceberg hides is not there to be taken: each touch can take the displayed size and no more,
