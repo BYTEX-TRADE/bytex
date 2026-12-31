@@ -101,11 +101,43 @@ internal static class Program
         command.Options.Add(diagnostics);
         command.SetAction(async (parseResult, ct) =>
         {
+            string path = parseResult.GetValue(config)!;
+            string json;
+            try
+            {
+                json = await File.ReadAllTextAsync(path, ct).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+            {
+                Console.Error.WriteLine($"The configuration at '{path}' could not be read: {e.Message}");
+                return 1;
+            }
+
+            BacktestSearchConfig? search;
+            BacktestBatchConfig? batch = null;
+            List<BacktestRunConfig> runs = [];
+            try
+            {
+                search = ParseSearch(json, path);
+                if (search is null)
+                {
+                    batch = ParseBatch(json, path);
+                }
+
+                if (search is null && batch is null)
+                {
+                    runs = ParseRuns(json, path);
+                }
+            }
+            catch (JsonException e)
+            {
+                Console.Error.WriteLine($"The configuration at '{path}' is not valid JSON: {e.Message}");
+                return 1;
+            }
+
             using ILoggerFactory loggerFactory = CreateLogging(parseResult.GetValue(logLevel)!);
             PluginRegistry registry = CreateRegistry(parseResult.GetValue(plugins));
             bool capture = parseResult.GetValue(diagnostics);
-            string path = parseResult.GetValue(config)!;
-            string json = await File.ReadAllTextAsync(path, ct).ConfigureAwait(false);
             string? outputDir = parseResult.GetValue(output);
             static void CheckOutput(string? directory)
             {
@@ -120,7 +152,7 @@ internal static class Program
             // A configuration that names a run and a space to search in is a search: generations of candidates, each
             // one judged by the figure the configuration names. It is looked for first because it names a run as a
             // batch does.
-            if (ParseSearch(json, path) is { } search)
+            if (search is not null)
             {
                 if (capture) { throw new InvalidOperationException("--document-diagnostics requires a single document backtest."); }
                 CheckOutput(outputDir ?? search.Run.OutputDirectory);
@@ -147,7 +179,7 @@ internal static class Program
 
             // A configuration that names a run and what to vary in it is a batch: many runs from the one description,
             // reported as one table. Anything else is the run, or runs, it has always been.
-            if (ParseBatch(json, path) is { } batch)
+            if (batch is not null)
             {
                 CheckOutput(outputDir ?? batch.Run.OutputDirectory);
                 if (outputDir is not null)
@@ -187,7 +219,6 @@ internal static class Program
                 return 0;
             }
 
-            List<BacktestRunConfig> runs = ParseRuns(json, path);
             if (outputDir is not null)
             {
                 runs = runs.Select(r => r with { OutputDirectory = outputDir }).ToList();
