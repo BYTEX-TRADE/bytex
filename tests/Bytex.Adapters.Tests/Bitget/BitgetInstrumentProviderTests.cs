@@ -122,6 +122,20 @@ public sealed class BitgetInstrumentProviderTests
     }
 
     [Fact]
+    public async Task Bitget_spot_pairs_publish_the_single_order_value_ceiling_in_usdt()
+    {
+        // The recorded BTCUSDT limit cap is 20M USDT. Its separate market cap is only 1M.
+        await using LoopbackServer server = new(Venue().Handle);
+        using BitgetHttp http = Http(server, BitgetProductType.Spot);
+        BitgetInstrumentProvider provider = new(http);
+        await provider.LoadAllAsync(CancellationToken.None);
+
+        Instrument btc = provider.Find(MarketKey.Parse("bx-market:v2/BITGET/BTCUSDT"))!;
+        Assert.Equal(new Money(20_000_000m, Currencies.USDT), btc.MaxNotional);
+        Assert.Equal(1m, btc.MinNotional!.Value.Amount);
+    }
+
+    [Fact]
     public async Task A_spot_pair_carries_its_own_fee_and_not_the_venues_headline_one()
     {
         // BTCUSDT charges 0.2 percent where 3115 of the venue's 3169 pairs charge 0.1. The family's declared default
