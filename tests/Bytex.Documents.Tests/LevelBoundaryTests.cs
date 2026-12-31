@@ -198,4 +198,30 @@ public sealed class LevelBoundaryTests
         h.Eval(restored, 4, Command());
         Assert.Equal(2, h.Orders.Count);
     }
+
+    [Fact]
+    public void Range_and_channel_nodes_ignore_duplicate_or_stale_bars()
+    {
+        using NodeHarness h = new();
+        var range = h.Create("level.range", new { lookback = 2, excludeCurrent = false });
+        var channel = h.Create("level.channel", new { lookback = 3, k = 2m });
+
+        var b1 = h.Candle(1, 100m);
+        var b2 = h.Candle(2, 110m);
+
+        ((IBarObserver)range).OnBar(b1);
+        ((IBarObserver)range).OnBar(b1); // duplicate EventTime must be ignored
+        Assert.Equal(false, h.Eval(range, 1)["ready"]);
+
+        ((IBarObserver)range).OnBar(b2);
+        Assert.Equal(true, h.Eval(range, 2)["ready"]);
+
+        ((IBarObserver)channel).OnBar(b1);
+        ((IBarObserver)channel).OnBar(b1); // duplicate EventTime must be ignored
+        ((IBarObserver)channel).OnBar(b2);
+        Assert.Equal(false, h.Eval(channel, 3)["ready"]);
+
+        ((IBarObserver)channel).OnBar(h.Candle(3, 120m));
+        Assert.Equal(true, h.Eval(channel, 4)["ready"]);
+    }
 }
