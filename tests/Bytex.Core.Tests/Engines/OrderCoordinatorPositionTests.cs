@@ -2,6 +2,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
@@ -416,5 +417,34 @@ public class OrderCoordinatorPositionTests
         Assert.Equal(SecondNettingId, reverse.PositionId);
         Assert.Equal(SecondNettingId, h.Cache.PositionIdFor(reverse.ClientOrderId));
         Assert.Equal(-.5m, Assert.Single(h.Cache.PositionsOpen()).SignedQuantity);
+    }
+
+    [Fact]
+    public void The_order_average_of_an_inverse_contract_is_weighted_by_coin_cost()
+    {
+        ExecHarness h = new();
+        MarketKey id = new(new Symbol("BTCUSD-PERP"), TestIds.Binance);
+        h.Cache.AddInstrument(new CryptoPerpetual(new InstrumentSpec
+        {
+            Id = id,
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            BaseCurrency = Currencies.BTC,
+            QuoteCurrency = Currencies.USD,
+            SettlementCurrency = Currencies.BTC,
+            IsInverse = true,
+            PricePrecision = 1,
+            SizePrecision = 0,
+            PriceIncrement = Price.Parse("0.5"),
+            SizeIncrement = Quantity.Parse("1"),
+        }));
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("A", id, OrderSide.Buy, "200", "60000.0"));
+
+        h.Engine.Process(TestEvents.Filled(order, "T1", "100", "60000.0"));
+        h.Engine.Process(TestEvents.Filled(order, "T2", "100", "30000.0"));
+
+        // 100 at 60,000 cost 1/600 BTC and 100 at 30,000 cost 1/300 BTC: 200 contracts for 0.005 BTC is 40,000.
+        Assert.Equal(40000m, decimal.Round(order.AvgPx!.Value, 6));
+        Assert.Equal(40000m, decimal.Round(Assert.Single(h.Cache.PositionsOpen()).AvgPxOpen, 6));
     }
 }

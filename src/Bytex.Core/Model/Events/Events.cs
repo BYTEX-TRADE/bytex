@@ -172,6 +172,11 @@ public sealed record OrderFilled(
     [System.Text.Json.Serialization.JsonInclude]
     internal decimal? QuotePerUnit { get; init; }
 
+    /// <summary>The fill is of an inverse contract, whose average price is weighted by what each execution cost in coin.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    [System.Text.Json.Serialization.JsonInclude]
+    internal bool Inverse { get; init; }
+
     public bool IsBuy => OrderSide == OrderSide.Buy;
 
     public bool IsSell => OrderSide == OrderSide.Sell;

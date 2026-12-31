@@ -1223,6 +1223,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return;
         }
 
+        if (instrument.IsInverse)
+        {
+            fill = fill with { Inverse = true };
+        }
+
         if (!order.QuantityInBase)
         {
             fill = fill with { QuotePerUnit = instrument.Multiplier.Value * (instrument.IsInverse ? 1m : fill.LastPx.Value) };
