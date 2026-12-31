@@ -78,6 +78,41 @@ public class MarketDataServiceTests
         new(series, Price.Parse("100"), Price.Parse("100"), Price.Parse("100"), Price.Parse("100"),
             Quantity.Parse(volume), At(minute, 0), At(minute, 0));
 
+    private sealed class ReplayQuoteClient(TradingRuntimeServices services)
+        : DataClientBase(new ClientId("replay"), TestIds.Binance, services)
+    {
+        public List<SubscribeCommand> Requests { get; } = [];
+
+        public override Task SubscribeAsync(SubscribeCommand command, CancellationToken ct)
+        {
+            Requests.Add(command);
+            if (command is SubscribeQuoteTicks) { HandleData(Quote("99", "101")); }
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public void ReconnectReplaySurvivesNewSubscriptionFromInlineQuote()
+    {
+        Harness h = new(registerClient: false);
+        var client = new ReplayQuoteClient(h.Services);
+        h.Engine.RegisterClient(client);
+        var quotes = SubscribeQuotes();
+        var trades = new SubscribeTradeTicks(TestIds.BtcUsdt, null, Guid.NewGuid(), TestOrders.T0);
+        var marks = new SubscribeMarkPrices(TestIds.BtcUsdt, null, Guid.NewGuid(), TestOrders.T0);
+        h.Execute(quotes);
+        h.Execute(trades);
+        client.Requests.Clear();
+        h.Bus.Subscribe(Topics.Quotes(TestIds.BtcUsdt), _ => h.Execute(marks));
+
+        h.Engine.Resubscribe(client);
+
+        Assert.Equal(3, client.Requests.Count);
+        Assert.Contains(quotes, client.Requests);
+        Assert.Contains(trades, client.Requests);
+        Assert.Contains(marks, client.Requests);
+    }
+
     [Fact]
     public void History_merges_by_time_without_shadowing_live_data_or_depleting_the_queue()
     {
