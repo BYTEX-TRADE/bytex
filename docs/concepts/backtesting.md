@@ -26,6 +26,11 @@ A successful comparison records `closePositionsAtEnd: true` in the result.
 Ordinary runs omit this field. The closing order determines each closed
 position's `exitReason`. Positions closed by this operation report `shutdown`.
 
+A data stream whose own `start` is earlier than the run's is warm-up: a history
+request made at startup sees those rows and nothing trades on them. A chunked
+run holds all of them until the run starts, so they are not bounded by
+`chunkSize`.
+
 ## Many runs from one description
 
 A question about a strategy is rarely about one run: which of a venue's

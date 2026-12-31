@@ -684,7 +684,8 @@ public sealed partial class BacktestNode
     ///
     /// <para>
     /// The merge takes whichever source's next element is earliest, so what is held is one element per source and
-    /// one chunk - never a period. Reading each source into a list and sorting them together would put the whole
+    /// one chunk - never a period, apart from the warm-up rows before the run starts, which are all held in the
+    /// first chunk. Reading each source into a list and sorting them together would put the whole
     /// dataset back in memory while still looking as though a chunk size applied, which is the way this feature
     /// fails quietly.
     /// </para>
@@ -726,7 +727,9 @@ public sealed partial class BacktestNode
 
                 // A book snapshot or several data sources may share one timestamp. Dispatch them together.
                 IData next = sources[earliest].Current;
+                // Warm-up rows stay held until the run itself starts, so the strategies can still ask for them.
                 if (batch.Count >= chunk && next.CreatedTime > batch[^1].CreatedTime &&
+                    (run.Start is null || batch[^1].CreatedTime >= run.Start.Value) &&
                     (run.End is null || batch[^1].CreatedTime < run.End.Value))
                 {
                     engine.AddData(batch);
@@ -935,8 +938,10 @@ public sealed partial class BacktestNode
             run.Engine.RunId, run.Venues.Count, marketKeys.Count, engine.Data.Count, run.Strategies.Count);
     }
 
+    // Only the end is clipped to the run. A stream that starts before the run is warm-up: the engine holds those rows
+    // for history requests and dispatches none of them.
     private static (UnixNanos? Start, UnixNanos? End) StreamBounds(BacktestDataConfig stream, BacktestRunConfig run) =>
-        (stream.Start is null || run.Start > stream.Start ? run.Start : stream.Start,
+        (stream.Start ?? run.Start,
          stream.End is null || run.End < stream.End ? run.End : stream.End);
 
     private static MarketKey Require(MarketKey? id, BacktestDataConfig config) =>
