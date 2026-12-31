@@ -798,6 +798,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         }
 
         List<FillReport> fills = new();
+        HashSet<(MarketKey, string, string)> seen = [];
         bool timed = Product == GateProductType.Futures && (start.HasValue || end.HasValue);
         if (timed)
         {
@@ -824,14 +825,19 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             }
 
             decimal contracts = t.Dec("size");
+            Quantity quantity = GateFuturesVenue.MarketQuantity(instrument, Math.Abs(contracts));
+            Price price = instrument.MakePrice(t.Dec("price"));
+            string tradeId = t.Has("trade_id") ? t.Str("trade_id") : t.Str("id");
+            if (quantity.IsZero || price.Value <= 0m || !seen.Add((instrument.Id, t.Str("order_id"), tradeId))) { continue; }
+
             fills.Add(new FillReport(
                 AccountId,
                 instrument.Id,
                 new VenueOrderId(t.Str("order_id")),
-                new TradeId(t.Has("trade_id") ? t.Str("trade_id") : t.Str("id")),
-                contracts >= 0m ? OrderSide.Buy : OrderSide.Sell,
-                GateFuturesVenue.MarketQuantity(instrument, Math.Abs(contracts)),
-                instrument.MakePrice(t.Dec("price")),
+                new TradeId(tradeId),
+                contracts > 0m ? OrderSide.Buy : OrderSide.Sell,
+                quantity,
+                price,
                 new Money(t.Dec("fee"), instrument.SettlementCurrency),
                 t.Str("role") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker,
                 at,

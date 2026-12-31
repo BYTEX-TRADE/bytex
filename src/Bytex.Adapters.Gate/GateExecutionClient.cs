@@ -616,11 +616,14 @@ public sealed class GateExecutionClient : ExecutionClientBase
                     UnixNanos at = t.FractionalMilliseconds("create_time_ms");
                     if ((start is { } from && at < from) || (end is { } to && at > to)
                         || t.Str("currency_pair") != GateVenue.ToRawSymbol(id)
-                        || (venueOrderId is { } requested && requested.Value != t.Str("order_id"))
-                        || !seen.Add((id, t.Str("order_id"), t.Str("id"))))
+                        || (venueOrderId is { } requested && requested.Value != t.Str("order_id")))
                     {
                         continue;
                     }
+
+                    Quantity quantity = instrument.MakeQuantity(t.Dec("amount"));
+                    Price price = instrument.MakePrice(t.Dec("price"));
+                    if (quantity.IsZero || price.Value <= 0m || !seen.Add((id, t.Str("order_id"), t.Str("id")))) { continue; }
 
                     fills.Add(new FillReport(
                         AccountId,
@@ -628,8 +631,8 @@ public sealed class GateExecutionClient : ExecutionClientBase
                         new VenueOrderId(t.Str("order_id")),
                         new TradeId(t.Str("id")),
                         t.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
-                        instrument.MakeQuantity(t.Dec("amount")),
-                        instrument.MakePrice(t.Dec("price")),
+                        quantity,
+                        price,
                         SpotCommission(t, instrument),
                         t.Str("role") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker,
                         at,

@@ -540,16 +540,12 @@ public sealed class GateHttp : IDisposable
             int previous = seen.Count;
             foreach (JsonElement row in page.EnumerateArray())
             {
-                // Reserve the execution ID only for a usable fill. Negative contract counts are sells.
-                if (fills && (row.Dec("price") <= 0m
-                    || (ProductType == GateProductType.Spot ? row.Dec("amount") <= 0m : row.Dec("size") == 0m)))
-                {
-                    continue;
-                }
                 string symbol = row.Str(ProductType == GateProductType.Spot ? "currency_pair" : "contract");
                 string id = row.Has("trade_id") ? row.Str("trade_id") : row.Str("id");
                 if (id.Length == 0) { throw new InvalidDataException($"Gate returned an unidentified row for {path}."); }
-                if (seen.Add((symbol, row.Str("order_id"), id))) { yield return row; }
+                // Raw IDs measure page progress. A corrected fill must reach the market's price and size checks.
+                bool first = seen.Add((symbol, row.Str("order_id"), id));
+                if (first || fills) { yield return row; }
             }
 
             if (page.GetArrayLength() < limit) { yield break; }
