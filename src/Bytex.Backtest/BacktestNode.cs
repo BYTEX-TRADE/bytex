@@ -803,6 +803,8 @@ public sealed partial class BacktestNode
 
     /// <summary>
     /// Builds a configured engine without running it, for callers that want to inspect or drive it manually.
+    /// <see cref="BacktestRunConfig.ChunkSize"/> does not apply here: only <c>RunAsync</c> feeds an engine in chunks,
+    /// so the whole range of every data config is loaded.
     /// </summary>
     public async Task<BacktestEngine> BuildEngineAsync(BacktestRunConfig run, CancellationToken ct = default)
     {
