@@ -79,6 +79,7 @@ number.
     "recvWindowMs": 5000
 } }
 ```
+For paper trading on public Bybit spot data, use `examples/configs/sandbox-bybit-ema-cross.json` with the sandbox execution client.
 
 Credentials: `BYBIT_API_KEY`/`BYBIT_API_SECRET`.
 
