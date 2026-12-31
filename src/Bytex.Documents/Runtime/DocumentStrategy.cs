@@ -970,6 +970,11 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
             if (!node.IsActive(_phase))
             {
+                if (!warm && node.Evaluator is IInactiveWatcher watcher)
+                {
+                    watcher.Watch(new EvalContext(_frame, node.Node.Id, node.Inputs, _services!));
+                }
+
                 continue;
             }
 

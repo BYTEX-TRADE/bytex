@@ -121,6 +121,32 @@ public sealed class DcaNodeTests
     }
 
     [Fact]
+    public void An_atr_step_armed_in_a_later_phase_uses_the_atr_from_when_the_position_opened()
+    {
+        string atOpen = Document(count: 1)
+            .Replace("\"unit\": \"percent\"", "\"unit\": \"atr\"", StringComparison.Ordinal)
+            .Replace("""{ "id": "slow",""", """{ "id": "atr", "type": "ind.atr", "params": { "period": 5 } }, { "id": "slow",""", StringComparison.Ordinal)
+            .Replace("""{ "from": "buy:position",""", """{ "from": "bars:bars", "to": "atr:bars" }, { "from": "atr:value", "to": "safety:atr" }, { "from": "buy:position",""", StringComparison.Ordinal)
+            .Replace("\"repeat\": { \"enabled\": true }", "\"repeat\": { \"enabled\": false }", StringComparison.Ordinal);
+        string later = atOpen
+            .Replace("""{ "id": "safety",""", """{ "id": "enter", "type": "flow.delay", "params": { "bars": 10 } }, { "id": "arm", "type": "flow.delay", "params": { "bars": 15 } }, { "id": "safety",""", StringComparison.Ordinal)
+            .Replace("""{ "from": "buy:filled", "to": "safety:trigger" }""", """{ "from": "buy:filled", "to": "enter:in" }, { "from": "buy:filled", "to": "arm:in" }, { "from": "arm:out", "to": "safety:trigger" }""", StringComparison.Ordinal)
+            .Replace("\"repeat\":", """
+                "phases": [
+                  { "id": "wait", "name": "Wait", "nodes": [], "initial": true },
+                  { "id": "ladder", "name": "Ladder", "nodes": [ "safety" ] }
+                ],
+                "transitions": [ { "from": "wait", "to": "ladder", "on": "enter:out" } ],
+                "repeat":
+                """, StringComparison.Ordinal);
+
+        Order expected = Rungs(Go(atOpen))[0];
+        Order actual = Rungs(Go(later))[0];
+
+        Assert.Equal(expected.Price, actual.Price);
+    }
+
+    [Fact]
     public void The_rung_that_would_take_the_position_past_the_cap_is_not_placed_and_is_said_so()
     {
         // The entry is 0.05 and the rungs would be 0.05, 0.10 and 0.20; a cap of 0.15 allows the first one only.

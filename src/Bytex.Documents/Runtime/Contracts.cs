@@ -101,6 +101,12 @@ public interface IPhaseAware
     void OnPhaseExited();
 }
 
+/// <summary>Called instead of <c>Evaluate</c> for a live frame on which the node's phase is inactive, to read what it will not see later.</summary>
+internal interface IInactiveWatcher
+{
+    void Watch(EvalContext ctx);
+}
+
 /// <summary>What the runtime lets nodes do: read state and trade through the owning strategy.</summary>
 public interface IStrategyServices
 {

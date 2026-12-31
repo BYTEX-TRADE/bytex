@@ -714,13 +714,15 @@ internal static class ActionNodes
     /// node's own orders: it cancels what is left of them when the position closes, so a new position starts with a
     /// new ladder rather than inheriting a stale one.
     /// </summary>
-    private sealed class DcaNode : TriggeredNode, IOrderEventObserver, IPositionEventObserver, IStatefulNode
+    private sealed class DcaNode : TriggeredNode, IOrderEventObserver, IPositionEventObserver, IStatefulNode, IInactiveWatcher
     {
 
         private List<TrackedOrder> _rungs = new();
         private PositionId? _managed;
         private int _filled;
         private bool _pendingPlaced;
+        private (PositionId Position, long Opened)? _atrPosition;
+        private decimal? _openAtr;
         private Dictionary<ClientOrderId, decimal> _prices = new();
 
         public DcaNode(NodeBuildContext ctx)
@@ -782,6 +784,9 @@ internal static class ActionNodes
         {
             managed = _managed?.Value,
             filled = _filled,
+            atrPosition = _atrPosition?.Position.Value,
+            atrOpened = _atrPosition?.Opened,
+            openAtr = _openAtr,
             rungs = _rungs.Where(r => r.IsWorking).Select(r => r.Id?.Value).Where(v => v is not null).ToArray(),
             orders = _rungs.Select(r => new
             {
@@ -801,6 +806,10 @@ internal static class ActionNodes
             }
 
             int nextFilled = state.TryGetProperty("filled", out JsonElement filled) && filled.ValueKind == JsonValueKind.Number ? filled.GetInt32() : 0;
+            (PositionId, long)? nextAtrPosition = state.TryGetProperty("atrPosition", out JsonElement seen) && seen.ValueKind == JsonValueKind.String
+                && state.TryGetProperty("atrOpened", out JsonElement seenAt) && seenAt.ValueKind == JsonValueKind.Number
+                ? (new PositionId(seen.GetString()!), seenAt.GetInt64()) : null;
+            decimal? nextOpenAtr = state.TryGetProperty("openAtr", out JsonElement atr) && atr.ValueKind == JsonValueKind.Number ? atr.GetDecimal() : null;
             if (state.TryGetProperty("orders", out JsonElement orders))
             {
                 if (orders.ValueKind != JsonValueKind.Array) { throw new InvalidDataException("Expected an array of safety orders."); }
@@ -833,6 +842,8 @@ internal static class ActionNodes
                 }
             }
 
+            _atrPosition = nextAtrPosition;
+            _openAtr = nextOpenAtr;
             _managed = nextManaged;
             _filled = nextFilled;
             _rungs = nextRungs;
@@ -852,13 +863,8 @@ internal static class ActionNodes
                 }
             }
 
-            Position? position = ctx.IsConnected("position")
-                ? ctx.Position("position") is { } wired ? Services.Cache.Position(wired) : null
-                : Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId).FirstOrDefault();
-            if (position is not null && (position.IsClosed || position.MarketKey != instrument.Id || position.StrategyId != Services.StrategyId))
-            {
-                position = null;
-            }
+            Position? position = Selected(ctx, instrument);
+            ReadOpeningAtr(ctx, position);
 
             if (_managed is { } managed)
             {
@@ -910,6 +916,32 @@ internal static class ActionNodes
             _pendingPlaced = false;
         }
 
+        public void Watch(EvalContext ctx) => ReadOpeningAtr(ctx, Selected(ctx, RequireInstrument()));
+
+        private Position? Selected(EvalContext ctx, Instrument instrument)
+        {
+            Position? position = ctx.IsConnected("position")
+                ? ctx.Position("position") is { } wired ? Services.Cache.Position(wired) : null
+                : Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId).FirstOrDefault();
+            return position is null || position.IsClosed || position.MarketKey != instrument.Id || position.StrategyId != Services.StrategyId
+                ? null
+                : position;
+        }
+
+        /// <summary>
+        /// The atr unit counts the ATR as it stood when the position opened, and the ladder can be armed bars later:
+        /// read it on the first frame that sees the position, in the node's phase or not, and keep it. The opening time
+        /// tells a netting position that was closed and opened again, which keeps its id, from the one already read.
+        /// </summary>
+        private void ReadOpeningAtr(EvalContext ctx, Position? position)
+        {
+            if (position is not null && (_openAtr is null || _atrPosition != (position.Id, position.TsOpened.Value)))
+            {
+                _atrPosition = (position.Id, position.TsOpened.Value);
+                _openAtr = ctx.Dec("atr");
+            }
+        }
+
         private void Place(EvalContext ctx, Instrument instrument, Position position)
         {
             _managed = position.Id;
@@ -920,7 +952,7 @@ internal static class ActionNodes
             bool isLong = position.IsLong;
             int away = isLong ? -1 : 1;
             decimal entry = position.AvgPxOpen;
-            decimal step = ActionNodes.ApplyOffset(P.Obj("firstStep"), instrument, entry, ctx.Dec("atr"), away, "percent", 1m) - entry;
+            decimal step = ActionNodes.ApplyOffset(P.Obj("firstStep"), instrument, entry, _openAtr, away, "percent", 1m) - entry;
             if (step == 0m)
             {
                 ctx.Emit("skip", "no safety orders placed: the first step is zero, so every rung would sit on the entry");
