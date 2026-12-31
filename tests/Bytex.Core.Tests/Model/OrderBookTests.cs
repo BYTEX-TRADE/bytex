@@ -82,6 +82,30 @@ public class OrderBookTests
         Assert.Equal(Price.Parse("100.56"), book.SimulateAveragePrice(OrderSide.Buy, Quantity.Parse("2")));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UnknownBookActionCannotCommitAClearOrAdvanceSequence(bool batch)
+    {
+        var book = TwoLevelBook();
+        var before = (book.Sequence, book.TsLast, book.UpdateCount);
+        var invalid = Delta((BookAction)99, OrderSide.Buy, "101", "3", sequence: 21, t: 20);
+        if (batch)
+        {
+            var clear = OrderBookDelta.Clear(_btc, 20, T0, T0);
+            var changes = new OrderBookDeltas(_btc, [clear, invalid], RecordFlags.Snapshot, 21, At(20), At(20));
+            Assert.Throws<ArgumentOutOfRangeException>(() => book.Apply(changes));
+        }
+        else
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => book.Apply(invalid));
+        }
+
+        Assert.Equal(before, (book.Sequence, book.TsLast, book.UpdateCount));
+        Assert.Equal(2, book.BidLevelCount);
+        Assert.Equal(2, book.AskLevelCount);
+    }
+
     [Fact]
     public void Wrong_market_input_cannot_even_partially_replace_depth()
     {

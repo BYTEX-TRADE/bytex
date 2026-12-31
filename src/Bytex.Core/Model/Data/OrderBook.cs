@@ -234,6 +234,10 @@ public sealed class OrderBook
     private void ValidateDelta(OrderBookDelta delta)
     {
         RequireMarket(delta.MarketKey);
+        if (!Enum.IsDefined(delta.Action))
+        {
+            throw new ArgumentOutOfRangeException(nameof(delta), delta.Action, "Unknown order book action.");
+        }
         // An L3 removal can identify the resting order by ID alone, without routing by side.
         if (BookType == BookType.L3 && delta.Action == BookAction.Delete && delta.Order.Side == default) { return; }
         if (delta.Action != BookAction.Clear) { _ = SideOf(delta.Order.Side); }
