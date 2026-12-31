@@ -17,6 +17,8 @@ Can a desk move inventory toward the cheaper venue and pay for the transfer risk
 | Different local inventory allocation at final sale versus holding | | +0.28766205 |
 | **Routing minus holding** | | **−155.91401980** |
 
+Both portfolios sold 0.135 BTC at the same cutoff. The router sold 0.020 BTC on Binance, 0.065 on OKX and 0.050 on Bybit. The hold control sold 0.045 on each venue. At the local fill prices after fees, that difference in allocation explains the +0.28766205 USDT above.
+
 [verify.py](verify.py) groups orders by submission timestamp, matches each one-sided fill to its subsequent repair and sums signed quote flows after fees. It also checks local balances, order lifetimes, pair eligibility and the terminal accounts. For instance, the worst maker-repaired cycle lost **15.81608840 USDT**. Each single-leg fill carried one 0.005 BTC clip of excess or deficient exposure for one more reported bar. The actual intrabar duration is unknown.
 
 | Venue | All fills (share) | Maker / taker | Maker fee (USDT) | Taker fee (USDT) | Final USDT |

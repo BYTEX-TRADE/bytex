@@ -106,7 +106,7 @@ public sealed class RouterStrategy : Strategy<RouterConfig>
     {
         if (!_seeded)
         {
-            // No gifted BTC. The comparison portfolio makes exactly the same six boundary trades.
+            // The hold control buys the same lots. Routing can change how much each venue sells at the cutoff.
             for (int i = 0; i < Keys.Length; i++)
             {
                 if (!CanTrade(i, Config.CorePerVenue, MarketPrice(i, true), _assets[i].TakerFee, seed: true))
