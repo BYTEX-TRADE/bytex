@@ -50,17 +50,23 @@ Offline simulation only — no live orders were placed. The run was executed wit
 
 | Metric | Value |
 | --- | --- |
-| Ending equity | 9,179.05 USDT |
+| Ending equity | 9,179.36 USDT |
 | Total return | -8.21% |
 | Trades | 40 |
 | Win rate | 37.5% |
 | Profit factor | 0.644 |
 | Max drawdown | 9.58% |
-| Sharpe (annualized) | -4.93 |
-| Commissions paid | 653.39 USDT |
-| Exposure | 28.7% |
+| Sharpe ratio (engine report, USDT) | -5.59 |
+| Commissions paid | 653.96 USDT |
+| Time in market | 32.69% |
 
-Honest read: in this three-week window the strategy **lost money**. Gross trading was close to flat before costs, and commissions (653 USDT over 40 trades) were the largest single drag — a 5-minute system with a 1.5R target pays a lot of fees relative to its edge. The entry gates did keep drawdown contained (9.58% max) and exposure low, but that is risk control, not profitability. Treat this as a documented, reproducible community example of multi-gate trend participation — not as a profitable system, and not as investment advice.
+The strategy **lost 820.64 USDT** over the three weeks. The 40 closed positions lost 166.68 USDT before commissions. Fees account for the remaining 653.96 USDT. The maximum drawdown reached 9.58%. This single historical run gives no evidence of profitability.
+
+### How to check the figures
+
+Use the USDT row in `currencies` in [the report](./result.json). The 40 non-overlapping holding periods total 593,100 seconds. Dividing this by 6,048 five-minute bars (1,814,400 seconds) gives the time in market. The measure counts elapsed time and gives no extra weight to larger positions.
+
+The engine recorded 80 fills (65 taker and 15 maker). Each commission is approximately 0.1% of quantity times price. The report shows a bar volume share of 0.10 with zero bounded fills. The configuration uses the engine defaults for execution.
 
 ## Reproduce
 
