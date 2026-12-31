@@ -591,6 +591,23 @@ public sealed partial class KucoinFuturesExecutionClientTests
         Assert.Equal("XBTUSDTM", request.Query("symbol"));
     }
 
+    [Theory]
+    [InlineData(-84)]
+    [InlineData(0)]
+    public async Task Futures_positions_preserve_the_venue_observation_time(int contracts)
+    {
+        await using Rig rig = new();
+        await rig.Client.Instruments.LoadAllAsync(default);
+        rig.Routes.On("GET", "/api/v1/positions", KucoinPayloads.Envelope($$"""
+            [{"symbol":"XBTUSDTM","currentQty":{{contracts}},"currentTimestamp":1688888000123}]
+            """));
+
+        var position = Assert.Single(await rig.Client.GeneratePositionStatusReportsAsync(rig.Contract.Id, null, null, default));
+
+        Assert.Equal(UnixNanos.FromMilliseconds(1688888000123), position.TsLast);
+        Assert.Equal(TestTradingRuntime.Now, position.CreatedTime);
+    }
+
     [Fact]
     public async Task A_position_is_reported_in_base_currency_with_its_side_from_the_sign()
     {

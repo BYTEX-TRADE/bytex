@@ -852,6 +852,8 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
             }
 
             decimal contracts = p.Has("currentQty") ? p.Dec("currentQty") : 0m;
+            long timestamp = p.Long("currentTimestamp");
+            UnixNanos observed = timestamp > 0 ? UnixNanos.FromMilliseconds(timestamp) : Clock.Timestamp;
             if (contracts == 0m)
             {
                 // Flat is still a position the venue lists, and reporting it keeps reconciliation able to close one
@@ -861,7 +863,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                     instrument.Id,
                     PositionSide.Flat,
                     instrument.MakeQuantity(0m),
-                    Clock.Timestamp,
+                    observed,
                     Clock.Timestamp,
                     Guid.NewGuid()));
                 continue;
@@ -872,7 +874,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                 instrument.Id,
                 contracts > 0m ? PositionSide.Long : PositionSide.Short,
                 KucoinFuturesVenue.ToQuantity(instrument, Math.Abs(contracts)),
-                Clock.Timestamp,
+                observed,
                 Clock.Timestamp,
                 Guid.NewGuid(),
                 null,
