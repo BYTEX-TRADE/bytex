@@ -101,6 +101,33 @@ public sealed class BatchTwoActionTests
     }
 
     [Fact]
+    public void GridExitsOnlyTheTradableBaseReceivedByThatLevel()
+    {
+        using var h = new NodeHarness();
+        var grid = h.Create("act.grid", new { levels = 2, sizePerLevel = 0.01m, profitPerGrid = 2m });
+        h.Eval(grid, 1, Fire());
+        var entry = h.Orders[0];
+        foreach (decimal size in new[] { 0.004m, 0.006m })
+        {
+            var fill = h.Fill(size, 90m, new PositionId("grid-long"), order: entry) with
+            {
+                Commission = new Money(size * 0.001m, Currencies.BTC),
+            };
+            entry.Apply(fill);
+            h.Store.UpdateOrder(entry);
+            ((IOrderEventObserver)grid).OnOrderEvent(fill);
+        }
+
+        h.Eval(grid, 2, Fire());
+        var exit = Assert.Single(h.Orders, o => o.IsSell);
+        Assert.Equal(0.00999m, exit.Quantity.Value);
+        h.Execute(grid, exit, exit.Quantity.Value, 91.80m);
+        h.Eval(grid, 3, Fire());
+        Assert.True(h.Orders[^1].IsBuy);
+        Assert.Equal(0.01m, h.Orders[^1].Quantity.Value);
+    }
+
+    [Fact]
     public void Issue3948_ProfitCannotRoundBackOntoTheEntryTick()
     {
         using var h = Lots();

@@ -1208,7 +1208,23 @@ internal static class ActionNodes
                 {
                     _pendingFilled = true;
                     Price target = instrument.MakePrice(isLong ? level.Price * (1m + profit) : level.Price * (1m - profit));
-                    LimitOrder order = Services.OrderFactory.Limit(instrument.Id, isLong ? OrderSide.Sell : OrderSide.Buy, instrument.MakeQuantity(level.Size), target,
+                    decimal size = level.Size;
+                    if (instrument is CurrencyPair pair && !pair.Multiplier.IsZero && level.Entry.Id is { } id
+                        && Services.Cache.Order(id) is { } entry && entry.Commissions.TryGetValue(pair.BaseCurrency, out Money fee))
+                    {
+                        // A base fee changes this level's inventory even when other levels share the position.
+                        size = entry.FilledQuantity.Value + (entry.IsBuy ? -fee.Amount : fee.Amount) / pair.Multiplier.Value;
+                    }
+
+                    Quantity quantity = instrument.MakeQuantity(size);
+                    if (quantity.IsZero)
+                    {
+                        ctx.Emit("skip", $"level {level.Key} has no tradable quantity after commission");
+                        dead.Add(level.Key);
+                        continue;
+                    }
+
+                    LimitOrder order = Services.OrderFactory.Limit(instrument.Id, isLong ? OrderSide.Sell : OrderSide.Buy, quantity, target,
                         Tif(P.Str("tif", "gtc")), postOnly: P.Bool("postOnly", true), reduceOnly: true, tags: ["grid:" + level.Key, "grid:exit", "node:" + NodeId]);
                     level.Exit.Track(order, ctx.Index);
                     if (level.Entry.PositionId is { } positionId)
