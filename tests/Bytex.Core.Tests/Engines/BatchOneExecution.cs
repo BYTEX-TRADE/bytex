@@ -59,6 +59,104 @@ public sealed class BatchOneExecution
         });
     }
 
+    // Why: the part of a reversing entry that only closes the old position builds nothing to protect. Exits released
+    // then are bound to a position that is going away, and the one the entry opens next is left without them.
+    [Theory]
+    [InlineData("0.500", "2.500")]
+    [InlineData("2.000", "1.000")]
+    [InlineData("2.000", "0.500", "0.500")]
+    public void A_reversing_bracket_holds_its_exits_until_a_fill_opens_the_new_position(string closing, params string[] rest)
+    {
+        ExecHarness h = new();
+        var original = h.FillMarket("first", OrderSide.Buy, "2", "100");
+        var list = Bracket(h, OrderSide.Sell, "3.000");
+        Send(h, list);
+        h.Client.EmitSubmitted(list.First);
+        h.Client.EmitFilled(list.First, "closing", closing, "102.00");
+        Assert.DoesNotContain(h.Client.Received<SubmitOrder>(), c => c.Order.ParentOrderId != null);
+
+        for (int i = 0; i < rest.Length; i++)
+        {
+            h.Client.EmitFilled(list.First, $"opening-{i}", rest[i], "102.00");
+        }
+
+        var exposure = Assert.Single(h.Cache.PositionsOpen());
+        Assert.Equal(-1m, exposure.SignedQuantity);
+        Assert.NotEqual(original.PositionId, exposure.Id);
+        var exits = h.Client.Received<SubmitOrder>().Where(c => c.Order.ParentOrderId != null).ToArray();
+        Assert.Equal(2, exits.Length);
+        Assert.All(exits, c =>
+        {
+            Assert.Equal(exposure.Id, c.PositionId);
+            Assert.Equal(1m, c.Order.Quantity.Value);
+        });
+    }
+
+    [Fact]
+    public void A_stop_behind_an_entry_that_only_reduces_still_goes_out_with_its_fill()
+    {
+        ExecHarness h = new();
+        h.FillMarket("first", OrderSide.Buy, "2", "100");
+        OrderList bracket = Bracket(h, OrderSide.Sell, "1.000");
+        // Scale half out, and guard what stays long with a stop on the same side as the entry.
+        StopMarketOrder stop = new OrderFactory(TestIds.ModuleHost, TestIds.Strategy, h.Clock)
+            .StopMarket(Market, OrderSide.Sell, Quantity.Parse("1.000"), Price.Parse("90.00"), reduceOnly: true);
+        OrderList list = new(bracket.Id, [bracket.First, StopMarketOrder.Create(new OrderParams
+        {
+            ModuleHostId = TestIds.ModuleHost,
+            StrategyId = TestIds.Strategy,
+            MarketKey = Market,
+            ClientOrderId = stop.ClientOrderId,
+            Side = OrderSide.Sell,
+            Quantity = stop.Quantity,
+            TimeInForce = TimeInForce.Gtc,
+            ReduceOnly = true,
+            ParentOrderId = bracket.First.ClientOrderId,
+            OrderListId = bracket.Id,
+            InitId = Guid.NewGuid(),
+            CreatedTime = Now,
+        }, Price.Parse("90.00"), TriggerType.Default)]);
+        Send(h, list);
+        h.Client.EmitSubmitted(list.First);
+
+        h.Client.EmitFilled(list.First, "scale-out", "1.000", "102.00");
+
+        Assert.Equal(stop.ClientOrderId, Assert.Single(h.Client.Received<SubmitOrder>(), c => c.Order.ParentOrderId != null).Order.ClientOrderId);
+    }
+
+    [Fact]
+    public void A_reversing_bracket_cancels_its_exits_when_the_entry_ends_having_opened_nothing()
+    {
+        ExecHarness h = new();
+        h.FillMarket("first", OrderSide.Buy, "2", "100");
+        var list = Bracket(h, OrderSide.Sell, "3.000");
+        Send(h, list);
+        h.Client.EmitSubmitted(list.First);
+        h.Client.EmitFilled(list.First, "closing", "1.000", "102.00");
+
+        h.Client.EmitCanceled(list.First);
+
+        Assert.All(list.Orders.Skip(1), exit => Assert.Equal(OrderStatus.Canceled, exit.Status));
+        Assert.DoesNotContain(h.Client.Received<SubmitOrder>(), c => c.Order.ParentOrderId != null);
+    }
+
+    [Fact]
+    public void A_bracket_turning_a_hedging_lot_over_in_pieces_still_sends_its_exits()
+    {
+        ExecHarness h = new(clientOms: OmsType.Hedging);
+        var lot = h.FillMarket("first", OrderSide.Buy, "2", "100");
+        var list = Bracket(h, OrderSide.Sell, "3.000");
+        h.Engine.Execute(new SubmitOrderList(TestIds.ModuleHost, TestIds.Strategy, list, lot.PositionId, null, null, Guid.NewGuid(), Now));
+        h.Client.EmitSubmitted(list.First);
+
+        h.Client.EmitFilled(list.First, "closing", "1.000", "102.00");
+        h.Client.EmitFilled(list.First, "turning", "2.000", "102.00");
+
+        var exits = h.Client.Received<SubmitOrder>().Where(c => c.Order.ParentOrderId != null).ToArray();
+        Assert.Equal(2, exits.Length);
+        Assert.All(exits, c => Assert.Equal(lot.PositionId, c.PositionId));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
