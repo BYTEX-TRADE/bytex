@@ -428,7 +428,8 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
         if (order.Status == OrderStatus.PendingUpdate && (status is "live" or "new" || IsFill(status)))
         {
-            decimal size = o.Dec("size");
+            // On spot, `size` is quote coin for a buy. The base quantity of a limit order is `newSize`.
+            decimal size = o.Dec(IsFutures ? "size" : "newSize");
             decimal limit = o.Dec("price");
             GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId,
                 size > 0m ? instrument.MakeQuantity(size) : order.Quantity,

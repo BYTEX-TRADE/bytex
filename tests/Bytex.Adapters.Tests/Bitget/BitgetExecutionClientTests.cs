@@ -187,11 +187,35 @@ public sealed partial class BitgetExecutionClientTests
         return order;
     }
 
-    private static string OrderUpdate(string id, string venue, string status) => $$"""
+    private static string OrderUpdate(string id, string venue, string status, string size = "8.55") => $$"""
         {"action":"update","arg":{"instType":"SPOT","channel":"orders","instId":"default"},
-         "data":[{"instId":"BTCUSDT","orderId":"{{venue}}","clientOid":"{{id}}","price":"95","size":"0.09",
-         "side":"buy","orderType":"limit","baseVolume":"0","status":"{{status}}","uTime":"1790358274900"}]}
+         "data":[{"instId":"BTCUSDT","orderId":"{{venue}}","clientOid":"{{id}}","price":"95","size":"{{size}}",
+         "newSize":"0.09","side":"buy","orderType":"limit","baseVolume":"0","status":"{{status}}","uTime":"1790358274900"}]}
         """;
+
+    // The spot orders channel states a buy's `size` in quote coin and the order quantity of a limit order, in base
+    // coin, as `newSize`.
+    private static string SpotBuyUpdate(string id, string venue, string price, string newSize, string quote, string status) => $$"""
+        {"action":"update","arg":{"instType":"SPOT","channel":"orders","instId":"default"},
+         "data":[{"instId":"BTCUSDT","orderId":"{{venue}}","clientOid":"{{id}}","price":"{{price}}","size":"{{quote}}",
+         "newSize":"{{newSize}}","side":"buy","orderType":"limit","accBaseVolume":"0","baseVolume":"0",
+         "status":"{{status}}","uTime":"1790358274900"}]}
+        """;
+
+    [Fact]
+    public async Task Spot_buy_amend_is_confirmed_with_the_base_quantity()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = await WorkingOrder(rig);
+        await Amend(rig, order, null, rig.At(95m));
+
+        // 0.08 BTC at 95 is 7.60 USDT.
+        await rig.Session.SendTextAsync(SpotBuyUpdate(order.ClientOrderId.Value + "-R", "2", "95", "0.080000", "7.6", "live"));
+
+        var update = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal(0.08m, update.Quantity.Value);
+        Assert.Equal(95m, update.Price!.Value.Value);
+    }
 
     private static async Task Amend(Rig rig, Order order, Quantity? size, Price? price)
     {
@@ -266,7 +290,7 @@ public sealed partial class BitgetExecutionClientTests
         await Amend(rig, order, rig.Qty(0.09m), rig.At(95m));
         using var request = rig.LastBody(FuturesModifyOrder);
         Assert.Equal("USDT", request.RootElement.GetProperty("marginCoin").GetString());
-        await rig.Session.SendTextAsync(OrderUpdate(order.ClientOrderId.Value, "1", status));
+        await rig.Session.SendTextAsync(OrderUpdate(order.ClientOrderId.Value, "1", status, "0.09"));
         var changed = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
         order.Apply(changed);
         Assert.Equal(OrderStatus.Accepted, order.Status);
