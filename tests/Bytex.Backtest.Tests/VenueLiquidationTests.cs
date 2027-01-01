@@ -35,6 +35,27 @@ public sealed class VenueLiquidationTests
         Assert.True(Assert.Single(sim.Positions).IsClosed);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_scale_in_already_in_flight_cannot_reopen_a_liquidated_position(bool breach)
+    {
+        using SimHarness sim = SimHarness.Perp(Thin with { LatencyModel = LatencyModel.Uniform(TimeSpan.FromMilliseconds(500)) });
+        Order? addition = null;
+        decimal price = breach ? 48000m : 50000m;
+        sim.Quote(1000, 50000m, 50000m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1800, s => addition = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(.02m))))
+            // The first buy arrived at 1600. The second will not reach matching until 2300.
+            .Quote(2100, price, price)
+            .Quote(2500, price, price).Run();
+
+        Assert.Equal(breach ? 1 : 0, sim.Exchange.Liquidations.Count);
+        Assert.Equal(breach ? OrderStatus.Canceled : OrderStatus.Filled, addition!.Status);
+        Assert.Equal(breach ? 0m : 1.02m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Equal(breach ? 0 : 1, sim.Positions.Count(p => p.IsOpen));
+    }
+
     [Fact]
     public void One_forced_close_survives_partial_execution_across_candles()
     {
