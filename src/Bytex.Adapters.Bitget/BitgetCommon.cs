@@ -893,6 +893,9 @@ public sealed class BitgetInstrumentProvider : InstrumentProviderBase
     /// </summary>
     public const string MaxLeverageInfo = "maxLeverage";
 
+    /// <summary>What marks a spot pair as one of the venue's stock tokens, whose trades, candles and book the v2 socket does not send.</summary>
+    internal const string StockTokenInfo = "stockToken";
+
     private readonly BitgetHttp _http;
 
     public BitgetInstrumentProvider(BitgetHttp http, InstrumentProviderConfig? config = null, ILogger? logger = null)
@@ -1161,6 +1164,11 @@ public sealed class BitgetInstrumentProvider : InstrumentProviderBase
             // Nothing is borrowed on a cash pair, so the absent margin above is a fact about spot and not a figure
             // nobody read. Said here because the default is "unrecorded", which would be a different claim.
             MarginSource = MarginSource.NotMargined,
+            // A stock token is an area-restricted pair whose base coin is spelled with a leading "r" - "rNVDA". The
+            // flag alone is not enough: ordinary pairs carry it too, and they stream.
+            Info = item.Str("areaSymbol") == "yes" && baseCurrency.Code.StartsWith('r')
+                ? new Dictionary<string, string>(StringComparer.Ordinal) { [StockTokenInfo] = "yes" }
+                : null,
             EventTime = now,
             CreatedTime = now,
         });

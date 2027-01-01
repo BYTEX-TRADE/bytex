@@ -184,6 +184,17 @@ public sealed class BitgetDataClient : DataClientBase
 
                 return;
 
+            // The socket acknowledges these three for a stock token and then sends no data, which would leave a strategy
+            // waiting on a subscription that looks live. Its ticker does carry quotes, so those are still asked for.
+            case SubscribeTradeTicks t when IsStockToken(t.MarketKey):
+            case SubscribeBars b when IsStockToken(b.CandleSeries.MarketKey):
+            case SubscribeOrderBookDeltas d when IsStockToken(d.MarketKey):
+                Sink.OnSubscriptionFailed(
+                    ClientId,
+                    command,
+                    "Bitget's v2 socket sends no trades, candles or book for a stock token; only its quotes are streamed");
+                break;
+
             // The ticker channel carries the best bid and ask with their sizes on every market, which is a quote and
             // nothing else. The trade channel is separate, so a quote here does not move on every trade.
             case SubscribeQuoteTicks q:
@@ -228,6 +239,9 @@ public sealed class BitgetDataClient : DataClientBase
                 break;
         }
     }
+
+    private bool IsStockToken(MarketKey id) =>
+        (_instruments.Find(id) ?? Services.Cache.Instrument(id))?.Info.ContainsKey(BitgetInstrumentProvider.StockTokenInfo) == true;
 
     public override Task UnsubscribeAsync(UnsubscribeCommand command, CancellationToken ct)
     {

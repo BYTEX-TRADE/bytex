@@ -33,10 +33,11 @@ public sealed partial class BitgetDataClientTests
     {
         private WsSession? _session;
 
-        public Rig(BitgetProductType type = BitgetProductType.Spot, bool handleRevisedBars = false, RecordingLogs? logs = null, string? trades = null)
+        public Rig(BitgetProductType type = BitgetProductType.Spot, bool handleRevisedBars = false, RecordingLogs? logs = null, string? trades = null,
+            string? symbols = null)
         {
             Routes routes = new Routes()
-                .On("GET", BitgetInstrumentProvider.SpotSymbolsPath, BitgetPayloads.SpotSymbols)
+                .On("GET", BitgetInstrumentProvider.SpotSymbolsPath, symbols ?? BitgetPayloads.SpotSymbols)
                 .On("GET", BitgetInstrumentProvider.ContractsPath, BitgetPayloads.UsdtContracts)
                 .On("GET", BitgetInstrumentProvider.PositionTiersPath, r => StubResponse.Json(r.Query("symbol") == "BTCUSDT"
                     ? BitgetPayloads.BtcUsdtPositionTiers
@@ -161,6 +162,34 @@ public sealed partial class BitgetDataClientTests
     }
 
     // ----- subscriptions -----
+
+    // One of the venue's 3,000 stock tokens, and one ordinary pair it also flags as area-restricted, as
+    // /api/v2/spot/public/symbols listed them on 2027-01-01. The v2 socket acknowledges a stock token's trade, candle
+    // and book channels and sends no trade, candle or level on them; only its ticker carries anything.
+    private static readonly string _areaSymbols = BitgetPayloads.Envelope("""
+        [{"symbol":"RNVDAUSDT","baseCoin":"rNVDA","quoteCoin":"USDT","minTradeAmount":"0","takerFeeRate":"0.001","makerFeeRate":"0.001","pricePrecision":"2","quantityPrecision":"4","status":"online","minTradeUSDT":"10","areaSymbol":"yes"},
+         {"symbol":"PIUSDT","baseCoin":"PI","quoteCoin":"USDT","minTradeAmount":"0","takerFeeRate":"0.001","makerFeeRate":"0.001","pricePrecision":"4","quantityPrecision":"4","status":"online","minTradeUSDT":"1","areaSymbol":"yes"}]
+        """);
+
+    [Fact]
+    public async Task A_stock_token_refuses_the_channels_the_v2_socket_never_fills()
+    {
+        await using Rig rig = await new Rig(symbols: _areaSymbols).ConnectAsync();
+        MarketKey token = MarketKey.Parse("bx-market:v2/BITGET/RNVDAUSDT");
+
+        await rig.Client.SubscribeAsync(Commands.Trades(token), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Bars(CandleSeries.Parse("bx-candle:v2/BITGET/RNVDAUSDT/minute/1/last/provider")), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Book(token), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Quotes(token), CancellationToken.None);
+
+        Assert.Equal(3, rig.Sink.SubscriptionFailures.Count);
+        Assert.Equal("subscribe SPOT/ticker/RNVDAUSDT", await rig.NextControlMessageAsync());
+
+        // The flag alone is not what makes a pair one: an ordinary pair that carries it streams like any other.
+        await rig.Client.SubscribeAsync(Commands.Trades(MarketKey.Parse("bx-market:v2/BITGET/PIUSDT")), CancellationToken.None);
+        Assert.Equal("subscribe SPOT/trade/PIUSDT", await rig.NextControlMessageAsync());
+        Assert.Equal(3, rig.Sink.SubscriptionFailures.Count);
+    }
 
     [Fact]
     public async Task A_subscription_names_the_market_the_channel_and_the_instrument()
