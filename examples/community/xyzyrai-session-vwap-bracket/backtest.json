@@ -1,0 +1,43 @@
+{
+  "engine": {
+    "runId": "xyzyrai-session-vwap-bracket",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Session VWAP Band Bullish Engulfing Bracket",
+      "payload": {
+        "documentPath": "examples/community/xyzyrai-session-vwap-bracket/strategy.json",
+        "strategyId": "SessionVwapBracket-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
