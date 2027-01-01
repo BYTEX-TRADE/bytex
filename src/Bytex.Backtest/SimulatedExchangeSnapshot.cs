@@ -16,11 +16,13 @@ internal sealed record SimulatedHedgeSnapshot(MarketKey Instrument, PositionId? 
 internal sealed record SimulatedBalanceSnapshot(Currency Currency, decimal Amount);
 internal sealed record SimulatedPositionSnapshot(MarketKey Instrument, decimal SignedQuantity, decimal AveragePrice);
 internal sealed record SimulatedOwnerSnapshot(MarketKey Instrument, ModuleHostId Trader, StrategyId Strategy);
+internal sealed record SimulatedForcedClose(ClientOrderId OrderId, PositionId? Position);
 internal sealed record SimulatedVenueSnapshot(Venue Venue, AccountType AccountType, OmsType OmsType,
     IReadOnlyList<SimulatedBalanceSnapshot> Balances, IReadOnlyList<SimulatedPositionSnapshot> Positions,
     IReadOnlyList<SimulatedOrderSnapshot> Orders, IReadOnlyList<SimulatedOwnerSnapshot> Owners,
     long VenueOrderCounter, long TradeCounter, IReadOnlyList<ClientOrderId>? PendingChildren = null,
-    IReadOnlyList<SimulatedHedgeSnapshot>? Hedges = null);
+    IReadOnlyList<SimulatedHedgeSnapshot>? Hedges = null,
+    IReadOnlyList<SimulatedForcedClose>? ForcedCloses = null);
 
 public sealed partial class SimulatedExchange
 {
@@ -40,6 +42,10 @@ public sealed partial class SimulatedExchange
                 order.Events.Select(e => new SimulatedEventSnapshot(e.GetType().Name,
                     JsonSerializer.SerializeToElement(e, e.GetType(), BytexJson.Options))).ToArray(),
                 order.LinkedOrderIds.Union(_restoredLinks.GetValueOrDefault(order.ClientOrderId) ?? []).ToArray()))).ToArray();
+        // The liquidation tag can also be supplied by a strategy. Only the venue's
+        // own mapping establishes control, including a net close with no named leg.
+        var forced = _forcedCloses.Where(pair => !pair.Value.IsClosed)
+            .Select(pair => new SimulatedForcedClose(pair.Value.ClientOrderId, pair.Key.Item2)).ToArray();
         return new(Venue, _config.AccountType, _config.OmsType,
             _balances.Select(row => new SimulatedBalanceSnapshot(row.Key, row.Value)).ToArray(),
             _positions.Where(row => row.Value.SignedQuantity != 0).Select(row =>
@@ -47,7 +53,8 @@ public sealed partial class SimulatedExchange
             _owners.Select(row => new SimulatedOwnerSnapshot(row.Key, row.Value.ModuleHostId, row.Value.StrategyId)).ToArray(),
             _venueOrderCount, _tradeCount, _pendingChildren.Select(order => order.ClientOrderId).ToArray(),
             _config.OmsType == OmsType.Hedging ? _hedges.SelectMany(pair => pair.Value.Select(leg =>
-                new SimulatedHedgeSnapshot(pair.Key, leg.Id, leg.SignedQuantity, leg.AvgPx))).ToArray() : null);
+                new SimulatedHedgeSnapshot(pair.Key, leg.Id, leg.SignedQuantity, leg.AvgPx))).ToArray() : null,
+            forced.Length == 0 ? null : forced);
     }
     internal IReadOnlyList<Order> RestoreDurableState(SimulatedVenueSnapshot snapshot)
     {
@@ -84,6 +91,15 @@ public sealed partial class SimulatedExchange
                 || parent.Contingency != ContingencyType.Oto || pending.Contains(parentId)
                 || child.MarketKey != parent.MarketKey || child.ModuleHostId != parent.ModuleHostId || child.StrategyId != parent.StrategyId)
             { throw new InvalidDataException("Pending sandbox child lacks its exact live parent ownership."); }
+        }
+        Dictionary<(MarketKey, PositionId?), Order> forced = new();
+        foreach (var entry in snapshot.ForcedCloses ?? [])
+        {
+            if (!byId.TryGetValue(entry.OrderId, out var close) || close is not MarketOrder { IsReduceOnly: true } ||
+                pending.Contains(entry.OrderId) || !close.Tags.Contains(LiquidationTag) ||
+                (entry.Position is { } id && close.PositionId is { } actual && actual != id) ||
+                forced.ContainsValue(close) || !forced.TryAdd((close.MarketKey, entry.Position), close))
+            { throw new InvalidDataException("Invalid recovered liquidation order ownership."); }
         }
         var hedges = snapshot.Hedges;
         if (hedges is not null)
@@ -124,6 +140,7 @@ public sealed partial class SimulatedExchange
             }
         }
         foreach (var owner in snapshot.Owners) { _owners.Add(owner.Instrument, (owner.Trader, owner.Strategy)); }
+        foreach (var pair in forced) { _forcedCloses.Add(pair.Key, pair.Value); }
         _venueOrderCount = snapshot.VenueOrderCounter; _tradeCount = snapshot.TradeCounter;
         for (int index = 0; index < orders.Length; index++)
         {
