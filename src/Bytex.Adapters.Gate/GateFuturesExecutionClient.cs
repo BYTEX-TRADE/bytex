@@ -695,6 +695,15 @@ public class GateFuturesExecutionClient : ExecutionClientBase
                 return;
             }
 
+            // A match may have overtaken the queued amendment. Gate treats a new total at
+            // or below the executed size as a cancellation, even if a new price is supplied.
+            if (order.FilledQuantity.Value > 0m && quantity.Value <= order.FilledQuantity.Value)
+            {
+                GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId,
+                    command.VenueOrderId ?? order.VenueOrderId, "The new Gate size must exceed the quantity already filled.", Clock.Timestamp);
+                return;
+            }
+
             body["size"] = order.IsBuy ? contracts : -contracts;
         }
 
