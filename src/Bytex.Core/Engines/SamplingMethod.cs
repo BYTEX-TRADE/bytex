@@ -380,7 +380,9 @@ public sealed class TimeBarAggregator : BarAggregator
     private bool _started;
     private long? _sourceInterval;
     private TimeEvent? _awaitingClose;
-    private readonly Queue<(Price Price, Quantity Size, UnixNanos Time)> _boundaryTicks = new();
+    // Event time selects the window. Arrival order determines the open and close on a tie.
+    private readonly PriorityQueue<(Price Price, Quantity Size), (UnixNanos Time, long Arrival)> _boundaryTicks = new();
+    private long _arrival;
 
     /// <summary>
     /// The first moment this aggregator was watching. A window that opened before it is a window this aggregator did
@@ -430,6 +432,7 @@ public sealed class TimeBarAggregator : BarAggregator
             _sourceInterval = null;
             _awaitingClose = null;
             _boundaryTicks.Clear();
+            _arrival = 0;
             Builder.DiscardWindow(retainClose: false);
         }
     }
@@ -444,7 +447,7 @@ public sealed class TimeBarAggregator : BarAggregator
         // The clock can have posted the close while the market feed is already in a later window.
         if (eventTime >= _nextClose || (_awaitingClose is { } close && close.EventTime == eventTime))
         {
-            _boundaryTicks.Enqueue((price, size, eventTime));
+            _boundaryTicks.Enqueue((price, size), (eventTime, _arrival++));
             return;
         }
 
@@ -499,11 +502,11 @@ public sealed class TimeBarAggregator : BarAggregator
 
     private void ReplayBoundaryTicks()
     {
-        while (_boundaryTicks.TryPeek(out var tick) && tick.Time < _nextClose)
+        while (_boundaryTicks.TryPeek(out var tick, out var priority) && priority.Time < _nextClose)
         {
             _boundaryTicks.Dequeue();
             _sourceInterval = 0;
-            Builder.Update(tick.Price, tick.Size, tick.Time);
+            Builder.Update(tick.Price, tick.Size, priority.Time);
         }
     }
 

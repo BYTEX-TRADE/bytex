@@ -383,8 +383,10 @@ public class SamplingMethodTests
         Assert.Equal(At(2, 0), clock.NextTime("bar-bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/computed"));
     }
 
-    [Fact]
-    public void Trades_ahead_of_queued_timer_callbacks_stay_in_their_own_time_bars()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Trades_ahead_of_queued_timer_callbacks_stay_in_their_own_time_bars(bool reversed)
     {
         List<Bar> bars = [];
         TestClock clock = new(At(0, 0));
@@ -395,8 +397,10 @@ public class SamplingMethodTests
         // The clock has posted two closes, but the market data is already ahead of the callbacks.
         var due = clock.AdvanceTime(At(2, 5));
         time.HandleTradeTick(Trade("105", "2", At(1, 0)));
-        time.HandleTradeTick(Trade("103", "3", At(1, 55)));
-        time.HandleTradeTick(Trade("99", "4", At(2, 5)));
+        var earlier = Trade("103", "3", At(1, 55));
+        var later = Trade("99", "4", At(2, 5));
+        time.HandleTradeTick(reversed ? later : earlier);
+        time.HandleTradeTick(reversed ? earlier : later);
         foreach (var callback in due) { callback.Handle(); }
         clock.AdvanceAndRun(At(3, 0));
 
@@ -404,6 +408,23 @@ public class SamplingMethodTests
         AssertBar(bars[0], "100.00", "100.00", "100.00", "100.00", "1.000", At(1, 0));
         AssertBar(bars[1], "105.00", "105.00", "103.00", "103.00", "5.000", At(2, 0));
         AssertBar(bars[2], "99.00", "99.00", "99.00", "99.00", "4.000", At(3, 0));
+    }
+
+    [Fact]
+    public void Queued_trades_with_the_same_event_time_keep_their_arrival_order()
+    {
+        List<Bar> bars = [];
+        TestClock clock = new(At(0, 0));
+        TimeBarAggregator time = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/1/last"), bars.Add, clock);
+        time.Start();
+        var due = clock.AdvanceTime(At(2, 0));
+        time.HandleTradeTick(Trade("102", "1", At(1, 55), 1));
+        time.HandleTradeTick(Trade("105", "2", At(1, 15), 2));
+        time.HandleTradeTick(Trade("106", "3", At(1, 55), 3));
+        time.HandleTradeTick(Trade("99", "4", At(1, 55), 4));
+        foreach (var callback in due) { callback.Handle(); }
+
+        AssertBar(Assert.Single(bars), "105.00", "106.00", "99.00", "99.00", "10.000", At(2, 0));
     }
 
     [Fact]
