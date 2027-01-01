@@ -96,6 +96,11 @@ class Bytex.Indicators.HullMovingAverage : Bytex.Indicators.MovingAverage, Bytex
     .ctor(System.Int32 period, Bytex.Core.Model.PriceType priceType = 4)
     Reset() -> System.Void
     UpdateRaw(System.Decimal value) -> System.Void
+class Bytex.Indicators.KaufmanAdaptiveMovingAverage : Bytex.Indicators.MovingAverage, Bytex.Core.Indicators.IIndicator
+    .ctor(System.Int32 period = 10, Bytex.Core.Model.PriceType priceType = 4)
+    EfficiencyRatio : System.Decimal { get; }
+    Reset() -> System.Void
+    UpdateRaw(System.Decimal value) -> System.Void
 class Bytex.Indicators.Ichimoku : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
     .ctor(System.Int32 conversionPeriod = 9, System.Int32 basePeriod = 26, System.Int32 spanBPeriod = 52, System.Nullable<System.Int32> displacement = null)
     BaseLine : System.Decimal { get; }
