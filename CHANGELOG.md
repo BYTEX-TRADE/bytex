@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A Bybit cancel refused for rate (`retCode` 10006) is sent again, one second apart and up to five attempts, before it is reported as rejected. A cancel-all of more orders than the venue takes in a second no longer leaves the excess working.
+
 ## [1.0.3]
 
 ### Node control on macOS
