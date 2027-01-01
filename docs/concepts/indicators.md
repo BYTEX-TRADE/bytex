@@ -22,6 +22,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
+| Choppiness | `ChoppinessIndex(period)` | `Value` 0–100 |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
 | Keltner | `KeltnerChannel(period, k, atrPeriod)` | `Upper`, `Middle`, `Lower` |
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
@@ -59,13 +60,31 @@ here, named for which they are:
 the longest line to fill: an Ichimoku without its cloud is not one, and a
 strategy waiting on the flag would otherwise be answered from zeroes.
 
+### Choppiness: travel against range
+
+`ChoppinessIndex` compares how far the window travelled, bar by bar, with how
+far it got:
+
+`100 * log10(sum of true ranges / (highest high - lowest low)) / log10(period)`
+
+A market that went straight from one edge of its range to the other travelled
+exactly its range and reads 0; one that gave the same ground back reads
+towards 100. The index says nothing about direction, only about how much of
+the movement cancelled itself out, so it answers "is there a trend to follow"
+rather than "which way". It is built from bars and refuses a single value.
+
+A window in which nothing moved has a ratio of zero over zero. The convention
+here is 100 rather than 0: a bar that ends where it started has travelled a
+period's worth of (zero) range without covering any ground, and that is the
+limit the scale approaches as the range shrinks, not the bottom of it.
+
 ### Indicators that refuse what they cannot measure
 
 Most indicators take a price from anything. Four of these do not, and say so
 rather than measuring nothing:
 
-- **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
-  single value, a quote or a trade is refused.
+- **Ichimoku, Supertrend, the parabolic SAR and the choppiness index** need a
+  bar's high and low, so a single value, a quote or a trade is refused.
 - **The money flow index** needs volume, which a quote does not carry.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
