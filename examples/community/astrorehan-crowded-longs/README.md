@@ -181,22 +181,35 @@ in at least 8 of the 10 other settings above. **Only the drawdown passed.**
 | 10 other settings, lowest to highest | -13.5% to -4.3% | -0.47 to -0.13 | 11.2% to 18.8% | -13.0% to -3.8% | -0.62 to -0.14 |
 | Accounts ratio only, OKX | +47.0% | 1.21 | 15.9% | +26.9% | 1.00 |
 | Top trader ratio only, OKX | -43.4% | -1.47 | 49.9% | -36.7% | -1.62 |
+| Older readings used a day earlier (see below): both ratios | -9.9% | -0.34 | 16.0% | -10.4% | -0.48 |
+| The same, accounts ratio only | +49.7% | 1.26 | 15.4% | +28.4% | 1.04 |
+| The same, top trader ratio only | -45.3% | -1.55 | 52.1% | -38.3% | -1.70 |
 | Both ratios, Binance, same coins | +63.0% | 1.43 | 15.5% | +28.2% | 0.97 |
 | Accounts ratio only, Binance, same coins | +45.7% | 1.11 | 17.4% | +28.0% | 0.96 |
 | Top trader ratio only, Binance, same coins | +41.6% | 1.13 | 14.1% | +18.2% | 0.73 |
 
-Of the 200 random rankings, 101 did as well as the rule or better.
+Of the 200 random rankings, 101 had a Sharpe ratio as high as the rule's or higher.
 
 - **The accounts ratio held up on a third exchange.** The two exchanges rank the coins alike, but not equally: the average rank
   correlation is 0.54. It was not one of the seven marks, so read it as support, not as a pass.
-- **The top trader ratio did not.** OKX's hardly agrees with Binance's (-0.14), and following it lost 43%. I do not know why. So
-  nothing outside Binance supports half of this rule.
+- **The top trader ratio did not.** OKX's hardly agrees with Binance's (-0.14), and following it lost 43%. I do not know why.
+  The two may count different people: OKX's top traders are the 5% with the largest positions, Binance's the 20% with the largest
+  margin balance. Either way, nothing outside Binance supports this half of the rule.
 
 I did not drop the top trader ratio or turn it around, because that would be choosing after seeing the result. The submitted
-strategy is unchanged. OKX no longer answers for delisted contracts, so some coins have no rank: a median of 26 of the 30 had one, and never fewer
-than 23. Coins whose OKX price differs from Binance's by more than 5% are left out as another coin with the same ticker.
-`python examples/community/astrorehan-crowded-longs/audit.py --okx` repeats this. The download took six minutes here
-and the 218 runs about four.
+strategy is unchanged.
+
+**The day of OKX's readings.** OKX does not say when a daily reading is taken. Until the middle of August 2026 the accounts ratio
+moves with the price of the day before its stamp, and after that with the price of its own day. So the older readings were
+probably taken as the stamped day began, and the test above used them a day late. I noticed this after seeing the result, so the
+marks stay with the first version. The corrected one fails as well.
+
+**Coins.** OKX no longer answers for delisted contracts, so some coins have no rank: a median of 26 of the 30 had one, and never fewer
+than 23. Six coins with ratios are left out: QNT because its price at OKX was more than 5% away from Binance's, so it may be
+another coin with the same ticker, and BB, FET, ONE, SEI and VVV because OKX has no price for the months I compared.
+
+`python examples/community/astrorehan-crowded-longs/audit.py --okx` repeats this. The download took six minutes here and
+the 221 runs about four. OKX serves only the last 1,440 days, so from 2028 on the first months will be missing.
 
 ## How the rule was chosen
 

@@ -11,6 +11,7 @@ Python 3.9 or later, no packages. Needs the files Prepare downloaded, and all bu
 import copy
 import csv
 import datetime as dt
+import http.client
 import json
 import math
 import random
@@ -291,15 +292,20 @@ BYBIT_NAMES = {"1000SHIBUSDT": "SHIB1000USDT", "1000SATSUSDT": "10000SATSUSDT", 
 OKX_START = "2024-06-01"
 OKX_NEIGHBOURS = ("24 coins ranked", "36 coins ranked", "5 coins a side", "7 coins a side", "Recent average 5 days",
                   "Recent average 9 days", "Own average 290 days", "Own average 440 days", "Held 11 days", "Held 17 days")
+# Until this day OKX's daily reading moves with the price of the day before its stamp, so it was taken when that day began.
+OKX_CHANGED = "2026-08-17"
 OKX = {
-    "Both ratios, OKX": (True, {}),
-    "  the same, 0.45% a trade": (True, dict(cost=0.0045)),
-    **{f"  {name}": (True, STRESS[name]) for name in OKX_NEIGHBOURS},
-    "Accounts ratio only, OKX": (True, dict(ratios=(0,))),
-    "Top trader ratio only, OKX": (True, dict(ratios=(1,))),
-    "Both ratios, Binance, only coins OKX has": (False, {}),
-    "Accounts ratio only, Binance, same coins": (False, dict(ratios=(0,))),
-    "Top trader ratio only, Binance, same coins": (False, dict(ratios=(1,))),
+    "Both ratios, OKX": ("okx", {}),
+    "  the same, 0.45% a trade": ("okx", dict(cost=0.0045)),
+    **{f"  {name}": ("okx", STRESS[name]) for name in OKX_NEIGHBOURS},
+    "Accounts ratio only, OKX": ("okx", dict(ratios=(0,))),
+    "Top trader ratio only, OKX": ("okx", dict(ratios=(1,))),
+    "Older readings a day earlier: both ratios": ("earlier", {}),
+    "  accounts ratio only": ("earlier", dict(ratios=(0,))),
+    "  top trader ratio only": ("earlier", dict(ratios=(1,))),
+    "Both ratios, Binance, only coins OKX has": ("binance", {}),
+    "Accounts ratio only, Binance, same coins": ("binance", dict(ratios=(0,))),
+    "Top trader ratio only, Binance, same coins": ("binance", dict(ratios=(1,))),
 }
 OKX_FILE = Path("artifacts/crowded-longs/okx-ratios.json")
 OKX_API = "https://www.okx.com/api/v5/"
@@ -382,7 +388,7 @@ def okx_get(path):
             request = urllib.request.Request(OKX_API + path, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(request, timeout=30) as response:
                 answer = json.load(response)
-        except OSError:
+        except (OSError, ValueError, http.client.HTTPException):
             answer = {}
         if answer.get("code") in ("0", "51001"):
             return answer["data"] if answer["code"] == "0" else None
@@ -415,20 +421,27 @@ def okx_coin(row):
 
 
 def okx_markets():
-    """Binance's prices with OKX's ratios, Binance's own ratios for the same coins, and the coins OKX does not have."""
-    lo, hi = day_of("2020-12-01"), day_of("2026-12-01")
-    theirs, ours = copy.copy(_market), copy.copy(_market)
-    theirs.ratio, ours.ratio, missing = {}, {}, []
+    """Binance's prices with OKX's ratios as stamped, with its older ones moved to the day before, and with Binance's own ratios
+    for the same coins. And the coins OKX does not have."""
+    lo, hi, changed = day_of("2020-12-01"), day_of("2026-12-01"), day_of(OKX_CHANGED)
+    markets, missing = {name: copy.copy(_market) for name in ("okx", "earlier", "binance")}, []
+    for market in markets.values():
+        market.ratio = {}
     for s, (ratios, closes) in json.loads(OKX_FILE.read_text()).items():
         unit = 1_000_000 if s.startswith("1M") else 1000 if s.startswith("1000") else 1
         days = _market.coins[s][0]
         gaps = [days[int(d)][0] / close / unit for d, close in closes.items() if int(d) in days]
         same = bool(ratios[0] and gaps) and abs(statistics.median(gaps) - 1) <= 0.05
-        theirs.ratio[s] = [Running({int(d): math.log(x) for d, x in r.items()}, lo, hi) for r in ratios] if same else [Running({}, lo, hi)] * 2
-        ours.ratio[s] = _market.ratio[s] if same else [Running({}, lo, hi)] * 2
         if not same:
             missing.append(s)
-    return theirs, ours, tuple(missing)
+            for market in markets.values():
+                market.ratio[s] = [Running({}, lo, hi)] * 2
+            continue
+        logs = [{int(d): math.log(x) for d, x in r.items()} for r in ratios]
+        markets["okx"].ratio[s] = [Running(r, lo, hi) for r in logs]
+        markets["earlier"].ratio[s] = [Running({d - (d < changed): x for d, x in r.items()}, lo, hi) for r in logs]
+        markets["binance"].ratio[s] = _market.ratio[s]
+    return markets, tuple(missing)
 
 
 def okx_worker():
@@ -437,18 +450,22 @@ def okx_worker():
     _okx = okx_markets()
 
 
+def okx_missing():
+    return _okx[1]
+
+
 def okx(name):
-    other, changes = OKX[name]
-    run = simulate(_okx[0 if other else 1], first=OKX_START, **changes)
+    source, changes = OKX[name]
+    run = simulate(_okx[0][source], first=OKX_START, **changes)
     return name, run["equity"], run["profit"]
 
 
 def okx_without(coin):
-    return simulate(_okx[0], first=OKX_START, drop=(coin,))["equity"]
+    return simulate(_okx[0]["okx"], first=OKX_START, drop=(coin,))["equity"]
 
 
 def okx_placebo(seed):
-    return figures(simulate(_okx[0], first=OKX_START, drop=_okx[2], rank_by=f"random {seed} ")["equity"])
+    return figures(simulate(_okx[0]["okx"], first=OKX_START, drop=_okx[1], rank_by=f"random {seed} ")["equity"])
 
 
 def okx_table():
@@ -456,7 +473,10 @@ def okx_table():
         with open(HERE / "data" / "symbols.csv") as f:
             coins = list(csv.DictReader(f))
         with ThreadPoolExecutor(12) as pool:
-            OKX_FILE.write_text(json.dumps(dict(zip((r["symbol"] for r in coins), pool.map(okx_coin, coins)))))
+            text = json.dumps(dict(zip((r["symbol"] for r in coins), pool.map(okx_coin, coins))))
+        partial = OKX_FILE.with_suffix(".tmp")
+        partial.write_text(text)
+        partial.replace(OKX_FILE)
     found = json.loads(OKX_FILE.read_text())
     print(f"  OKX still has ratios for {sum(bool(r[0]) for r, _ in found.values())} of {len(found)} coins,"
           f" {sum(len(x) for r, _ in found.values() for x in r):,} readings")
@@ -464,10 +484,13 @@ def okx_table():
     def line(name, equity):
         print(f"  {name:<44}" + "   ".join(f"{x[0]:>8.1f}%{x[1]:>7.2f}{x[2]:>8.1f}%"
                                           for x in (figures(equity), figures(equity, *HELD_BACK))), flush=True)
-    print(f"  {'':<44}{'June 2024 to Nov 2026':>25}   {'from 2025':>25}")
     with ProcessPoolExecutor(6, initializer=okx_worker) as pool:
+        left_out = [s for s in pool.submit(okx_missing).result() if found[s][0][0]]
         main_run = None
         for name, equity, profit in pool.map(okx, OKX):
+            if main_run is None:
+                print(f"  Left out for another or no price at OKX: {', '.join(left_out)}")
+                print(f"  {'':<44}{'June 2024 to Nov 2026':>25}   {'from 2025':>25}")
             line(name, equity)
             if main_run is None:
                 main_run, best = figures(equity), max(profit, key=profit.get)
