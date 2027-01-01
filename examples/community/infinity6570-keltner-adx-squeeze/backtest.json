@@ -1,0 +1,31 @@
+{
+  "engine": {
+    "runId": "infinity6570-keltner-adx-squeeze",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT", "0 BTC"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Keltner-ADX Squeeze Breakout",
+      "payload": {
+        "documentPath": "examples/community/infinity6570-keltner-adx-squeeze/strategy.json",
+        "strategyId": "KeltnerAdxSqueeze-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
