@@ -473,6 +473,10 @@ internal static class KeyCommands
     /// key that may trade may trade all three markets, and this report says so rather than inventing a distinction
     /// the venue does not make.
     /// </para>
+    /// <para>
+    /// The account's own mode is the exception. In spot mode the venue takes no perpetual or dated future order,
+    /// whatever the key is permitted.
+    /// </para>
     /// </summary>
     private static async Task VerifyOkxAsync(string? baseUrl, ILoggerFactory loggerFactory, Report report, CancellationToken ct)
     {
@@ -492,9 +496,16 @@ internal static class KeyCommands
         bool canWithdraw = permissions.Any(p => p.Contains("withdraw", StringComparison.OrdinalIgnoreCase));
         report.CanTrade = canTrade;
         report.Spot = canTrade;
-        report.Futures = canTrade;
+
+        // acctLv 1 is "Spot mode"; 2, 3 and 4 trade derivatives.
+        bool spotMode = Field(config, "acctLv") == "1";
+        report.Futures = canTrade && !spotMode;
         report.CanWithdraw = canWithdraw;
         report.Checks.Add(new Check("ok", "permissions", (canTrade ? "trade" : "read-only") + (permissions.Length > 0 ? " · " + string.Join(", ", permissions) : string.Empty)));
+        if (spotMode)
+        {
+            report.Checks.Add(new Check("warn", "account-mode", "spot mode: OKX takes no swap or futures order on this account. Switch the account mode to trade them."));
+        }
         report.Checks.Add(new Check(canWithdraw ? "warn" : "ok", "withdraw", canWithdraw ? "withdrawal permission PRESENT; create a key without it" : "withdrawal permission absent"));
 
         AddAddressCheck(report, config, "ip");

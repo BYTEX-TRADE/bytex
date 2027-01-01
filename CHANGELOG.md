@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### OKX key report
+
+- `verify-keys --venue OKX` no longer reports futures as usable for an account in spot mode (`acctLv` 1), and warns that the account mode has to change to trade them.
+
 ## [1.0.3]
 
 ### Node control on macOS
