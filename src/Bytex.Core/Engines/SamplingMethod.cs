@@ -380,7 +380,9 @@ public sealed class TimeBarAggregator : BarAggregator
     private bool _started;
     private long? _sourceInterval;
     private TimeEvent? _awaitingClose;
-    private readonly List<(Price Price, Quantity Size, UnixNanos Time)> _boundaryTicks = new();
+    // Event time selects the window. Arrival order determines the open and close on a tie.
+    private readonly PriorityQueue<(Price Price, Quantity Size), (UnixNanos Time, long Arrival)> _boundaryTicks = new();
+    private long _arrival;
 
     /// <summary>
     /// The first moment this aggregator was watching. A window that opened before it is a window this aggregator did
@@ -430,6 +432,7 @@ public sealed class TimeBarAggregator : BarAggregator
             _sourceInterval = null;
             _awaitingClose = null;
             _boundaryTicks.Clear();
+            _arrival = 0;
             Builder.DiscardWindow(retainClose: false);
         }
     }
@@ -441,9 +444,10 @@ public sealed class TimeBarAggregator : BarAggregator
             Start();
         }
 
-        if (_awaitingClose is { } close && close.EventTime == eventTime)
+        // The clock can have posted the close while the market feed is already in a later window.
+        if (eventTime >= _nextClose || (_awaitingClose is { } close && close.EventTime == eventTime))
         {
-            _boundaryTicks.Add((price, size, eventTime));
+            _boundaryTicks.Enqueue((price, size), (eventTime, _arrival++));
             return;
         }
 
@@ -474,7 +478,6 @@ public sealed class TimeBarAggregator : BarAggregator
                 base.HandleBar(bar);
                 _awaitingClose = null;
                 Finish(pending.EventTime, bar.CreatedTime > pending.CreatedTime ? bar.CreatedTime : pending.CreatedTime);
-                ReplayBoundaryTicks();
             }
 
             return;
@@ -499,12 +502,12 @@ public sealed class TimeBarAggregator : BarAggregator
 
     private void ReplayBoundaryTicks()
     {
-        foreach (var tick in _boundaryTicks)
+        while (_boundaryTicks.TryPeek(out var tick, out var priority) && priority.Time < _nextClose)
         {
+            _boundaryTicks.Dequeue();
             _sourceInterval = 0;
-            Builder.Update(tick.Price, tick.Size, tick.Time);
+            Builder.Update(tick.Price, tick.Size, priority.Time);
         }
-        _boundaryTicks.Clear();
     }
 
     private void DiscardExpiredWindow(UnixNanos time)
@@ -551,17 +554,23 @@ public sealed class TimeBarAggregator : BarAggregator
         {
             Incomplete++;
             Builder.DiscardWindow(retainClose: true);
+            ReplayBoundaryTicks();
             return;
         }
 
         UnixNanos eventTime = _timestampOnClose ? closeTime : openTime;
+        Bar? completed = null;
         if (Builder.IsInitialized)
         {
-            Handler(Builder.Build(eventTime, createdTime) with { TimestampOnOpen = !_timestampOnClose });
+            completed = Builder.Build(eventTime, createdTime);
         }
         else if (_buildWithNoUpdates && Builder.HasLastClose)
         {
-            Handler(Builder.BuildFromLastClose(eventTime, createdTime) with { TimestampOnOpen = !_timestampOnClose });
+            completed = Builder.BuildFromLastClose(eventTime, createdTime);
         }
+
+        // Start the next window before a handler can deliver another tick synchronously.
+        ReplayBoundaryTicks();
+        if (completed is { } bar) { Handler(bar with { TimestampOnOpen = !_timestampOnClose }); }
     }
 }
