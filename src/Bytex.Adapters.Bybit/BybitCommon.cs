@@ -348,6 +348,21 @@ public static class BybitVenue
     /// </summary>
     public const int ErrorLeverageUnchanged = 110043;
 
+    /// <summary>
+    /// How many leverage changes are sent in one <see cref="LeverageWindow"/>. The venue accepts 10 a second per
+    /// account on this endpoint, well under <see cref="RequestsPerWindow"/>, and does not raise it by tier.
+    /// </summary>
+    internal const int LeverageChangesPerWindow = 10;
+
+    /// <summary>A little over the venue's second, so that uneven delivery cannot put eleven into one.</summary>
+    internal static readonly TimeSpan LeverageWindow = TimeSpan.FromMilliseconds(1100);
+
+    /// <summary>
+    /// The most contracts a configured leverage is set on. At the venue's rate these take about 22 seconds, and a
+    /// node's connection timeout, 30 seconds by default, covers them and everything else it connects.
+    /// </summary>
+    internal const int MaxLeverageContracts = 200;
+
     // One host and one socket root for every product: what changes with the product is the path, which is this
     // adapter's business. The plugin declares these two, so a host writing them back into a configuration changes
     // nothing - which is what makes them worth declaring at all.

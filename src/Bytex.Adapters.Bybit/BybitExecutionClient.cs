@@ -143,12 +143,37 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         // loaded. Either can be empty on its own.
         IReadOnlyList<Instrument> tradable = Contracts();
 
+        // A cache filled by a data client that loads everything can hold far more than can be set while connecting.
+        // The contracts this client names are then the ones it was configured to trade.
+        if (tradable.Count > BybitVenue.MaxLeverageContracts
+            && tradable.Where(i => _config.InstrumentProvider.LoadIds.Contains(i.Id)).ToArray() is { Length: > 0 } named)
+        {
+            Log.LogWarning(
+                "Bybit setting the configured leverage on the {Named} contracts named in instrumentProvider.loadIds "
+                + "only; the other {Others} loaded contracts keep what the account has",
+                named.Length,
+                tradable.Count - named.Length);
+            tradable = named;
+        }
+
+        if (tradable.Count > BybitVenue.MaxLeverageContracts)
+        {
+            throw new InvalidOperationException(
+                $"A leverage of {value} is configured and this client loaded {tradable.Count} contracts, more than the "
+                + $"{BybitVenue.MaxLeverageContracts} it can set while connecting at the rate Bybit accepts. "
+                + $"Name the instruments to trade, no more than {BybitVenue.MaxLeverageContracts}, under instrumentProvider.loadIds.");
+        }
+
         // Before anything is sent. This venue publishes its ceiling per symbol in the same response the instruments
         // came from, so there is never a reason to find out by having a lower one silently granted instead.
         LeverageGuard.EnsureGranted(leverage, tradable, BybitVenue.Venue.Value);
 
+        RateLimiter pace = new(BybitVenue.LeverageChangesPerWindow, BybitVenue.LeverageWindow);
+
         foreach (Instrument instrument in tradable)
         {
+            // Waited for before the request is signed, so that the wait does not age its timestamp.
+            await pace.WaitAsync(1, ct).ConfigureAwait(false);
             try
             {
                 await _http.PostSignedAsync(
