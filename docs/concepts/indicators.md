@@ -3,8 +3,8 @@
 `Bytex.Indicators` provides decimal-based indicators that update from bars,
 quotes, trades, or raw values. Each exposes `IsInitialized` (enough input
 received), `HasInputs`, `Reset()`, and its values. A period below one is
-refused by the constructor, and `IsInitialized` means the value is the one the
-textbook defines - an indicator built from other averages waits for those to
+refused by the constructor (below two for CHOP), and `IsInitialized` means the
+value is the one the textbook defines - an indicator built from other averages waits for those to
 fill rather than reporting a value that is still settling. ADX is seeded the
 way Wilder defined it, so its first value is on bar 2N-1.
 
@@ -22,6 +22,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
+| CHOP | `ChoppinessIndex(period)`, default 14, at least 2 | `Value`, normally 0–100; see below |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
 | Keltner | `KeltnerChannel(period, k, atrPeriod)` | `Upper`, `Middle`, `Lower` |
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
@@ -40,6 +41,32 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Choppiness index
+
+`CHOP` is `100 × log10(sum(trueRange) / (highestHigh − lowestLow)) / log10(period)`
+over the last `period` bars. Near 0 price travelled one way; near 100 it went
+back and forth inside its range.
+
+- The first input's true range is `high − low`. Later ones use the previous
+  close: `max(high, previousClose) − min(low, previousClose)`.
+- `IsInitialized` is true from bar `period`. Before that, `Value` applies the
+  formula to the bars seen so far, still divided by `log10(period)`.
+- A window with no price range (`highestHigh = lowestLow`) reads 100.
+- The value is **not clamped at 100**. The oldest true range may reach back to a
+  close before the window, so a gap into the window can read well above 100.
+- A close outside its own bar's high and low can make the true ranges add up to
+  less than the range; that reads 0 rather than a negative number.
+- A single value, quote or trade is taken as a bar with high = low = close.
+
+A strategy document has it as `ind.chop`, with `period` at least 2. Its output
+declares a minimum of 0 and no maximum.
+
+The logarithms are computed without floating point, and the ratio of the two is
+rounded to `decimal` once. Each true range and the window's range are ordinary
+`decimal` subtractions before that, which can round in the last digit when the
+prices' scales differ by more than about 28 digits. `DecimalMath.Log10` exposes
+the same logarithm.
 
 ### Ichimoku: which cloud
 

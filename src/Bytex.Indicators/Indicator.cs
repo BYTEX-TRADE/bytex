@@ -53,6 +53,9 @@ internal readonly struct WindowTotal
 
     private WindowTotal(BigInteger exact) => _exact = exact;
 
+    // The total in units of 1e-28, before any rounding to decimal.
+    internal BigInteger Exact => _exact ?? Units(_value);
+
     internal WindowTotal Replace(WindowTotal remove, decimal value, int weight = 1)
     {
         if (_exact is null && remove._exact is null)
@@ -77,7 +80,7 @@ internal readonly struct WindowTotal
         return new WindowTotal((_exact ?? Units(_value)) - (remove._exact ?? Units(remove._value)) + weight * Units(value));
     }
 
-    private static BigInteger Units(decimal value)
+    internal static BigInteger Units(decimal value)
     {
         decimal whole = decimal.Truncate(value);
         return (BigInteger)whole * (BigInteger)1e28m + (BigInteger)((value - whole) * 1e28m);
@@ -90,9 +93,12 @@ internal readonly struct WindowTotal
             return divisor == 1 ? _value : _value / divisor;
         }
 
-        // Divide just once at the finest representable scale, rounding ties to even.
-        BigInteger amount = BigInteger.Abs(exact);
-        BigInteger denominator = divisor;
+        return Round(BigInteger.Abs(exact), divisor, exact.Sign < 0);
+    }
+
+    // Divides an amount of 1e-28 units just once at the finest representable scale, rounding ties to even.
+    internal static decimal Round(BigInteger amount, BigInteger denominator, bool negative)
+    {
         for (int scale = 28; scale >= 0; scale--, denominator *= 10)
         {
             BigInteger n = BigInteger.DivRem(amount, denominator, out BigInteger rest);
@@ -101,11 +107,11 @@ internal readonly struct WindowTotal
             if (n <= (BigInteger)decimal.MaxValue)
             {
                 return new decimal(unchecked((int)(uint)(n & uint.MaxValue)), unchecked((int)(uint)((n >> 32) & uint.MaxValue)),
-                    unchecked((int)(uint)(n >> 64)), exact.Sign < 0, (byte)scale);
+                    unchecked((int)(uint)(n >> 64)), negative, (byte)scale);
             }
         }
 
-        throw new OverflowException("The window total cannot be represented as a decimal.");
+        throw new OverflowException("The result cannot be represented as a decimal.");
     }
 
     internal WindowTotal Compact(decimal result, long divisor = 1)
@@ -338,5 +344,59 @@ public static class DecimalMath
         }
 
         return x;
+    }
+
+    // Natural logarithms are integers scaled by 2^192. A decimal resolves no finer than about 2^-93,
+    // so the truncation of the series stays far below the last digit of a result.
+    private const int LogBits = 192;
+    private static readonly BigInteger Ln2 = TwiceAtanh(1, 3);
+    private static readonly BigInteger Ln10 = 3 * Ln2 + TwiceAtanh(1, 9);
+
+    /// <summary>The base-10 logarithm, computed without floating point and rounded to decimal once.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is zero or negative.</exception>
+    public static decimal Log10(decimal value)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+        return ScaledLog(WindowTotal.Units(value), WindowTotal.Units(1m), Ln10, 1);
+    }
+
+    // factor * ln(numerator / denominator) / logBase. The quotient is never formed as a decimal,
+    // so it neither rounds nor overflows.
+    internal static decimal ScaledLog(BigInteger numerator, BigInteger denominator, BigInteger logBase, int factor)
+    {
+        BigInteger log = factor * Ln(numerator, denominator);
+        return log.IsZero ? 0m : WindowTotal.Round(BigInteger.Abs(log) * (BigInteger)1e28m, logBase, log.Sign < 0);
+    }
+
+    // Both arguments must be positive. Equal quotients give identical bits, whatever their terms.
+    internal static BigInteger Ln(BigInteger numerator, BigInteger denominator)
+    {
+        BigInteger a = numerator;
+        BigInteger b = denominator;
+
+        // numerator / denominator = 10^tens * 2^twos * a / b with 1 <= a / b < 2.
+        int tens = 0;
+        while (a >= 10 * b) { b *= 10; tens++; }
+        while (a < b) { a *= 10; tens--; }
+
+        int twos = 0;
+        while (a >= 2 * b) { b *= 2; twos++; }
+
+        return tens * Ln10 + twos * Ln2 + TwiceAtanh(a - b, a + b);
+    }
+
+    // 2 * atanh(p / q) = ln((q + p) / (q - p)), for 0 <= p / q <= 1/3: at most 61 terms.
+    private static BigInteger TwiceAtanh(BigInteger p, BigInteger q)
+    {
+        BigInteger power = (p << LogBits) / q;
+        BigInteger square = (power * power) >> LogBits;
+        BigInteger sum = 0;
+        for (int n = 1; !power.IsZero; n += 2)
+        {
+            sum += power / n;
+            power = (power * square) >> LogBits;
+        }
+
+        return sum << 1;
     }
 }

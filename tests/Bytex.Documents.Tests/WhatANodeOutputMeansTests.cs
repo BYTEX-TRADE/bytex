@@ -61,6 +61,7 @@ public sealed class WhatANodeOutputMeansTests
     [InlineData("ind.bbands", "upper", PortUnit.Price)]
     [InlineData("ind.rsi", "value", PortUnit.Percent)]
     [InlineData("ind.adx", "value", PortUnit.Percent)]
+    [InlineData("ind.chop", "value", PortUnit.Percent)]
     [InlineData("ind.macd", "histogram", PortUnit.Unbounded)]
     [InlineData("ind.obv", "value", PortUnit.Unbounded)]
     [InlineData("ind.atr", "value", PortUnit.Unbounded)]
@@ -83,6 +84,26 @@ public sealed class WhatANodeOutputMeansTests
 
         Assert.Equal(min, spec.Min);
         Assert.Equal(max, spec.Max);
+    }
+
+    /// <summary>The choppiness index has a floor and no ceiling: a gap into its window reads above 100.</summary>
+    [Fact]
+    public void The_choppiness_index_states_a_floor_and_no_ceiling()
+    {
+        PortSpec chop = NodeCatalog.Default.Types.Single(d => d.Type == "ind.chop").Outputs.Single(p => p.Name == "value");
+
+        Assert.Equal(0m, chop.Min);
+        Assert.Null(chop.Max);
+    }
+
+    /// <summary>A period of one has no logarithm to divide by, so the validator is told before the engine is.</summary>
+    [Fact]
+    public void The_choppiness_index_takes_no_period_below_two()
+    {
+        ParamSpec period = NodeCatalog.Default.Find("ind.chop")!.Param("period")!;
+
+        Assert.Equal("2", period.Min);
+        Assert.Equal("14", period.Default);
     }
 
     /// <summary>And a price output has no range invented for it: an instrument's price has no bounds to state.</summary>

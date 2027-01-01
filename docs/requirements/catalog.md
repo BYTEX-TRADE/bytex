@@ -114,7 +114,7 @@ Identifiers are stable and used in design notes, issues, and tests.
 |---|---|---|
 | R7.1 | Moving averages: SMA, EMA, WMA, HMA, DEMA, VWAP | Release |
 | R7.2 | Momentum: RSI, MACD, ROC, Stochastics | Release |
-| R7.3 | Volatility: ATR, Bollinger Bands, Keltner Channel, Donchian Channel | Release |
+| R7.3 | Volatility: ATR, Bollinger Bands, Keltner Channel, Donchian Channel, Choppiness Index | Release |
 | R7.4 | Trend: ADX, Aroon | Release |
 | R7.5 | Volume: OBV | Release |
 | R7.6 | Update from bars, quotes, trades, or raw values; `IsInitialized`; reset | Release |

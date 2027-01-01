@@ -50,6 +50,52 @@ public class DecimalMathTests
         }
     }
 
+    // Expected values: Python decimal at 80 digits, Decimal(value).ln() / Decimal(10).ln(), rounded half-even to the
+    // most places a System.Decimal holds.
+    [Theory]
+    [InlineData("2", "0.3010299956639811952137388947")]
+    [InlineData("3", "0.4771212547196624372950279033")]
+    [InlineData("7", "0.8450980400142568307122162586")]
+    [InlineData("0.5", "-0.3010299956639811952137388947")]
+    [InlineData("1024", "3.0102999566398119521373889472")]
+    [InlineData("123456.789", "5.0915149771692704475183336231")]
+    [InlineData("79228162514264337593543950335", "28.898879583742194740518933894")]
+    [InlineData("0.0000000000000000000000000003", "-27.522878745280337562704972097")]
+    [InlineData("0.000000000007", "-11.154901959985743169287783741")]
+    [InlineData("1.0000000000000000000000000001", "0")]
+    [InlineData("0.9999999999999999999999999999", "0")]
+    [InlineData("9.999999999999999999999999999", "1")]
+    [InlineData("1.000000000001", "0.0000000000004342944819030347")]
+    [InlineData("0.999999999999", "-0.000000000000434294481903469")]
+    public void The_base_ten_logarithm_is_correct_to_the_last_digit(string value, string expected)
+    {
+        Assert.Equal(Series.Parse(expected)[0], DecimalMath.Log10(Series.Parse(value)[0]));
+    }
+
+    [Fact]
+    public void Every_power_of_ten_has_an_exact_integer_logarithm()
+    {
+        decimal power = 0.0000000000000000000000000001m;
+        for (int exponent = -28; exponent <= 28; exponent++)
+        {
+            Assert.Equal(exponent, DecimalMath.Log10(power));
+            if (exponent < 28)
+            {
+                power *= 10m;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-0.0000000000000000000000000001")]
+    [InlineData("-10")]
+    [InlineData("-79228162514264337593543950335")]
+    public void The_logarithm_of_a_value_that_is_not_positive_is_rejected(string value)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => DecimalMath.Log10(Series.Parse(value)[0]));
+    }
+
     [Fact]
     public void A_negative_value_is_rejected()
     {

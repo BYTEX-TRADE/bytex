@@ -141,4 +141,18 @@ public class RollingWindowTests
 
         Assert.Equal(closes.TakeLast(7).Sum(), window.Sum);
     }
+
+    // Each total needs a thirtieth digit and that digit is a five: an exact tie, which goes to the even neighbour.
+    [Theory]
+    [InlineData("5.0000000000000000000000000002", "5.0000000000000000000000000003", "10.000000000000000000000000000")]
+    [InlineData("5.0000000000000000000000000007", "5.0000000000000000000000000008", "10.000000000000000000000000002")]
+    public void A_sum_halfway_between_two_decimals_rounds_to_even(string first, string second, string expected)
+    {
+        RollingWindow window = new(2);
+
+        window.Add(Series.Parse(first)[0]);
+        window.Add(Series.Parse(second)[0]);
+
+        Assert.Equal(Series.Parse(expected)[0], window.Sum);
+    }
 }
