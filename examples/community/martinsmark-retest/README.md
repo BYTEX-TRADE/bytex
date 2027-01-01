@@ -6,7 +6,7 @@ Freeze the level and the risk unit at the breakout. A breakout alone cannot trig
 1. Use 24 completed bars plus the preceding close. Require mean true range over the final six ≤ the 24-bar simple ATR. The new close must clear the prior high by at most one ATR on volume ≥ 120% of the prior mean.
 2. Within six subsequent bars require a low touching or crossing the level, a green close above it by at most one ATR and below-average volume. A close more than half an ATR below the level cancels the setup.
 3. Buy once at market. Divide 100 USDT by the distance to two ATR below the level plus estimated round-trip fees (0.2% of close). Cap signal notional at 20,000 USDT and floor to six decimals. Ignore signals during pending orders.
-4. Exit at market on a close at or below the higher of the initial threshold and the highest observed close since signal minus three frozen ATR, or after 60 eligible holding bars. Skip 12 bars after exit and suspend entries after a 1,000 USDT decline from peak realized P&L. These are bar-close rules. Gaps, partial fills and slippage can exceed planned risk.
+4. Exit at market on a close at or below the higher of the initial threshold and the highest observed close since signal minus three frozen ATR, or after 60 eligible holding bars. Skip 12 bars after exit and suspend entries after a 1,000 USDT decline from peak settled USDT balance while flat. These are bar-close rules. Gaps, partial fills and slippage can exceed planned risk.
 
 ## Reproduce from a fresh repository root
 

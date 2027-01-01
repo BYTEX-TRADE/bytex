@@ -62,9 +62,11 @@ public sealed class QuietRetest(RetestConfig config) : Strategy<RetestConfig>(co
             return;
         }
 
-        decimal realized = Portfolio.RealizedPnl(Config.MarketKey)?.Amount ?? 0m;
-        _highWater = Math.Max(_highWater, realized);
-        if (_highWater - realized >= 1000m) { return; }
+        // Netting reuses position IDs. Track settled quote cash across all completed trades.
+        if (Cache.AccountForVenue(Config.MarketKey.Venue)?.BalanceTotal(_instrument!.QuoteCurrency) is not { } balance) { return; }
+        decimal settled = balance.Amount;
+        _highWater = Math.Max(_highWater, settled);
+        if (_highWater - settled >= 1000m) { return; }
 
         if (_cooldown > 0)
         {
