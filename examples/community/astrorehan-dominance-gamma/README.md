@@ -144,6 +144,11 @@ The last control is the effect from the first table by itself. Funding hands mos
 
 ## How the rule was chosen
 
+**Four of about eighty.** This entry is one of four I kept from about eighty ideas, some tried before it and some after. Most were already rejected on older data.
+Eleven, this one included, were run once on January 2025 to November 2026, and I dropped seven of those. So allow for luck: with no skill at all, the best of eleven
+would show a Sharpe ratio of about 1.1 over these 23 months. This one shows 1.01, so that period alone proves nothing. The rest of
+the case is the arithmetic in the first table, which holds whether or not I was lucky. Whether it goes on paying for the funding is the open question.
+
 1. I first looked at the opposite trade, being short to collect the funding. All 12 versions lost on data up to 2024. That is how I found
    the long side.
 2. On the same data I tried some 100 more versions. Some held the trade only after the coins had swung enough to pay for the funding. They lost
