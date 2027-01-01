@@ -15,6 +15,7 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         ["EMA"] = p => new ExponentialMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
         ["WMA"] = p => new WeightedMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
         ["DEMA"] = p => new DoubleExponentialMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
+        ["TEMA"] = p => new TripleExponentialMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
         ["HMA"] = p => new HullMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
         ["VWAP"] = _ => new VolumeWeightedAveragePrice(),
         ["RSI"] = p => new RelativeStrengthIndex(Int(p, "period", RelativeStrengthIndex.DefaultPeriod), PriceTypeOf(p)),
@@ -69,3 +70,5 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
 
     private static ArgumentException Invalid(string key) => new($"Invalid value for indicator parameter '{key}'.", key);
 }
+
+        
