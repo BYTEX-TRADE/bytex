@@ -140,6 +140,7 @@ public class IndicatorContractTests
     [InlineData("WMA", "period=5", 5)]
     [InlineData("BB", "period=5", 5)]
     [InlineData("DC", "period=5", 5)]
+    [InlineData("CMF", "period=5", 5)]
     [InlineData("ATR", "period=5", 5)]
     // One extra bar, because the first one only provides the reference price.
     [InlineData("RSI", "period=5", 6)]
