@@ -942,6 +942,48 @@ public sealed partial class OkxExecutionClientTests
     }
 
     [Fact]
+    public async Task Cancel_all_reports_only_the_refused_leg_when_an_order_fills_during_the_batch()
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        Instrument btc = rig.Instrument(_pair);
+        void Track(string clientId, string venueId)
+        {
+            var order = rig.Orders.Limit(_pair, OrderSide.Buy, btc.MakeQuantity(0.1m),
+                btc.MakePrice(64000m), clientOrderId: new ClientOrderId(clientId));
+            TrackedOrders.Accept(order, rig.Client.AccountId, venueId);
+            rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        }
+
+        Track("Quote1", "712269865356374016");
+        Track("Quote2", "712269865356374017");
+        using JsonDocument pending = JsonDocument.Parse(OkxPayloads.PendingOrders("Quote1"));
+        string first = pending.RootElement.GetProperty("data")[0].GetRawText()
+            .Replace("312269865356374016", "712269865356374016", StringComparison.Ordinal);
+        string second = first.Replace("Quote1", "Quote2", StringComparison.Ordinal)
+            .Replace("712269865356374016", "712269865356374017", StringComparison.Ordinal);
+        rig.Routes.On("GET", PendingPath, OkxPayloads.Envelope($"[{first},{second}]"))
+            .On("POST", CancelBatchPath, """
+                {"code":"2","msg":"Bulk operation partially succeeded.","data":[
+                  {"clOrdId":"Quote1","ordId":"712269865356374016","sCode":"0","sMsg":"","ts":"1715701234600"},
+                  {"clOrdId":"Quote2","ordId":"","sCode":"51400","sMsg":"Order cancellation failed as the order has been filled, canceled or does not exist.","ts":"1715701234601"}
+                ],"inTime":"1715701234599000","outTime":"1715701234602000"}
+                """);
+
+        await rig.Client.CancelAllOrdersAsync(
+            new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(2, Body(Assert.Single(rig.Server.RequestsTo(CancelBatchPath))).GetArrayLength());
+        OrderCancelRejected refusal = Assert.Single(rig.Sink.AllOrderEvents.OfType<OrderCancelRejected>());
+        Assert.Equal(new ClientOrderId("Quote2"), refusal.ClientOrderId);
+        Assert.Equal(new VenueOrderId("712269865356374017"), refusal.VenueOrderId);
+        Assert.Contains("filled", refusal.Reason, StringComparison.Ordinal);
+        Assert.Equal(2, rig.Sink.AllOrderEvents.OfType<OrderPendingCancel>().Count());
+        Assert.Empty(rig.Sink.AllOrderEvents.OfType<OrderCanceled>());
+    }
+
+    [Fact]
     public async Task One_sided_cancellation_filters_the_pending_batch_before_sending_it()
     {
         await using Rig rig = new();

@@ -882,7 +882,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
     {
         ArgumentNullException.ThrowIfNull(command);
         IReadOnlyList<OrderStatusReport> open = await ReadOrderReportsAsync(command.MarketKey, null, null, openOnly: true, requireMode: true, ct).ConfigureAwait(false);
-        List<object> pending = [];
+        List<(Order Order, VenueOrderId VenueId, Dictionary<string, string> Request)> pending = [];
         foreach (OrderStatusReport report in open)
         {
             if (report.MarketKey != command.MarketKey || (command.OrderSide is { } side && report.OrderSide != side)
@@ -896,24 +896,53 @@ public sealed class OkxExecutionClient : ExecutionClientBase
 
             if (OrderIdentity(report.ClientOrderId, report.VenueOrderId) is { } identity)
             {
-                pending.Add(new Dictionary<string, string>(StringComparer.Ordinal)
+                pending.Add((owned, report.VenueOrderId, new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["instId"] = Raw(report.MarketKey),
                     [identity.Key] = identity.Value,
-                });
+                }));
             }
         }
 
-        for (int i = 0; i < pending.Count; i += CancelBatchPage)
+        foreach (var page in pending.Where(item => !item.Order.IsClosed).Chunk(CancelBatchPage))
         {
-            object[] page = [.. pending.Skip(i).Take(CancelBatchPage)];
+            ct.ThrowIfCancellationRequested();
+            foreach (var (order, id, _) in page)
+            {
+                GenerateOrderPendingCancel(order.StrategyId, order.MarketKey, order.ClientOrderId, id, Clock.Timestamp);
+            }
+
+            JsonElement data;
             try
             {
-                await _http.PostSignedAsync(CancelBatchPath, page, ct).ConfigureAwait(false);
+                data = await _http.PostBatchAsync(CancelBatchPath, page.Select(item => item.Request), ct).ConfigureAwait(false);
             }
-            catch (OkxApiException e)
+            catch (Exception e)
             {
-                Log.LogWarning("OKX refused a cancel-all for {Instrument}: {Reason}", command.MarketKey, e.Msg);
+                foreach (var (order, id, _) in page)
+                {
+                    if (!order.IsClosed)
+                    {
+                        GenerateOrderCancelRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, id, Failure(e), Clock.Timestamp);
+                    }
+                }
+
+                ct.ThrowIfCancellationRequested();
+                continue;
+            }
+
+            foreach (var (order, id, _) in page)
+            {
+                // A refusal can echo just the submitted client ID. A successful acknowledgement
+                // leaves the cancellation pending until confirmed on the orders channel.
+                if (order.IsClosed) { continue; }
+                var row = Rows(data).FirstOrDefault(r => r.Filled("ordId")
+                    ? r.Str("ordId") == id.Value
+                    : r.Str("clOrdId") == order.ClientOrderId.Value);
+                if (row.ValueKind == JsonValueKind.Object && row.Str("sCode") == OkxVenue.Ok) { continue; }
+                string reason = row.ValueKind != JsonValueKind.Object ? "No OKX batch cancellation acknowledgement."
+                    : row.Filled("sMsg") ? row.Str("sMsg") : "OKX refused the cancellation " + row.Str("sCode");
+                GenerateOrderCancelRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, id, reason, Clock.Timestamp);
             }
         }
     }
