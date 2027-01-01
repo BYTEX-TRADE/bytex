@@ -612,7 +612,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
-            JsonElement data = await _http.PostSignedAsync(OrderPath, Body(order, instrument), ct).ConfigureAwait(false);
+            JsonElement data = await _http.PostPlacementAsync(OrderPath, Body(order, instrument), ct).ConfigureAwait(false);
 
             // The venue answers a batch-shaped array even for one order, and it reports a REFUSED order inside that
             // array with HTTP 200 and an envelope code of 0 - the per-order code is the one that says whether the
@@ -624,6 +624,10 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             }
             throw new InvalidDataException("OKX did not acknowledge the order. Reconcile before resubmitting.");
         }
+        catch (Exception e) when (IsPlacementUnconfirmed(e, ct))
+        {
+            await ResolveUncertainPlacementAsync(order, ct).ConfigureAwait(false);
+        }
         catch (OkxApiException e)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.Msg.Length > 0 ? e.Msg : e.Message, Clock.Timestamp);
@@ -631,6 +635,30 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         catch (Exception e) when (e is not OperationCanceledException)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.Message, Clock.Timestamp);
+        }
+    }
+
+    private static bool IsPlacementUnconfirmed(Exception e, CancellationToken ct) => e switch
+    {
+        // 50004 is the venue's own "the request timed out, it may or may not have succeeded".
+        OkxApiException venue => venue.HttpStatus >= 500 || venue.Code == "50004",
+        VenueHttpException transport => (int)transport.StatusCode >= 500,
+        OperationCanceledException => !ct.IsCancellationRequested,
+        _ => e is HttpRequestException or JsonException,
+    };
+
+    private async Task ResolveUncertainPlacementAsync(Order order, CancellationToken ct)
+    {
+        // The venue may hold the order although its answer was lost, so it is asked rather than reported as refused.
+        Log.LogWarning("OKX placement of {ClientOrderId} is unconfirmed. Checking order status", order.ClientOrderId);
+        try
+        {
+            await QueryOrderAsync(new QueryOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+                order.ClientOrderId, null, ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Log.LogWarning("OKX could not confirm {ClientOrderId}. Check the venue and reconcile before retrying", order.ClientOrderId);
         }
     }
 

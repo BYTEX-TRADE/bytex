@@ -599,7 +599,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
-            JsonElement data = await _http.PostSignedAsync(KrakenSpot.AddOrderPath, form, ct).ConfigureAwait(false);
+            JsonElement data = await _http.PostPlacementAsync(KrakenSpot.AddOrderPath, form, ct).ConfigureAwait(false);
 
             // The venue answers with an array of transaction ids - one per order placed, which is one here. The
             // socket reports the order's acceptance, so this is only the identity the venue gave it.
@@ -611,6 +611,10 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
                 AcceptOnce(order, new VenueOrderId(venueId), Clock.Timestamp);
             }
         }
+        catch (Exception e) when (IsPlacementUnconfirmed(e, ct))
+        {
+            await ResolveUncertainPlacementAsync(order, ct).ConfigureAwait(false);
+        }
         catch (KrakenApiException e)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.Code, Clock.Timestamp);
@@ -618,6 +622,29 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         catch (Exception e) when (e is not OperationCanceledException)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.Message, Clock.Timestamp);
+        }
+    }
+
+    private static bool IsPlacementUnconfirmed(Exception e, CancellationToken ct) => e switch
+    {
+        KrakenApiException venue => venue.HttpStatus >= 500,
+        VenueHttpException transport => (int)transport.StatusCode >= 500,
+        OperationCanceledException => !ct.IsCancellationRequested,
+        _ => e is HttpRequestException or JsonException,
+    };
+
+    private async Task ResolveUncertainPlacementAsync(Order order, CancellationToken ct)
+    {
+        // The venue may hold the order although its answer was lost, so it is asked rather than reported as refused.
+        Log.LogWarning("Kraken spot placement of {ClientOrderId} is unconfirmed. Checking order status", order.ClientOrderId);
+        try
+        {
+            await QueryOrderAsync(new QueryOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+                order.ClientOrderId, null, ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Log.LogWarning("Kraken spot could not confirm {ClientOrderId}. Check the venue and reconcile before retrying", order.ClientOrderId);
         }
     }
 

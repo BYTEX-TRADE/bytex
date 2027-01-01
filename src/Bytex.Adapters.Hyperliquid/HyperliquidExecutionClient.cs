@@ -622,12 +622,16 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
-            var response = await _http.ExchangeAsync(HyperliquidActions.Order([wire]), _http.NextNonce(), ct).ConfigureAwait(false);
+            var response = await _http.ExchangeAsync(HyperliquidActions.Order([wire]), _http.NextNonce(), retry: false, ct).ConfigureAwait(false);
             if (CheckStatus(response) is { } venueId)
             {
                 // A stream update racing the HTTP reply may already have advanced the mapping.
                 lock (_gate) { _venueIds.TryAdd(order.ClientOrderId, venueId); }
             }
+        }
+        catch (Exception e) when (IsPlacementUnconfirmed(e, ct))
+        {
+            await ResolveUncertainPlacementAsync(order, ct).ConfigureAwait(false);
         }
         catch (HyperliquidApiException e)
         {
@@ -636,6 +640,43 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         catch (Exception e) when (e is not OperationCanceledException)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.Message, Clock.Timestamp);
+        }
+    }
+
+    private static bool IsPlacementUnconfirmed(Exception e, CancellationToken ct) => e switch
+    {
+        HyperliquidApiException venue => venue.HttpStatus >= 500,
+        OperationCanceledException => !ct.IsCancellationRequested,
+        _ => e is HttpRequestException or JsonException,
+    };
+
+    private async Task ResolveUncertainPlacementAsync(Order order, CancellationToken ct)
+    {
+        // The venue may hold the order although its answer was lost, so it is asked rather than reported as refused.
+        Log.LogWarning("Hyperliquid placement of {ClientOrderId} is unconfirmed. Checking order status", order.ClientOrderId);
+        try
+        {
+            // The lost answer carried the venue's order id. The venue documents that orderStatus takes the client
+            // order id in the same field, which is the only id this node has for the order.
+            JsonElement answer = await _http.InfoAsync(
+                HyperliquidReads.OrderStatus,
+                new Dictionary<string, object>(StringComparer.Ordinal)
+                {
+                    [HyperliquidReads.User] = _credentials.Account,
+                    [Oid] = HyperliquidVenue.CloidFor(order.ClientOrderId),
+                },
+                ct).ConfigureAwait(false);
+            if (answer.TryGetProperty(OrderField, out JsonElement wrapped) && wrapped.TryGetProperty(OrderField, out JsonElement found))
+            {
+                lock (_gate) { _venueIds.TryAdd(order.ClientOrderId, new VenueOrderId(found.Str(HyperliquidChannels.Oid))); }
+            }
+
+            await QueryOrderAsync(new QueryOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+                order.ClientOrderId, null, ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Log.LogWarning("Hyperliquid could not confirm {ClientOrderId}. Check the venue and reconcile before retrying", order.ClientOrderId);
         }
     }
 

@@ -461,6 +461,23 @@ public sealed partial class OkxExecutionClientTests
         Assert.Contains("insufficient balance", rejected.Reason, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(503, "<html>Service Unavailable</html>")]
+    [InlineData(200, "<html>truncated")]
+    [InlineData(400, """{"code":"50004","msg":"API endpoint request timeout","data":[]}""")]
+    public async Task A_placement_with_no_usable_answer_is_not_reported_as_refused(int status, string body)
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        rig.Routes.On("POST", OrderPath, _ => new StubResponse(status, body));
+
+        await rig.SubmitAsync(rig.Orders.Market(_pair, OrderSide.Buy, rig.Instrument(_pair).MakeQuantity(0.01m)));
+
+        Assert.IsType<OrderSubmitted>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Single(rig.Server.RequestsTo(OrderPath), r => r.Method == "POST");
+        Assert.Single(rig.Server.RequestsTo(OrderPath), r => r.Method == "GET");
+    }
+
     [Fact]
     public async Task An_order_for_an_instrument_this_client_does_not_know_is_refused()
     {

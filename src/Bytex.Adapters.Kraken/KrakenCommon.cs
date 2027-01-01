@@ -427,10 +427,14 @@ public sealed class KrakenHttp : IDisposable
     public Task<JsonElement> PostSignedAsync(string path, IReadOnlyDictionary<string, string>? form = null, CancellationToken ct = default) =>
         SendSignedAsync(HttpMethod.Post, path, form, ct);
 
+    /// <summary>A placement: the transport sends it once, because the venue may have taken it before failing to answer.</summary>
+    internal Task<JsonElement> PostPlacementAsync(string path, IReadOnlyDictionary<string, string> form, CancellationToken ct) =>
+        SendSignedAsync(HttpMethod.Post, path, form, ct, retry: false);
+
     public Task<JsonElement> PutSignedAsync(string path, IReadOnlyDictionary<string, string>? query = null, CancellationToken ct = default) =>
         SendSignedAsync(HttpMethod.Put, path, query, ct);
 
-    private async Task<JsonElement> SendSignedAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? parameters, CancellationToken ct)
+    private async Task<JsonElement> SendSignedAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? parameters, CancellationToken ct, bool retry = true)
     {
         KrakenCredentials c = _credentials
             ?? throw new InvalidOperationException("Kraken API credentials are required for this request.");
@@ -440,8 +444,8 @@ public sealed class KrakenHttp : IDisposable
         try
         {
             text = ProductType == KrakenProductType.Futures
-                ? await SendFuturesSignedAsync(method, path, parameters, nonce, c, ct).ConfigureAwait(false)
-                : await SendSpotSignedAsync(path, parameters, nonce, c, ct).ConfigureAwait(false);
+                ? await SendFuturesSignedAsync(method, path, parameters, nonce, c, retry, ct).ConfigureAwait(false)
+                : await SendSpotSignedAsync(path, parameters, nonce, c, retry, ct).ConfigureAwait(false);
         }
         catch (VenueHttpException e) when (TryEnvelopeError(e.Body, ProductType) is { } refusal)
         {
@@ -455,7 +459,7 @@ public sealed class KrakenHttp : IDisposable
     /// Spot: everything private is a POST of a form body carrying the nonce, and the signature covers the path
     /// followed by a SHA-256 of the nonce and that same body, under HMAC-SHA-512 with the base64-decoded secret.
     /// </summary>
-    private async Task<string> SendSpotSignedAsync(string path, IReadOnlyDictionary<string, string>? parameters, string nonce, KrakenCredentials c, CancellationToken ct)
+    private async Task<string> SendSpotSignedAsync(string path, IReadOnlyDictionary<string, string>? parameters, string nonce, KrakenCredentials c, bool retry, CancellationToken ct)
     {
         Dictionary<string, string> form = new(StringComparer.Ordinal) { ["nonce"] = nonce };
         if (parameters is not null)
@@ -474,7 +478,7 @@ public sealed class KrakenHttp : IDisposable
         };
 
         using StringContent content = new(body, Encoding.UTF8, "application/x-www-form-urlencoded");
-        return await _http.SendAsync(HttpMethod.Post, path, null, content, headers, 1, ct).ConfigureAwait(false);
+        return await _http.SendAsync(HttpMethod.Post, path, null, content, headers, 1, ct, retry).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -488,7 +492,7 @@ public sealed class KrakenHttp : IDisposable
     /// a correct signature put through it.
     /// </para>
     /// </summary>
-    private async Task<string> SendFuturesSignedAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? parameters, string nonce, KrakenCredentials c, CancellationToken ct)
+    private async Task<string> SendFuturesSignedAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? parameters, string nonce, KrakenCredentials c, bool retry, CancellationToken ct)
     {
         string data = parameters is { Count: > 0 } ? HttpClientWrapper.BuildQuery(parameters) : string.Empty;
         Dictionary<string, string> headers = new(StringComparer.Ordinal)
@@ -505,7 +509,7 @@ public sealed class KrakenHttp : IDisposable
 
         // A POST or a PUT carries the same data as a form body, which is what the signature was taken over.
         using StringContent content = new(data, Encoding.UTF8, "application/x-www-form-urlencoded");
-        return await _http.SendAsync(method, path, null, content, headers, 1, ct).ConfigureAwait(false);
+        return await _http.SendAsync(method, path, null, content, headers, 1, ct, retry).ConfigureAwait(false);
     }
 
     /// <summary>The spot signature, exposed so a test can check it against the venue's own worked example.</summary>
