@@ -36,6 +36,7 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         ["CMO"] = p => new ChandeMomentumOscillator(Int(p, "period", ChandeMomentumOscillator.DefaultPeriod), PriceTypeOf(p)),
         ["LINREG"] = p => new LinearRegression(Int(p, "period", LinearRegression.DefaultPeriod), PriceTypeOf(p)),
         ["BOOKIMB"] = p => new BookImbalance(Int(p, "levels", BookImbalance.DefaultLevels)),
+        ["WILLR"] = p => new WilliamsPercentR(Int(p, "period", WilliamsPercentR.DefaultPeriod)),
     };
 
     public IReadOnlyList<string> Names => Builders.Keys.ToList();
