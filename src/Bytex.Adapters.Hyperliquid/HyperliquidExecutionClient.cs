@@ -656,6 +656,21 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         Log.LogWarning("Hyperliquid placement of {ClientOrderId} is unconfirmed. Checking order status", order.ClientOrderId);
         try
         {
+            // The lost answer carried the venue's order id. The venue documents that orderStatus takes the client
+            // order id in the same field, which is the only id this node has for the order.
+            JsonElement answer = await _http.InfoAsync(
+                HyperliquidReads.OrderStatus,
+                new Dictionary<string, object>(StringComparer.Ordinal)
+                {
+                    [HyperliquidReads.User] = _credentials.Account,
+                    [Oid] = HyperliquidVenue.CloidFor(order.ClientOrderId),
+                },
+                ct).ConfigureAwait(false);
+            if (answer.TryGetProperty(OrderField, out JsonElement wrapped) && wrapped.TryGetProperty(OrderField, out JsonElement found))
+            {
+                lock (_gate) { _venueIds.TryAdd(order.ClientOrderId, new VenueOrderId(found.Str(HyperliquidChannels.Oid))); }
+            }
+
             await QueryOrderAsync(new QueryOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
                 order.ClientOrderId, null, ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
         }

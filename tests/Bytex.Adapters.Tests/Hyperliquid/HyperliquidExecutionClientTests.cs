@@ -440,6 +440,26 @@ public sealed partial class HyperliquidExecutionClientTests
         Assert.True(rig.LastAction().GetProperty("orders")[0].GetProperty("r").GetBoolean());
     }
 
+    [Fact]
+    public async Task A_lost_placement_the_venue_holds_is_recovered_under_its_venue_order_id()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        Order order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.001m), rig.Btc.MakePrice(50_000m)));
+        string held = "{\"status\":\"order\",\"order\":{\"order\":{\"coin\":\"BTC\",\"side\":\"B\",\"limitPx\":\"50000.0\",\"sz\":\"0.001\",\"origSz\":\"0.001\",\"oid\":4711,"
+            + "\"timestamp\":1790360256851,\"orderType\":\"Limit\",\"cloid\":\"" + HyperliquidVenue.CloidFor(order.ClientOrderId) + "\"},\"status\":\"open\",\"statusTimestamp\":1790360256851}}";
+        Func<RecordedRequest, StubResponse> venue = rig.Server.Handler;
+        rig.Server.Handler = request => request.Path == HyperliquidVenue.ExchangePath ? new StubResponse(503, "Service Unavailable")
+            : request.Body.Contains(HyperliquidReads.OrderStatus, StringComparison.Ordinal) ? StubResponse.Json(held)
+            : venue(request);
+
+        await rig.SubmitAsync(order);
+
+        RecordedRequest[] queries = [.. rig.Server.RequestsTo(HyperliquidVenue.InfoPath).Where(r => r.Body.Contains(HyperliquidReads.OrderStatus, StringComparison.Ordinal))];
+        Assert.Equal(2, queries.Length);
+        Assert.Contains("\"oid\":4711", queries[1].Body, StringComparison.Ordinal);
+        Assert.IsType<OrderSubmitted>(Assert.Single(rig.Sink.AllOrderEvents));
+    }
+
     [Theory]
     [InlineData(503, "<html>Service Unavailable</html>")]
     [InlineData(200, "<html>truncated")]
@@ -454,6 +474,9 @@ public sealed partial class HyperliquidExecutionClientTests
 
         Assert.IsType<OrderSubmitted>(Assert.Single(rig.Sink.AllOrderEvents));
         Assert.Single(rig.Server.RequestsTo(HyperliquidVenue.ExchangePath));
+        RecordedRequest query = Assert.Single(rig.Server.RequestsTo(HyperliquidVenue.InfoPath),
+            r => r.Body.Contains(HyperliquidReads.OrderStatus, StringComparison.Ordinal));
+        Assert.Contains(HyperliquidVenue.CloidFor(order.ClientOrderId), query.Body, StringComparison.Ordinal);
     }
 
     [Fact]
