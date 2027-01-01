@@ -445,7 +445,25 @@ public sealed class BacktestEngineTests
         Assert.False(probe.Pending);
     }
 
-    private sealed class StartupHistory(CandleSeries bars) : Core.Trading.RuntimeModule(
+    [Fact]
+    public void A_startup_history_limit_counts_closes_even_when_the_recording_contains_forming_updates()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        var series = Scripted.MinuteBars(sim.Instrument);
+        StartupHistory probe = new(series, limit: 2);
+        sim.Engine.AddRuntimeModule(probe);
+        sim.Bar(60_000, 100m, 100m, 100m, 100m);
+        sim.Engine.AddData([new Bar(series, sim.Px(100m), sim.Px(102m), sim.Px(100m), sim.Px(102m),
+            sim.Qty(.3m), Scripted.Ms(120_000), Scripted.Ms(90_000), IsRevision: true)]);
+        sim.Bar(120_000, 100m, 102m, 99m, 101m).Bar(180_000, 101m, 104m, 101m, 103m);
+        sim.Engine.Run(Scripted.Ms(150_000), Scripted.Ms(180_000));
+
+        Assert.Equal([100m, 101m], probe.Closes);
+        Assert.Equal(probe.Request, probe.Response);
+        Assert.False(probe.Pending);
+    }
+
+    private sealed class StartupHistory(CandleSeries bars, int? limit = null) : Core.Trading.RuntimeModule(
         new Core.Trading.RuntimeModuleConfig { RuntimeModuleId = new RuntimeModuleId("StartupHistory-001") })
     {
         public Guid Request { get; private set; }
@@ -453,7 +471,7 @@ public sealed class BacktestEngineTests
         public bool Pending => IsPendingRequest(Request);
         public List<decimal> Closes { get; } = [];
 
-        protected override void OnStart() => Request = RequestBars(bars);
+        protected override void OnStart() => Request = RequestBars(bars, limit: limit);
 
         protected override void OnHistoricalData(IData data)
         {
