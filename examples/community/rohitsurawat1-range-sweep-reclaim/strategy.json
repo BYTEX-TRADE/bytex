@@ -1,0 +1,386 @@
+{
+  "schemaVersion": "2.0",
+  "id": "rohitsurawat1-range-sweep-reclaim",
+  "name": "Range sweep and reclaim",
+  "description": "Long-only liquidity-sweep reversal: in a weak-trend regime (ADX below a ceiling), buys when a bar trades below the prior range low but closes back above it with a bullish rejection candle (pin bar or engulfing), then exits at the prior range midpoint with a stop under the sweep low, a breakeven trail, a time stop, a cooldown and a daily loss limit.",
+  "metadata": {
+    "tags": [
+      "mean-reversion",
+      "liquidity-sweep",
+      "range",
+      "community"
+    ],
+    "difficulty": "medium",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "lookback",
+      "type": "int",
+      "label": "Prior range lookback (bars)",
+      "value": "60",
+      "min": "10",
+      "max": "400",
+      "step": "1"
+    },
+    {
+      "name": "adxMax",
+      "type": "decimal",
+      "label": "Max ADX for a ranging regime",
+      "value": "25",
+      "min": "10",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopBufferAtr",
+      "type": "decimal",
+      "label": "Stop buffer under the sweep low (ATR)",
+      "value": "0.25",
+      "min": "0",
+      "max": "2",
+      "step": "0.05"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.25",
+      "min": "0.05",
+      "max": "2",
+      "step": "0.05"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a losing close (bars)",
+      "value": "30",
+      "min": "0",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "dailyLossPct",
+      "type": "decimal",
+      "label": "Daily realized loss limit (% of balance)",
+      "value": "1",
+      "min": "0.1",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "180",
+      "min": "10",
+      "max": "1440",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "lookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "swept",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "reclaimed",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "ranging",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxMax"
+        }
+      }
+    },
+    {
+      "id": "pin",
+      "type": "cond.pattern.pinBar",
+      "params": {
+        "direction": "bullish"
+      }
+    },
+    {
+      "id": "engulf",
+      "type": "cond.pattern.engulfing",
+      "params": {
+        "direction": "bullish"
+      }
+    },
+    {
+      "id": "rejection",
+      "type": "cond.any"
+    },
+    {
+      "id": "cool",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "dayLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": {
+          "$param": "dailyLossPct"
+        },
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "10"
+        }
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopBufferAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "level",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        }
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "pin:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "engulf:bars"
+    },
+    {
+      "from": "range:low",
+      "to": "swept:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaimed:a"
+    },
+    {
+      "from": "range:low",
+      "to": "reclaimed:b"
+    },
+    {
+      "from": "adx:value",
+      "to": "ranging:a"
+    },
+    {
+      "from": "pin:out",
+      "to": "rejection:a"
+    },
+    {
+      "from": "engulf:out",
+      "to": "rejection:b"
+    },
+    {
+      "from": "swept:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "reclaimed:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "ranging:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "rejection:out",
+      "to": "setup:d"
+    },
+    {
+      "from": "cool:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "dayLoss:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "range:mid",
+      "to": "protect:targetLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "setup:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "bars:low",
+      "to": "swept:a"
+    },
+    {
+      "from": "bars:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "bars:low",
+      "to": "protect:stopLevel"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "swept",
+        "reclaimed",
+        "ranging",
+        "rejection",
+        "entry",
+        "setup"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
