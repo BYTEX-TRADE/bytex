@@ -234,6 +234,66 @@ public sealed class Stochastics : Indicator
 }
 
 /// <summary>
+/// Williams %R: where the close sits in the highest-high to lowest-low range.
+/// </summary>
+public sealed class WilliamsPercentR : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    /// <summary>A flat window has no meaningful high-to-low range and reads as the midpoint.</summary>
+    private const decimal FlatValue = -50m;
+
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+
+    public WilliamsPercentR(int period = DefaultPeriod)
+        : base($"WILLR({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+    }
+
+    public int Period => _highs.Capacity;
+
+    /// <summary>Value in the range −100–0, or −50 while the window is flat.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        var highs = _highs.Prepare(high);
+        var lows = _lows.Prepare(low);
+        bool ready = highs.IsFull && lows.IsFull;
+
+        if (ready)
+        {
+            decimal highest = highs.Max();
+            decimal lowest = lows.Min();
+            decimal range = highest - lowest;
+            Value = range == 0m ? FlatValue : -100m * (highest - close) / range;
+        }
+
+        highs.Commit();
+        lows.Commit();
+        HasInputs = true;
+        IsInitialized = ready;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _highs.Clear();
+        _lows.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// On-balance volume.
 /// </summary>
 public sealed class OnBalanceVolume : Indicator
