@@ -82,6 +82,10 @@ public abstract class Account
 
         // Build the snapshot before mutating balances. An ambiguous duplicate cannot partly apply an update.
         var securities = state.Securities?.ToDictionary(row => row.MarketKey);
+        if (state.Balances.Count > 1 && state.Balances.DistinctBy(row => row.Currency).Count() != state.Balances.Count)
+        {
+            throw new ArgumentException("An account report must contain at most one balance per currency.", nameof(state));
+        }
         UpdateBalances(state.Balances);
 
         _securities = securities ?? _securities;
@@ -235,6 +239,11 @@ public sealed class MarginAccount : Account
             {
                 ArgumentOutOfRangeException.ThrowIfLessThan(value, 1m);
             }
+        }
+
+        if (state.Margins.Count > 1 && state.Margins.DistinctBy(row => row.MarketKey).Count() != state.Margins.Count)
+        {
+            throw new ArgumentException("An account report must contain at most one margin per market.", nameof(state));
         }
 
         base.Apply(state);

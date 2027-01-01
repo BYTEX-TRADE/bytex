@@ -328,6 +328,31 @@ public class AccountTests
         Assert.Equal(new Money(0.1m, Currencies.BTC), account.CalculateInitialMargin(inverse, Quantity.Parse("100000"), Price.Parse("50000.0")));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Conflicting_rows_in_one_report_cannot_partly_replace_collateral_or_margin(bool repeatedMargin)
+    {
+        MarketKey market = EthPerp().Id;
+        MarginAccount account = UsdtMargin([new MarginBalance(Usdt("200"), Usdt("100"), market)]);
+        AccountState original = account.LastEvent;
+        AccountBalance collateral = AccountBalance.Of(Usdt("48000"), Usdt("600"));
+        MarginBalance required = new(Usdt("600"), Usdt("300"), market);
+        AccountState conflicting = State(AccountType.Margin, Currencies.USDT,
+            repeatedMargin ? [collateral] : [collateral, AccountBalance.Unlocked(Usdt("50000"))],
+            repeatedMargin ? [required, new MarginBalance(Usdt("50"), Usdt("25"), market)] : [required], t: 1);
+
+        Assert.Throws<ArgumentException>(() => account.Apply(conflicting));
+
+        Assert.Same(original, Assert.Single(account.Events));
+        Assert.Equal(Usdt("50000"), account.BalanceFree());
+        Assert.Equal(Usdt("200"), account.Margins[market].Initial);
+        account.Apply(State(AccountType.Margin, Currencies.USDT, [collateral], [required], t: 2));
+        Assert.Equal(Usdt("47400"), account.BalanceFree());
+        Assert.Equal(Usdt("600"), account.Margins[market].Initial);
+        Assert.Equal(2, account.EventCount);
+    }
+
     [Fact]
     public void Reported_margins_are_kept_per_instrument()
     {
