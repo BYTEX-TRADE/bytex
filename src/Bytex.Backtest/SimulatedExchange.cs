@@ -1046,11 +1046,26 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 return;
             }
 
+            // A leg still waiting its turn here is still on its way, so a cancel-all from an earlier leg's handler marks it.
+            foreach (Order order in command.OrderList.Orders.Skip(1))
+            {
+                _inserting.Add(order.ClientOrderId);
+            }
+
             foreach (Order order in command.OrderList.Orders)
             {
+                _inserting.Remove(order.ClientOrderId);
+                bool withdrawn = _withdrawn.Remove(order.ClientOrderId);
+
                 // A previous leg can fill during admission and cancel this leg synchronously.
                 if (order.IsClosed)
                 {
+                    continue;
+                }
+
+                if (withdrawn)
+                {
+                    OnCanceled(order, ts);
                     continue;
                 }
 
@@ -1180,6 +1195,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 if (!_orders.TryGetValue(order.ClientOrderId, out var current) || !ReferenceEquals(current, order)) { continue; }
                 if (_inserting.Contains(order.ClientOrderId)) { _withdrawn.Add(order.ClientOrderId); }
                 else if (_pendingChildren.Remove(order)) { OnCanceled(order, ts); }
+                // An exit of a list whose entry is being worked is not parked yet; it is withdrawn where it stands.
+                else if (_admitting.ContainsKey(order.ClientOrderId)) { OnCanceled(order, ts); }
                 else if (_engines.TryGetValue(order.MarketKey, out var engine) && engine.OpenOrders.Contains(order))
                 {
                     engine.ProcessCancel(order, ts);
