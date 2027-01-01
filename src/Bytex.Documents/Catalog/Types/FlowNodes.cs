@@ -151,7 +151,8 @@ internal static class FlowNodes
                 _count = 0;
             }
 
-            if (_edge.Rising(ctx, "increment"))
+            // No order can follow what rose in the warm-up history, so it only sets where the input stands and is not counted.
+            if (_edge.Rising(ctx, "increment") && !ctx.Frame.IsWarmup)
             {
                 _count++;
             }
