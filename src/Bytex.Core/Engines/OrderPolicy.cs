@@ -479,7 +479,7 @@ public sealed class OrderPolicy : Component
             return false;
         }
 
-        string? reason = CheckReduction(instrument, order, command.PositionId, command.ClientId) ?? TrimToMaxPosition(instrument, order, command.ClientId) ?? CheckOrder(instrument, order, target: command.PositionId, clientId: command.ClientId) ?? CheckLimits(instrument, order, clientId: command.ClientId, target: command.PositionId) ?? CheckCaps(instrument, order, clientId: command.ClientId, target: command.PositionId);
+        string? reason = CheckReduction(instrument, order, command.PositionId, command.ClientId) ?? TrimToMaxPosition(instrument, order, command.ClientId, target: command.PositionId) ?? CheckOrder(instrument, order, target: command.PositionId, clientId: command.ClientId) ?? CheckLimits(instrument, order, clientId: command.ClientId, target: command.PositionId) ?? CheckCaps(instrument, order, clientId: command.ClientId, target: command.PositionId);
         if (reason is not null)
         {
             Deny(order, reason);
@@ -574,7 +574,7 @@ public sealed class OrderPolicy : Component
             string? reason = instrument is null ? $"Instrument {order.MarketKey} not found in cache"
                 : CheckReduction(instrument, order, command.PositionId, command.ClientId)
                     ?? ProjectListReduction(instrument, order, command, pending)
-                    ?? TrimToMaxPosition(instrument, order, command.ClientId, pending.Reversal)
+                    ?? TrimToMaxPosition(instrument, order, command.ClientId, pending.Reversal, command.PositionId)
                     ?? CheckOrder(instrument, order, pending, command.PositionId, command.ClientId)
                     ?? CheckLimits(instrument, order, pending, command.ClientId, command.PositionId)
                     ?? CheckCaps(instrument, order, pending, command.ClientId, command.PositionId);
@@ -901,7 +901,7 @@ public sealed class OrderPolicy : Component
             {
                 Quantity size = Contracts(refPx);
                 // A hedging venue nets an order against the leg it names and nothing else.
-                decimal? leg = hedging && target is { } named ? ClosableLeg(order, named, clientId)?.SignedQuantity ?? 0m : null;
+                decimal? leg = hedging && target is { } named ? ClosableLeg(order, named)?.SignedQuantity ?? 0m : null;
                 Money required = AdditionalMargin(marginAccount, instrument, order, size, refPx, pending, hedgeOpening, leg);
                 required = pending?.Reserve(order.MarketKey.Venue, required) ?? required;
                 Money free = marginAccount.BalanceFree(required.Currency) ?? Money.Zero(required.Currency);
@@ -1713,7 +1713,7 @@ public sealed class OrderPolicy : Component
     /// <summary>
     /// Denies an adding order that would pass the launch limit for this instrument. Reducing orders are left alone.
     /// </summary>
-    private string? TrimToMaxPosition(Instrument instrument, Order order, ClientId? clientId, ReversingLeg? reversal = null)
+    private string? TrimToMaxPosition(Instrument instrument, Order order, ClientId? clientId, ReversingLeg? reversal = null, PositionId? target = null)
     {
         if (_limits.MaxPositionBase is null || order.IsQuoteQuantity || order.IsReduceOnly)
         {
@@ -1727,7 +1727,7 @@ public sealed class OrderPolicy : Component
 
         decimal held = reversal is null ? Holding(instrument, clientId) : 0m;
         bool reducingSide = (held > 0m && order.IsSell) || (held < 0m && order.IsBuy);
-        if (reversal is null && (reducingSide || WouldReduce(order, clientId)))
+        if (reversal is null && (reducingSide || Reduces(instrument, order, target, clientId)))
         {
             return null;
         }
@@ -1818,6 +1818,13 @@ public sealed class OrderPolicy : Component
             {
                 return "TRADING_REDUCING: order does not close the specified position";
             }
+            if (target is { } named && IsHedging(order, clientId))
+            {
+                // Only the named leg can be closed. An excess is trimmed to it, as a netting close is trimmed to the holding.
+                return ClosableLeg(order, named) is { } leg && (!order.IsQuoteQuantity || FitsPosition(instrument, order, leg.Quantity.Value))
+                    ? TrimReducingQuantity(instrument, order, leg.Quantity.Value, clientId)
+                    : "TRADING_REDUCING: order would not reduce a position";
+            }
             return WouldReduce(order, clientId) ? TrimReducingQuantity(instrument, order, clientId: clientId)
                 : "TRADING_REDUCING: order would not reduce a position";
         }
@@ -1837,13 +1844,13 @@ public sealed class OrderPolicy : Component
     // On a hedging venue a named position is a leg of its own, whatever the account nets to.
     private bool Reduces(Instrument instrument, Order order, PositionId? target, ClientId? clientId) =>
         target is { } id && IsHedging(order, clientId)
-            ? ClosableLeg(order, id, clientId) is { } leg && FitsPosition(instrument, order, leg.Quantity.Value)
+            ? ClosableLeg(order, id) is { } leg && FitsPosition(instrument, order, leg.Quantity.Value)
             : WouldReduce(order, clientId);
 
-    private Position? ClosableLeg(Order order, PositionId id, ClientId? clientId) =>
+    // The coordinator routes a named order to the leg's own account, or denies it.
+    private Position? ClosableLeg(Order order, PositionId id) =>
         _cache.Position(id) is { IsOpen: true } leg && leg.MarketKey == order.MarketKey && leg.StrategyId == order.StrategyId &&
-        leg.IsOppositeSide(order.Side) && leg.AccountId == AccountFor(order.MarketKey.Venue, clientId)?.Id
-            ? leg : null;
+        leg.IsOppositeSide(order.Side) ? leg : null;
 
     private bool WouldReduce(Order order, ClientId? clientId = null)
     {

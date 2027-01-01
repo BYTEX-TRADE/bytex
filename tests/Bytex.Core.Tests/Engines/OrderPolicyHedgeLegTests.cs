@@ -67,6 +67,45 @@ public class OrderPolicyHedgeLegTests
         Assert.Empty(close.Events.OfType<OrderDenied>());
     }
 
+    [Theory]
+    [InlineData("1.000", "1.000")]
+    [InlineData("2.000", "1.000")]
+    public void Reducing_lets_a_leg_be_closed_and_trims_an_excess_to_it(string requested, string sent)
+    {
+        using Hedged h = new(longLeg: "1.000", shortLeg: "1.000");
+        h.Harness.TradingRuntime.OrderPolicy.SetTradingState(TradingState.Reducing);
+
+        Order close = h.Submit(OrderSide.Sell, requested, h.Long);
+
+        Assert.Empty(close.Events.OfType<OrderDenied>());
+        Assert.Equal(Quantity.Parse(sent), close.Quantity);
+    }
+
+    [Fact]
+    public void Reducing_refuses_an_addition_to_a_leg_although_the_net_position_points_the_other_way()
+    {
+        using Hedged h = new(longLeg: "1.000", shortLeg: "3.000");
+        h.Harness.TradingRuntime.OrderPolicy.SetTradingState(TradingState.Reducing);
+
+        Order add = h.Submit(OrderSide.Buy, "1.000", h.Long);
+
+        OrderDenied denied = Assert.Single(add.Events.OfType<OrderDenied>());
+        Assert.StartsWith("TRADING_REDUCING", denied.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_position_size_cap_does_not_keep_a_leg_open()
+    {
+        using Hedged h = new(longLeg: "1.000", shortLeg: "2.000", new RiskLimits
+        {
+            MaxPositionBase = new Dictionary<string, decimal> { [new MarketKey(new Symbol("BTCUSDT-PERP"), TestIds.Binance).Value] = 1m },
+        });
+
+        Order close = h.Submit(OrderSide.Sell, "1.000", h.Long);
+
+        Assert.Empty(close.Events.OfType<OrderDenied>());
+    }
+
     private sealed class Hedged : IDisposable
     {
         private readonly MarginAccount _account;
