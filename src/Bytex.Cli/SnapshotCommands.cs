@@ -28,8 +28,8 @@ internal static class SnapshotCommands
                 entry.Kind,
                 key = originalKeys ? LegacyKey(entry) : entry.Key,
                 nativeKey = entry.Key,
-                start = entry.Start?.ToDateTimeOffset(),
-                end = entry.End?.ToDateTimeOffset(),
+                start = entry.Start is { } from ? CoverageTime(from.Value) : null,
+                end = entry.End is { } to ? CoverageTime(to.Value) : null,
                 entry.FileCount,
                 entry.SizeBytes,
                 spans = Spans(archive, entry),
@@ -99,7 +99,21 @@ internal static class SnapshotCommands
     }
 
     private sealed record Candle(DateTimeOffset At, decimal Open, decimal High, decimal Low, decimal Close, decimal Volume);
-    private sealed record Span(DateTimeOffset Start, DateTimeOffset End);
+    private sealed record Span(string Start, string End);
+
+    // A DateTimeOffset tick covers 100 distinct archive timestamps. Format the fraction from the
+    // original nanoseconds so a consumer can use the reported end without losing the last quote.
+    private static string CoverageTime(long nanos)
+    {
+        long seconds = Math.DivRem(nanos, UnixNanos.NanosPerSecond, out long fraction);
+        if (fraction < 0)
+        {
+            seconds--;
+            fraction += UnixNanos.NanosPerSecond;
+        }
+        string suffix = fraction == 0 ? "" : "." + fraction.ToString("D9", CultureInfo.InvariantCulture).TrimEnd('0');
+        return string.Create(CultureInfo.InvariantCulture, $"{DateTimeOffset.FromUnixTimeSeconds(seconds):yyyy-MM-dd'T'HH:mm:ss}{suffix}+00:00");
+    }
 
     private static UnixNanos? ParseTime(string? text) => text is null ? null : UnixNanos.FromDateTimeOffset(
         DateTimeOffset.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal));
@@ -128,13 +142,13 @@ internal static class SnapshotCommands
         {
             if (first.HasValue && (decimal)segment.Start - last > tolerance)
             {
-                yield return new(new UnixNanos(first.Value).ToDateTimeOffset(), new UnixNanos(last).ToDateTimeOffset());
+                yield return new(CoverageTime(first.Value), CoverageTime(last));
                 first = null;
             }
             last = first.HasValue ? Math.Max(last, segment.End) : segment.End;
             first ??= segment.Start;
         }
-        if (first.HasValue) { yield return new(new UnixNanos(first.Value).ToDateTimeOffset(), new UnixNanos(last).ToDateTimeOffset()); }
+        if (first.HasValue) { yield return new(CoverageTime(first.Value), CoverageTime(last)); }
     }
 
     private static string LegacyKey(CatalogEntry entry)
