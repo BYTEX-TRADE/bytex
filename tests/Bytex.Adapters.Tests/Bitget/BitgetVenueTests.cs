@@ -315,4 +315,29 @@ public sealed class BitgetVenueTests
         // type whose contract list is empty.
         Assert.Null(venue.FamilyFor(InstrumentClass.Future));
     }
+
+    // Why: the venue signs the query before percent-encoding, and it lists contracts whose names are not ASCII. Signed
+    // over the encoded text, every order and fill lookup naming such a contract carries a signature it cannot match.
+    [Fact]
+    public async Task A_query_naming_a_non_ascii_contract_is_signed_before_it_is_encoded()
+    {
+        const string path = "/api/v2/mix/order/orders-pending";
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", path, """{"code":"00000","msg":"success","data":{}}""")
+            .Handle);
+
+        using BitgetHttp http = new(
+            new BitgetDataClientConfig { ApiKey = "k", ApiSecret = "s", ApiPassphrase = "p", BaseUrlHttp = server.HttpBase },
+            requireCredentials: true);
+        await http.GetSignedAsync(
+            path,
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["productType"] = "USDT-FUTURES", ["symbol"] = "龙虾USDT" },
+            CancellationToken.None);
+
+        RecordedRequest sent = Assert.Single(server.RequestsTo(path));
+        Assert.Equal("龙虾USDT", sent.Query("symbol"));
+        string signed = $"{sent.Header("ACCESS-TIMESTAMP")}GET{path}?productType=USDT-FUTURES&symbol=龙虾USDT";
+        byte[] mac = System.Security.Cryptography.HMACSHA256.HashData("s"u8, System.Text.Encoding.UTF8.GetBytes(signed));
+        Assert.Equal(Convert.ToBase64String(mac), sent.Header("ACCESS-SIGN"));
+    }
 }

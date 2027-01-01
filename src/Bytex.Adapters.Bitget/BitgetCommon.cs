@@ -692,10 +692,13 @@ public sealed class BitgetHttp : IDisposable
             await SyncClockAsync(ct).ConfigureAwait(false);
         }
 
-        // The signature covers the path with its query exactly as it is sent, so the query is folded into the path
-        // here and the wrapper is given nothing more to append.
-        string endpoint = query is { Count: > 0 } ? path + "?" + HttpClientWrapper.BuildQuery(query) : path;
-        Dictionary<string, string> headers = signed ? Sign(method.Method, endpoint, json ?? string.Empty) : new Dictionary<string, string>(StringComparer.Ordinal);
+        // The query is folded into the path here and the wrapper is given nothing more to append. It is sent encoded
+        // but signed before encoding, as the venue's own SDKs sign it: a contract such as 龙虾USDT differs between the two.
+        string encoded = query is { Count: > 0 } ? "?" + HttpClientWrapper.BuildQuery(query) : string.Empty;
+        string endpoint = path + encoded;
+        Dictionary<string, string> headers = signed
+            ? Sign(method.Method, path + Uri.UnescapeDataString(encoded), json ?? string.Empty)
+            : new Dictionary<string, string>(StringComparer.Ordinal);
         if (_brokerId is { Length: > 0 } broker)
         {
             // Outside the signature, so an id changes nothing about the request the venue authenticates. Untagged,

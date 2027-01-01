@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Gate and Bitget request signing
+
+- Sign a request's query before percent-encoding it, as both venues document. Gate and Bitget list markets with non-ASCII symbols, such as `龙虾_USDT` and `龙虾USDT`, and a signed request with such a symbol in its query was signed over the encoded text.
+
 ## [1.0.3]
 
 ### Node control on macOS

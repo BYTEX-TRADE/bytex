@@ -431,7 +431,7 @@ public sealed class GateHttp : IDisposable
 
         string endpoint = GateVenue.ApiPrefix + path;
         string queryString = query is { Count: > 0 } ? HttpClientWrapper.BuildQuery(query) : string.Empty;
-        Dictionary<string, string>? headers = signed ? Sign(method.Method, endpoint, queryString, json ?? string.Empty) : null;
+        Dictionary<string, string>? headers = signed ? Sign(method.Method, endpoint, Uri.UnescapeDataString(queryString), json ?? string.Empty) : null;
         StringContent? content = string.IsNullOrEmpty(json)
             ? null
             : new StringContent(json, Encoding.UTF8, new System.Net.Http.Headers.MediaTypeHeaderValue("application/json"));
@@ -462,7 +462,7 @@ public sealed class GateHttp : IDisposable
 
     /// <summary>
     /// The five lines Gate signs, in order: the method, the path with its <c>/api/v4</c> prefix, the query string
-    /// exactly as sent, the hex SHA-512 of the body, and the timestamp in SECONDS. Two of those are easy to get
+    /// before percent-encoding (as the venue documents it, though it is sent encoded), the hex SHA-512 of the body, and the timestamp in SECONDS. Two of those are easy to get
     /// wrong in a way that only shows as a rejected signature: the body's hash is the hash of the EMPTY STRING when
     /// there is no body rather than an empty field, and the timestamp is seconds where most venues take milliseconds.
     /// </summary>
