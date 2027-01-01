@@ -1,0 +1,9 @@
+Backtest www-1122-squeeze-release (BACKTESTER-001)
+  Period:      2026-11-20T10:00:00.0000000Z -> 2026-12-20T09:00:00.0000000Z
+  Iterations:  720 in 0.659s
+  Orders:      27   Positions: 8 (closed 8, open 0)
+  Win rate:    50.0 %   Winners: 4   Losers: 4   Avg duration: 1.05:22:30
+  [USDT] start 100,000.00  end 101,505.84861874  pnl 1,505.84861874 (1.51%)  realized 1,505.84861874  unrealized 0.00  fees 337.90143822
+           max drawdown 1,627.47211434 (1.59%)  sharpe 2.21  sortino 4.22  profit factor 1.73  expectancy 188.23
+  [BTC] start 0.00  end 0.00  pnl 0.00 (0.00%)  realized 0.00  unrealized 0.00  fees 0.00
+           max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
