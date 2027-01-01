@@ -47,6 +47,8 @@ public sealed class ScriptedStrategy : Strategy<ScriptedStrategyConfig>
 
     public Action<ScriptedStrategy, Bar>? BarHandler { get; set; }
 
+    public Action<ScriptedStrategy, OrderFilled>? FillHandler { get; set; }
+
     public Action<ScriptedStrategy>? StopHandler { get; set; }
 
     public OrderFactory Orders => OrderFactory;
@@ -152,7 +154,14 @@ public sealed class ScriptedStrategy : Strategy<ScriptedStrategyConfig>
 
     protected override void OnTimeEvent(TimeEvent e) => Note($"timer {e.Name[(e.Name.IndexOf(':', StringComparison.Ordinal) + 1)..]} due {Offset(e.EventTime)}");
 
-    protected override void OnOrderEvent(OrderEvent e) => Note(e.GetType().Name);
+    protected override void OnOrderEvent(OrderEvent e)
+    {
+        Note(e.GetType().Name);
+        if (e is OrderFilled filled)
+        {
+            FillHandler?.Invoke(this, filled);
+        }
+    }
 
     private string Stamp(string text) => Offset(Clock.Timestamp) + "|" + text;
 
