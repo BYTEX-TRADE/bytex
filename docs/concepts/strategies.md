@@ -112,3 +112,5 @@ the CLI and node configuration deserialise JSON straight into it.
   logged; the tradingRuntime and other strategies continue.
 - Handlers must not block. Use `RunInBackground(work)` for I/O or heavy
   computation and `Post(action)` to get back onto the tradingRuntime thread.
+  An exception in a posted action, or in `RunInBackground`'s `onError`, faults
+  the strategy like one in any other handler.
