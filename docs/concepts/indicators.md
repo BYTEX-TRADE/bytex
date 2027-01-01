@@ -61,14 +61,14 @@ strategy waiting on the flag would otherwise be answered from zeroes.
 
 ### Indicators that refuse what they cannot measure
 
-Most indicators take a price from anything. Four of these do not, and say so
-rather than measuring nothing:
+Choose the input before registering an indicator. These five indicators throw
+`NotSupportedException` for the inputs in the last column.
 
-- **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
-  single value, a quote or a trade is refused.
-- **The money flow index** needs volume, which a quote does not carry.
-- **The book imbalance** needs resting size, so a bar and a trade are refused - a
-  trade is size that has gone. A quote is accepted as the one-level book it is.
+| Indicator | Accepted input | Rejected input |
+| --- | --- | --- |
+| `Ichimoku`, `Supertrend`, `ParabolicSar` | `Bar` with high and low | Raw price, `QuoteTick`, `TradeTick` |
+| `MoneyFlowIndex` | `Bar` with volume for the whole period | Raw price, `QuoteTick`, `TradeTick` |
+| `BookImbalance` | `OrderBook` or `QuoteTick` (one level) | Raw price, `Bar`, `TradeTick` |
 
 ### Book imbalance
 
@@ -88,9 +88,12 @@ and measure nothing.
 It answers a **share** between −1 and 1 rather than a size, because the
 difference between two sides is not comparable between one instrument and
 another or between a quiet hour and a busy one, and a threshold needs a number
-that means the same thing in both. An empty book is not balanced: there is
-nothing to measure, so `IsInitialized` goes false rather than the value reading
-zero.
+that means the same thing in both.
+
+Check `IsInitialized` before reading `Value`. If the combined bid and ask size
+is zero, `HasInputs` is true but `IsInitialized` is false. The previous value
+remains in `Value`, so it can be stale. A balanced book with positive size
+instead gives an initialized value of zero.
 
 **What it is not** is a prediction. Resting size is what somebody has offered to
 do and may withdraw, and the side with more of it is not the side that wins.
