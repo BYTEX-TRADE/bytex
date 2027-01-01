@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Fetch.cs" />
+    <ProjectReference Include="../../../src/Bytex.Core/Bytex.Core.csproj" Private="false" />
+    <ProjectReference Include="../../../src/Bytex.Indicators/Bytex.Indicators.csproj" Private="false" />
+  </ItemGroup>
+</Project>
