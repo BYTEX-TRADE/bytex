@@ -151,6 +151,45 @@ public sealed class BatchTwoLifecycleTests
         Assert.All(bracket.Orders.Skip(1), exit => Assert.Equal(OrderStatus.Canceled, exit.Status));
     }
 
+    // A denied list ends each of its orders itself, and an exit already on its way to the venue is not local to cancel.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Ending_an_unfilled_entry_leaves_exits_that_are_not_held(bool denied)
+    {
+        var h = new ExecHarness();
+        OrderList bracket = new OrderFactory(TestIds.ModuleHost, TestIds.Strategy, h.Clock).BracketOrder(TestIds.BtcUsdt,
+            OrderSide.Buy, Quantity.Parse("1.000"), new Price(80m, 2), Price.Parse("120.00"), entryPrice: Price.Parse("99.00"));
+        foreach (Order order in bracket.Orders)
+        {
+            h.Cache.AddOrder(order);
+        }
+
+        h.Cache.AddOrderList(bracket);
+        Order entry = bracket.First;
+        if (denied)
+        {
+            foreach (Order order in bracket.Orders)
+            {
+                h.Engine.Process(new OrderDenied(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+                    "NODE_STOPPING", Guid.NewGuid(), h.Clock.Timestamp, h.Clock.Timestamp));
+            }
+
+            Assert.All(bracket.Orders, order => Assert.Equal(OrderStatus.Denied, order.Status));
+            return;
+        }
+
+        foreach (Order exit in bracket.Orders.Skip(1))
+        {
+            h.Submit(exit);
+        }
+
+        h.Engine.Process(TestEvents.Submitted(entry));
+        h.Client.EmitCanceled(entry);
+
+        Assert.All(bracket.Orders.Skip(1), exit => Assert.Equal(OrderStatus.Initialized, exit.Status));
+    }
+
     private sealed class OwnedClock : IClock, IDisposable
     {
         private readonly TestClock _clock = new(TestOrders.T0);
