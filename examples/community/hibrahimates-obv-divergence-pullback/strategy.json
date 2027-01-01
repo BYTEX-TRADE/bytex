@@ -1,0 +1,495 @@
+{
+  "schemaVersion": "2.0",
+  "id": "hibrahimates-obv-divergence-pullback",
+  "name": "OBV divergence pullback (BTCUSDT 1h)",
+  "description": "Long-only trend pullback. In an uptrend (close above EMA 200 and EMA 50 above EMA 200), arms when a bullish OBV divergence appears (price makes a lower low over 24 bars while on-balance volume makes a higher low) and buys when price then closes back above EMA 20 while still armed; the arm resets when price closes below EMA 200 or a position closes. Stop at close minus 2x ATR(14), target 2R, 48-bar time stop, 6-bar cooldown after a loss, 0.5% risk per trade capped at 20% of free balance.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "obv",
+      "divergence",
+      "pullback",
+      "trend",
+      "btcusdt"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "trendPeriod",
+      "type": "int",
+      "label": "Slow trend EMA (bars)",
+      "value": "200",
+      "min": "50",
+      "max": "400",
+      "step": "10"
+    },
+    {
+      "name": "midPeriod",
+      "type": "int",
+      "label": "Mid trend EMA (bars)",
+      "value": "50",
+      "min": "10",
+      "max": "200",
+      "step": "5"
+    },
+    {
+      "name": "triggerPeriod",
+      "type": "int",
+      "label": "Reclaim EMA (bars)",
+      "value": "20",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "divLookback",
+      "type": "int",
+      "label": "Divergence lookback (bars)",
+      "value": "24",
+      "min": "5",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period (bars)",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "atrStopMult",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "2",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Take-profit target (R)",
+      "value": "2",
+      "min": "1",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "48",
+      "min": "4",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after loss (bars)",
+      "value": "6",
+      "min": "1",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "emaTrend",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      }
+    },
+    {
+      "id": "emaMid",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "midPeriod"
+        }
+      }
+    },
+    {
+      "id": "emaTrig",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "triggerPeriod"
+        }
+      }
+    },
+    {
+      "id": "obv",
+      "type": "ind.obv",
+      "params": {}
+    },
+    {
+      "id": "aboveTrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "midAboveTrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "div",
+      "type": "cond.pattern.divergence",
+      "params": {
+        "type": "bullish",
+        "lookback": {
+          "$param": "divLookback"
+        }
+      }
+    },
+    {
+      "id": "armed",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "trendLost",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "reclaim",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "cool",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "riskGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "atrRisk",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "atrStopMult"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "20"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "price",
+            "value": "0"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "emaTrend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaMid:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaTrig:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "obv:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "emaTrend:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "emaMid:value",
+      "to": "midAboveTrend:a"
+    },
+    {
+      "from": "emaTrend:value",
+      "to": "midAboveTrend:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "div:price"
+    },
+    {
+      "from": "obv:value",
+      "to": "div:oscillator"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "emaTrig:value",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "riskGate:a"
+    },
+    {
+      "from": "cool:ok",
+      "to": "riskGate:b"
+    },
+    {
+      "from": "div:out",
+      "to": "armed:set"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendLost:a"
+    },
+    {
+      "from": "emaTrend:value",
+      "to": "trendLost:b"
+    },
+    {
+      "from": "trendLost:out",
+      "to": "armed:reset"
+    },
+    {
+      "from": "armed:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "midAboveTrend:out",
+      "to": "setup:d"
+    },
+    {
+      "from": "setup:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "riskGate:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrRisk:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrRisk:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "aboveTrend",
+        "midAboveTrend",
+        "div",
+        "armed",
+        "trendLost",
+        "reclaim",
+        "setup",
+        "riskGate",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
