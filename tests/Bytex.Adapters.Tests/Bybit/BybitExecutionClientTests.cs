@@ -446,6 +446,38 @@ public sealed partial class BybitExecutionClientTests
     }
 
     [Fact]
+    public async Task A_partially_filled_RPI_order_keeps_its_maker_constraint_through_cancellation()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        static string Orders(string status, string leaves, string cancel, long updated) => BybitPayloads.Envelope($$"""
+            {"category":"linear","nextPageCursor":"","list":[{
+              "symbol":"BTCUSDT","orderId":"1898429756234567890","orderLinkId":"maker-42","side":"Sell",
+              "orderType":"Limit","price":"83200.0","qty":"0.500","timeInForce":"RPI","orderStatus":"{{status}}",
+              "leavesQty":"{{leaves}}","cumExecQty":"0.200","avgPrice":"83200.0","reduceOnly":false,
+              "cancelType":"{{cancel}}","rejectReason":"EC_NoError","createdTime":"1741757405000","updatedTime":"{{updated}}"
+            }]}
+            """);
+        rig.Routes
+            .On("GET", "/v5/order/realtime", Orders("PartiallyFilled", "0.300", "UNKNOWN", 1741757406000))
+            .On("GET", "/v5/order/history", Orders("Cancelled", "0", "CancelByUser", 1741757407000));
+
+        OrderStatusReport resting = Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(
+            rig.Instrument.Id, null, null, openOnly: true, CancellationToken.None));
+        OrderStatusReport closed = Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(
+            rig.Instrument.Id, null, null, openOnly: false, CancellationToken.None));
+
+        Assert.Equal(OrderStatus.PartiallyFilled, resting.OrderStatus);
+        Assert.Equal(OrderStatus.Canceled, closed.OrderStatus);
+        Assert.Equal(resting.VenueOrderId, closed.VenueOrderId);
+        Assert.All(new[] { resting, closed }, report =>
+        {
+            Assert.Equal(0.2m, report.FilledQuantity.Value);
+            Assert.Equal(TimeInForce.Gtc, report.TimeInForce);
+            Assert.True(report.PostOnly);
+        });
+    }
+
+    [Fact]
     public async Task An_order_query_maps_identity_quantities_prices_flags_and_times()
     {
         await using BybitExecRig rig = new(BybitProductType.Linear);
