@@ -1,0 +1,44 @@
+{
+  "engine": {
+    "runId": "inside-break",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-inside",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Inside bar break",
+      "payload": {
+        "documentPath": "./examples/community/daarrkkyy1261-svg-inside-break/strategy.json",
+        "strategyId": "InsideBreak-001",
+        "parameterOverrides": {
+          "trendPeriod": 200,
+          "atrMult": 2.5,
+          "targetR": 6,
+          "riskPct": 0.5,
+          "cooldownBars": 60,
+          "timeStopBars": 150
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
