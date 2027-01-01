@@ -162,6 +162,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     private readonly Dictionary<MarketKey, OrderMatchingEngine> _engines = new();
     private readonly Dictionary<Currency, decimal> _balances = new();
     private readonly Dictionary<ClientOrderId, Dictionary<Currency, decimal>> _reserved = new();
+    private readonly Dictionary<ClientOrderId, decimal> _promisedShares = new();
     private readonly Dictionary<Currency, decimal> _locked = new();
     private readonly Dictionary<MarketKey, VenuePosition> _positions = new();
     private readonly Dictionary<MarketKey, List<VenuePosition>> _hedges = new();
@@ -315,6 +316,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         _forcedCloses.Clear();
         _owners.Clear();
         _reserved.Clear();
+        _promisedShares.Clear();
         _locked.Clear();
         _announcedChildren.Clear();
         _pendingChildren.Clear();
@@ -1612,6 +1614,12 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     private string? Unaffordable(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null, bool? converted = null)
     {
+        if (SharesToDeliver(order, quantity, price, triggerPrice, converted ?? order.QuantityInBase) is { } shares &&
+            shares > NetPosition(order.MarketKey) - SharesPromised(order))
+        {
+            return "insufficient balance";
+        }
+
         Dictionary<Currency, decimal>? required = Requirement(order, quantity, price, triggerPrice, converted ?? order.QuantityInBase);
         if (required is null)
         {
@@ -1641,6 +1649,11 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     private bool Reserve(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null, bool converted = false)
     {
         bool changed = Release(order);
+        if (SharesToDeliver(order, quantity, price, triggerPrice, converted) is { } shares)
+        {
+            _promisedShares[order.ClientOrderId] = shares;
+        }
+
         Dictionary<Currency, decimal>? required = Requirement(order, quantity, price, triggerPrice, converted);
         if (required is null || required.Count == 0)
         {
@@ -1656,8 +1669,55 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         return true;
     }
 
+    // An equity has no base currency for a balance to hold: what a cash account can deliver is the shares it owns.
+    private decimal? SharesToDeliver(Order order, Quantity? quantity, Price? price, Price? triggerPrice, bool converted)
+    {
+        if (_config.AccountType != AccountType.Cash || !order.IsSell || order.IsReduceOnly ||
+            !_instruments.TryGetValue(order.MarketKey, out Instrument? instrument) || instrument.BaseCurrency is not null ||
+            !_engines.TryGetValue(order.MarketKey, out OrderMatchingEngine? engine))
+        {
+            return null;
+        }
+
+        Quantity qty = quantity ?? order.Quantity;
+        if (order.IsQuoteQuantity && !converted)
+        {
+            decimal? px = (price ?? order.Price ?? triggerPrice ?? order.TriggerPrice)?.Value ?? engine.BestBid ?? engine.LastPrice;
+            return px is > 0m ? engine.ContractsForQuote(qty.Value, px.Value).Value : null;
+        }
+
+        return qty.Value;
+    }
+
+    /// <summary>Shares the other working sales of the market have already claimed.</summary>
+    private decimal SharesPromised(Order order)
+    {
+        ClientOrderId? sibling = SharedExit(order)?.ClientOrderId;
+        decimal promised = 0m;
+        foreach ((ClientOrderId id, decimal shares) in _promisedShares)
+        {
+            if (id == order.ClientOrderId || id == sibling || !_orders.TryGetValue(id, out Order? other) ||
+                other.MarketKey != order.MarketKey || _pendingChildren.Contains(other))
+            {
+                continue;
+            }
+
+            // A reciprocal exit pair delivers the same shares once: count its larger claim.
+            if (SharedExit(other) is { } pair && _promisedShares.TryGetValue(pair.ClientOrderId, out decimal paired) &&
+                (paired > shares || (paired == shares && string.CompareOrdinal(pair.ClientOrderId.Value, id.Value) < 0)))
+            {
+                continue;
+            }
+
+            promised += shares;
+        }
+
+        return promised;
+    }
+
     private bool Release(Order order)
     {
+        _promisedShares.Remove(order.ClientOrderId);
         if (!_reserved.Remove(order.ClientOrderId, out Dictionary<Currency, decimal>? required))
         {
             return false;
