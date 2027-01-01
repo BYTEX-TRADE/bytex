@@ -1377,7 +1377,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                     // Before any trim to the position, so an amended entry cannot grow an exit back past it.
                     foreach (Order exit in list.Orders.Where(o => o.ParentOrderId == root))
                     {
-                        exit.FollowEntry(order);
+                        owner.FollowEntry(order, exit, fill.EventTime);
                     }
 
                     if (openingSplit)

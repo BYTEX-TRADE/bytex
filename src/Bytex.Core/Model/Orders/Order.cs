@@ -113,31 +113,21 @@ public abstract class Order
             return false;
         }
 
-        Resize(next);
+        Quantity = next;
+        LeavesQuantity = new Quantity(Math.Max(0m, next.Value - FilledQuantity.Value), Quantity.Precision);
+        _trimmed = true;
         return true;
     }
 
-    private bool _resized;
+    private bool _trimmed;
 
     /// <summary>
-    /// A reduce-only exit built to cover its whole entry follows an amendment made to that entry while the exit was
-    /// still held. A size chosen or trimmed since it was built is left as it is.
+    /// The size a held reduce-only exit takes because its entry was amended after the two were built to the same size,
+    /// or null when it keeps its own. A size chosen or trimmed since it was built is left as it is.
     /// </summary>
-    internal void FollowEntry(Order entry)
-    {
-        if (!_resized && Status == OrderStatus.Initialized && IsReduceOnly && !IsQuoteQuantity && !entry.IsQuoteQuantity &&
-            Quantity.Value == entry.InitEvent.Quantity.Value && entry.Quantity.Value != Quantity.Value)
-        {
-            Resize(entry.Quantity);
-        }
-    }
-
-    private void Resize(Quantity next)
-    {
-        Quantity = next;
-        LeavesQuantity = new Quantity(Math.Max(0m, next.Value - FilledQuantity.Value), Quantity.Precision);
-        _resized = true;
-    }
+    internal Quantity? SizeAfterAmending(Order entry) =>
+        !_trimmed && Status == OrderStatus.Initialized && IsReduceOnly && !IsQuoteQuantity && !entry.IsQuoteQuantity &&
+        Quantity.Value == entry.InitEvent.Quantity.Value && entry.Quantity.Value != Quantity.Value ? entry.Quantity : null;
 
     public Quantity FilledQuantity { get; private set; }
 
@@ -406,7 +396,8 @@ public abstract class Order
 
     private void ApplyUpdated(OrderUpdated updated)
     {
-        if (IsClosed || Status == OrderStatus.Initialized)
+        // An exit held for its entry has not been submitted, and is still resized when that entry is amended.
+        if (IsClosed || (Status == OrderStatus.Initialized && ParentOrderId is null))
         {
             throw new InvalidOrderTransitionException(ClientOrderId, Status, nameof(OrderUpdated));
         }

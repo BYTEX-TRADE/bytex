@@ -1,5 +1,6 @@
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
+using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Tests.Support;
@@ -30,5 +31,25 @@ public sealed class HeldExitAmendmentTests
         Order[] exits = h.Client.Commands.OfType<SubmitOrder>().Select(c => c.Order).Where(o => o.ParentOrderId == entry.ClientOrderId).ToArray();
         Assert.Equal(2, exits.Length);
         Assert.All(exits, exit => Assert.Equal(Quantity.Parse(amended), exit.Quantity));
+        // The size is part of the order's history, so it is still there when the order is loaded again.
+        Assert.All(exits, exit => Assert.Equal(Quantity.Parse(amended), OrderUnpacker.FromEvents(exit.Events).Quantity));
+    }
+
+    [Fact]
+    public void An_exit_built_at_its_own_size_keeps_it()
+    {
+        using TradingRuntimeHarness h = new();
+        ProbeStrategy strategy = h.StartWithStrategy();
+        LimitOrder entry = LimitOrder.Create(TestOrders.Params("ENTRY", TestIds.BtcUsdt, OrderSide.Buy, "1.000", contingency: ContingencyType.Oto), Price.Parse("50000.00"));
+        LimitOrder half = LimitOrder.Create(TestOrders.Params("HALF", TestIds.BtcUsdt, OrderSide.Sell, "0.500", parent: entry.ClientOrderId, reduceOnly: true), Price.Parse("55000.00"));
+        strategy.DoSubmitList(new OrderList(new OrderListId("OL-1"), [entry, half]));
+        h.Accept(entry);
+        strategy.DoModify(entry, Quantity.Parse("3.000"));
+        h.Client.EmitUpdated(entry, "3.000");
+
+        h.Client.EmitFilled(entry, "T-1", "3.000", "50000.00");
+
+        Assert.Contains(h.Client.Commands.OfType<SubmitOrder>(), c => c.Order.ClientOrderId == half.ClientOrderId);
+        Assert.Equal(Quantity.Parse("0.500"), half.Quantity);
     }
 }
