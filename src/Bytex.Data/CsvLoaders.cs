@@ -116,7 +116,12 @@ public static class CsvLoader
         {
             UnixNanos ts = ParseTimestamp(Get(row, columns.Timestamp), columns.TimestampFormat);
             Price price = instrument.MakePrice(Dec(Get(row, columns.Price)));
-            Quantity size = new(Dec(Get(row, columns.Size)), instrument.SizePrecision);
+            string rawSize = Get(row, columns.Size);
+            Quantity size = new(Dec(rawSize), instrument.SizePrecision);
+            if (size.IsZero)
+            {
+                throw new FormatException($"Trade size '{rawSize}' for {instrument.Id} at {ts} is zero at precision {instrument.SizePrecision}.");
+            }
             AggressorSide aggressor = ParseSide(GetOptional(row, columns.Side, Defaults.Side));
             string? id = GetOptional(row, columns.TradeId, Defaults.TradeId);
             if (id is null)
