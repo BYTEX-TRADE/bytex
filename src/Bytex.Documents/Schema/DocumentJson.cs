@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using Bytex.Core.Model;
 using Bytex.Core.Serialization;
 
 namespace Bytex.Documents.Schema;
@@ -40,7 +42,19 @@ public static class DocumentJson
         options.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
         options.ReadCommentHandling = JsonCommentHandling.Skip;
         options.AllowTrailingCommas = true;
+        options.TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { OmitComputedFeeFlags } };
         return options;
+    }
+
+    // IsVenue, IsCustom and IsFixed are derived from the mode, and the exported schema does not allow them in a
+    // document. They stay known members, so a document an older engine wrote with them is still read.
+    private static void OmitComputedFeeFlags(JsonTypeInfo type)
+    {
+        if (type.Type != typeof(FeeSettings)) { return; }
+        foreach (JsonPropertyInfo property in type.Properties.Where(property => property.Set is null))
+        {
+            property.ShouldSerialize = static (_, _) => false;
+        }
     }
 
     public static string Serialize(StrategyDocument document, bool indented = true) =>
