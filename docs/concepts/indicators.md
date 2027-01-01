@@ -47,13 +47,19 @@ breakout rule needs the option on. The default leaves the current bar in.
 `ChaikinMoneyFlow(period)` (factory key `CMF`, default period 20) weighs each bar's close within its range by
 that bar's volume: the signed volumes `((close − low) − (high − close)) / (high − low) × volume` are summed over
 the period and divided by the period's volume, so `Value` runs from −1 (every close at its low) to 1 (every close
-at its high). `IsInitialized` waits for the full window, and `Value` is left at zero until then.
+at its high). That −1 to 1 range holds only for bars with `low <= close <= high`; a bar whose close lies outside
+its low–high range has a multiplier outside −1 to 1, and can take the reading outside that range.
+`IsInitialized` waits for the full window, and `Value` is left at zero until then.
 
 Two special cases fix how a reading should be interpreted. A zero-range bar (`high == low`) has no multiplier, so
 it contributes zero signed volume - but its volume still counts in the denominator, diluting the reading towards
 zero rather than vanishing. A window whose total volume is zero traded nothing, so there is no closing pressure
 to weigh: `Value` reads 0 while `IsInitialized` stays true (the window is full), and the first bars that do trade
 bring the reading back.
+
+In a strategy document this is the `ind.cmf` node. It updates from bars only: a quote update and a trade update
+are refused, because neither carries the bar's range and volume together, and a raw value is refused for the
+same reason.
 
 ### Ichimoku: which cloud
 
@@ -75,12 +81,13 @@ strategy waiting on the flag would otherwise be answered from zeroes.
 
 ### Indicators that refuse what they cannot measure
 
-Most indicators take a price from anything. Four of these do not, and say so
+Most indicators take a price from anything. Some of these do not, and say so
 rather than measuring nothing:
 
 - **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
   single value, a quote or a trade is refused.
-- **The money flow index and Chaikin money flow** need volume, which a quote does not carry.
+- **The money flow index and Chaikin money flow** need volume, which a quote does not carry, so a quote update
+  and a trade update are refused and both update from bars only.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
 

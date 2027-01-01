@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Add the Chaikin money flow indicator (`ChaikinMoneyFlow`, factory key `CMF`) and its `ind.cmf` document node, measuring volume-weighted closing pressure over a rolling bar window.
+
 ## [1.0.3]
 
 ### Node control on macOS
