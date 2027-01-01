@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- A restored worked (TWAP) `act.order` now reads from the cache the pieces that filled while it was down. Its `filled` output fires and `fillPrice` covers those pieces.
+
 ## [1.0.3]
 
 ### Node control on macOS
