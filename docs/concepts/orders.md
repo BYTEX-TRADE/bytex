@@ -186,7 +186,8 @@ one of them leaving on its own is not the list its owner submitted.
 `triggerMarketKey` names another instrument to watch, and only this engine can do
 that: a venue triggers an order on the instrument it trades. A triggered order
 naming another instrument without an `emulationTrigger` is denied with
-`EMULATION_REQUIRED`.
+`EMULATION_REQUIRED`. A trailing stop cannot be triggered here and a list cannot
+carry an order that is, so neither can watch another instrument.
 
 ## State machine
 

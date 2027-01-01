@@ -712,7 +712,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     private static bool AsksForEmulation(Order order) => order.EmulationTrigger != TriggerType.Default;
 
     private const string WatchesElsewhere =
-        "EMULATION_REQUIRED: a venue triggers an order on the instrument it trades; one watching another instrument has to name an emulationTrigger";
+        "EMULATION_REQUIRED: a venue triggers an order on the instrument it trades; one watching another instrument has to be " +
+        "submitted on its own with an emulationTrigger, which a trailing stop cannot be";
 
     /// <summary>
     /// A triggered order that watches another instrument and leaves the trigger to the venue. No venue is told which
