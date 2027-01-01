@@ -308,32 +308,97 @@ public sealed partial class HyperliquidRecordedTests
         Assert.Equal(38252.7m, Assert.Single((await f.Events.NextAccountStateAsync()).Balances).Total.Amount);
     }
 
+    private static async Task<HyperliquidHttp> ReadNineFullPages(Fixture f)
+    {
+        var http = OfflineVenue.Read<HyperliquidHttp>(f.Exec, "_http");
+        string page = "[" + string.Join(',', Enumerable.Repeat("{}", 2000)) + "]";
+        f.Read = request => request.GetProperty("type").GetString() == "userFills" ? page : "[]";
+        for (int i = 0; i < 9; i++) { await http.InfoAsync("userFills"); }
+        Assert.Equal(1080, OfflineVenue.Read<int>(http, "_usedWeight"));
+        return http;
+    }
+
+    [Fact]
+    public async Task A_short_page_releases_reserved_weight_to_an_already_waiting_read()
+    {
+        using Fixture f = new();
+        var http = await ReadNineFullPages(f);
+        Task<JsonElement>? queued = null;
+        f.Read = request =>
+        {
+            if (request.GetProperty("type").GetString() != "userFills") { return "[]"; }
+            Assert.Equal(1200, OfflineVenue.Read<int>(http, "_usedWeight"));
+            queued = http.InfoAsync("frontendOpenOrders");
+            Assert.False(queued.IsCompleted);
+            return "[]";
+        };
+
+        await http.InfoAsync("userFills");
+        Assert.NotNull(queued);
+        await queued.WaitAsync(Wait.Timeout);
+        Assert.Equal(1120, OfflineVenue.Read<int>(http, "_usedWeight"));
+    }
+
+    [Theory]
+    [InlineData("userFills")]
+    [InlineData("userFillsByTime")]
+    [InlineData("fundingHistory")]
+    [InlineData("candleSnapshot")]
+    public async Task A_history_request_with_only_its_base_weight_left_can_be_canceled_before_dispatch(string type)
+    {
+        using Fixture f = new();
+        var http = await ReadNineFullPages(f);
+        await http.InfoAsync("userRole");
+        await http.InfoAsync("frontendOpenOrders");
+        await http.InfoAsync("frontendOpenOrders");
+        Assert.Equal(1180, OfflineVenue.Read<int>(http, "_usedWeight"));
+        int sent = 0;
+        var fills = "[" + string.Join(',', Enumerable.Range(1, 40).Select(i => Fill(120000 + i))) + "]";
+        f.Read = _ => { sent++; return fills; };
+
+        using CancellationTokenSource caller = new();
+        var waiting = http.InfoAsync(type, ct: caller.Token);
+        Assert.False(waiting.IsCompleted);
+        Assert.Equal(0, sent);
+        caller.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+
+        Assert.Equal(0, sent);
+        Assert.Equal(1180, OfflineVenue.Read<int>(http, "_usedWeight"));
+        await http.InfoAsync("frontendOpenOrders").WaitAsync(Wait.Timeout);
+        Assert.Equal(1, sent);
+    }
+
     [Fact]
     public async Task Rest_budget_counts_the_reconciliation_reads_returned_fills_and_order_batch()
     {
         using Fixture f = new();
         var http = OfflineVenue.Read<HyperliquidHttp>(f.Exec, "_http");
-        var wrapper = OfflineVenue.Read<HttpClientWrapper>(http, "_http");
-        var limiter = OfflineVenue.Read<RateLimiter>(wrapper, "_limiter");
-        var debits = OfflineVenue.Read<Queue<DateTime>>(limiter, "_timestamps");
+        int Used() => OfflineVenue.Read<int>(http, "_usedWeight");
         await f.Exec.Instruments.LoadAllAsync(default);
-        int catalog = debits.Count;
+        int catalog = Used();
 
         string fills = "[" + string.Join(',', Enumerable.Range(1, 40)
             .Select(i => Fill(120000 + i, oid: 10000 + i, time: 1700000000000L - i * 1000))) + "]";
         f.Read = request => request.GetProperty("type").GetString() switch
         {
             "frontendOpenOrders" => "[]",
-            "userFills" => fills,
+            "userFills" => ReservedFills(),
             "clearinghouseState" => HyperliquidPayloads.ClearinghouseState,
             "orderStatus" => """{"status":"unknownOid"}""",
             _ => throw new InvalidDataException(request.GetRawText()),
         };
+        string ReservedFills()
+        {
+            // The transport must already have room for a full page, even for a short response.
+            Assert.Equal(catalog + 20 + 120, Used());
+            return fills;
+        }
         var recovery = await f.Exec.GenerateMassStatusAsync(null, default);
         Assert.Equal(40, recovery!.FillReports.Count);
-        int recovered = debits.Count;
+        int recovered = Used();
         await f.Exec.GenerateOrderStatusReportAsync(_btc, null, new VenueOrderId("101"), default);
-        int checkedOrder = debits.Count;
+        int checkedOrder = Used();
 
         var levels = Enumerable.Range(1, 40).Select(i => new HyperliquidOrderWire
         {
@@ -350,7 +415,7 @@ public sealed partial class HyperliquidRecordedTests
         await http.ExchangeAsync(HyperliquidActions.Order(levels), http.NextNonce(), default);
 
         // Recovery costs 20 for orders, 20 + 2 for fills, 2 for the clearinghouse.
-        Assert.Equal((20, 44, 2, 2), (catalog, recovered - catalog, checkedOrder - recovered, debits.Count - checkedOrder));
+        Assert.Equal((20, 44, 2, 2), (catalog, recovered - catalog, checkedOrder - recovered, Used() - checkedOrder));
     }
 
     [Fact]
