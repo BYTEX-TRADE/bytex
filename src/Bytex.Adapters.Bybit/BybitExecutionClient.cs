@@ -396,6 +396,14 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (_config.ProductType == BybitProductType.Spot && order.IsReduceOnly
+            && !CanReduceSpot(order, command.PositionId ?? order.PositionId, order.Quantity.Value))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId,
+                "Bybit spot reduction exceeds the strategy's uncommitted base position.", Clock.Timestamp);
+            return;
+        }
+
         if (_config.ProductType == BybitProductType.Option && order.IsReduceOnly)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "The Bybit option order cannot represent reduce-only.", Clock.Timestamp);
@@ -550,6 +558,33 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         }
     }
 
+    private bool CanReduceSpot(Order order, PositionId? positionId, decimal remaining)
+    {
+        // Spot has no venue-side reduceOnly. A shared wallet can cover a sale that
+        // exceeds this strategy's position. Count net inventory and outstanding sells in base units.
+        if (!order.IsSell || order.IsQuoteQuantity || remaining <= 0m) { return false; }
+        decimal available = Services.Cache.PositionsOpen(Venue, order.MarketKey)
+            .Where(p => p.StrategyId == order.StrategyId && p.AccountId == AccountId
+                && p.Side == PositionSide.Long && (positionId is null || p.Id == positionId))
+            .Sum(p => p.Quantity.Value);
+        foreach (var other in Services.Cache.Orders(Venue))
+        {
+            if (other.ClientOrderId == order.ClientOrderId || other.MarketKey != order.MarketKey
+                || other.StrategyId != order.StrategyId || !other.IsSell
+                || (other.AccountId is { } account && account != AccountId)
+                || (positionId.HasValue && other.PositionId.HasValue && other.PositionId != positionId)
+                || (!other.IsOpen && other.Status is not (OrderStatus.Submitted or OrderStatus.Released)))
+            {
+                continue;
+            }
+
+            if (other.IsQuoteQuantity || other.Status == OrderStatus.PendingUpdate) { return false; }
+            available -= other.LeavesQuantity.Value;
+        }
+
+        return remaining <= available;
+    }
+
     public override async Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct)
     {
         VenueOrderId? venueId = command.VenueOrderId ?? Services.Cache.Order(command.ClientOrderId)?.VenueOrderId;
@@ -557,6 +592,15 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         {
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId,
                 "An amendment requires a quantity, price or trigger price.", Clock.Timestamp);
+            return;
+        }
+
+        if (_config.ProductType == BybitProductType.Spot && command.Quantity is { } total
+            && Services.Cache.Order(command.ClientOrderId) is { IsReduceOnly: true } order
+            && !CanReduceSpot(order, order.PositionId, total.Value - order.FilledQuantity.Value))
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId,
+                "Bybit spot reduction exceeds the strategy's uncommitted base position.", Clock.Timestamp);
             return;
         }
 
