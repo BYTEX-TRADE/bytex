@@ -160,7 +160,7 @@ internal static class WarmupPlan
         }
 
         decimal bars = decimal.Ceiling((decimal)lookback * source.Spec.IntervalNanos / other.Spec.IntervalNanos);
-        return (int)Math.Min(bars, Math.Max(lookback, MaxRequest));
+        return (int)Math.Min(int.MaxValue - 1m, bars);
     }
 
     public static int RequestSize(int needed) => needed > MaxRequest ? needed : Math.Min(MaxRequest, needed * ConvergenceFactor);

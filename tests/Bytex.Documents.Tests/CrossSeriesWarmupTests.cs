@@ -90,6 +90,49 @@ public sealed class CrossSeriesWarmupTests
         Assert.Equal(true, strategy.LastValues["z:ready"]);
     }
 
+    // Twenty hourly samples of a difference with a minute series need twenty hours of minutes, more than one request's usual cap.
+    [Fact]
+    public void A_faster_series_is_warmed_over_the_whole_window()
+    {
+        CandleSeries hour = new(_btc.Id, new SamplingRule(1, SamplingMethod.Hour, PriceType.Last));
+        CandleSeries minute = Fixtures.MinuteBars(_eth);
+        IReadOnlyList<Bar> primary = Fixtures.RandomWalkBars(_btc, hour, 30);
+        IReadOnlyList<Bar> other = Fixtures.RandomWalkBars(_eth, minute, 1_800, 3_000m, seed: 11);
+        const string document = """
+            {
+              "schemaVersion": "2.0",
+              "id": "spread-mixed",
+              "name": "Spread on two clocks",
+              "instruments": [ { "ref": "a", "marketKey": "bx-market:v2/SIM/BTCUSDT" }, { "ref": "b", "marketKey": "bx-market:v2/SIM/ETHUSDT" } ],
+              "candleSeriesDefinitions": [
+                { "ref": "first", "instrument": "a", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider" },
+                { "ref": "second", "instrument": "b", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+              ],
+              "nodes": [
+                { "id": "first", "type": "data.bars", "params": { "candleSeries": "first" } },
+                { "id": "second", "type": "data.bars", "params": { "candleSeries": "second" } },
+                { "id": "spread", "type": "ind.math", "params": { "op": "subtract" } },
+                { "id": "z", "type": "ind.zscore", "params": { "period": 20 } },
+                { "id": "cheap", "type": "cond.compare", "params": { "op": "lt", "value": -100 } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 } } }
+              ],
+              "edges": [
+                { "from": "first:close", "to": "spread:a" },
+                { "from": "second:close", "to": "spread:b" },
+                { "from": "spread:value", "to": "z:value" },
+                { "from": "z:value", "to": "cheap:a" },
+                { "from": "cheap:out", "to": "buy:trigger" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        DocumentStrategy strategy = RunSandbox(document, primary, other, primary[25].EventTime, primary[25].EventTime, out BacktestResult result);
+
+        Assert.Empty(result.FaultedStrategies);
+        Assert.Equal(true, strategy.LastValues["z:ready"]);
+    }
+
     [Fact]
     public void A_primary_series_that_no_window_reads_still_primes_the_conditions()
     {
