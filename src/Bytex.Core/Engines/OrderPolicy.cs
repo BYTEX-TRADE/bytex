@@ -1645,7 +1645,11 @@ public sealed class OrderPolicy : Component
 
         foreach (SecurityBalance security in account.Securities?.Values ?? [])
         {
-            held[security.MarketKey] = security.Total;
+            // A coin is already counted from its currency balance.
+            if (_cache.Instrument(security.MarketKey) is not { BaseCurrency: not null })
+            {
+                held[security.MarketKey] = security.Total;
+            }
         }
 
         return held;
