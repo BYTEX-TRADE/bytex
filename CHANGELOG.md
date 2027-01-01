@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Gate
+
+- Join the two rows that delivery history returns for one weekly candle. Only the first was kept, so the weekly bar could miss most of the week's range and volume.
+
 ## [1.0.3]
 
 ### Node control on macOS

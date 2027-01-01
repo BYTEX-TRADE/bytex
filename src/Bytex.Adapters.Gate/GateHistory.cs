@@ -195,7 +195,7 @@ public static class GateHistory
                 }
 
                 Bar bar = spot ? SpotBar(row, candleSeries, instrument, close) : DerivativeBar(row, candleSeries, instrument, close);
-                if (GateCandle.ValidRange(bar.Open.Value, bar.High.Value, bar.Low.Value, bar.Close.Value)) { bars.Add(bar); }
+                if (GateCandle.ValidRange(bar.Open.Value, bar.High.Value, bar.Low.Value, bar.Close.Value)) { Append(bars, bar); }
             }
 
             // The walk is forward. An empty window can precede listing or a trading halt.
@@ -204,6 +204,34 @@ public static class GateHistory
 
         IReadOnlyList<Bar> window = BarWindow.Closed(bars, candleSeries, start, end, now);
         return BarWindow.Capped(window, start, take);
+    }
+
+    /// <summary>
+    /// Adds a bar, joining it to the one before when both are for one interval. Delivery answers some weeks as two
+    /// rows with one open time, oldest part first, each covering part of the week.
+    /// </summary>
+    private static void Append(List<Bar> bars, Bar bar)
+    {
+        if (bars.Count == 0 || bars[^1].EventTime != bar.EventTime)
+        {
+            bars.Add(bar);
+            return;
+        }
+
+        Bar first = bars[^1];
+        // A repeated row is not a second part, and its volume is not added twice.
+        if (first == bar)
+        {
+            return;
+        }
+
+        bars[^1] = first with
+        {
+            High = bar.High.Value > first.High.Value ? bar.High : first.High,
+            Low = bar.Low.Value < first.Low.Value ? bar.Low : first.Low,
+            Close = bar.Close,
+            Volume = first.Volume + bar.Volume,
+        };
     }
 
     /// <summary>
