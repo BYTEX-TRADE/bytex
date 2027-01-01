@@ -1,0 +1,319 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Buys a statistically stretched dip only while volatility is contained: the 50-bar z-score of the close must be at or below -1.8, RSI(14) must be at or below 38, and ATR(14) must be no more than 1% of price, so the strategy stands aside in disorderly sell-offs. Positions are sized to risk 0.5% of the balance on a 1% stop (capped at 20% of balance notional), target 1.5R, move to breakeven after 0.8R, and time out after 240 one-minute bars.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "zscore:value"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrPct:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "atrPct:b"
+    },
+    {
+      "from": "zscore:value",
+      "to": "stretched:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "oversold:a"
+    },
+    {
+      "from": "atrPct:value",
+      "to": "calm:a"
+    },
+    {
+      "from": "stretched:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "oversold:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "calm:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopLevel:a"
+    },
+    {
+      "from": "stopLevel:value",
+      "to": "buy:stop"
+    }
+  ],
+  "id": "xyl333fyq-volatility-mean-reversion",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "ranging",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "volatility-filter",
+      "community"
+    ],
+    "template": false
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Volatility-filtered mean reversion",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "zscore",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      },
+      "type": "ind.zscore"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "atrPct",
+      "params": {
+        "op": "divide"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "stretched",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "zEntry"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "oversold",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "rsiCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "calm",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "atrPctCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "stopLevel",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "0.99"
+      }
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "20",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "percent",
+          "offset": {
+            "value": {
+              "$param": "stopPct"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "1.5"
+        },
+        "timeStopBars": 240,
+        "trail": {
+          "afterR": "0.8",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Z-score lookback (bars)",
+      "max": "500",
+      "min": "10",
+      "name": "zPeriod",
+      "step": "5",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "Z-score entry ceiling",
+      "max": "-0.5",
+      "min": "-4",
+      "name": "zEntry",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "-1.8"
+    },
+    {
+      "label": "RSI entry ceiling",
+      "max": "60",
+      "min": "10",
+      "name": "rsiCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "38"
+    },
+    {
+      "label": "Max ATR as fraction of price",
+      "max": "0.1",
+      "min": "0.001",
+      "name": "atrPctCap",
+      "step": "0.001",
+      "type": "decimal",
+      "value": "0.01"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Stop (% of fill)",
+      "max": "10",
+      "min": "0.1",
+      "name": "stopPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "stretched",
+        "oversold",
+        "calm",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
