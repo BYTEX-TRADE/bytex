@@ -786,7 +786,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
     {
         IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, ct).ConfigureAwait(false);
         IReadOnlyList<FillReport> fills = await GenerateFillReportsAsync(null, null, since, null, ct).ConfigureAwait(false);
-        IReadOnlyList<PositionStatusReport> positions = await GeneratePositionStatusReportsAsync(null, null, null, ct).ConfigureAwait(false);
+        IReadOnlyList<PositionStatusReport> positions = await ReadPositionsAsync(null, requireComplete: true, ct).ConfigureAwait(false);
         return new ExecutionMassStatus(ClientId, AccountId, Venue, orders, fills, positions, Clock.Timestamp, Guid.NewGuid());
     }
 
@@ -944,7 +944,10 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         return reports;
     }
 
-    public override async Task<IReadOnlyList<PositionStatusReport>> GeneratePositionStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, CancellationToken ct)
+    public override Task<IReadOnlyList<PositionStatusReport>> GeneratePositionStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, CancellationToken ct) =>
+        ReadPositionsAsync(marketKey, requireComplete: false, ct);
+
+    private async Task<IReadOnlyList<PositionStatusReport>> ReadPositionsAsync(MarketKey? marketKey, bool requireComplete, CancellationToken ct)
     {
         JsonElement data = await _http.GetSignedAsync(KrakenFuturesVenue.OpenPositionsPath, null, ct).ConfigureAwait(false);
         List<PositionStatusReport> reports = new();
@@ -965,7 +968,12 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                 continue;
             }
 
-            decimal size = p.Dec("size");
+            if (!p.TryGetProperty("size", out var value) ||
+                !decimal.TryParse(value.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out decimal size))
+            {
+                if (requireComplete) { throw new InvalidDataException($"Missing or invalid Kraken futures position quantity for {instrument.Id}."); }
+                continue;
+            }
             bool isLong = p.Str("side") == "long";
             reports.Add(new PositionStatusReport(
                 AccountId,

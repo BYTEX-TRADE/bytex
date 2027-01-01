@@ -1081,7 +1081,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     {
         IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, since, null, openOnly: true, ct).ConfigureAwait(false);
         IReadOnlyList<FillReport> fills = await GenerateFillReportsAsync(null, null, since, null, ct).ConfigureAwait(false);
-        IReadOnlyList<PositionStatusReport> positions = await GeneratePositionStatusReportsAsync(null, null, null, ct).ConfigureAwait(false);
+        IReadOnlyList<PositionStatusReport> positions = await ReadPositionsAsync(null, requireComplete: true, ct).ConfigureAwait(false);
         return new ExecutionMassStatus(ClientId, AccountId, Venue, orders, fills, positions, Clock.Timestamp, Guid.NewGuid());
     }
 
@@ -1261,7 +1261,10 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     /// What the account holds, which a spot account never has. The venue reports a position's side as a word and its
     /// size as a positive number, so nothing has to read a sign.
     /// </summary>
-    public override async Task<IReadOnlyList<PositionStatusReport>> GeneratePositionStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, CancellationToken ct)
+    public override Task<IReadOnlyList<PositionStatusReport>> GeneratePositionStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, CancellationToken ct) =>
+        ReadPositionsAsync(marketKey, requireComplete: false, ct);
+
+    private async Task<IReadOnlyList<PositionStatusReport>> ReadPositionsAsync(MarketKey? marketKey, bool requireComplete, CancellationToken ct)
     {
         if (!IsFutures)
         {
@@ -1278,7 +1281,12 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 continue;
             }
 
-            decimal total = p.Dec("total");
+            if (!p.TryGetProperty("total", out var value) ||
+                !decimal.TryParse(value.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out decimal total))
+            {
+                if (requireComplete) { throw new InvalidDataException($"Missing or invalid Bitget position quantity for {instrument.Id}."); }
+                continue;
+            }
             bool isLong = string.Equals(p.Str("holdSide"), LongSide, StringComparison.OrdinalIgnoreCase);
             decimal average = p.Dec("openPriceAvg");
 
