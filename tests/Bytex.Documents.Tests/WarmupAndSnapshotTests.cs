@@ -232,6 +232,23 @@ public sealed class WarmupAndSnapshotTests
     }
 
     [Fact]
+    public void Overlapping_history_pages_do_not_displace_earlier_EMA_inputs_or_repeat_monitor_points()
+    {
+        // The five-period EMA requests 18 closes. Two history pages overlap by three minutes.
+        IReadOnlyList<Bar> bars = Bars(19);
+        Bar[] history = [.. bars.Take(18)];
+        Bar[] pages = [.. history.Take(12), .. history.Skip(9)];
+        (_, DocumentStrategy clean) = Run(AlwaysOnDocument, [bars[18]], c => c with { WarmupHistory = history });
+        (_, DocumentStrategy overlap) = Run(AlwaysOnDocument, [bars[18]], c => c with { WarmupHistory = pages });
+
+        Assert.Equal(history.Length, Assert.Single(clean.Warmup).FromHistory);
+        Assert.Equal(Condition(clean, "positive").Inputs["a"], Condition(overlap, "positive").Inputs["a"]);
+        Assert.Equal(Assert.Single(clean.Warmup), Assert.Single(overlap.Warmup));
+        var monitor = Assert.IsType<DocumentMonitorView>(overlap.MonitorView());
+        Assert.Equal(history.Select(bar => bar.EventTime.Value), monitor.WarmupSeries.Select(point => point.BarTs));
+    }
+
+    [Fact]
     public void Bars_that_are_not_closed_yet_or_come_twice_are_left_out_of_the_warm_up()
     {
         IReadOnlyList<Bar> bars = Bars(60);
