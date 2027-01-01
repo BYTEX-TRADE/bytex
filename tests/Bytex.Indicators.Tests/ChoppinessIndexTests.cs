@@ -179,4 +179,59 @@ public class ChoppinessIndexTests
         Assert.True(chop.IsInitialized);
         Assert.Equal(0m, chop.Value);
     }
+
+    [Fact]
+    public void Equal_extreme_prices_report_zero_without_window_sum_overflow()
+    {
+        const decimal price = decimal.MaxValue;
+        var bar = Make.Bar(price, price, price);
+        ChoppinessIndex chop = new(2);
+
+        chop.Update(bar);
+        chop.Update(bar);
+
+        Assert.True(chop.IsInitialized);
+        Assert.Equal(0m, chop.Value);
+    }
+
+    [Fact]
+    public void Rejected_overflow_update_leaves_windows_and_previous_close_unchanged()
+    {
+        ChoppinessIndex control = new(2);
+        ChoppinessIndex subject = new(2);
+
+        control.Update(5e28m, 0m, 1m);
+        subject.Update(5e28m, 0m, 1m);
+
+        Assert.Throws<OverflowException>(() => subject.Update(5e28m, 0m, 99m));
+        Assert.Equal((control.HasInputs, control.IsInitialized, control.Value), (subject.HasInputs, subject.IsInitialized, subject.Value));
+
+        control.Update(3m, 1m, 3m);
+        subject.Update(3m, 1m, 3m);
+        Assert.Equal((control.IsInitialized, control.Value), (subject.IsInitialized, subject.Value));
+
+        control.Update(5m, 3m, 5m);
+        subject.Update(5m, 3m, 5m);
+        Assert.Equal(0m, control.Value);
+        Assert.Equal(control.Value, subject.Value);
+    }
+
+    [Fact]
+    public void Sub_quantum_true_ranges_and_large_gap_ratios_do_not_overflow_or_underflow()
+    {
+        const decimal tick = 1e-28m;
+        ChoppinessIndex micro = new(2);
+        micro.Update(tick, 0m, tick / 2m);
+        micro.Update(tick, 0m, tick / 2m);
+        Assert.True(micro.IsInitialized);
+        Assert.Equal(100m, micro.Value);
+
+        ChoppinessIndex gapped = new(2);
+        gapped.Update(100m, 100m, 100m);
+        gapped.Update(0m, 0m, 0m);
+        gapped.Update(tick, 0m, 0m);
+        Assert.True(gapped.IsInitialized);
+        decimal expected = 100m * (decimal)(Math.Log10(1e30) / Math.Log10(2.0));
+        Check.Close(expected, gapped.Value, tolerance: 1e-8m);
+    }
 }

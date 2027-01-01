@@ -472,42 +472,43 @@ public sealed class ChoppinessIndex : Indicator
             trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
         }
 
+        var trueRanges = _trueRanges.Prepare(trueRange);
+        var highs = _highs.PrepareForAverage(high);
+        var lows = _lows.PrepareForAverage(low);
+
+        bool ready = trueRanges.IsFull;
+        decimal range = ready ? highs.Max() - lows.Min() : 0m;
+
+        trueRanges.Commit();
+        highs.Commit();
+        lows.Commit();
         _lastClose = close;
-        _trueRanges.Add(trueRange);
-        _highs.Add(high);
-        _lows.Add(low);
         HasInputs = true;
+        IsInitialized = ready;
 
-        if (!_trueRanges.IsFull)
+        if (!ready)
         {
-            IsInitialized = false;
             Value = 0m;
             return;
         }
 
-        IsInitialized = true;
-        decimal range = _highs.Max() - _lows.Min();
         decimal sumTr = _trueRanges.Sum;
-        if (range <= 0m || sumTr <= 0m)
+        if (range <= 0m || sumTr <= 0m || sumTr == range)
         {
             Value = 0m;
             return;
         }
 
-        decimal ratio = sumTr / range;
-        if (ratio == 1m)
-        {
-            Value = 0m;
-            return;
-        }
-
-        if (ratio == _period)
+        if (range <= decimal.MaxValue / _period && sumTr == range * _period)
         {
             Value = Scales.Percent;
             return;
         }
 
-        double chop = Math.Log10((double)ratio) / _logPeriod;
+        double ratio = range >= 1m || sumTr / decimal.MaxValue < range
+            ? (double)(sumTr / range)
+            : (double)sumTr / (double)range;
+        double chop = Math.Log10(ratio) / _logPeriod;
         Value = double.IsFinite(chop) ? Scales.Percent * (decimal)chop : 0m;
     }
 
