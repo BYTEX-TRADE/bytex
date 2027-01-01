@@ -1246,7 +1246,8 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             Guid.NewGuid(),
             !isMarket && o.Dec(LimitPx) > 0m ? instrument.MakePrice(o.Dec(LimitPx)) : null,
             trigger > 0m ? instrument.MakePrice(trigger) : null,
-            TriggerType.Default,
+            // Hyperliquid uses the mark for both stop-loss and take-profit triggers.
+            isTrigger || takeProfit ? TriggerType.MarkPrice : TriggerType.Default,
             null,
             TrailingOffsetType.Price,
             null,

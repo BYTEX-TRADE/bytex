@@ -70,6 +70,8 @@ public sealed partial class HyperliquidExecutionClientTests
 
         public Instrument Sol => Client.Instruments.Find(MarketKey.Parse("bx-market:v2/HYPERLIQUID/SOL-PERP"))!;
 
+        public string OpenOrders { get; init; } = HyperliquidPayloads.NoOpenOrders;
+
         /// <summary>One handler for both endpoints, because this venue has exactly two.</summary>
         private StubResponse Handle(RecordedRequest request)
         {
@@ -88,7 +90,7 @@ public sealed partial class HyperliquidExecutionClientTests
             {
                 HyperliquidReads.Meta => StubResponse.Json(HyperliquidPayloads.Meta),
                 HyperliquidReads.ClearinghouseState => StubResponse.Json(HyperliquidPayloads.ClearinghouseState),
-                HyperliquidReads.FrontendOpenOrders => StubResponse.Json(HyperliquidPayloads.NoOpenOrders),
+                HyperliquidReads.FrontendOpenOrders => StubResponse.Json(OpenOrders),
                 HyperliquidReads.UserFills => StubResponse.Json(HyperliquidPayloads.NoOpenOrders),
                 HyperliquidReads.L2Book => StubResponse.Json(HyperliquidPayloads.BtcBook),
                 _ => StubResponse.Error(422, HyperliquidPayloads.InfoUnknownType),
@@ -760,6 +762,33 @@ public sealed partial class HyperliquidExecutionClientTests
         Assert.Contains(
             rig.Server.RequestsTo(HyperliquidVenue.InfoPath),
             r => r.Body.Contains(HyperliquidReads.FrontendOpenOrders, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Recovery_restores_the_mark_reference_of_both_protective_triggers()
+    {
+        await using Rig rig = await new Rig
+        {
+            OpenOrders = """
+                [
+                  {"coin":"BTC","oid":91490942,"side":"A","orderType":"Stop Market","isTrigger":true,
+                   "triggerPx":"80500","limitPx":"76475","sz":"0.01","origSz":"0.01","isPositionTpsl":false,
+                   "reduceOnly":true,"timestamp":1790358274900},
+                  {"coin":"BTC","oid":91490943,"side":"A","orderType":"Take Profit Limit","isTrigger":true,
+                   "triggerPx":"85000","limitPx":"84900","sz":"0.01","origSz":"0.01","isPositionTpsl":false,
+                   "reduceOnly":true,"timestamp":1790358275100},
+                  {"coin":"BTC","oid":91490944,"side":"B","orderType":"Limit","isTrigger":false,
+                   "triggerPx":"0","limitPx":"81500","sz":"0.01","origSz":"0.01","tif":"Gtc","timestamp":1790358275200}
+                ]
+                """,
+        }.ConnectAsync();
+
+        var status = await rig.Client.GenerateMassStatusAsync(null, CancellationToken.None);
+
+        var reports = status!.OrderReports;
+        Assert.Equal(TriggerType.MarkPrice, Assert.Single(reports, r => r.OrderType == OrderType.StopMarket).TriggerType);
+        Assert.Equal(TriggerType.MarkPrice, Assert.Single(reports, r => r.OrderType == OrderType.LimitIfTouched).TriggerType);
+        Assert.Equal(TriggerType.Default, Assert.Single(reports, r => r.OrderType == OrderType.Limit).TriggerType);
     }
 
     [Fact]
