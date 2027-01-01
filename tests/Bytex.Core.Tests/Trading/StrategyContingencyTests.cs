@@ -146,6 +146,27 @@ public class StrategyContingencyTests
     }
 
     [Fact]
+    public void Ouo_keeps_rechecking_while_a_later_resize_is_still_unanswered()
+    {
+        using TradingRuntimeHarness h = new();
+        (_, LimitOrder a, LimitOrder b) = WorkingPair(h, ContingencyType.Ouo);
+        h.Client.EmitFilled(a, "T-1", "0.400", "55000.00"); // B is asked for 0.600
+        h.TradingRuntime.OrderCoordinator.Process(TestEvents.PendingUpdate(b));
+        h.Client.EmitFilled(b, "T-2", "0.050", "45000.00");
+        h.Client.EmitFilled(a, "T-3", "0.300", "55000.00"); // and then for 0.350
+        h.TradingRuntime.OrderCoordinator.Process(TestEvents.PendingUpdate(b));
+        h.TradingRuntime.OrderCoordinator.Process(TestEvents.Updated(b, "0.600"));
+        h.Client.EmitFilled(b, "T-4", "0.200", "45000.00");
+        h.Client.Commands.Clear();
+
+        h.TradingRuntime.OrderCoordinator.Process(TestEvents.Updated(b, "0.350"));
+
+        ModifyOrder modify = Assert.IsType<ModifyOrder>(Assert.Single(h.Client.Commands));
+        Assert.Equal(a.ClientOrderId, modify.ClientOrderId);
+        Assert.Equal(Quantity.Parse("0.800"), modify.Quantity); // 0.700 already filled and 0.100 left
+    }
+
+    [Fact]
     public void Ouo_full_fill_cancels_the_sibling()
     {
         using TradingRuntimeHarness h = new();

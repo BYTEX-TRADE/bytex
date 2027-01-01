@@ -42,7 +42,7 @@ public abstract class Strategy : RuntimeModule
     private readonly Dictionary<ClientOrderId, string> _gtdTimers = new();
     private readonly Dictionary<ClientOrderId, Quantity> _pendingRemainders = new();
     private readonly HashSet<ClientOrderId> _ocoCancellations = new();
-    private readonly HashSet<ClientOrderId> _ouoResizes = new();
+    private readonly HashSet<ClientOrderId> _ouoResized = new();
     private OrderFactory? _orderFactory;
 
     protected Strategy(StrategyConfig? config = null)
@@ -464,7 +464,7 @@ public abstract class Strategy : RuntimeModule
         _gtdTimers.Clear();
         _pendingRemainders.Clear();
         _ocoCancellations.Clear();
-        _ouoResizes.Clear();
+        _ouoResized.Clear();
     }
 
     private void RestoreGtdTimers()
@@ -548,7 +548,7 @@ public abstract class Strategy : RuntimeModule
 
     private void ResizeOuo(Order order, Quantity remainder)
     {
-        _ouoResizes.Add(order.ClientOrderId);
+        _ouoResized.Add(order.ClientOrderId);
         ModifyOrder(order, order.FilledQuantity + remainder);
     }
 
@@ -569,7 +569,7 @@ public abstract class Strategy : RuntimeModule
         if (order.IsClosed)
         {
             _pendingRemainders.Remove(order.ClientOrderId);
-            _ouoResizes.Remove(order.ClientOrderId);
+            _ouoResized.Remove(order.ClientOrderId);
             if (_ocoCancellations.Remove(order.ClientOrderId) && e is OrderCanceled)
             {
                 return;
@@ -578,7 +578,7 @@ public abstract class Strategy : RuntimeModule
 
         if (e is OrderUpdated or OrderModifyRejected)
         {
-            bool answersResize = _ouoResizes.Remove(order.ClientOrderId);
+            bool resized = _ouoResized.Contains(order.ClientOrderId);
             if (order.IsOpen && !order.IsPending && _pendingRemainders.Remove(order.ClientOrderId, out Quantity target) &&
                 order.LeavesQuantity > target)
             {
@@ -586,8 +586,9 @@ public abstract class Strategy : RuntimeModule
             }
 
             // A fill can land while a resize is in flight, when this order still showed its old size and the sibling
-            // was left alone. Now that the venue has answered, compare them again.
-            if (answersResize && order.IsOpen && !order.FilledQuantity.IsZero)
+            // was left alone. Compare them again whenever the venue answers for an order resized here; one answer
+            // does not say that a later resize has been answered too, so the order stays marked until it closes.
+            if (resized && order.IsOpen && !order.FilledQuantity.IsZero)
             {
                 ShrinkOuoSiblings(order);
             }
