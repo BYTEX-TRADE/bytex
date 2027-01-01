@@ -164,7 +164,7 @@ internal static class ActionNodes
                         P.Choice("ticks", "Ticks", "Whole price steps of the instrument.", "ticks", "value"),
                         P.Choice("price", "Price amount", "The distance in the quote currency itself.", "price", "value")),
                     P.Dec("value", 1m, 0m, null, null, "Value")),
-                P.Dec("stepScale", 1.5m, 1m, 10m, 0.1m, "Step scale", null, "Each step is this many times the one before it."),
+                P.Dec("stepScale", 1.5m, 1m, 10m, 0.1m, "Step scale", null, "Each order sits this many times as far from the entry as the one before it. At exactly 1 they are instead spaced one first step apart."),
                 P.Dec("volumeScale", 1.5m, 0.1m, 10m, 0.1m, "Volume scale", null, "Each safety order is this many times the size of the one before it."),
                 P.Dec("firstSize", 1m, 0.01m, 100m, 0.1m, "First size", null, "The first safety order, as a multiple of what opened the position."),
                 P.Dec("maxTotalSize", 0m, 0m, null, null, "Max total size", null, "The most the position may reach, in base units; 0 leaves it uncapped."),
@@ -983,7 +983,8 @@ internal static class ActionNodes
                 }
 
                 size *= volumeScale;
-                distance *= stepScale;
+                // Multiplying by one would leave every rung at the first step, so equal steps are added instead.
+                distance = stepScale == 1m ? distance + step : distance * stepScale;
             }
 
             if (placed > 0)
