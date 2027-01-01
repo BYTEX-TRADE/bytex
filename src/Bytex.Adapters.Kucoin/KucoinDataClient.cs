@@ -95,14 +95,22 @@ public sealed class KucoinDataClient : DataClientBase
             OnConnected = isReconnect =>
             {
                 List<string> topics;
+                List<CandleSeries> candles;
                 lock (_gate)
                 {
                     topics = _topics.ToList();
+                    candles = _candleTopics.Values.ToList();
                 }
 
                 foreach (string topic in topics)
                 {
                     _ws?.SendText(KucoinStream.Subscribe(topic, privateChannel: false));
+                }
+
+                // The drop discarded the forming candles, and the venue sends nothing for them until the next trade.
+                foreach (CandleSeries candleSeries in candles)
+                {
+                    _ = SeedAsync(candleSeries, CancellationToken.None);
                 }
 
                 // The drop marked the client disconnected and the socket reconnects by itself: say so, or the mark stays for good while data flows.

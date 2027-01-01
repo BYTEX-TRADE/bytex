@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Market data
+
+- Keep KuCoin bars coming after a reconnect. A dropped or restarted connection discarded the forming candles and did not read the price for them again, so a market that did not trade got no bars at all, spot or futures, until its next trade. Each bar subscription is now seeded again when the stream is back. Intervals that ended while the connection was down are still not filled in.
+
 ## [1.0.3]
 
 ### Node control on macOS

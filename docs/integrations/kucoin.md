@@ -247,8 +247,9 @@ both markets.
   a flat candle at the previous close with no volume, but it writes those in
   only when the next trade comes. The client builds the same flat bar as time
   passes, so a strategy gets a bar for every interval, also on a market that
-  does not trade. After subscribing, the last closed bar is read over REST so
-  that the flat bars have a price to start from.
+  does not trade. After subscribing, and again after a reconnect, the price the
+  flat bars start from is read over REST. Intervals that ended while the
+  connection was down are not filled in.
 - Historical: `RequestBars` (pages of 1500, closed bars only, oldest first) and
   `RequestTradeTicks` (the last 100 trades). Quiet intervals the venue has not
   written yet, the stretch since the last trade above all, are filled with the
