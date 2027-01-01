@@ -2,7 +2,7 @@
 """Rebuild every trade from the candle files without the Engine, compare it with the Engine's report, print the README.
 
 audit.py            check the ten documents, compare fills, fees and final balance, print the tables, check result.json
-audit.py --stress   the variations in the README (needs no Engine run)
+audit.py --stress   the stress table in evidence.md (needs no Engine run)
 audit.py --more     the same rules on the next twenty coins, on December 2026 and on LUNA (downloads about 1,900 small files)
 audit.py --before   the same rules before the backtest, July 2018 to May 2020 (downloads about 400 small files)
 audit.py --minutes  what each exit would have cost on real one-minute candles (downloads about 1,100 small files)
