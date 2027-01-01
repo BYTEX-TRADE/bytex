@@ -1,0 +1,30 @@
+{
+  "schemaVersion": "2.0",
+  "id": "minhngoc33-rsi-reversion-guard",
+  "name": "RSI reversion guard",
+  "description": "Mean-reversion long entry when RSI(14) falls below an oversold threshold, protected by a fixed percent stop, a percent target and a time stop. One position at a time (onlyWhenFlat).",
+  "metadata": { "template": false, "tags": ["community", "mean-reversion", "rsi"], "difficulty": "simple", "runMode": "constant" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "rsiPeriod", "type": "int", "label": "RSI period", "value": "14", "min": "2", "max": "100" },
+    { "name": "oversold", "type": "decimal", "label": "Oversold RSI below", "value": "32", "min": "5", "max": "50", "step": "1" },
+    { "name": "size", "type": "decimal", "label": "Trade size (BTC)", "value": "0.05", "min": "0.001", "max": "10", "step": "0.01" },
+    { "name": "stopPercent", "type": "decimal", "label": "Stop (% of the fill)", "value": "1.5", "min": "0.1", "max": "50", "step": "0.1" },
+    { "name": "targetPercent", "type": "decimal", "label": "Target (% from the entry)", "value": "2.5", "min": "0.1", "max": "100", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": { "$param": "rsiPeriod" } } },
+    { "id": "oversold", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "oversold" } } },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": { "$param": "size" } }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "percent", "offset": { "value": { "$param": "stopPercent" } } }, "target": { "unit": "percent", "value": { "$param": "targetPercent" } }, "trail": { "enabled": false }, "timeStopBars": 240 } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "rsi:value", "to": "oversold:a" },
+    { "from": "oversold:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" }
+  ],
+  "repeat": { "enabled": true }
+}
