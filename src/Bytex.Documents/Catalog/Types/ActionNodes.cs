@@ -95,7 +95,7 @@ internal static class ActionNodes
                 TifParam,
                 P.Bool("postOnly", false, "Post only"),
                 P.Bool("reduceOnly", false, "Reduce only"),
-                P.Bool("onlyWhenFlat", true, "Only when flat", "Skip the trigger while a position is open on the instrument."),
+                P.Bool("onlyWhenFlat", true, "Only when flat", "Skip the trigger while a position is open on the instrument. Does not apply to a reduce-only order that has a position to reduce."),
                 WorkParam,
                 P.Int("cancelAfterBars", 0, 0, 100_000, "Cancel after bars", null, "0 leaves the order working."),
                 P.Str("tag", null, false, "Tag"),
@@ -378,12 +378,18 @@ internal static class ActionNodes
 
         public void LoadState(JsonElement state) => _order.Load(state);
 
+        /// <summary>The position a reduce-only order on this side would take from, if there is one.</summary>
+        private Position? Reduced(Instrument instrument, OrderSide side) => P.Bool("reduceOnly", false)
+            ? Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId).FirstOrDefault(p => p.IsOppositeSide(side))
+            : null;
+
         public override void Evaluate(EvalContext ctx)
         {
             Instrument instrument = RequireInstrument();
             _order.Refresh(Services);
             bool fire = Triggered(ctx);
-            bool onlyWhenFlat = P.Bool("onlyWhenFlat", true);
+            // A reduce-only order with a position to take from is an exit, so waiting to be flat would mean never sending it.
+            bool onlyWhenFlat = P.Bool("onlyWhenFlat", true) && Reduced(instrument, Side(P.Str("side", "buy"))) is null;
             if (fire && onlyWhenFlat && Services.Cache.PositionsOpenCount(marketKey: instrument.Id, strategyId: Services.StrategyId) != 0)
             {
                 fire = false;
@@ -570,7 +576,14 @@ internal static class ActionNodes
             }
 
             ctx.Emit("order", what, values);
-            Services.SubmitOrder(order);
+            if (Reduced(instrument, side) is { } reduced)
+            {
+                Services.SubmitOrder(order, reduced.Id);
+            }
+            else
+            {
+                Services.SubmitOrder(order);
+            }
         }
     }
 
