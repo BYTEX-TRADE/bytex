@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "ajengayukusu-aroon-cci-ignition", "tradingRuntime": { "moduleHostId": "BACKTESTER-001", "environment": "backtest", "loadState": false, "saveState": false } },
+  "venues": [
+    { "venue": "SIM", "omsType": "netting", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"], "barExecution": "ohlcPath" }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Aroon CCI ignition",
+      "payload": { "documentPath": "./examples/community/ajengayukusu-aroon-cci-ignition/strategy.json", "strategyId": "AroonCciIgnition-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
