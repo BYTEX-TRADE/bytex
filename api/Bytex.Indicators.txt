@@ -259,6 +259,16 @@ class Bytex.Indicators.VolumeWeightedAveragePrice : Bytex.Indicators.Indicator, 
     UpdateRaw(System.Decimal price, System.Decimal volume, System.DateOnly day) -> System.Void
     UpdateRaw(System.Decimal value) -> System.Void
     Value : System.Decimal { get; }
+class Bytex.Indicators.VortexIndicator : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
+    .ctor(System.Int32 period = 14)
+    DefaultPeriod = 14 : System.Int32
+    Minus : System.Decimal { get; }
+    Plus : System.Decimal { get; }
+    Reset() -> System.Void
+    Update(Bytex.Core.Model.Data.Bar bar) -> System.Void
+    Update(System.Decimal high, System.Decimal low, System.Decimal close) -> System.Void
+    UpdateRaw(System.Decimal value) -> System.Void
+    Value : System.Decimal { get; }
 class Bytex.Indicators.WeightedMovingAverage : Bytex.Indicators.MovingAverage, Bytex.Core.Indicators.IIndicator
     .ctor(System.Int32 period, Bytex.Core.Model.PriceType priceType = 4)
     Reset() -> System.Void
