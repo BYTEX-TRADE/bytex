@@ -97,27 +97,29 @@ dotnet run --project "$CLI" -- backtest --config ./backtest.json --output ./repo
 cp ./reports/sharmao07-quiet-washout-reclaim-ethusdt-4h/result.json ./result.json
 ```
 
-## Out-of-sample check (BTCUSDT 4h)
+## Evidence table (out-of-sample checks & ablation)
 
-To check whether the rules generalize beyond `ETHUSDT` without tuning anything, I ran the exact same strategy logic on **BTCUSDT 4h** over the same closed-candle window (`2025-01-01T00:00:00Z` to `2026-12-30T20:00:00Z`, `4,374` bars, SHA-256 `4c1fa0272fd0894afe5a9b6f602ef9292ccda68cf59f1142af02de910446b566`), same starting balance (`100,000 USDT`), same `0.10%` maker/taker fees, and **zero parameter, node, or edge changes** (`strategy-btcusdt.json` changes only `id`, `name`, `description`, `tags`, and `marketKey` to `bx-market:v2/SIM/BTCUSDT`).
+All runs below used the same starting balance (`100,000 USDT`), `0.10%` maker/taker fees, no slippage, closed `4h` candles from `data-api.binance.vision`, and **zero parameter tuning**. Only the ablation run removes the volume z-score filter (`volZ` / `volOk`) to isolate its contribution.
 
-| Metric | ETHUSDT 4h (primary) | BTCUSDT 4h (out-of-sample) |
-|---|---:|---:|
-| Orders | 47 | 39 |
-| Closed positions | 15 (0 open) | 12 (0 open) |
-| Win rate | 20.0% (3W / 12L) | 16.7% (2W / 10L) |
-| Ending balance | 97,108.37 USDT | 98,027.23 USDT |
-| Net PnL | -2,891.63 USDT (-2.89%) | -1,972.77 USDT (-1.97%) |
-| Fees paid | 404.68 USDT | 355.52 USDT |
-| Max drawdown | 4,849.72 USDT (4.80%) | 1,976.85 USDT (1.98%) |
-| Sharpe / Sortino | -0.84 / -1.10 | -1.26 / -1.43 |
-| Profit factor | 0.41 | 0.19 |
-| Expectancy | -192.78 USDT | -164.40 USDT |
+| Run | Market / Period | Bars | Orders | Trades (W/L) | Win rate | Net PnL | Fees | Max DD | Sharpe / Sortino | PF | Expectancy |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Primary (v2)** | ETHUSDT 4h, 2025-01-01 .. 2026-12-30 | 4,374 | 47 | 15 (3 / 12) | 20.0% | -2,891.63 (-2.89%) | 404.68 | 4.80% | -0.84 / -1.10 | 0.41 | -192.78 |
+| OOS pair | BTCUSDT 4h, 2025-01-01 .. 2026-12-30 | 4,374 | 39 | 12 (2 / 10) | 16.7% | -1,972.77 (-1.97%) | 355.52 | 1.98% | -1.26 / -1.43 | 0.19 | -164.40 |
+| OOS period (a) | ETHUSDT 4h, 2023-01-01 .. 2024-12-31 | 4,386 | 42 | 14 (9 / 5) | 64.3% | +2,110.80 (+2.11%) | 427.86 | 0.87% | +0.82 / +1.57 | 2.17 | +150.77 |
+| OOS period (b) | BTCUSDT 4h, 2023-01-01 .. 2024-12-31 | 4,386 | 72 | 22 (8 / 14) | 36.4% | -785.59 (-0.79%) | 659.54 | 1.66% | -0.29 / -0.43 | 0.79 | -35.71 |
+| Ablation (no vol filter) | ETHUSDT 4h, 2025-01-01 .. 2026-12-30 | 4,374 | 117 | 35 (10 / 25) | 28.6% | -5,093.69 (-5.09%) | 932.32 | 6.25% | -1.14 / -1.45 | 0.43 | -145.53 |
 
-**Interpretation:** The out-of-sample BTCUSDT run lost money in the same way (low win rate, negative expectancy, small trade count), confirming that this exact parameter set does not have a positive edge on either pair without further research.
+### Data checksums (`data/*.sha256`, no CSVs committed)
+- `ethusdt-4h.csv` (2025–2026, 4,374 bars): `1a500f57490fca9ce87816626d4f370f1d877d0d2558ddae0879b1c6674d2646`
+- `btcusdt-4h.csv` (2025–2026, 4,374 bars): `4c1fa0272fd0894afe5a9b6f602ef9292ccda68cf59f1142af02de910446b566`
+- `ethusdt-4h-2023-2024.csv` (2023–2024, 4,386 bars): `160d06b9a8cf768f26f88e50fca2340fef18ad3e053a8a2726f495f691ca1757`
+- `btcusdt-4h-2023-2024.csv` (2023–2024, 4,386 bars): `7356726d9c7cf5047c043eb56b1c67f3cb9670deac64d33a73fe7bd2864adbbd`
 
-Validation & result files for the out-of-sample run are included alongside the primary submission: `instrument-btcusdt.json`, `strategy-btcusdt.json`, `backtest-btcusdt.json`, `result-btcusdt.json`, and `data/btcusdt-4h.csv.sha256`.
+### Honest interpretation
+The strategy was profitable only on `ETHUSDT 2023–2024` (`+2.11%`, `14` trades, PF `2.17`) and lost money on the other three windows (`-2.89%`, `-1.97%`, `-0.79%`), so results are regime-dependent and small-sample rather than a robust edge. In the ablation run on `ETHUSDT 2025–2026`, removing the volume filter more than doubled trades (`15 -> 35`) and fees (`404.68 -> 932.32 USDT`) and deepened the loss (`-2.89% -> -5.09%`, max DD `4.80% -> 6.25%`), showing the volume filter reduced bad entries and drawdown even in a losing window.
+
+Result and config files included: `strategy-btcusdt.json`, `instrument-btcusdt.json`, `backtest-btcusdt.json`, `result-btcusdt.json`, `backtest-ethusdt-2023-2024.json`, `result-ethusdt-2023-2024.json`, `backtest-btcusdt-2023-2024.json`, `result-btcusdt-2023-2024.json`, `strategy-ablation-novol.json`, `backtest-ablation-novol.json`, and `result-ablation-novol.json`.
 
 ## AI disclosure
 
-I used an AI coding assistant to inspect the `Bytex.Documents` catalog, write `strategy.json`, `instrument.json`, `backtest.json`, `fetch_data.py`, the BTCUSDT out-of-sample files, and this README, and run validation and both single backtests. All validation output, checksums, and numbers in `result.json` and `result-btcusdt.json` are real outputs from `Bytex.Cli` and `data-api.binance.vision`. I ran and verified these outputs myself on my machine.
+I used an AI coding assistant to inspect the `Bytex.Documents` catalog, write `strategy.json`, `instrument.json`, `backtest.json`, `fetch_data.py`, the out-of-sample and ablation files, and this README, and run validation and all five single backtests. All validation output, checksums, and numbers in the `result*.json` files are real outputs from `Bytex.Cli` (commit `3019939`) and `data-api.binance.vision`. I ran and verified these outputs myself on my machine.

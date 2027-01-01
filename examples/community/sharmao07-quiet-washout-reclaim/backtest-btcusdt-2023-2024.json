@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "sharmao07-quiet-washout-reclaim-btcusdt-4h-2023-2024",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/catalog-btc-2023-2024",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Quiet washout reclaim (BTCUSDT 4h, 2023-2024 OOS)",
+      "payload": {
+        "documentPath": "./strategy-btcusdt.json",
+        "strategyId": "QuietWashoutReclaim-BTC-2324"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
