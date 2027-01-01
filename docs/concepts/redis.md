@@ -97,7 +97,7 @@ carries four fields:
 | `topic` | the bus topic it was published on |
 | `type` | the payload's .NET type name |
 | `encoding` | `json`, named rather than assumed |
-| `payload` | the message |
+| `payload` | the message; an order book is written with its levels, as `bids` and `asks`, best first |
 
 **The type is carried beside the payload** because a reader cannot infer one
 from a topic: several kinds of message share a topic, and a consumer guessing
