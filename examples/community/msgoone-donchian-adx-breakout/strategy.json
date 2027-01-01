@@ -1,0 +1,363 @@
+{
+  "schemaVersion": "2.0",
+  "id": "msgoone-donchian-adx-breakout",
+  "name": "Donchian ADX breakout",
+  "description": "Long-only BTCUSDT 4h trend breakout: buys when the close crosses above the prior 40-bar Donchian upper band while price is above EMA(200), ADX(14) is above 20 and +DI exceeds -DI, sizes by 1% account risk against a stop below the Donchian lower band, exits on a 3.5 ATR trailing stop with no fixed target, and sits out 30 bars after a losing close.",
+  "metadata": {
+    "tags": [
+      "breakout",
+      "trend",
+      "community"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "lookback",
+      "type": "int",
+      "label": "Donchian lookback (bars)",
+      "value": "40",
+      "min": "5",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "adxMin",
+      "type": "decimal",
+      "label": "Minimum ADX",
+      "value": "20",
+      "min": "10",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop offset below band (ATR)",
+      "value": "0.5",
+      "min": "0",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after loss (bars)",
+      "value": "30",
+      "min": "0",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "emaPeriod",
+      "type": "int",
+      "label": "Regime EMA period (bars)",
+      "value": "200",
+      "min": "20",
+      "max": "400",
+      "step": "10"
+    },
+    {
+      "name": "trailAtr",
+      "type": "decimal",
+      "label": "Trailing stop (ATR)",
+      "value": "3.5",
+      "min": "1",
+      "max": "8",
+      "step": "0.25"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "donchian",
+      "type": "ind.donchian",
+      "params": {
+        "period": {
+          "$param": "lookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "breakout",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "trendStrong",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxMin"
+        }
+      }
+    },
+    {
+      "id": "trendUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "0",
+          "to": "atr",
+          "value": {
+            "$param": "trailAtr"
+          }
+        },
+        "timeStopBars": 0
+      }
+    },
+    {
+      "id": "emaGate",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      }
+    },
+    {
+      "id": "regimeUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "entryGate",
+      "type": "cond.all"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "donchian:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "donchian:upper",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "adx:value",
+      "to": "trendStrong:a"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "trendUp:b"
+    },
+    {
+      "from": "breakout:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "trendStrong:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "donchian:lower",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "donchian:lower",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaGate:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "regimeUp:a"
+    },
+    {
+      "from": "emaGate:value",
+      "to": "regimeUp:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "entryGate:a"
+    },
+    {
+      "from": "regimeUp:out",
+      "to": "entryGate:b"
+    },
+    {
+      "from": "entryGate:out",
+      "to": "buy:trigger"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "breakout",
+        "trendStrong",
+        "trendUp",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
