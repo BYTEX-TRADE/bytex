@@ -74,8 +74,8 @@ continues where it stopped if you interrupt it, and checks each coin against the
 [data/symbols.csv](data/symbols.csv). The backtest took two minutes and the audit 40 seconds. Together they need 570 MB in
 `artifacts/`. The audit tells you whether your run equals [result.json](result.json).
 
-**Binance still rewrites old files now and then.** `Prepare` names the coins concerned and goes on. On 1 January 2027 that was
-the ratios of LITUSDT and PUMPUSDT, for days before May 2025. The result with the new ratios is identical: the strategy never traded the
+**Binance still rewrites old files now and then.** `Prepare` names the coins concerned and goes on. On 1 January 2027 that was part of
+the older ratios of LITUSDT and PUMPUSDT. The result with the new ratios is identical: the strategy never traded the
 first coin, and the second only from October 2025 on.
 
 | Figure to check | Value |
