@@ -923,13 +923,8 @@ public sealed partial class OkxExecutionClientTests
         // the only thing left at the venue.
         await using Rig rig = new();
         await rig.LoggedInAsync();
-        var owned = rig.Orders.Limit(_pair, OrderSide.Buy, rig.Instrument(_pair).MakeQuantity(0.1m),
-            rig.Instrument(_pair).MakePrice(100m), clientOrderId: new ClientOrderId("O1"));
-        TrackedOrders.Accept(owned, rig.Client.AccountId, "312269865356374016");
-        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(owned);
-        rig.Routes
-            .On("GET", PendingPath, _ => StubResponse.Json(OkxPayloads.PendingOrders("O1")))
-            .On("POST", CancelBatchPath, OkxPayloads.Envelope("""[{"clOrdId":"O1","ordId":"312269865356374016","sCode":"0","sMsg":""}]"""));
+        TrackBatchOrder(rig);
+        rig.Routes.On("POST", CancelBatchPath, OkxPayloads.Envelope("""[{"clOrdId":"O1","ordId":"312269865356374016","sCode":"0","sMsg":""}]"""));
 
         await rig.Client.CancelAllOrdersAsync(
             new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
@@ -981,6 +976,61 @@ public sealed partial class OkxExecutionClientTests
         Assert.Contains("filled", refusal.Reason, StringComparison.Ordinal);
         Assert.Equal(2, rig.Sink.AllOrderEvents.OfType<OrderPendingCancel>().Count());
         Assert.Empty(rig.Sink.AllOrderEvents.OfType<OrderCanceled>());
+    }
+
+    [Fact]
+    public async Task Caller_cancellation_after_dispatch_does_not_refuse_the_batch()
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        TrackBatchOrder(rig);
+        using CancellationTokenSource caller = new();
+        rig.Routes.On("POST", CancelBatchPath, _ =>
+        {
+            caller.Cancel();
+            return StubResponse.Json("""{"code":"50004","msg":"Endpoint request timeout","data":[]}""");
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.Client.CancelAllOrdersAsync(
+            new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            caller.Token));
+
+        Assert.Single(rig.Server.RequestsTo(CancelBatchPath));
+        Assert.Empty(rig.Server.RequestsTo(OrderPath));
+        Assert.IsType<OrderPendingCancel>(Assert.Single(rig.Sink.AllOrderEvents));
+    }
+
+    [Theory]
+    [InlineData("""{"code":"50004","msg":"Endpoint request timeout","data":[]}""")]
+    [InlineData("""{"code":"2","msg":"Partial success","data":[{"clOrdId":"O1","sCode":"50004"}]}""")]
+    [InlineData("""{"code":"0","data":[]}""")]
+    public async Task An_unconfirmed_batch_cancel_queries_the_order_without_retrying_or_rejecting_it(string response)
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        TrackBatchOrder(rig);
+        rig.Routes.On("POST", CancelBatchPath, response)
+            .On("GET", OrderPath, OkxPayloads.PendingOrders("O1").Replace("\"live\"", "\"canceled\"", StringComparison.Ordinal))
+            .On("GET", FillsPath, OkxPayloads.Envelope("[]"));
+
+        await rig.Client.CancelAllOrdersAsync(
+            new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Single(rig.Server.RequestsTo(CancelBatchPath));
+        Assert.Equal("O1", Assert.Single(rig.Server.RequestsTo(OrderPath)).Query("clOrdId"));
+        Assert.Equal("312269865356374016", Assert.Single(rig.Server.RequestsTo(FillsPath)).Query("ordId"));
+        Assert.Single(rig.Sink.AllOrderEvents.OfType<OrderPendingCancel>());
+        Assert.Empty(rig.Sink.AllOrderEvents.OfType<OrderCancelRejected>());
+    }
+
+    private static void TrackBatchOrder(Rig rig)
+    {
+        var order = rig.Orders.Limit(_pair, OrderSide.Buy, rig.Instrument(_pair).MakeQuantity(0.1m),
+            rig.Instrument(_pair).MakePrice(100m), clientOrderId: new ClientOrderId("O1"));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "312269865356374016");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        rig.Routes.On("GET", PendingPath, OkxPayloads.PendingOrders("O1"));
     }
 
     [Fact]

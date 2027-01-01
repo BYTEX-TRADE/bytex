@@ -917,8 +917,9 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             {
                 data = await _http.PostBatchAsync(CancelBatchPath, page.Select(item => item.Request), ct).ConfigureAwait(false);
             }
-            catch (Exception e)
+            catch (OkxApiException e) when (e.Code is not ("50004" or "2" or "-1") && e.HttpStatus is < 500 and not 408)
             {
+                ct.ThrowIfCancellationRequested();
                 foreach (var (order, id, _) in page)
                 {
                     if (!order.IsClosed)
@@ -927,10 +928,16 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                     }
                 }
 
-                ct.ThrowIfCancellationRequested();
                 continue;
             }
+            catch (Exception e) when (Unconfirmed(e))
+            {
+                ct.ThrowIfCancellationRequested();
+                Log.LogWarning(e, "OKX batch cancellation unconfirmed for {MarketKey}, querying order status", command.MarketKey);
+                data = default;
+            }
 
+            ct.ThrowIfCancellationRequested();
             foreach (var (order, id, _) in page)
             {
                 // A refusal can echo just the submitted client ID. A successful acknowledgement
@@ -939,12 +946,31 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 var row = Rows(data).FirstOrDefault(r => r.Filled("ordId")
                     ? r.Str("ordId") == id.Value
                     : r.Str("clOrdId") == order.ClientOrderId.Value);
-                if (row.ValueKind == JsonValueKind.Object && row.Str("sCode") == OkxVenue.Ok) { continue; }
-                string reason = row.ValueKind != JsonValueKind.Object ? "No OKX batch cancellation acknowledgement."
-                    : row.Filled("sMsg") ? row.Str("sMsg") : "OKX refused the cancellation " + row.Str("sCode");
+                string code = row.ValueKind == JsonValueKind.Object ? row.Str("sCode") : string.Empty;
+                if (code == OkxVenue.Ok) { continue; }
+                if (code is "" or "50004")
+                {
+                    // A timeout can follow a successful cancel. Read back this order without resending the batch.
+                    try
+                    {
+                        await QueryOrderAsync(new QueryOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+                            order.ClientOrderId, id, null, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
+                    }
+                    catch (Exception e) when (Unconfirmed(e))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        Log.LogWarning(e, "OKX cancellation still unconfirmed for {OrderId}", id);
+                    }
+                    continue;
+                }
+
+                string reason = row.Filled("sMsg") ? row.Str("sMsg") : "OKX refused the cancellation " + code;
                 GenerateOrderCancelRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, id, reason, Clock.Timestamp);
             }
         }
+
+        static bool Unconfirmed(Exception error) => error is OkxApiException or OperationCanceledException
+            or TimeoutException or HttpRequestException or IOException or JsonException;
     }
 
     // ----- reports -----

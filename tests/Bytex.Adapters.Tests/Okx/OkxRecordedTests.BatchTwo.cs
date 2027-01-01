@@ -114,7 +114,9 @@ public sealed partial class OkxRecordedTests
             : OkxPayloads.Envelope("[]");
         await f.Client.CancelAllOrdersAsync(new CancelAllOrders(f.Runtime.Services.ModuleHostId, _strategy,
             _btc, null, null, Guid.NewGuid(), _now), default);
-        using var doc = JsonDocument.Parse(f.Calls.Last().Body);
+        // The empty acknowledgement also triggers a status read after the batch.
+        var batch = Assert.Single(f.Calls, call => !string.IsNullOrEmpty(call.Body));
+        using var doc = JsonDocument.Parse(batch.Body);
         var sent = doc.RootElement[0];
         Assert.False(sent.TryGetProperty("clOrdId", out _));
         Assert.Equal("9000", sent.GetProperty("ordId").GetString());
