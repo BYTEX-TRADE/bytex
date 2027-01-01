@@ -856,15 +856,17 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             return reports;
         }
 
-        foreach (JsonElement p in data.EnumerateArray())
+        // Dual mode lists a contract twice, dual_long and dual_short, each signed and either one possibly empty. This
+        // client nets, and reconciliation takes a report as the whole position on its market, so the legs are summed.
+        foreach (IGrouping<string, JsonElement> legs in data.EnumerateArray().GroupBy(row => row.Str("contract"), StringComparer.Ordinal))
         {
-            if (Find(GateFuturesVenue.ToMarketKey(p.Str("contract"))) is not { } instrument
+            if (Find(GateFuturesVenue.ToMarketKey(legs.Key)) is not { } instrument
                 || (marketKey is { } wanted && instrument.Id != wanted))
             {
                 continue;
             }
 
-            decimal contracts = p.Dec("size");
+            decimal contracts = legs.Sum(leg => leg.Dec("size"));
             if (contracts == 0m)
             {
                 // Flat is still a position the venue lists, and reporting it keeps reconciliation able to close one
@@ -880,6 +882,9 @@ public class GateFuturesExecutionClient : ExecutionClientBase
                 continue;
             }
 
+            // The entry price of the leg on the side that is left. One-way mode has only the one row.
+            decimal entry = legs.First(leg => Math.Sign(leg.Dec("size")) == Math.Sign(contracts)).Dec("entry_price");
+
             reports.Add(new PositionStatusReport(
                 AccountId,
                 instrument.Id,
@@ -889,7 +894,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
                 Clock.Timestamp,
                 Guid.NewGuid(),
                 null,
-                p.Dec("entry_price") > 0m ? p.Dec("entry_price") : null));
+                entry > 0m ? entry : null));
         }
 
         return reports;

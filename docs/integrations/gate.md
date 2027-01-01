@@ -252,6 +252,12 @@ instead. On spot, reducing the quantity alone keeps the order's place in the
 queue while changing the price or growing the quantity moves it to the back of
 the new price level.
 
+## Positions
+
+In dual (hedge) mode the venue lists each derivative contract twice, as `dual_long`
+and `dual_short`. This client nets, so its position report for a contract is the
+sum of the two signed legs, priced at the entry of the side that is left.
+
 ## Leverage
 
 Leverage is account state, per **contract**, and an order carrying one is
