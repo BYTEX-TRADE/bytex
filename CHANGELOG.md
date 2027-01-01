@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Show positions and open orders held under `EXTERNAL`, or under a strategy that is no longer registered, in the control channel's `view`, which `status` already counted; those entries carry no `state`
+
 ## [1.0.3]
 
 ### Node control on macOS

@@ -2,17 +2,20 @@ using System.Text.Json;
 using Bytex.Core.TradingRuntime;
 using Bytex.Core.Model;
 using Bytex.Core.Engines;
+using Bytex.Core.Caching;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Model.Reports;
 using Bytex.Core.Plugins;
 using Bytex.Core.Trading;
 using Bytex.Live.Control;
 using Bytex.Live.Sandbox;
 using Bytex.Live.Tests.Support;
+using Bytex.Persistence.Redis;
 
 namespace Bytex.Live.Tests;
 
@@ -26,8 +29,8 @@ public sealed class NodeControlTests
     /// <summary>A strategy that tells a monitor what it is doing, which is what the view carries per strategy.</summary>
     private sealed class WatchedStrategy : Strategy, IStrategyMonitorView
     {
-        public WatchedStrategy(MarketKey marketKey)
-            : base(new StrategyConfig { StrategyId = new StrategyId("Watched-001"), ExternalOrderClaims = [marketKey] })
+        public WatchedStrategy(MarketKey marketKey, string id = "Watched-001")
+            : base(new StrategyConfig { StrategyId = new StrategyId(id), ExternalOrderClaims = [marketKey] })
         {
         }
 
@@ -47,27 +50,41 @@ public sealed class NodeControlTests
         }
     }
 
-    private static async Task<Rig> StartAsync(TimeSpan? heartbeat = null, string? channel = null, bool displayPrices = false, TimeSpan? reconcileInterval = null)
+    private static async Task<Rig> StartAsync(TimeSpan? heartbeat = null, string? channel = null, bool displayPrices = false, TimeSpan? reconcileInterval = null,
+        Instrument? unclaimed = null, ICacheDatabase? database = null, string strategyId = "Watched-001")
     {
         Journal journal = new();
         PluginRegistry registry = new();
         FakeDataClientFactory dataFactory = new(journal);
-        FakeExecutionClientFactory execFactory = new(journal) { Configure = exec => exec.MarketFillPrice = 50_000m };
+        FakeExecutionClientFactory execFactory = new(journal)
+        {
+            Configure = exec =>
+            {
+                exec.MarketFillPrice = 50_000m;
+                if (unclaimed is not null) { exec.Answer = _ => Task.FromResult<ExecutionMassStatus?>(FoundAtTheVenue(exec, unclaimed)); }
+            },
+        };
         registry.AddDataClientFactory(dataFactory);
         registry.AddExecutionClientFactory(execFactory);
         Instrument instrument = TestInstruments.BtcUsdt("FAKE");
 
         TradingNode node = new(new TradingNodeConfig
         {
-            TradingRuntime = new TradingRuntimeConfig { Environment = TradingEnvironment.Live, ModuleHostId = new ModuleHostId("TESTER-001") },
+            TradingRuntime = new TradingRuntimeConfig
+            {
+                Environment = TradingEnvironment.Live,
+                ModuleHostId = new ModuleHostId("TESTER-001"),
+                Cache = new() { Persist = database is not null },
+            },
             DataClients = [new ClientEntry("FAKE", "FAKE-DATA", new FakeDataClientConfig())],
             ExecutionClients = [new ClientEntry("FAKE", "FAKE-EXEC", new FakeExecutionClientConfig())],
             HeartbeatInterval = TimeSpan.Zero,
             DisplayPrices = displayPrices,
             ReconciliationInterval = reconcileInterval ?? TimeSpan.Zero,
-        }, registry);
+        }, registry, cacheDatabase: database);
         node.AddInstrument(instrument);
-        WatchedStrategy strategy = new(instrument.Id);
+        if (unclaimed is not null) { node.AddInstrument(unclaimed); }
+        WatchedStrategy strategy = new(instrument.Id, strategyId);
         node.AddStrategy(strategy);
 
         channel ??= "ctl-" + Guid.NewGuid().ToString("N")[..8];
@@ -75,6 +92,18 @@ public sealed class NodeControlTests
         server.Start();
         await node.StartAsync().WaitAsync(_timeout);
         return new Rig(node, strategy, dataFactory.Created.Single().Client, execFactory.Created.Single().Client, instrument, server, channel);
+    }
+
+    /// <summary>A position and a resting order no strategy claims, which reconciliation takes on under EXTERNAL.</summary>
+    private static ExecutionMassStatus FoundAtTheVenue(FakeExecutionClient exec, Instrument instrument)
+    {
+        UnixNanos now = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow);
+        return new(exec.ClientId, exec.AccountId, exec.Venue,
+            [new OrderStatusReport(exec.AccountId, instrument.Id, new ClientOrderId("outside"), new VenueOrderId("resting"),
+                OrderSide.Sell, OrderType.Limit, TimeInForce.Gtc, OrderStatus.Accepted, instrument.MakeQuantity(0.1m), instrument.MakeQuantity(0m),
+                now, now, now, Guid.NewGuid(), Price: instrument.MakePrice(4_000m))],
+            [], [new PositionStatusReport(exec.AccountId, instrument.Id, PositionSide.Long, instrument.MakeQuantity(0.25m),
+                now, now, Guid.NewGuid(), AvgPxOpen: 3_000m)], now, Guid.NewGuid());
     }
 
     // The read is cancelled through the token the enumerator was created with, so a missing message fails the test
@@ -464,6 +493,67 @@ public sealed class NodeControlTests
         JsonElement view = await NextAsync(messages, ControlProtocol.View);
 
         Assert.False(view.TryGetProperty("venues", out _), "a live venue was reported as matching its own orders");
+    }
+
+    [Fact]
+    public async Task A_view_shows_what_the_node_took_on_under_external_and_status_counts()
+    {
+        Instrument unclaimed = TestInstruments.Spot("FAKE", "ETHUSDT");
+        await using Rig rig = await StartAsync(unclaimed: unclaimed);
+        await using NodeControlClient client = await NodeControlClient.ConnectAsync(rig.Channel, _timeout);
+        using CancellationTokenSource limit = new(_timeout);
+        await using IAsyncEnumerator<ControlMessage> messages = client.ReadAsync(limit.Token).GetAsyncEnumerator();
+        await NextAsync(messages, ControlProtocol.Hello);
+        await client.RequestStatusAsync();
+        JsonElement status = await NextAsync(messages, ControlProtocol.Status);
+        Assert.Equal(1, status.GetProperty("positions").GetInt32());
+        Assert.Equal(1, status.GetProperty("orders").GetInt32());
+
+        await client.RequestViewAsync();
+        JsonElement view = await NextAsync(messages, ControlProtocol.View);
+
+        JsonElement external = Assert.Single(view.GetProperty("strategies").EnumerateArray(),
+            s => s.GetProperty("id").GetString() == StrategyId.External.Value);
+        Assert.False(external.TryGetProperty("state", out _), "nothing runs under EXTERNAL, so it has no state to report");
+        JsonElement position = Assert.Single(external.GetProperty("positions").EnumerateArray());
+        Assert.Equal(unclaimed.Id.ToString(), position.GetProperty("marketKey").GetString());
+        Assert.Equal("0.25000", position.GetProperty("quantity").GetString());
+        Assert.Equal("outside", Assert.Single(external.GetProperty("orders").EnumerateArray()).GetProperty("clientOrderId").GetString());
+        Assert.Equal(unclaimed.Id.ToString(), Assert.Single(external.GetProperty("instruments").EnumerateArray()).GetProperty("marketKey").GetString());
+        Assert.Equal(2, view.GetProperty("strategies").GetArrayLength());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_view_shows_what_the_cache_restored_under_a_strategy_no_longer_registered(bool resting)
+    {
+        using RedisCacheDatabase database = new(new RedisCacheConfig { ModuleHostId = "TESTER-001" }, new MemoryRedisStore());
+        await using (Rig first = await StartAsync(database: database, strategyId: "Old-001"))
+        {
+            await first.Node.Loop.InvokeAsync(() => first.Strategy.Submit(resting
+                ? first.Strategy.Orders.Limit(first.Instrument.Id, OrderSide.Buy, first.Instrument.MakeQuantity(0.02m), first.Instrument.MakePrice(49_000m))
+                : first.Strategy.Orders.Market(first.Instrument.Id, OrderSide.Buy, first.Instrument.MakeQuantity(0.02m)))).WaitAsync(_timeout);
+        }
+
+        await using Rig rig = await StartAsync(database: database, strategyId: "New-002");
+        await using NodeControlClient client = await NodeControlClient.ConnectAsync(rig.Channel, _timeout);
+        using CancellationTokenSource limit = new(_timeout);
+        await using IAsyncEnumerator<ControlMessage> messages = client.ReadAsync(limit.Token).GetAsyncEnumerator();
+        await NextAsync(messages, ControlProtocol.Hello);
+        await client.RequestStatusAsync();
+        JsonElement status = await NextAsync(messages, ControlProtocol.Status);
+        Assert.Equal(resting ? 0 : 1, status.GetProperty("positions").GetInt32());
+        Assert.Equal(resting ? 1 : 0, status.GetProperty("orders").GetInt32());
+
+        await client.RequestViewAsync();
+        JsonElement view = await NextAsync(messages, ControlProtocol.View);
+
+        Assert.Equal(["New-002", "Old-001"], view.GetProperty("strategies").EnumerateArray().Select(s => s.GetProperty("id").GetString()));
+        JsonElement old = view.GetProperty("strategies")[1];
+        Assert.False(old.TryGetProperty("state", out _), "Old-001 is not registered, so it has no state to report");
+        Assert.Equal(resting ? 0 : 1, old.GetProperty("positions").GetArrayLength());
+        Assert.Equal(resting ? 1 : 0, old.GetProperty("orders").GetArrayLength());
     }
 
     [Fact]
