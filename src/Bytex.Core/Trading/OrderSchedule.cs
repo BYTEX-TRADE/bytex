@@ -175,6 +175,14 @@ public abstract class OrderSchedule : RuntimeModule
     protected void ModifyOrder(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null, ClientId? clientId = null)
     {
         ArgumentNullException.ThrowIfNull(order);
+        // A second amendment would be refused while the first is pending, and that refusal would end the first's
+        // pending state. Strategy.ModifyOrder holds back the same way.
+        if (order.IsClosed || order.IsPending)
+        {
+            Log.LogWarning("Cannot modify {ClientOrderId}: state {Status}", order.ClientOrderId, order.Status);
+            return;
+        }
+
         MessageBus.Send(Endpoints.OrderPolicyExecute, new ModifyOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, quantity, price, triggerPrice, clientId ?? ClientFor(order), Guid.NewGuid(), Clock.Timestamp));
     }
 

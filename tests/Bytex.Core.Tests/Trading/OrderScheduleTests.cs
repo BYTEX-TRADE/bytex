@@ -283,6 +283,24 @@ public class OrderScheduleTests
     }
 
     [Fact]
+    public void A_second_amendment_is_not_sent_while_the_first_is_pending()
+    {
+        using Fixture f = new();
+        (TradingRuntimeHarness h, ProbeStrategy strategy, SplitAlgorithm algorithm) = (f.Harness, f.Strategy, f.Algorithm);
+        SubmitParent(strategy);
+        Order child = algorithm.Children[1];
+        h.Accept(child);
+
+        algorithm.Amend(child, Price.Parse("49910.00"));
+        h.Client.EmitPendingUpdate(child);
+        algorithm.Amend(child, Price.Parse("49920.00"));
+
+        Assert.Equal(OrderStatus.PendingUpdate, child.Status);
+        Assert.Single(h.Client.Received<ModifyOrder>());
+        Assert.DoesNotContain(algorithm.Events, e => e is OrderModifyRejected);
+    }
+
+    [Fact]
     public void Scheduled_bracket_works_only_the_entry_in_slices_and_releases_each_exit_once()
     {
         using TradingRuntimeHarness h = new();
