@@ -1725,6 +1725,9 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         timeline.Add((completeAt, () => FinishReport(order, report, ApplyReported)));
     }
 
+    // An order adopted from a report that stated no price carries zero as a stand-in, which is not a price.
+    private static Price? Stated(Price? price) => price is { IsZero: false } ? price : null;
+
     private void FinishReport(Order order, OrderStatusReport report, Action<OrderEvent> applyReported)
     {
         if (report.FilledQuantity > order.FilledQuantity)
@@ -1744,7 +1747,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             // executions and may fall between legal single-order price ticks.
             Price fillPx = missingPrice is { } pxMissing
                 ? new Price(pxMissing, Math.Max(Price.InferPrecision(pxMissing), order.Price?.Precision ?? _cache.Instrument(order.MarketKey)?.PricePrecision ?? (byte)8))
-                : order.Price ?? report.Price ?? Price.Zero(0);
+                : Stated(order.Price) ?? Stated(report.Price) ?? Stated(order.TriggerPrice)
+                    ?? _cache.QuoteTick(order.MarketKey)?.Mid ?? _cache.TradeTick(order.MarketKey)?.Price ?? Price.Zero(0);
             Instrument? instrument = _cache.Instrument(order.MarketKey);
             Currency currency = instrument?.QuoteCurrency ?? Currencies.USD;
             decimal before = order.FilledQuantity.Value;
