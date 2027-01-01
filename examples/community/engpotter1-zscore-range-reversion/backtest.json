@@ -1,0 +1,7 @@
+{
+  "engine": { "runId": "zscore-range-reversion", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [ { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] } ],
+  "data": [ { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/15/last/provider" } ],
+  "strategies": [ { "providerId": "bytex.document", "name": "Z-score range reversion", "payload": { "documentPath": "./strategy.json", "strategyId": "ZScoreReversion-001" } } ],
+  "outputDirectory": "./reports"
+}
