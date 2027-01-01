@@ -91,7 +91,7 @@ public sealed class OkxVenueTests
         {
             OkxDataClientConfig config = new() { InstrumentType = type };
             Assert.Equal("https://www.okx.com", OkxVenue.HttpBase(config));
-            Assert.Equal("wss://ws.okx.com:8443", OkxVenue.WsBase(config));
+            Assert.Equal("wss://ws.okx.com", OkxVenue.WsBase(config));
         }
     }
 
@@ -104,10 +104,22 @@ public sealed class OkxVenueTests
         // silently absent.
         OkxDataClientConfig config = new();
 
-        Assert.Equal("wss://ws.okx.com:8443/ws/v5/public", OkxVenue.WsPublic(config).ToString());
-        Assert.Equal("wss://ws.okx.com:8443/ws/v5/business", OkxVenue.WsBusiness(config).ToString());
-        Assert.Equal("wss://ws.okx.com:8443/ws/v5/private", OkxVenue.WsPrivate(config).ToString());
+        Assert.Equal("wss://ws.okx.com/ws/v5/public", OkxVenue.WsPublic(config).ToString());
+        Assert.Equal("wss://ws.okx.com/ws/v5/business", OkxVenue.WsBusiness(config).ToString());
+        Assert.Equal("wss://ws.okx.com/ws/v5/private", OkxVenue.WsPrivate(config).ToString());
         Assert.NotEqual(OkxVenue.WsPublic(config), OkxVenue.WsBusiness(config));
+    }
+
+    [Fact]
+    public void Default_sockets_do_not_use_the_port_the_venue_is_retiring()
+    {
+        // OKX stops accepting WebSocket connections on port 8443 on 11 January 2027 and says to use 443, the
+        // default of wss. Until then a connection on 8443 is answered with notice 64010.
+        OkxDataClientConfig config = new();
+
+        Assert.Equal(443, OkxVenue.WsPublic(config).Port);
+        Assert.Equal(443, OkxVenue.WsBusiness(config).Port);
+        Assert.Equal(443, OkxVenue.WsPrivate(config).Port);
     }
 
     [Fact]

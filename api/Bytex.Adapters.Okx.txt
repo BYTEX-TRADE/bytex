@@ -136,7 +136,7 @@ class Bytex.Adapters.Okx.OkxVenue
     ContractValueInfo = contractValue : System.String
     Credentials(Bytex.Adapters.Okx.IOkxSettings s) -> Bytex.Adapters.Okx.OkxCredentials
     DefaultHttpBase = https://www.okx.com : System.String
-    DefaultWsBase = wss://ws.okx.com:8443 : System.String
+    DefaultWsBase = wss://ws.okx.com : System.String
     EnvApiKey = OKX_API_KEY : System.String
     EnvApiPassphrase = OKX_API_PASSPHRASE : System.String
     EnvApiSecret = OKX_API_SECRET : System.String

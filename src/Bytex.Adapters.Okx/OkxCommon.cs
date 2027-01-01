@@ -168,8 +168,11 @@ public static class OkxVenue
     /// <summary>
     /// The socket root. A root and not an endpoint: three paths hang off it and which one a subscription belongs to
     /// is this adapter's business, so declaring a full path would be a base that cannot be written back.
+    /// <para>
+    /// Port 443, by way of <c>wss</c>. The venue stops accepting connections on 8443 on 11 January 2027.
+    /// </para>
     /// </summary>
-    public const string DefaultWsBase = "wss://ws.okx.com:8443";
+    public const string DefaultWsBase = "wss://ws.okx.com";
 
     /// <summary>Tickers, trades and books.</summary>
     public const string WsPublicPath = "/ws/v5/public";
@@ -188,7 +191,7 @@ public static class OkxVenue
     /// The header that sends a request to the demo account instead of the real one. Measured on a public endpoint,
     /// which answered identically with it set; what it does to a private request cannot be measured without a key.
     /// <para>
-    /// The socket is not the same story. The demo account has its own socket host - wspap.okx.com on port 8443, with
+    /// The socket is not the same story. The demo account has its own socket host - wspap.okx.com, with
     /// the same three paths, which was reached and subscribed to - and a family declares one socket base, so there is
     /// nowhere in the declaration to put a second one. A host trading the demo account sets <c>baseUrlWs</c> to it.
     /// </para>

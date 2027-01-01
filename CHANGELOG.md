@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### OKX
+
+- Connect to `wss://ws.okx.com` (port 443) by default. OKX stops accepting WebSocket connections on port 8443 on 11 January 2027. A configured `baseUrlWs` that names `:8443`, including the demo host `wspap.okx.com`, needs the port removed.
+
 ## [1.0.3]
 
 ### Node control on macOS
