@@ -516,36 +516,44 @@ public sealed partial class HyperliquidExecutionClientTests
 
     // ----- the streams -----
 
-    [Fact]
-    public async Task Clearinghouse_stream_updates_free_collateral_after_a_leverage_change_without_a_fill()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0L)]
+    [InlineData(-1L)]
+    public async Task Clearinghouse_stream_updates_free_collateral_after_a_leverage_change_without_a_fill(long? untimed)
     {
         await using Rig rig = await new Rig().ConnectAsync();
         await rig.Sink.NextAccountStateAsync();
         string account = HyperliquidVenue.Credentials(new HyperliquidExecutionClientConfig { PrivateKey = ProbeKey }).Account;
 
         // Same BTC position and equity. Changing its cross leverage from 10x to 5x doubles the margin in use.
-        string Snapshot(int leverage, int used, long time) => $$$"""
+        string Snapshot(int leverage, int used, long? time) => $$$"""
             {"channel":"clearinghouseState","data":{"dex":"","user":"{{{account}}}","clearinghouseState":{
+              {{{(time.HasValue ? $"\"time\":{time}," : "")}}}
               "marginSummary":{"accountValue":"40000.0","totalNtlPos":"80000.0","totalRawUsd":"-40000.0","totalMarginUsed":"{{{used}}}"},
               "crossMarginSummary":{"accountValue":"40000.0","totalNtlPos":"80000.0","totalRawUsd":"-40000.0","totalMarginUsed":"{{{used}}}"},
               "crossMaintenanceMarginUsed":"1000.0","withdrawable":"{{{40000 - used}}}",
               "assetPositions":[{"type":"oneWay","position":{"coin":"BTC","szi":"1.0","entryPx":"80000.0",
                 "leverage":{"type":"cross","value":{{{leverage}}}},"positionValue":"80000.0","unrealizedPnl":"0.0",
                 "returnOnEquity":"0.0","liquidationPx":"40506.3","marginUsed":"{{{used}}}","maxLeverage":40,
-                "cumFunding":{"allTime":"0.0","sinceOpen":"0.0","sinceChange":"0.0"} } }],
-              "time":{{{time}}} } } }
+                "cumFunding":{"allTime":"0.0","sinceOpen":"0.0","sinceChange":"0.0"} } }] } } }
             """;
 
-        await rig.Session.SendTextAsync(Snapshot(10, 8000, 1798500000000));
-        await rig.Session.SendTextAsync(Snapshot(10, 8000, 1798499999000));
-        await rig.Session.SendTextAsync(Snapshot(5, 16000, 1798500001000));
+        using JsonDocument rest = JsonDocument.Parse(HyperliquidPayloads.ClearinghouseState);
+        long initialTime = rest.RootElement.GetProperty("time").GetInt64();
+        Assert.True(initialTime > 1);
+        await rig.Session.SendTextAsync(Snapshot(10, 8000, untimed));
+        await rig.Session.SendTextAsync(Snapshot(8, 10000, initialTime - 1));
+        await rig.Session.SendTextAsync(Snapshot(5, 16000, initialTime + 1));
         // A subsequent funding event also publishes an account read. It provides a deterministic
         // end marker even if the two preceding account messages were silently ignored.
         await rig.Session.SendTextAsync("""
             {"channel":"user","data":{"funding":{"time":1798502400000,"coin":"BTC","usdc":"-0.8","szi":"1.0","fundingRate":"0.00001"}}}
             """);
 
-        Assert.Equal(32000m, Assert.Single((await rig.Sink.NextAccountStateAsync()).Balances).Free.Amount);
+        AccountState first = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(TestTradingRuntime.Now, first.EventTime);
+        Assert.Equal(32000m, Assert.Single(first.Balances).Free.Amount);
         AccountState changed = await rig.Sink.NextAccountStateAsync();
         AccountBalance balance = Assert.Single(changed.Balances);
         Assert.Equal(16000m, balance.Locked.Amount);

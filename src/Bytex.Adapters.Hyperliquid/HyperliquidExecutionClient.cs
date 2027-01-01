@@ -262,9 +262,12 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         }
 
         // The REST refresh after a fill can overtake a queued stream snapshot.
-        long time = state.Long(Time);
-        if (time < _lastAccountTime) { return; }
-        _lastAccountTime = time;
+        long time = state.Has(Time) ? state.Long(Time) : 0;
+        if (time > 0)
+        {
+            if (time < _lastAccountTime) { return; }
+            _lastAccountTime = time;
+        }
 
         Currency currency = Currency.FromCode(HyperliquidVenue.QuoteCurrency, HyperliquidVenue.QuoteCurrencyPrecision);
         decimal equity = summary.Dec(AccountValue);
@@ -297,7 +300,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             [AccountBalance.Of(new Money(equity, currency), new Money(Math.Max(0m, used), currency))],
             [],
             reported: true,
-            state.Has(Time) ? state.Ms(Time) : Clock.Timestamp,
+            time > 0 ? UnixNanos.FromMilliseconds(time) : Clock.Timestamp,
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 [TotalMarginUsed] = Json.Trim(used),
