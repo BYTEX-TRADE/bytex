@@ -257,8 +257,9 @@ def stress(pairs):
     show("24,000 dollars in the minute", turnover=24000.0)
     show("5 places", slots=5)
     show("20 places", slots=20)
-    show("Binance only", venues=("BINANCE",))
-    show("Bybit only", venues=("BYBIT",))
+    if not BINANCE_ONLY:
+        show("Binance only", venues=("BINANCE",))
+        show("Bybit only", venues=("BYBIT",))
     show("legs of 2,000 dollars, account of 40,000", leg=2000.0, start=40000.0)
     show("legs of 5,000 dollars, account of 100,000", leg=5000.0, start=100000.0)
     show("halfway to the worst price", worst=True)
