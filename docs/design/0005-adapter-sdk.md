@@ -223,14 +223,18 @@ Secrets are resolved from environment variables when the config value is
 
 ### Network infrastructure (`Bytex.Live.Network`)
 
-Adapters are not required to use it, but the built-in ones do:
+Adapters can use these optional helpers.
 
-- `WebSocketClient` — connect, auto-reconnect with backoff, ping/pong, text
-  and binary handlers, resubscription callback on reconnect.
-- `HttpClientWrapper` — base URL, default headers, JSON send/receive,
-  `RateLimiter` (token bucket per route), `RetryPolicy` with jitter.
+- [WebSocketClient](../../src/Bytex.Live/Network/WebSocketClient.cs) handles
+  text and binary messages and reconnects with exponential backoff and jitter.
+  Its `OnConnected` callback receives `false` on the initial connection and `true`
+  after a successful reconnect. Use the latter to restore subscriptions.
+  `WebSocketClientConfig` controls `ReconnectDelay`, `MaxReconnectDelay` and
+  `MaxReconnectAttempts`.
+- [HttpClientWrapper](../../src/Bytex.Live/Network/HttpClientWrapper.cs) provides
+  a base URL, default headers, JSON requests and responses, and a `RetryPolicy`
+  with jitter. Requests through the wrapper share its optional `RateLimiter`.
 - `HmacSigner` — HMAC-SHA256 / SHA512 helpers for request signing.
-- `ReconnectionSupervisor` — drives reconnect and resubscription for a client.
 
 ### Reconciliation protocol
 
