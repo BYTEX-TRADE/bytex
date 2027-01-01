@@ -1,0 +1,23 @@
+{
+  "kind": "CurrencyPair",
+  "id": "bx-market:v2/SIM/ETHUSDT",
+  "rawSymbol": "ETHUSDT",
+  "assetClass": "Crypto",
+  "instrumentClass": "Spot",
+  "quoteCurrency": "USDT",
+  "baseCurrency": "ETH",
+  "settlementCurrency": "USDT",
+  "isInverse": false,
+  "pricePrecision": 2,
+  "sizePrecision": 4,
+  "priceIncrement": "0.01",
+  "sizeIncrement": "0.0001",
+  "multiplier": "1",
+  "lotSize": "1",
+  "minQuantity": "0.0001",
+  "minNotional": "10 USDT",
+  "marginInit": 0,
+  "marginMaint": 0,
+  "makerFee": 0.001,
+  "takerFee": 0.001
+}
