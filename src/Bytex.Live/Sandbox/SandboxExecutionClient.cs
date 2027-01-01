@@ -157,7 +157,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
     private UnixNanos? _marketAfter;
     private readonly Dictionary<MarketKey, OrderBook> _freshBooks = new();
     private readonly Dictionary<MarketKey, QuoteTick> _freshQuotes = new();
-    private readonly Dictionary<MarketKey, int> _seenBookUpdates = new();
+    private readonly Dictionary<MarketKey, (OrderBook Book, int Count)> _seenBookUpdates = new();
     private readonly Dictionary<CandleSeries, UnixNanos> _providerCloses = new();
     private readonly Dictionary<MarketKey, UnixNanos> _lastTicks = new();
     private readonly HashSet<MarketKey> _freshBars = new();
@@ -180,7 +180,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         _recoveryTouches.Clear();
         foreach (MarketKey id in _exchange.Instruments.Keys)
         {
-            if (Services.Cache.OrderBook(id) is { } book) { _seenBookUpdates[id] = book.UpdateCount; }
+            if (Services.Cache.OrderBook(id) is { } book) { _seenBookUpdates[id] = (book, book.UpdateCount); }
         }
         _exchange.ForgetMarket();
     }
@@ -504,17 +504,21 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
     private void ActivateMarket(Instrument instrument)
     {
         AskForTheBook(instrument.Id);
-        if (_config.MatchAgainstBook && !RecoveryCloseOnly)
+        // Reconnecting keeps the matcher and its consumed size. After resume the
+        // private market is fed exclusively by the live handlers and needs no seeding.
+        if (_config.MatchAgainstBook && !RecoveryCloseOnly && _marketAfter is null)
         {
-            // Market data may already be cached when this venue connects or registers the instrument.
             if (CurrentBook(instrument.Id) is { UpdateCount: > 0 } book
                 && (book.BestBidPrice is not null || book.BestAskPrice is not null))
             {
-                _seenBookUpdates[instrument.Id] = book.UpdateCount;
+                if (_seenBookUpdates.GetValueOrDefault(instrument.Id) == (book, book.UpdateCount)) { return; }
+                _seenBookUpdates[instrument.Id] = (book, book.UpdateCount);
                 _exchange.ProcessOrderBook(book, Services.Clock.Timestamp);
             }
-            else if (CurrentQuote(instrument.Id) is { } quote)
+            else if (CurrentQuote(instrument.Id) is { } quote &&
+                (!_lastTicks.TryGetValue(instrument.Id, out var last) || quote.EventTime > last))
             {
+                _lastTicks[instrument.Id] = quote.EventTime;
                 _exchange.ProcessQuoteTick(quote);
             }
         }
@@ -538,9 +542,9 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             _ => null,
         };
         if (market is not { } id || Services.Cache.OrderBook(id) is not { } book) { return; }
-        int previous = _seenBookUpdates.GetValueOrDefault(id);
-        _seenBookUpdates[id] = book.UpdateCount;
-        if (message is OrderBook && book.UpdateCount == previous) { return; }
+        var previous = _seenBookUpdates.GetValueOrDefault(id);
+        _seenBookUpdates[id] = (book, book.UpdateCount);
+        if (message is OrderBook && previous == (book, book.UpdateCount)) { return; }
         if (_marketAfter is { } cutoff)
         {
             // Periodic snapshots republish the shared book. A new bid delta alone does not

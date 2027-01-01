@@ -327,6 +327,44 @@ public sealed partial class SandboxExecutionClientTests
         Assert.Equal(expectedSlippage, order.Slippage);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task Reconnecting_cannot_fill_a_resting_remainder_from_the_same_consumed_offer(bool depth, bool resumed)
+    {
+        using Harness h = new();
+        await h.ConnectAsync();
+        if (resumed) { h.Client.RequireFreshMarket(); }
+        var market = h.Instrument;
+        void Offer(int second)
+        {
+            var time = _t0.Add(TimeSpan.FromSeconds(second));
+            h.Clock.SetTime(time);
+            var bid = new BookLevel(market.MakePrice(29999m), market.MakeQuantity(1m));
+            var ask = new BookLevel(market.MakePrice(30000m), market.MakeQuantity(0.250m));
+            h.TradingRuntime.MarketDataService.OnData(depth
+                ? new OrderBookDepth(market.Id, [bid], [ask], RecordFlags.Snapshot, (ulong)second, time, time)
+                : new QuoteTick(market.Id, bid.Price, ask.Price, bid.Size, ask.Size, time, time));
+        }
+
+        Offer(1);
+        var order = h.Strategy.Orders.Limit(market.Id, OrderSide.Buy, market.MakeQuantity(0.500m), market.MakePrice(30000m));
+        h.Strategy.Submit(order);
+        Assert.Equal(0.250m, order.FilledQuantity.Value);
+        Assert.True(order.IsOpen);
+
+        await h.Client.DisconnectAsync(CancellationToken.None);
+        await h.ConnectAsync();
+        Assert.Equal(0.250m, order.LeavesQuantity.Value);
+        Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>());
+
+        Offer(2);
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(2, h.Strategy.OrderEvents.OfType<OrderFilled>().Count());
+    }
+
     [Fact]
     public async Task What_the_book_has_bounds_a_paper_fill()
     {
