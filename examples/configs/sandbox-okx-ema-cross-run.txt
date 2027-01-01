@@ -1,0 +1,95 @@
+Bytex OKX Exchange Sandbox | 2027-01-01 UTC
+Engine 1.0.3 (upstream 3019939dab7045b6fc9102ba1a93f1e6407f760e); .NET SDK 10.0.116.
+Config: examples/configs/sandbox-okx-ema-cross.json; SHA-256: f2139679e4b8fcf7d9ccb398535bac5019907a9fb98c219ea0279e4a422d7a5b.
+Public OKX BTC-USDT spot data, EMA(5/13) on computed one-minute candles, local cash execution at OKX-SANDBOX.
+
+Run from the repository root after building the CLI and copying Bytex.Examples.dll to ./plugins:
+  env -u OKX_API_KEY -u OKX_API_SECRET -u OKX_API_PASSPHRASE \
+    dotnet run --no-build --project src/Bytex.Cli -- --plugins ./plugins run \
+    --config examples/configs/sandbox-okx-ema-cross.json --duration 00:35:00 \
+    --control bytex-okx-exchange-sandbox-20270101 --control-heartbeat 00:00:10
+
+CLI exit 0; stderr empty; 2102.012 s from first CLI line to node stop.
+Native market-data counts at first and last heartbeats: 992 and 60369 (34 heartbeats).
+Native sandbox fills: 0 (0 during normal operation, 0 during shutdown).
+Control heartbeats: 166 top-of-book quotes and 41 trade prints in 207 samples.
+
+[Native CLI stdout; UTC clock; local socket directory replaced]
+14:04:48.863 info: Bytex.Live.Control.NodeControlServer[0] Control channel bytex-okx-exchange-sandbox-20270101 listening on <TMPDIR>/bytex-bytex-okx-exchange-sandbox-20270101.sock
+14:04:48.908 info: Bytex.Core.Engines.MarketDataService[0] Registered data client OKX
+14:04:48.974 info: Bytex.Core.Engines.OrderCoordinator[0] Registered execution client OKX-SANDBOX for OKX
+14:04:49.063 info: Bytex.Core.Trading.ModuleHost[0] Registered strategy EmaCross-001
+14:04:49.064 info: Bytex.Live.TradingNode[0] Starting trading node SANDBOX-OKX-001 (Sandbox)
+14:04:49.948 info: Bytex.Adapters.Okx.OkxDataClient[0] WebSocket connected to wss://ws.okx.com:8443/ws/v5/public
+14:04:50.587 info: Bytex.Adapters.Okx.OkxDataClient[0] WebSocket connected to wss://ws.okx.com:8443/ws/v5/business
+14:04:50.587 info: Bytex.Core.Engines.MarketDataService[0] Data client OKX connected
+14:04:50.609 info: Bytex.Live.Sandbox.SandboxExecutionClient[0] Asked OKX for the book of bx-market:v2/OKX/BTC-USDT: this node's paper venue matches against it
+14:04:50.620 info: Bytex.Core.Portfolios.Portfolio[0] Initialized account CashAccount(id=OKX-SANDBOX, type=Cash, base=None, balances=[100000.00000000 USDT, 1.00000000 BTC])
+14:04:50.626 info: Bytex.Core.Engines.OrderCoordinator[0] Execution client OKX-SANDBOX connected
+14:04:50.626 info: Bytex.Core.TradingRuntime.TradingRuntime[0] Starting tradingRuntime SANDBOX-OKX-001 (Sandbox, instance 63a012b430fb4bed9b2b6b72924267b1)
+14:04:50.652 info: Bytex.Core.TradingRuntime.TradingRuntime[0] TradingRuntime SANDBOX-OKX-001 running
+14:04:50.655 info: Bytex.Live.TradingNode[0] Display prices: quotes subscribed for bx-market:v2/OKX/BTC-USDT
+14:04:50.655 warn: Bytex.Live.TradingNode[0] Display prices: this is a sandbox node, so its venue matches on these quotes as well as on the bars
+14:04:50.655 info: Bytex.Live.TradingNode[0] Trading node SANDBOX-OKX-001 running with 1 strategies
+14:05:13.723 info: Bytex.Live.Control.NodeControlServer[0] Control channel bytex-okx-exchange-sandbox-20270101 connected
+14:05:50.656 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 1004 processed, orders open 0, positions open 0, data 992, events 1
+14:06:50.656 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 2012 processed, orders open 0, positions open 0, data 1993, events 1
+14:07:50.654 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 3018 processed, orders open 0, positions open 0, data 2992, events 1
+14:08:50.655 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 3958 processed, orders open 0, positions open 0, data 3925, events 1
+14:09:50.655 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 5083 processed, orders open 0, positions open 0, data 5043, events 1
+14:10:50.654 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 6422 processed, orders open 0, positions open 0, data 6375, events 1
+14:11:50.655 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 7458 processed, orders open 0, positions open 0, data 7404, events 1
+14:12:50.655 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 8481 processed, orders open 0, positions open 0, data 8420, events 1
+14:13:50.655 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 9493 processed, orders open 0, positions open 0, data 9425, events 1
+14:14:50.655 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 10480 processed, orders open 0, positions open 0, data 10405, events 1
+14:15:50.655 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 11495 processed, orders open 0, positions open 0, data 11413, events 1
+14:16:50.655 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 12504 processed, orders open 0, positions open 0, data 12415, events 1
+14:17:50.655 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 13792 processed, orders open 0, positions open 0, data 13696, events 1
+14:18:50.654 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 14921 processed, orders open 0, positions open 0, data 14818, events 1
+14:19:38.706 info: Bytex.Live.Control.NodeControlServer[0] Control channel bytex-okx-exchange-sandbox-20270101 connected
+14:19:50.656 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 16030 processed, orders open 0, positions open 0, data 15919, events 1
+14:20:50.655 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 17051 processed, orders open 0, positions open 0, data 16933, events 1
+14:21:50.656 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 18125 processed, orders open 0, positions open 0, data 18000, events 1
+14:22:50.654 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 19172 processed, orders open 0, positions open 0, data 19040, events 1
+14:23:50.656 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 20489 processed, orders open 0, positions open 0, data 20349, events 1
+14:24:50.655 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 21734 processed, orders open 0, positions open 0, data 21587, events 1
+14:25:50.656 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 22863 processed, orders open 0, positions open 0, data 22709, events 1
+14:26:50.655 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 24113 processed, orders open 0, positions open 0, data 23952, events 1
+14:27:50.654 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 25187 processed, orders open 0, positions open 0, data 25018, events 1
+14:28:50.655 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 26792 processed, orders open 0, positions open 0, data 26616, events 1
+14:29:50.655 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 29362 processed, orders open 0, positions open 0, data 29179, events 1
+14:30:50.654 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 31394 processed, orders open 0, positions open 0, data 31204, events 1
+14:31:50.656 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 33543 processed, orders open 0, positions open 0, data 33345, events 1
+14:32:50.655 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 36175 processed, orders open 0, positions open 0, data 35970, events 1
+14:33:50.654 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 39955 processed, orders open 0, positions open 0, data 39743, events 1
+14:34:50.656 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 46570 processed, orders open 0, positions open 0, data 46351, events 1
+14:35:50.654 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 51633 processed, orders open 0, positions open 0, data 51406, events 1
+14:36:50.656 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 54478 processed, orders open 0, positions open 0, data 54244, events 1
+14:37:50.655 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 57627 processed, orders open 0, positions open 0, data 57386, events 1
+14:38:50.655 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 60617 processed, orders open 0, positions open 0, data 60369, events 1
+14:39:48.828 info: Bytex.Live.TradingNode[0] Stopping trading node SANDBOX-OKX-001
+14:39:50.857 info: Bytex.Core.TradingRuntime.TradingRuntime[0] Stopping tradingRuntime SANDBOX-OKX-001
+14:39:50.860 info: Bytex.Core.TradingRuntime.TradingRuntime[0] TradingRuntime SANDBOX-OKX-001 stopped
+14:39:50.861 warn: Bytex.Core.Engines.OrderCoordinator[0] Execution client OKX-SANDBOX disconnected: disconnect requested
+14:39:50.874 warn: Bytex.Core.Engines.MarketDataService[0] Data client OKX disconnected: disconnect requested
+14:39:50.875 info: Bytex.Live.TradingNode[0] Trading node SANDBOX-OKX-001 stopped
+
+[Selected native control heartbeats; UTC; OKX top-of-book samples]
+2027-01-01T14:05:23.742Z bx-market:v2/OKX/BTC-USDT bid=49504.9 ask=49505.0 quoteTs=2027-01-01T14:05:23.469Z
+2027-01-01T14:13:13.736Z bx-market:v2/OKX/BTC-USDT bid=49434.6 ask=49434.7 quoteTs=2027-01-01T14:13:13.572Z
+2027-01-01T14:20:58.706Z bx-market:v2/OKX/BTC-USDT bid=49374.8 ask=49374.9 quoteTs=2027-01-01T14:20:58.371Z
+2027-01-01T14:29:48.706Z bx-market:v2/OKX/BTC-USDT bid=49219.1 ask=49219.2 quoteTs=2027-01-01T14:29:48.576Z
+2027-01-01T14:39:48.706Z bx-market:v2/OKX/BTC-USDT bid=48847.5 ask=48847.6 quoteTs=2027-01-01T14:39:48.574Z
+
+[Selected native control heartbeats; UTC; public OKX trade prints]
+2027-01-01T14:08:43.737Z bx-market:v2/OKX/BTC-USDT price=49508.8 tradeTs=2027-01-01T14:08:43.489Z
+2027-01-01T14:28:48.705Z bx-market:v2/OKX/BTC-USDT price=49268.6 tradeTs=2027-01-01T14:28:48.601Z
+2027-01-01T14:39:38.706Z bx-market:v2/OKX/BTC-USDT price=48868.6 tradeTs=2027-01-01T14:39:38.511Z
+
+[Native read-only control view; observed simulator matching source]
+2027-01-01T14:19:38.717Z {"marketKey":"bx-market:v2/OKX/BTC-USDT","against":"book","wantsBook":true,"bookRequested":true}
+2027-01-01T14:23:38.706Z {"marketKey":"bx-market:v2/OKX/BTC-USDT","against":"book","wantsBook":true,"bookRequested":true}
+2027-01-01T14:27:38.706Z {"marketKey":"bx-market:v2/OKX/BTC-USDT","against":"book","wantsBook":true,"bookRequested":true}
+2027-01-01T14:31:38.706Z {"marketKey":"bx-market:v2/OKX/BTC-USDT","against":"book","wantsBook":true,"bookRequested":true}
+2027-01-01T14:35:38.706Z {"marketKey":"bx-market:v2/OKX/BTC-USDT","against":"book","wantsBook":true,"bookRequested":true}
+2027-01-01T14:39:38.706Z {"marketKey":"bx-market:v2/OKX/BTC-USDT","against":"book","wantsBook":true,"bookRequested":true}
