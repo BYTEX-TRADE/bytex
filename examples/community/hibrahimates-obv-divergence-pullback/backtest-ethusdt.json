@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "hibrahimates-obv-div-eth-1h",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/ETHUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "OBV divergence pullback",
+      "payload": {
+        "documentPath": "./strategy-ethusdt.json",
+        "strategyId": "ObvDivPullback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
