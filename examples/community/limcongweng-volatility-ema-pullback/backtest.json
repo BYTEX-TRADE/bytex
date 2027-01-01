@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "limcongweng-volatility-ema-pullback", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Volatility-gated EMA pullback",
+      "payload": { "documentPath": "./examples/community/limcongweng-volatility-ema-pullback/strategy.json", "strategyId": "VolEmaPullback-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
