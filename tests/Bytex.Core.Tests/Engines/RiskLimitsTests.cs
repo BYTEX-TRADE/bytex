@@ -162,6 +162,98 @@ public class RiskLimitsTests
         Assert.StartsWith("LOSS_LIMIT", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(7 * 24, 0)]
+    [InlineData(24, 18)]
+    public void Moving_the_loss_window_does_not_forget_what_has_been_lost_in_it(int periodHours, int resetHours)
+    {
+        // A host that widens the window, or moves its reset past the time of day it is now, has not undone the loss.
+        RiskHarness h = new(new OrderPolicyConfig { Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.Parse("1000 USDT"), OnLossLimit = LossLimitBreach.DenyAdds } });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 1_000_000m, 0m))));
+        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+        Lose(h, 1_200m);
+        h.Submit(TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+        Assert.Single(h.Denied);
+
+        h.Engine.SetLimits(h.Engine.Limits with { LossPeriod = TimeSpan.FromHours(periodHours), LossReset = TimeSpan.FromHours(resetHours) });
+        h.Submit(TestOrders.Limit("O-3", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+
+        Assert.Equal(2, h.Denied.Count);
+        Assert.All(h.Denied, denied => Assert.StartsWith("LOSS_LIMIT", denied.Reason, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Widening_the_loss_window_and_putting_it_back_keeps_what_was_lost()
+    {
+        RiskHarness h = new(new OrderPolicyConfig { Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.Parse("1000 USDT"), OnLossLimit = LossLimitBreach.DenyAdds } });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 1_000_000m, 0m))));
+        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+        Lose(h, 1_200m);
+        RiskLimits daily = h.Engine.Limits;
+
+        h.Engine.SetLimits(daily with { LossPeriod = TimeSpan.FromDays(7) });
+        h.Submit(TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+        h.Engine.SetLimits(daily);
+        h.Submit(TestOrders.Limit("O-3", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+
+        Assert.Equal(2, h.Denied.Count);
+    }
+
+    [Fact]
+    public void Moving_the_reset_later_in_the_same_day_keeps_what_was_lost()
+    {
+        RiskHarness h = new(new OrderPolicyConfig { Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.Parse("1000 USDT"), OnLossLimit = LossLimitBreach.DenyAdds } });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 1_000_000m, 0m))));
+        h.Clock.SetTime(UnixNanos.Parse("2024-01-01T10:00:00Z"));
+        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+        Lose(h, 1_200m);
+        h.Clock.SetTime(UnixNanos.Parse("2024-01-01T12:00:00Z"));
+
+        h.Engine.SetLimits(h.Engine.Limits with { LossReset = TimeSpan.FromHours(8) });
+        h.Submit(TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+
+        Assert.Single(h.Denied);
+    }
+
+    [Fact]
+    public void A_window_that_opens_after_a_reset_move_is_not_charged_with_the_one_before()
+    {
+        RiskHarness h = new(new OrderPolicyConfig { Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.Parse("1000 USDT"), OnLossLimit = LossLimitBreach.DenyAdds } });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 1_000_000m, 0m))));
+        h.Clock.SetTime(UnixNanos.Parse("2024-01-01T09:00:00Z"));
+        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+        Lose(h, 900m);
+        h.Clock.SetTime(UnixNanos.Parse("2024-01-01T10:00:00Z"));
+        h.Engine.SetLimits(h.Engine.Limits with { LossReset = TimeSpan.FromHours(12) });
+        h.Submit(TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+
+        h.Clock.SetTime(UnixNanos.Parse("2024-01-01T13:00:00Z"));
+        Lose(h, 200m, "P-2");
+        h.Submit(TestOrders.Limit("O-3", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+
+        Assert.Empty(h.Denied);
+    }
+
+    [Fact]
+    public void Narrowing_the_loss_window_does_not_charge_it_with_what_was_lost_before_it_opened()
+    {
+        RiskHarness h = new(new OrderPolicyConfig { Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.Parse("5000 USDT"), LossPeriod = TimeSpan.FromDays(7) } });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 1_000_000m, 0m))));
+        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+        Lose(h, 3_000m);
+        h.Clock.SetTime(UnixNanos.Parse("2024-01-02T12:00:00Z"));
+
+        h.Engine.SetLimits(new RiskLimits { MaxLossPerPeriod = RiskLimit.Parse("1000 USDT") });
+        h.Submit(TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+
+        Assert.Empty(h.Denied);
+    }
+
     [Fact]
     public void A_reset_engine_enforces_what_the_node_was_built_with_again()
     {
@@ -177,13 +269,13 @@ public class RiskLimitsTests
     }
 
     /// <summary>A position opened and closed at a worse price, which is the only way a realised loss comes about.</summary>
-    private static void Lose(RiskHarness h, decimal amount)
+    private static void Lose(RiskHarness h, decimal amount, string positionId = "P-1")
     {
         Instrument instrument = TestInstruments.BtcUsdt();
-        MarketOrder opening = TestOrders.Market("O-OPEN", instrument.Id, OrderSide.Buy, "1.000");
-        MarketOrder closing = TestOrders.Market("O-CLOSE", instrument.Id, OrderSide.Sell, "1.000");
-        Position position = new(instrument, TestEvents.Filled(opening, "T-OPEN", "1.000", "50000.00", positionId: new PositionId("P-1")));
-        position.Apply(TestEvents.Filled(closing, "T-CLOSE", "1.000", (50_000m - amount).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), positionId: new PositionId("P-1")));
+        MarketOrder opening = TestOrders.Market("O-OPEN-" + positionId, instrument.Id, OrderSide.Buy, "1.000");
+        MarketOrder closing = TestOrders.Market("O-CLOSE-" + positionId, instrument.Id, OrderSide.Sell, "1.000");
+        Position position = new(instrument, TestEvents.Filled(opening, "T-OPEN-" + positionId, "1.000", "50000.00", positionId: new PositionId(positionId)));
+        position.Apply(TestEvents.Filled(closing, "T-CLOSE-" + positionId, "1.000", (50_000m - amount).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), positionId: new PositionId(positionId)));
         h.Cache.AddPosition(position);
     }
 }
