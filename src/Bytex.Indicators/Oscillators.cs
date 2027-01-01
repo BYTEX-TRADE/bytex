@@ -298,3 +298,68 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Triple exponential average rate of change (TRIX): the one-period percentage
+/// change in the third of three successive EMAs of equal period.
+/// </summary>
+public sealed class Trix : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 15;
+
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+    private decimal _previous;
+    private bool _hasPrevious;
+
+    public Trix(int period, PriceType priceType = PriceType.Last)
+        : base($"TRIX({period})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _ema1 = new ExponentialMovingAverage(period, priceType);
+        _ema2 = new ExponentialMovingAverage(period, priceType);
+        _ema3 = new ExponentialMovingAverage(period, priceType);
+    }
+
+    public int Period { get; }
+
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _ema1.UpdateRaw(value);
+        _ema2.UpdateRaw(_ema1.Value);
+        _ema3.UpdateRaw(_ema2.Value);
+
+        HasInputs = true;
+        decimal current = _ema3.Value;
+        // Require a non-zero prior third-stage EMA after the EMA warm-up so division is always defined.
+        if (_hasPrevious && _ema3.IsInitialized && _previous != 0m)
+        {
+            Value = (current - _previous) / _previous * Scales.Percent;
+            IsInitialized = true;
+        }
+        else
+        {
+            Value = 0m;
+            IsInitialized = false;
+        }
+
+        _previous = current;
+        _hasPrevious = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset();
+        _ema2.Reset();
+        _ema3.Reset();
+        _previous = 0m;
+        _hasPrevious = false;
+        Value = 0m;
+    }
+}
