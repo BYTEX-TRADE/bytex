@@ -171,6 +171,13 @@ plain order would be accepted as an ordinary working order with no trigger at al
 stop that looks armed and is not. Refused with a reason naming why. This is a real
 capability gap against KuCoin futures.
 
+### Positions
+
+Asked without an `instId`, the venue lists only open positions. A position this node
+holds that is not listed is reported flat, so reconciliation can close it, and the close
+is booked at the current mark price rather than at the price the venue closed it at. One
+still open on the same instrument under the other margin mode is not reported flat.
+
 ### Amendment
 
 `POST /api/v5/trade/amend-order` is one endpoint independent of instrument type, so all

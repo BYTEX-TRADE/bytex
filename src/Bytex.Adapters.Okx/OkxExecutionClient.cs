@@ -59,6 +59,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
     private const string BalancePath = "/api/v5/account/balance";
 
     private const string PositionsPath = "/api/v5/account/positions";
+    private const string MarkPricePath = "/api/v5/public/mark-price";
 
     /// <summary>The private channels a trading node needs: its orders, its balances and its positions.</summary>
     private const string ChannelOrders = "orders";
@@ -1078,13 +1079,25 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             return reports;
         }
 
+        // Read before asking, so that a position opened while the answer is on its way is not taken for a closed one.
+        MarketKey[] held = [.. Services.Cache.PositionsOpen(Venue)
+            .Where(p => p.AccountId == AccountId && (marketKey is null || p.MarketKey == marketKey))
+            .Select(p => p.MarketKey)
+            .Distinct()];
+
         JsonElement data = await _http
             .GetSignedAsync(PositionsPath, new Dictionary<string, string>(StringComparer.Ordinal) { ["instType"] = _http.InstType }, ct)
             .ConfigureAwait(false);
 
+        HashSet<MarketKey> otherMode = [];
         foreach (JsonElement p in Rows(data))
         {
-            if (p.Filled("mgnMode") && p.Str("mgnMode") != TradeMode) { continue; }
+            if (p.Filled("mgnMode") && p.Str("mgnMode") != TradeMode)
+            {
+                // Not this client's to report, but not closed either: another client on this account may hold it.
+                if (p.Dec("pos") != 0m) { otherMode.Add(OkxVenue.ToMarketKey(p.Str("instId"))); }
+                continue;
+            }
             Instrument? instrument = FindByRaw(p.Str("instId"));
             if (instrument is null || (marketKey is { } wanted && instrument.Id != wanted))
             {
@@ -1125,7 +1138,37 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 p.Dec("avgPx") is > 0m and var average ? average : null));
         }
 
+        // Asked without an instId the venue lists only what is open, and reconciliation compares only what is
+        // reported, so a position closed at the venue has to be reported flat here. It needs a price to book the close
+        // and at startup has none of its own, so the mark goes with it.
+        foreach (MarketKey absent in held.Where(id => !otherMode.Contains(id) && reports.All(report => report.MarketKey != id)))
+        {
+            if (Find(absent) is { } instrument)
+            {
+                decimal? mark = await MarkPriceAsync(absent, ct).ConfigureAwait(false);
+                reports.Add(new PositionStatusReport(AccountId, absent, PositionSide.Flat, instrument.MakeQuantity(0m),
+                    Clock.Timestamp, Clock.Timestamp, Guid.NewGuid(), null, mark));
+            }
+        }
+
         return reports;
+    }
+
+    private async Task<decimal?> MarkPriceAsync(MarketKey marketKey, CancellationToken ct)
+    {
+        try
+        {
+            Dictionary<string, string> query = new(StringComparer.Ordinal) { ["instType"] = _http.InstType, ["instId"] = Raw(marketKey) };
+            JsonElement data = await _http.GetPublicAsync(MarkPricePath, query, ct).ConfigureAwait(false);
+            decimal mark = Rows(data).Select(row => row.Dec("markPx")).FirstOrDefault(price => price > 0m);
+            return mark > 0m ? mark : null;
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            // Only the price to book the close is missing, which is not worth losing the orders and fills over.
+            Log.LogWarning(e, "No OKX mark price for {MarketKey}", marketKey);
+            return null;
+        }
     }
 
     /// <summary>
