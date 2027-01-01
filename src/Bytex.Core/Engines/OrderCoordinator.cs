@@ -1248,14 +1248,21 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             Money openCommission = fill.Commission - closeCommission;
 
             OrderFilled closeFill = fill with { LastQty = closeQty, Commission = closeCommission, PositionId = positionId, TradeId = new TradeId(fill.TradeId.Value + SplitCloseSuffix), EventId = Guid.NewGuid() };
-            if (!ApplyFill(order, instrument, closeFill, position, closingSplit: true))
+            // One execution, booked in two parts: neither is announced until both are on the books, or a handler of the
+            // close would trade against a netting position that is about to appear and leave a second one beside it.
+            Action? announceClose = null;
+            if (!ApplyFill(order, instrument, closeFill, position, closingSplit: announce => announceClose = announce))
             {
                 return;
             }
 
             PositionId newId = NextNettingPositionId(order);
             OrderFilled openFill = fill with { LastQty = openQty, Commission = openCommission, PositionId = newId, TradeId = new TradeId(fill.TradeId.Value + SplitOpenSuffix), EventId = Guid.NewGuid() };
-            ApplyFill(order, instrument, openFill, null, flip: true, openingSplit: true);
+            if (!ApplyFill(order, instrument, openFill, null, flip: true, openingSplit: true, closingLeg: announceClose))
+            {
+                announceClose!();
+            }
+
             return;
         }
 
@@ -1270,7 +1277,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     }
 
     private bool ApplyFill(Order order, Instrument instrument, OrderFilled fill, Position? position, bool flip = false,
-        bool closingSplit = false, bool openingSplit = false)
+        Action<Action>? closingSplit = null, bool openingSplit = false, Action? closingLeg = null)
     {
         bool firstEntryFill = order.Contingency == ContingencyType.Oto && (order.FilledQuantity.Value == 0m || openingSplit);
         if (!ApplyEvent(order, fill))
@@ -1328,18 +1335,26 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         if (order.ExecSpawnId is { } spawn && _cache.Order(spawn) is { } instruction &&
-            instruction.StrategyId == order.StrategyId && instruction.MarketKey == order.MarketKey && !closingSplit)
+            instruction.StrategyId == order.StrategyId && instruction.MarketKey == order.MarketKey && closingSplit is null)
         {
             _cache.BindPosition(instruction, position.Id);
         }
 
-        Publish(order, fill);
-        _bus.Publish(Topics.PositionEvents(position.StrategyId), positionEvent);
-        // A single reversal has two accounting legs. Only its new exposure needs the attached exits.
-        if (closingSplit)
+        void Announce()
         {
+            Publish(order, fill);
+            _bus.Publish(Topics.PositionEvents(position.StrategyId), positionEvent);
+        }
+
+        // A single reversal has two accounting legs. Only its new exposure needs the attached exits.
+        if (closingSplit is not null)
+        {
+            closingSplit(Announce);
             return true;
         }
+
+        closingLeg?.Invoke();
+        Announce();
 
         ClientOrderId root = order.ExecSpawnId ?? order.ClientOrderId;
         if (_scheduledEntries.Remove(root, out SubmitOrderList? scheduled))

@@ -85,6 +85,35 @@ public sealed class PositionHandlingTests
             sim.Events.OfType<PositionEvent>().Select(e => e.GetType().Name));
     }
 
+    // A handler of the close a flip reports may trade at once. The venue filled the whole flipping order in one go,
+    // so both of its parts have to be on the books before anyone is told about either.
+    [Theory]
+    [InlineData(OrderSide.Buy, 0)]
+    [InlineData(OrderSide.Sell, -2)]
+    public void Netting_keeps_one_position_when_a_handler_trades_on_the_close_a_flip_reports(OrderSide reentry, int net)
+    {
+        using SimHarness sim = SimHarness.Perp(ZeroFees(OmsType.Netting));
+        bool reentered = false;
+        sim.Engine.TradingRuntime.MessageBus.Subscribe("events.*", message =>
+        {
+            if (message is PositionClosed && !reentered)
+            {
+                reentered = true;
+                sim.Strategy.Submit(sim.Strategy.Orders.Market(sim.Id, reentry, sim.Qty(1m)));
+            }
+        });
+
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(2m))))
+            .Quote(2000, 50_000.0m, 50_000.0m)
+            .Run();
+
+        Assert.True(reentered);
+        Assert.Equal(net, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+        Assert.True(sim.Positions.Count(p => p.IsOpen) <= 1, "netting holds one open position per instrument and strategy");
+    }
+
     [Fact]
     public void Hedging_opens_a_separate_position_for_every_entry_order_even_in_opposite_directions()
     {
