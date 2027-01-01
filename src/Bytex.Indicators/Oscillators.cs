@@ -298,3 +298,51 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Awesome oscillator: SMA(fast) minus SMA(slow) of the median price (high + low) / 2.
+/// </summary>
+public sealed class AwesomeOscillator : Indicator
+{
+    private readonly SimpleMovingAverage _fast;
+    private readonly SimpleMovingAverage _slow;
+
+    /// <summary>The periods this indicator is conventionally used with.</summary>
+    public const int DefaultFastPeriod = 5;
+
+    /// <summary>The periods this indicator is conventionally used with.</summary>
+    public const int DefaultSlowPeriod = 34;
+
+    public AwesomeOscillator(int fastPeriod = DefaultFastPeriod, int slowPeriod = DefaultSlowPeriod)
+        : base($"AO({fastPeriod},{slowPeriod})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        _fast = new SimpleMovingAverage(fastPeriod);
+        _slow = new SimpleMovingAverage(slowPeriod);
+    }
+
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value);
+
+    public void Update(decimal high, decimal low)
+    {
+        decimal median = (high + low) / 2m;
+        _fast.UpdateRaw(median);
+        _slow.UpdateRaw(median);
+        Value = _fast.Value - _slow.Value;
+        HasInputs = true;
+        IsInitialized = _slow.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _fast.Reset();
+        _slow.Reset();
+        Value = 0m;
+    }
+}
