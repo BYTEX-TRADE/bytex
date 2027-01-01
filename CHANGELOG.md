@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Indicators
+
+- Added the TRIX indicator, available as `Trix` and through the built-in factory under `TRIX`.
+
 ## [1.0.3]
 
 ### Node control on macOS
