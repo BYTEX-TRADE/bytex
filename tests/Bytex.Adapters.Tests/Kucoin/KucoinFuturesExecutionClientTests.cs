@@ -76,6 +76,47 @@ public sealed partial class KucoinFuturesExecutionClientTests
         Assert.Equal(OrderStatus.Triggered, stop.Status);
     }
 
+    [Theory]
+    [InlineData("XBTUSDTM")]
+    [InlineData("ETHUSDTM")]
+    public async Task An_isolated_margin_top_up_refreshes_only_its_settlement_balance_before_the_next_wallet_push(string symbol)
+    {
+        const string overview = "/api/v1/account-overview";
+        await using Rig rig = await new Rig(leverage: 10).ConnectAsync();
+        Assert.Equal("XBTUSDTM", rig.Contract.RawSymbol.Value);
+        Assert.Null(rig.Client.Instruments.Find(KucoinFuturesVenue.ToMarketKey("ETHUSDTM")));
+        AccountState initial = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(99000m, Assert.Single(initial.Balances, b => b.Currency == Currencies.USDT).Free.Amount);
+        var other = Assert.Single(initial.Balances, b => b.Currency.Code == "USDC");
+
+        // Add 500 USDT to an isolated position. Another 250 backs open orders in the same currency.
+        rig.Routes.On("GET", overview, KucoinPayloads.Envelope("""
+            {"currency":"USDT","accountEquity":100000,"unrealisedPNL":0,"marginBalance":100000,
+             "positionMargin":1250,"orderMargin":250,"frozenFunds":0,"availableBalance":98500}
+            """));
+        await rig.Session.SendTextAsync($$$"""
+            {"type":"message","topic":"/contract/positionAll","subject":"position.change","data":{
+              "symbol":"{{{symbol}}}","settleCurrency":"USDT","changeReason":"marginChange","marginMode":"ISOLATED",
+              "crossMode":false,"isOpen":true,"currentQty":100,"avgEntryPrice":75000,"markPrice":75000,
+              "currentCost":7500,"posInit":750,"posCross":500,"posMargin":1250,"unrealisedPnl":0,
+              "openingTimestamp":1771400783360,"currentTimestamp":1771474169458}}
+            """);
+        // A later, independent wallet push makes the ordering observable even if the margin event is dropped.
+        await rig.Session.SendTextAsync("""
+            {"topic":"/contractAccount/wallet","type":"message","subject":"availableBalance.change",
+             "data":{"availableBalance":750,"holdBalance":250,"currency":"USDC","timestamp":1771474170458}}
+            """);
+
+        AccountState changed = await rig.Sink.NextAccountStateAsync();
+        var usdt = Assert.Single(changed.Balances, b => b.Currency == Currencies.USDT);
+        Assert.Equal(98500m, usdt.Free.Amount);
+        Assert.Equal(1500m, usdt.Locked.Amount);
+        Assert.Equal(other, Assert.Single(changed.Balances, b => b.Currency.Code == "USDC"));
+        Assert.Equal("USDT", Assert.Single(rig.Server.RequestsTo(overview).Skip(2)).Query("currency"));
+        var next = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(usdt, Assert.Single(next.Balances, b => b.Currency == Currencies.USDT));
+    }
+
     [Fact]
     public async Task Wallet_delta_cannot_zero_balances_and_available_includes_hold()
     {
