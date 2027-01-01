@@ -5,6 +5,7 @@ using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Tests.Support;
@@ -473,6 +474,85 @@ public class OrderPolicyLossWatchTests
         PriceIs(h, "88000.00");
         Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
     }
+
+    // From a position opened before the engine had a price for it, and from a holdings snapshot with no position.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Opening_equity_includes_shares_held_in_a_cash_account(bool reported)
+    {
+        RiskHarness h = new(new OrderPolicyConfig { Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.PercentOfEquity(5m) } });
+        Equity shares = Shares();
+        h.Cache.AddInstrument(shares);
+        // 900 shares bought at 100 out of 100,000: the cash is spent and the shares are not a balance.
+        AccountState state = TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 10_000m, 0m));
+        h.Cache.AddAccount(new CashAccount(reported ? state with { Securities = [new SecurityBalance(shares.Id, 900m, 0m)] } : state));
+        if (!reported)
+        {
+            h.AddPosition(shares, OrderSide.Buy, "900", "100.00");
+        }
+
+        h.Engine.Start();
+
+        void Quoted(string price)
+        {
+            QuoteTick quote = new(shares.Id, Price.Parse(price), Price.Parse(price), Quantity.Parse("1"), Quantity.Parse("1"), h.Clock.Timestamp, h.Clock.Timestamp);
+            h.Cache.AddQuoteTick(quote);
+            h.Bus.Publish(Topics.Quotes(shares.Id), quote);
+        }
+
+        Quoted("100.00");
+        h.Clock.SetTime(TestOrders.T0 + TimeSpan.FromDays(1));
+        Quoted("100.00");
+        if (reported)
+        {
+            h.AddPosition(shares, OrderSide.Buy, "900", "100.00");
+        }
+
+        h.Clock.SetTime(h.Clock.Timestamp + TimeSpan.FromMinutes(1));
+        Quoted("99.00"); // 900 lost of 100,000
+        Assert.Equal(TradingState.Active, h.Engine.TradingState);
+
+        h.Clock.SetTime(h.Clock.Timestamp + TimeSpan.FromMinutes(1));
+        Quoted("94.00"); // 5,400 lost
+        Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
+    }
+
+    // The opening equity of the first period is taken before any price: the shares are added when one arrives.
+    [Fact]
+    public void Shares_priced_after_the_start_are_added_to_the_opening_equity()
+    {
+        RiskHarness h = new(new OrderPolicyConfig { Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.PercentOfEquity(5m) } });
+        Equity shares = Shares();
+        h.Cache.AddInstrument(shares);
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 10_000m, 0m))));
+        h.AddPosition(shares, OrderSide.Buy, "900", "100.00");
+        h.Engine.Start();
+
+        foreach (string price in new[] { "100.00", "99.00" })
+        {
+            QuoteTick quote = new(shares.Id, Price.Parse(price), Price.Parse(price), Quantity.Parse("1"), Quantity.Parse("1"), h.Clock.Timestamp, h.Clock.Timestamp);
+            h.Cache.AddQuoteTick(quote);
+            h.Bus.Publish(Topics.Quotes(shares.Id), quote);
+            h.Clock.SetTime(h.Clock.Timestamp + TimeSpan.FromMinutes(1));
+        }
+
+        Assert.Equal(TradingState.Active, h.Engine.TradingState);
+    }
+
+    private static Equity Shares() => new(new InstrumentSpec
+    {
+        Id = MarketKey.Parse("bx-market:v2/BINANCE/ACME"),
+        AssetClass = AssetClass.Equity,
+        InstrumentClass = InstrumentClass.Spot,
+        QuoteCurrency = Currencies.USDT,
+        PricePrecision = 2,
+        SizePrecision = 0,
+        PriceIncrement = new Price(0.01m, 2),
+        SizeIncrement = new Quantity(1m, 0),
+        EventTime = TestOrders.T0,
+        CreatedTime = TestOrders.T0,
+    });
 
     [Theory]
     [InlineData(1, false)]
