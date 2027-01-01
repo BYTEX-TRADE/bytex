@@ -35,6 +35,7 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         ["MFI"] = p => new MoneyFlowIndex(Int(p, "period", MoneyFlowIndex.DefaultPeriod)),
         ["CMO"] = p => new ChandeMomentumOscillator(Int(p, "period", ChandeMomentumOscillator.DefaultPeriod), PriceTypeOf(p)),
         ["LINREG"] = p => new LinearRegression(Int(p, "period", LinearRegression.DefaultPeriod), PriceTypeOf(p)),
+        ["COPPOCK"] = p => new CoppockCurve(Int(p, "wma", CoppockCurve.DefaultWmaPeriod), Int(p, "long", CoppockCurve.DefaultLongRocPeriod), Int(p, "short", CoppockCurve.DefaultShortRocPeriod), PriceTypeOf(p)),
         ["BOOKIMB"] = p => new BookImbalance(Int(p, "levels", BookImbalance.DefaultLevels)),
     };
 
