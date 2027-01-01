@@ -117,6 +117,25 @@ public class ModuleHostTests
     }
 
     [Fact]
+    public void Component_that_fails_to_reset_is_faulted_without_stopping_the_others()
+    {
+        using TradingRuntimeHarness h = new();
+        ProbeRuntimeModule broken = NewRuntimeModule("Broken-001");
+        broken.ThrowIn = "OnReset";
+        ProbeRuntimeModule fine = NewRuntimeModule("Fine-001");
+        h.TradingRuntime.ModuleHost.AddRuntimeModules([broken, fine]);
+        h.TradingRuntime.ModuleHost.Start();
+        h.TradingRuntime.ModuleHost.Stop();
+
+        h.TradingRuntime.ModuleHost.Reset();
+        h.TradingRuntime.ModuleHost.Start();
+
+        Assert.Equal(ComponentState.Faulted, broken.State);
+        Assert.Equal(ComponentState.Running, fine.State);
+        Assert.Contains("OnReset", fine.Calls);
+    }
+
+    [Fact]
     public void Strategy_oms_type_is_handed_to_the_order_coordinator()
     {
         using TradingRuntimeHarness h = new(clientOms: OmsType.Netting);

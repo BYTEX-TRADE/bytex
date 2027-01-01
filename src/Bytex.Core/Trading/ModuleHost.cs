@@ -315,8 +315,15 @@ public sealed class ModuleHost : Component
         {
             if (runtimeModule.State is ComponentState.Ready or ComponentState.Stopped)
             {
-                runtimeModule.Reset();
-                (runtimeModule as Strategy)?.ResetIdSequence();
+                try
+                {
+                    runtimeModule.Reset();
+                    (runtimeModule as Strategy)?.ResetIdSequence();
+                }
+                catch (Exception e)
+                {
+                    Log.LogError(e, "RuntimeModule {RuntimeModuleId} failed to reset", runtimeModule.RuntimeModuleId);
+                }
             }
         }
     }
