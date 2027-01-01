@@ -1,0 +1,33 @@
+{
+  "engine": {
+    "runId": "sharmao07-quiet-washout-reclaim-ethusdt-4h",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/ETHUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Quiet washout reclaim (ETHUSDT 4h)",
+      "payload": {
+        "documentPath": "./strategy.json",
+        "strategyId": "QuietWashoutReclaim-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
