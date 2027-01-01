@@ -175,6 +175,8 @@ public sealed class BarBuilder
 /// </summary>
 public abstract class BarAggregator
 {
+    private long _generation;
+
     protected BarAggregator(Instrument instrument, CandleSeries candleSeries, Action<Bar> handler, IClock clock)
     {
         ArgumentNullException.ThrowIfNull(instrument);
@@ -250,7 +252,10 @@ public abstract class BarAggregator
             return;
         }
 
-        while (remaining > 0m)
+        // A synchronous close handler can unsubscribe and replace this aggregator
+        // while the same trade still has enough volume for another close.
+        long generation = _generation;
+        while (remaining > 0m && generation == _generation)
         {
             decimal take = Math.Min(CandleSeries.Spec.Step - progress, remaining);
             AddPortion(take / unit);
@@ -293,6 +298,7 @@ public abstract class BarAggregator
 
     public virtual void Stop()
     {
+        _generation++;
         ClearProgress();
         Builder.DiscardWindow(retainClose: false);
     }

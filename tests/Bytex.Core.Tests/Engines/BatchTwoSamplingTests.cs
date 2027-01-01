@@ -152,6 +152,36 @@ public sealed class BatchTwoSamplingTests
         Assert.Equal((20.0134m, 2.0034m), (last.Close.Value, last.Volume.Value));
     }
 
+    [Theory]
+    [InlineData(SamplingMethod.Volume, 1)]
+    [InlineData(SamplingMethod.Value, 50000)]
+    public void Unsubscribing_inside_the_first_split_bar_stops_the_old_feed_at_that_close(SamplingMethod method, int step)
+    {
+        Service service = new();
+        var series = Series(method, step);
+        service.Data.Start();
+        service.Subscribe(series);
+        List<Bar> closes = [];
+        service.Bus.Subscribe(Topics.Bars(series), message =>
+        {
+            closes.Add((Bar)message);
+            if (closes.Count == 1)
+            {
+                service.Data.Execute(new UnsubscribeBars(series, null, Guid.NewGuid(), service.Clock.Timestamp));
+                service.Subscribe(series);
+            }
+        });
+
+        // The first close replaces the subscription while the trade still has 1.5 BTC left.
+        service.Data.Process(Trade(1, 50000m, 2.5m));
+        Assert.Equal(Minute(1), Assert.Single(closes).EventTime);
+        service.Data.Process(Trade(2, 50000m, 0.5m));
+        Assert.Single(closes);
+        service.Data.Process(Trade(3, 50000m, 0.5m));
+        Assert.Equal([Minute(1), Minute(3)], closes.Select(b => b.EventTime));
+        Assert.All(closes, bar => Assert.Equal(1m, bar.Volume.Value));
+    }
+
     [Fact]
     public void Issue5902_StopDropsPartialBuildersAndThresholdProgressAcrossSamplingKinds()
     {
