@@ -132,6 +132,35 @@ internal static class Reference
         return result;
     }
 
+    /// <summary>
+    /// Stochastic RSI: (RSI - lowest RSI) / (highest RSI - lowest RSI) * 100 over the last rangePeriod initialized
+    /// RSI readings, unsmoothed. A flat RSI range is reported as the 50 midpoint.
+    /// </summary>
+    public static decimal?[] StochRsi(IReadOnlyList<decimal> x, int rsiPeriod, int rangePeriod)
+    {
+        decimal?[] rsi = RsiWilder(x, rsiPeriod);
+        decimal?[] result = new decimal?[x.Count];
+        for (int i = 0; i < x.Count; i++)
+        {
+            if (rsi[i] is null || i < rangePeriod - 1 || rsi[i - rangePeriod + 1] is null)
+            {
+                continue;
+            }
+
+            decimal lowest = decimal.MaxValue;
+            decimal highest = decimal.MinValue;
+            for (int j = i - rangePeriod + 1; j <= i; j++)
+            {
+                lowest = Math.Min(lowest, rsi[j]!.Value);
+                highest = Math.Max(highest, rsi[j]!.Value);
+            }
+
+            result[i] = highest == lowest ? 50m : (rsi[i]!.Value - lowest) / (highest - lowest) * 100m;
+        }
+
+        return result;
+    }
+
     /// <summary>MACD line = EMA(fast) - EMA(slow); signal = EMA(signal) of the MACD line; first-value seeding throughout.</summary>
     public static (decimal[] Macd, decimal[] Signal) Macd(IReadOnlyList<decimal> x, int fast, int slow, int signal)
     {
