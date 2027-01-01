@@ -6,6 +6,7 @@ using Bytex.Adapters.Bybit;
 using Bytex.Adapters.Tests.Fixtures;
 using Bytex.Adapters.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
@@ -196,6 +197,24 @@ public sealed partial class BybitExecutionClientTests
     }
 
     // ----- Private stream -----
+
+    [Fact]
+    public async Task The_connect_snapshot_zeroes_a_coin_the_restored_account_held_and_the_venue_now_leaves_out()
+    {
+        // The wallet-balance answer carries non-zero coins only, and the account a node restored before connecting
+        // only has the currencies a state lists overwritten.
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        Currency ltc = Currency.FromCode("LTC");
+        MarginAccount account = new(new AccountState(rig.Client.AccountId, AccountType.Margin, null, true,
+            [AccountBalance.Of(new Money(3m, ltc), new Money(0m, ltc))], [], new Dictionary<string, string>(), Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now), false);
+        rig.TradingRuntime.TradingRuntime.Cache.AddAccount(account);
+
+        await rig.ConnectAsync(Wallet);
+        account.Apply(await rig.Sink.NextAccountStateAsync());
+
+        Assert.Equal(0m, account.BalanceTotal(ltc)!.Value.Amount);
+        Assert.Equal(1000.5m, account.BalanceTotal(Currency.FromCode("USDT"))!.Value.Amount);
+    }
 
     [Fact]
     public async Task Connecting_publishes_the_wallet_authenticates_the_private_stream_and_subscribes_after_success()

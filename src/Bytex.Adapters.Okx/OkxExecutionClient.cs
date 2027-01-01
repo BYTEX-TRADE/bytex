@@ -531,6 +531,17 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             // One request for the whole unified account, which is the shape of this venue: spot balances and
             // derivative margin live in one account rather than one per market, so there is nothing to ask twice.
             JsonElement data = await _http.GetSignedAsync(BalancePath, null, ct).ConfigureAwait(false);
+
+            // The venue leaves a currency out once none of it is held, and an account only overwrites the currencies
+            // a state lists, so one a restored account still holds has to be named as zero.
+            lock (_gate)
+            {
+                foreach (Currency currency in Services.Cache.Account(AccountId)?.Currencies ?? [])
+                {
+                    _balances.TryAdd(currency, AccountBalance.Of(Money.Zero(currency), Money.Zero(currency)));
+                }
+            }
+
             foreach (JsonElement account in Rows(data))
             {
                 HandleBalances(account);

@@ -348,7 +348,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             x.Bool("isMaker") ? LiquiditySide.Maker : LiquiditySide.Taker, x.Ms("execTime"));
     }
 
-    private void HandleWallet(JsonElement w, UnixNanos ts)
+    private void HandleWallet(JsonElement w, UnixNanos ts, bool snapshot = false)
     {
         List<AccountBalance> balances = new();
         foreach (JsonElement c in w.GetProperty("coin").EnumerateArray())
@@ -357,6 +357,19 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             decimal total = c.Dec("walletBalance");
             decimal locked = c.Dec("locked") + c.Dec("totalOrderIM") + c.Dec("totalPositionIM");
             balances.Add(AccountBalance.Of(new Money(total, currency), new Money(Math.Min(total, locked), currency)));
+        }
+
+        if (snapshot)
+        {
+            // The venue leaves out a coin of which nothing is held or owed, and an account only overwrites the
+            // currencies a state lists, so one a restored account still holds has to be named as zero.
+            foreach (Currency currency in Services.Cache.Account(AccountId)?.Currencies ?? [])
+            {
+                if (balances.All(b => b.Currency != currency))
+                {
+                    balances.Add(AccountBalance.Of(Money.Zero(currency), Money.Zero(currency)));
+                }
+            }
         }
 
         GenerateAccountState(balances, [], reported: true, ts, defaultLeverage: _config.Leverage);
@@ -369,7 +382,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             JsonElement result = await _http.GetSignedAsync("/v5/account/wallet-balance", new Dictionary<string, string> { ["accountType"] = "UNIFIED" }, ct).ConfigureAwait(false);
             foreach (JsonElement account in result.GetProperty("list").EnumerateArray())
             {
-                HandleWallet(account, Clock.Timestamp);
+                HandleWallet(account, Clock.Timestamp, snapshot: true);
             }
         }
         catch (Exception e) when (e is not OperationCanceledException)
