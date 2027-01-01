@@ -489,4 +489,82 @@ public sealed partial class BybitRecordedTests
             .Single(pair => pair.StartsWith("endTime=", StringComparison.Ordinal))[8..];
         Assert.InRange(long.Parse(end, System.Globalization.CultureInfo.InvariantCulture), before, after);
     }
+
+    private static string OrderFrame(string linkId, string status, string qty = "1.000", string price = "50000.0", string triggerPrice = "") => $$"""
+        {"topic":"order","creationTime":1672364262474,"data":[{"symbol":"BTCUSDT","orderId":"901","side":"Buy","orderType":"Limit","price":"{{price}}","qty":"{{qty}}","timeInForce":"GTC","orderStatus":"{{status}}","orderLinkId":"{{linkId}}","reduceOnly":false,"updatedTime":"1672364262457","triggerPrice":"{{triggerPrice}}","category":"linear"}]}
+        """;
+
+    [Theory]
+    [InlineData("PartiallyFilled", "0.800", "49500.0")]
+    [InlineData("New", "1.200", "49500.0")]
+    public async Task Order_update_emits_OrderUpdated_when_fields_change_outside_PendingUpdate(string status, string qty, string price)
+    {
+        using Fixture f = new();
+        var order = f.Add(pending: status == "PartiallyFilled");
+        if (status == "PartiallyFilled")
+        {
+            // A partial fill arriving on execution before the order topic confirmation transitions PendingUpdate -> PartiallyFilled.
+            order.Apply(new OrderFilled(order.ModuleHostId, _strategy, f.Key, order.ClientOrderId, order.VenueOrderId, f.Exec.AccountId,
+                new TradeId("fill-1"), null, order.Side, order.Type, f.Instrument.MakeQuantity(0.2m), f.Instrument.MakePrice(50000m),
+                Currencies.USDT, new Money(0m, Currencies.USDT), LiquiditySide.Maker, Guid.NewGuid(), _now, _now));
+            Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
+        }
+
+        await f.Account(OrderFrame(order.ClientOrderId.Value, status, qty: qty, price: price));
+
+        OrderUpdated updated = Assert.IsType<OrderUpdated>(Assert.Single(f.Sink.AllOrderEvents));
+        Assert.Equal(decimal.Parse(qty, System.Globalization.CultureInfo.InvariantCulture), updated.Quantity.Value);
+        Assert.Equal(decimal.Parse(price, System.Globalization.CultureInfo.InvariantCulture), updated.Price!.Value.Value);
+        order.Apply(updated);
+        Assert.Equal(updated.Quantity, order.Quantity);
+        Assert.Equal(updated.Price, order.Price);
+    }
+
+    [Fact]
+    public async Task Pending_update_preserves_existing_quantity_price_and_trigger_price_when_omitted_or_zero()
+    {
+        using Fixture f = new();
+        StopLimitOrder order = f.Orders.StopLimit(f.Key, OrderSide.Buy, f.Instrument.MakeQuantity(1m), f.Instrument.MakePrice(50000m), f.Instrument.MakePrice(49000m));
+        TrackedOrders.Accept(order, f.Exec.AccountId, "901");
+        order.Apply(new OrderFilled(order.ModuleHostId, _strategy, f.Key, order.ClientOrderId, order.VenueOrderId, f.Exec.AccountId,
+            new TradeId("fill-1"), null, order.Side, order.Type, f.Instrument.MakeQuantity(0.4m), f.Instrument.MakePrice(50000m),
+            Currencies.USDT, new Money(0m, Currencies.USDT), LiquiditySide.Maker, Guid.NewGuid(), _now, _now));
+        order.Apply(new OrderPendingUpdate(order.ModuleHostId, _strategy, f.Key, order.ClientOrderId,
+            order.VenueOrderId, f.Exec.AccountId, Guid.NewGuid(), _now, _now));
+        f.Runtime.TradingRuntime.Cache.AddOrder(order);
+
+        await f.Account(OrderFrame(order.ClientOrderId.Value, "PartiallyFilled", qty: "", price: "49800.0", triggerPrice: "0"));
+
+        OrderUpdated updated = Assert.IsType<OrderUpdated>(Assert.Single(f.Sink.AllOrderEvents));
+        Assert.Equal(1m, updated.Quantity.Value);
+        Assert.Equal(49800m, updated.Price!.Value.Value);
+        Assert.Equal(49000m, updated.TriggerPrice!.Value.Value);
+        order.Apply(updated);
+        Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
+        Assert.Equal(1m, order.Quantity.Value);
+        Assert.Equal(49800m, order.Price!.Value.Value);
+        Assert.Equal(49000m, order.TriggerPrice!.Value.Value);
+    }
+
+    [Fact]
+    public async Task Unchanged_market_and_closed_order_updates_do_not_emit_spurious_OrderUpdated()
+    {
+        using Fixture f = new();
+        var open = f.Add();
+        MarketOrder market = f.Orders.Market(f.Key, OrderSide.Buy, f.Instrument.MakeQuantity(1m));
+        TrackedOrders.Accept(market, f.Exec.AccountId, "902");
+        f.Runtime.TradingRuntime.Cache.AddOrder(market);
+
+        var closed = f.Orders.Limit(f.Key, OrderSide.Buy, f.Instrument.MakeQuantity(1m), f.Instrument.MakePrice(50000m));
+        TrackedOrders.Accept(closed, f.Exec.AccountId, "903");
+        closed.Apply(new OrderCanceled(closed.ModuleHostId, _strategy, f.Key, closed.ClientOrderId, closed.VenueOrderId,
+            f.Exec.AccountId, Guid.NewGuid(), _now, _now));
+        f.Runtime.TradingRuntime.Cache.AddOrder(closed);
+
+        await f.Account(OrderFrame(open.ClientOrderId.Value, "New", qty: "1.000", price: "50000.0"));
+        await f.Account(OrderFrame(market.ClientOrderId.Value, "PartiallyFilled", qty: "1.000", price: "50123.0"));
+        await f.Account(OrderFrame(closed.ClientOrderId.Value, "New", qty: "2.000", price: "49000.0"));
+
+        Assert.Empty(f.Sink.AllOrderEvents);
+    }
 }

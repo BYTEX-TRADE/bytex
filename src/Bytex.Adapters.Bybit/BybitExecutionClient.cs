@@ -282,17 +282,25 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             case "New":
             case "Untriggered":
             case "PartiallyFilled":
-                if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.PendingUpdate)
+                if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized)
                 {
-                    if (order.Status == OrderStatus.PendingUpdate)
+                    GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                }
+                else if (!order.IsClosed)
+                {
+                    decimal qty = o.Dec("qty");
+                    decimal px = o.Dec("price");
+                    decimal tp = o.Dec("triggerPrice");
+                    Quantity quantity = qty > 0m ? instrument.MakeQuantity(qty) : order.Quantity;
+                    Price? price = order.Price is not null ? (px > 0m ? instrument.MakePrice(px) : order.Price) : null;
+                    Price? triggerPrice = order.TriggerPrice is not null ? (tp > 0m ? instrument.MakePrice(tp) : order.TriggerPrice) : null;
+                    if (quantity.Value >= order.FilledQuantity.Value
+                        && (order.Status == OrderStatus.PendingUpdate
+                            || quantity.Value != order.Quantity.Value
+                            || price?.Value != order.Price?.Value
+                            || triggerPrice?.Value != order.TriggerPrice?.Value))
                     {
-                        decimal px = o.Dec("price");
-                        decimal tp = o.Dec("triggerPrice");
-                        GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, instrument.MakeQuantity(o.Dec("qty")), px > 0m ? instrument.MakePrice(px) : null, tp > 0m ? instrument.MakePrice(tp) : null, ts);
-                    }
-                    else
-                    {
-                        GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                        GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, quantity, price, triggerPrice, ts);
                     }
                 }
 
