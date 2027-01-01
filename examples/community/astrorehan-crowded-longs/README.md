@@ -165,9 +165,12 @@ the 248 coins from Bybit's public API (three were never there) and took about tw
 
 ## How the rule was chosen
 
-1. About ten other ideas failed before this one, on option volatility, stablecoin supply, forced selling and more.
-2. On data up to 2024 I tried some 60 versions of this rule. Nearly all made money. I took one from the middle of the range.
-3. Before opening 2025 and 2026 I wrote down seven marks, all at 50% long and 50% short: a Sharpe ratio above 0.5, a profit, a
+**Four of about eighty.** This entry is one of four I kept from about eighty ideas, some tried before it and some after. Most were already rejected on older data.
+Eleven, this one included, were run once on January 2025 to November 2026, and I dropped seven of those. So allow for luck: with no skill at all, the best of eleven
+would show a Sharpe ratio of about 1.1 over these 23 months. This one shows 0.94, so that period alone proves nothing.
+
+1. On data up to 2024 I tried some 60 versions of this rule. Nearly all made money. I took one from the middle of the range.
+2. Before opening 2025 and 2026 I wrote down seven marks, all at 50% long and 50% short: a Sharpe ratio above 0.5, a profit, a
    profit with the fee tripled, with orders a day late and without the best coin, a median Sharpe ratio above 0.3 over 14
    starting days, and **a drawdown below 20%. It was 20.5%.** The other six passed, the Sharpe ratio with 0.72.
 
