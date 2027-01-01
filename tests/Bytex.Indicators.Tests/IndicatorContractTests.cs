@@ -143,6 +143,8 @@ public class IndicatorContractTests
     [InlineData("ATR", "period=5", 5)]
     // One extra bar, because the first one only provides the reference price.
     [InlineData("RSI", "period=5", 6)]
+    // Stochastic RSI: the RSI needs period + 1 bars, then the range window needs lookback - 1 more readings.
+    [InlineData("STOCHRSI", "period=5;lookback=3", 8)]
     [InlineData("ROC", "period=5", 6)]
     [InlineData("AROON", "period=5", 6)]
     // Cumulative indicators are usable from the first bar.
