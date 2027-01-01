@@ -820,7 +820,16 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             if (!result.TryGetProperty("order", out var o) || o.ValueKind != JsonValueKind.Object
                 || FindByRaw(o.Str("symbol"))?.Id != marketKey || o.Str("orderId") is not { Length: > 0 } orderId
                 || ((venueOrderId ?? tracked.VenueOrderId) is { } expected && orderId != expected.Value)
-                || (clientOrderId.HasValue && o.Str("cliOrdId") != clientOrderId.Value.Value))
+                || !o.TryGetProperty("cliOrdId", out var echo))
+            {
+                continue;
+            }
+
+            // An adopted order has a local client ID that Kraken never received.
+            // A null echo is safe only for an exact venue binding on this account and market.
+            if (echo.ValueKind == JsonValueKind.Null
+                ? tracked.AccountId != AccountId || tracked.VenueOrderId?.Value != orderId
+                : echo.ValueKind != JsonValueKind.String || echo.GetString() != tracked.ClientOrderId.Value)
             {
                 continue;
             }

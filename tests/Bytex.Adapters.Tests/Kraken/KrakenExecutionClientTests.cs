@@ -1088,6 +1088,52 @@ public sealed partial class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task A_recent_adopted_futures_order_can_have_a_null_client_id_only_for_its_cached_binding()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        const string venueId = "179f9af8-e45e-469d-b3e9-2fd4675cb7d0";
+        var order = rig.Orders.Limit(_perp, OrderSide.Buy, rig.Instrument.MakeQuantity(0.001m),
+            rig.Instrument.MakePrice(35000m), clientOrderId: new ClientOrderId($"O-{venueId}"));
+        TrackedOrders.Accept(order, rig.Client.AccountId, venueId);
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        const string path = "/derivatives/api/v3/orders/status";
+        rig.Routes.On("GET", "/derivatives/api/v3/openorders", """{"result":"success","openOrders":[]}""");
+
+        Task<OrderStatusReport?> Read(string id, string symbol, string? echo, bool venueOnly = false)
+        {
+            rig.Routes.On("POST", path, $$"""
+                {"result":"success","orders":[{"order":{
+                  "orderId":"{{id}}","cliOrdId":{{JsonSerializer.Serialize(echo)}},"symbol":"{{symbol}}",
+                  "quantity":0.001,"filled":0,"timestamp":"2023-11-14T22:12:00.000Z","lastUpdateTimestamp":"2023-11-14T22:13:19.000Z"},
+                  "status":"CANCELLED","updateReason":"CANCELLED_BY_USER"}]}
+                """);
+            return rig.Client.GenerateOrderStatusReportAsync(
+                _perp, venueOnly ? null : order.ClientOrderId, order.VenueOrderId, CancellationToken.None);
+        }
+
+        var report = await Read(venueId, "PF_XBTUSD", null);
+        Assert.NotNull(report);
+        Assert.Equal(OrderStatus.Canceled, report.OrderStatus);
+        Assert.Equal(order.ClientOrderId, report.ClientOrderId);
+        Assert.Equal(order.VenueOrderId, report.VenueOrderId);
+        Assert.Equal(venueId, Form(Assert.Single(rig.Server.RequestsTo(path)))["orderIds"]);
+
+        Assert.Null(await Read("other", "PF_XBTUSD", null));
+        Assert.Null(await Read(venueId, "PF_ETHUSD", null));
+        Assert.Null(await Read(venueId, "PF_XBTUSD", "different"));
+        Assert.Null(await Read(venueId, "PF_XBTUSD", "different", venueOnly: true));
+
+        var foreign = rig.Orders.Limit(_perp, OrderSide.Buy, order.Quantity, rig.Instrument.MakePrice(35000m),
+            clientOrderId: new ClientOrderId("O-foreign"));
+        TrackedOrders.Accept(foreign, new AccountId("KRAKEN-OTHER"), "foreign");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(foreign);
+        int requests = rig.Server.RequestsTo(path).Count;
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(
+            _perp, foreign.ClientOrderId, foreign.VenueOrderId, CancellationToken.None));
+        Assert.Equal(requests, rig.Server.RequestsTo(path).Count);
+    }
+
+    [Fact]
     public async Task An_order_report_adds_the_filled_and_unfilled_parts_back_together()
     {
         // The venue publishes what is LEFT and what has FILLED, never the original size. Taking `unfilledSize` as
