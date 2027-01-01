@@ -4,6 +4,7 @@
 audit.py            check the ten documents, compare fills, fees and final balance, print the tables, check result.json
 audit.py --stress   the variations in the README (needs no Engine run)
 audit.py --more     the same rules on the next twenty coins, on December 2026 and on LUNA (downloads about 1,900 small files)
+audit.py --before   the same rules before the backtest, July 2018 to May 2020 (downloads about 400 small files)
 audit.py --minutes  what each exit would have cost on real one-minute candles (downloads about 1,100 small files)
 Standard library only.
 """
@@ -33,6 +34,8 @@ NEXT = "XTZ TRX MATIC TFUEL XLM VET THETA OMG NEO ZEC ONT DASH ZRX XMR ZIL BAT I
 Candle = namedtuple("Candle", "time open high low close")
 Trade = namedtuple("Trade", "coin entered left size bought sold fees profit")
 UNSEEN = {"TFUEL", "THETA", "OMG", "ZRX", "IOST"}
+# The ten largest of the 18 USDT markets by June 2018 volume, stablecoin left out. BCC stopped in November 2018.
+EARLY = "BTC EOS ETH BNB BCC XRP ADA ONT TRX LTC".split()
 
 
 def stamp(text):
@@ -319,6 +322,37 @@ def more(book):
           f"{min(t.profit for t in trades):+.0f}")  # fmt: skip
 
 
+def before():
+    """The rules, fixed on later data, on the 23 months before the first candle used to make them."""
+    dates = [f"{year}-{n:02d}" for year in (2018, 2019, 2020) for n in range(1, 13) if "2018-06" <= f"{year}-{n:02d}" <= "2020-05"]
+    book = download(EARLY, dates)
+    print("| July 2018 to May 2020 | Return | Sharpe | Deepest fall | Trades | Won | Mean trade |\n|---|---:|---:|---:|---:|---:|---:|")
+    trades = run(book, coins=EARLY)
+    equity = curve(book, trades)
+    period("The same rules", book, trades, equity)
+    for year in (2018, 2019, 2020):
+        period(str(year), book, trades, equity, stamp(f"{year}-01-01") if year > 2018 else None, stamp(f"{year + 1}-01-01"))
+    best = max(EARLY, key=lambda c: sum(t.profit for t in trades if t.coin == c))
+    for name, rules in {
+        "Fees and slippage tripled": dict(maker=Decimal("0.003"), taker=Decimal("0.0045")), "Sold one candle later": dict(late=1),
+        "Bids set from a candle that is four hours old": dict(age=1), "Filled only if the price goes 0.5% below the bid": dict(through="0.005"),
+        f"Without {best}, the best coin": dict(coins=[c for c in EARLY if c != best]),
+        **{f"Distance {d} ATR": dict(distance=d) for d in ("2.4", "2.7", "3.3", "3.6")},
+        **{f"ATR over {n} candles": dict(length=n) for n in (90, 144, 216, 360)}, "Control: bought at the close": dict(at_close=True),
+    }.items():  # fmt: skip
+        other = run(book, **{"coins": EARLY, **rules})
+        row(name, measure(curve(book, other), other))
+    days, last = {}, CAPITAL
+    for time, value in equity:
+        days[day(time)] = days.get(day(time), 0) + value - last
+        last = value
+    ranked = sorted(days, key=days.get)
+    print("\nWorst days: " + ", ".join(f"{d} {float(days[d]) / 100:+.1f}%" for d in ranked[:5]) + "\nBest days: "
+          + ", ".join(f"{d} {float(days[d]) / 100:+.1f}%" for d in ranked[:-6:-1]))  # fmt: skip
+    print("Per coin: " + ", ".join(f"{c} {sum(t.profit for t in trades if t.coin == c):+.0f}" for c in EARLY))
+    print(f"Bought and held: BTC {float(book['BTC'][-1].close / book['BTC'][180].open - 1) * 100:+.0f}%")
+
+
 def minute_file(job):
     """Binance's one-minute candles of one coin and day: {opening time: (low, close, volume, quote volume)}."""
     coin, date = job
@@ -375,9 +409,12 @@ def main():
     cli.add_argument("--report", type=Path, default=Path("artifacts/reports/panic-bids"))
     cli.add_argument("--stress", action="store_true")
     cli.add_argument("--more", action="store_true")
+    cli.add_argument("--before", action="store_true")
     cli.add_argument("--minutes", action="store_true")
     cli.add_argument("--write-result", action="store_true", help="replace result.json instead of checking it")
     args = cli.parse_args()
+    if args.before:
+        return before()
     book = {coin: load(args.data, coin) for coin in COINS}
     if args.stress:
         return stress(book)

@@ -21,8 +21,8 @@ all four-hour candles, and on average 1.6% of the ten slots were in use.
 | The ten coins bought and held | +478% | | -48% |
 
 **Read this first.** I chose the rules on data up to 2024 and opened January 2025 to November 2026 once ([details](#how-the-rules-were-chosen)). That period was
-profitable, but it is short: its t-statistic is 1.5, so luck is not excluded. The profit has also shrunk, and December 2026, checked last, lost 2.4%. On the worst days
-most or all of the bids fill together. And the result depends on selling near the close of a candle, which I checked on [one-minute prices](#can-it-really-sell-at-the-close).
+profitable, but it is short: its t-statistic is 1.5, so luck is not excluded. The profit has also shrunk, and December 2026 lost 2.4%. **On the 23 months before the
+backtest, July 2018 to May 2020, the same rules lost 2.2%** ([details](#before-june-2020)), so this has not worked at all times. On the worst days most or all of the bids fill together. And the result depends on selling near the close of a candle, which I checked on [one-minute prices](#can-it-really-sell-at-the-close).
 
 ## Rules
 
@@ -107,6 +107,24 @@ screens. TFUEL, THETA, OMG, ZRX and IOST I had never looked at.
 
 Each of the twenty made money over the whole period, including those delisted since. The five new ones earned almost nothing since 2025.
 
+### Before June 2020
+
+None of my tests of this idea began before June 2020. So, with the entry already published, I ran the same rules once on July 2018 to May 2020, as long a period as the one since 2025.
+The coins are again the ten largest USDT markets of the month before, June 2018: BTC, EOS, ETH, BNB, BCC, XRP, ADA, ONT, TRX and LTC.
+
+| | Profit | Sharpe | Deepest fall | Trades | Won | Mean trade |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **July 2018 to May 2020** | **-2.2%** | -0.11 | 11.1% | 312 | 51% | -0.09% |
+| 2018, from July | +4.9% | 2.11 | 1.6% | 56 | 52% | +1.10% |
+| 2019 | -4.2% | -0.49 | 7.0% | 176 | 53% | -0.30% |
+| 2020, to May | -3.0% | -0.44 | 9.8% | 80 | 45% | -0.47% |
+| Fees and slippage tripled | -14.7% | -0.72 | 20.4% | 312 | 46% | -0.59% |
+| Control: the same candles, bought at their close | -5.5% | -0.57 | 12.3% | 312 | 46% | -0.18% |
+
+**The idea failed this test.** The bids still did better than buying after the fall, but not by enough to pay the costs. Three days lost 20.4% together, 12 March 2020 alone 9.6%,
+more than any day in the backtest. Of eight neighbouring settings two made money, the distances of 3.3 and 3.6 ATR. I did not change the rules because of it.
+I do not know why it started to work in 2020, and so cannot say what would make it stop. `audit.py --before` repeats this in 15 seconds.
+
 ## Stress
 
 Every line is a full recalculation by `audit.py --stress`.
@@ -159,11 +177,12 @@ candle late, but at the poor price of the Engine's market order, and the profit 
 I knew one thing about the unopened period: on 10 October 2025 many coins fell by half within hours. It is the worst day in the
 whole test (-5.8%). I did not use it to choose anything, but I cannot claim I had never heard of it.
 
-**December 2026** came last: **-2.4%** to the 30th, 13 trades, 3 of them winners. It is not in `result.json`, because the monthly files are not published
-yet. `audit.py --more` downloads the daily files and prints this figure, the twenty coins and LUNA below.
+**December 2026** came after that: **-2.4%** to the 30th, 13 trades, 3 of them winners. It is not in `result.json`, because the monthly files are not published
+yet. The [test on 2018 to 2020](#before-june-2020) came last of all. `audit.py --more` downloads the daily files and prints this figure, the twenty coins and LUNA below.
 
 ## When it fails
 
+- **For years at a time.** It did not earn its costs from July 2018 to May 2020 ([table](#before-june-2020)).
 - **When the fall goes on.** On 10 October 2025 the bids of all nine coins still trading filled on the way down, and prices went much lower. The five worst days cost 3.7% to 5.8% each.
 - **When a coin dies.** Under LUNA the same rules would have earned 1,240 USDT up to May 2022, but lost 363 in the last three trades, during its collapse. Only the size and the holding time limit such a loss.
 - **When markets are calm or crowded.** Without sudden falls there is nothing to earn, and other people can leave bids too. The mean trade since 2025 is 40% smaller.
