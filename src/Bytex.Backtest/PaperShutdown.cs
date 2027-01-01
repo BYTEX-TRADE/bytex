@@ -19,9 +19,14 @@ internal static class PaperShutdown
     internal static void FlattenExternal(TradingRuntime runtime, bool cancelOrders = true, bool closePositions = true,
         Action<SubmitOrder, Action>? recovery = null)
     {
-        if (runtime.ModuleHost.Strategy(StrategyId.External) is null)
+        // Removing a strategy preserves its orders and positions under the original
+        // ID. A node-wide close must also reach those owners after restart or removal.
+        var owners = runtime.OrderPolicy.OrdersForFlatten().Select(order => order.StrategyId)
+            .Concat(runtime.Cache.PositionsOpen().Select(position => position.StrategyId))
+            .Distinct().Where(id => runtime.ModuleHost.Strategy(id) is null).ToArray();
+        foreach (StrategyId owner in owners)
         {
-            Flatten(StrategyId.External, null, runtime, cancelOrders, closePositions, recovery);
+            Flatten(owner, null, runtime, cancelOrders, closePositions, recovery);
         }
     }
 

@@ -80,6 +80,33 @@ public sealed class VenueControlRegressionTests
     }
 
     [Fact]
+    public void Terminal_flatten_cancels_and_closes_the_named_book_of_a_removed_strategy()
+    {
+        using var sim = SimHarness.Perp();
+        Order? bid = null;
+        sim.Quote(1000, 50000m, 50001m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1200, s => bid = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(.1m), sim.Px(48000m))))
+            .Quote(2000, 50100m, 50101m);
+        sim.Engine.Run(streaming: true);
+        var owner = sim.Strategy.StrategyId;
+        sim.Strategy.Stop();
+        Assert.True(sim.Engine.ModuleHost.RemoveStrategy(owner));
+        Assert.Equal(owner, Assert.Single(sim.Engine.Cache.OrdersOpen()).StrategyId);
+        var position = Assert.Single(sim.Engine.Cache.PositionsOpen());
+        Assert.Equal(owner, position.StrategyId);
+
+        sim.Engine.EndWithPaperClose();
+
+        Assert.Equal(OrderStatus.Canceled, bid!.Status);
+        Assert.True(position.IsClosed);
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+        var close = Assert.Single(sim.Engine.Cache.Orders(), o => o.Tags?.Contains("SHUTDOWN") == true);
+        Assert.Equal(owner, close.StrategyId);
+        Assert.Equal(position.Id, close.PositionId);
+    }
+
+    [Fact]
     public void Issue5896_FlattenStopsPacingBetweenFilledSlices()
     {
         using var sim = Paced();
