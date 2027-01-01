@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Bytex.Cli.Tests.Support;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Primitives;
 using Bytex.Data;
 
@@ -51,6 +52,32 @@ public sealed partial class SnapshotCommandTests
         Assert.Equal(Candle(3).CreatedTime.ToDateTimeOffset(), spans[0].GetProperty("end").GetDateTimeOffset());
         Assert.Equal(Candle(8).CreatedTime.ToDateTimeOffset(), spans[1].GetProperty("start").GetDateTimeOffset());
         Assert.Equal(Candle(9).CreatedTime.ToDateTimeOffset(), range.GetProperty("end").GetDateTimeOffset());
+    }
+
+    [Fact]
+    public async Task Coverage_preserves_distinct_quote_boundaries_within_one_clock_tick()
+    {
+        using TempDirectory temp = new();
+        string source = temp.Combine("quotes"), snapshot = temp.Combine("pinned");
+        MarketKey market = MarketKey.Parse("bx-market:v2/SIM/BTCUSDT");
+        QuoteTick Quote(long nanos) => new(market, new Price(100m, 2), new Price(101m, 2),
+            new Quantity(1m, 3), new Quantity(2m, 3), new UnixNanos(nanos), new UnixNanos(nanos));
+        await new MarketArchive(source).WriteQuoteTicksAsync(
+            [Quote(1_700_000_000_123_456_701L), Quote(1_700_000_000_123_456_789L)]);
+        string revision = await ArchiveSnapshot.CreateAsync(source, snapshot);
+
+        CliResult result = await CliRunner.RunAsync(["catalog", "coverage", "--path", snapshot, "--revision", revision]);
+
+        Assert.True(result.ExitCode == 0, result.AllOutput);
+        using var ranges = JsonDocument.Parse(result.StdOut);
+        var entry = Assert.Single(ranges.RootElement.EnumerateArray());
+        Assert.Equal("quotes", entry.GetProperty("kind").GetString());
+        var span = Assert.Single(entry.GetProperty("spans").EnumerateArray());
+        foreach (var range in new[] { entry, span })
+        {
+            Assert.Equal("2023-11-14T22:13:20.123456701+00:00", range.GetProperty("start").GetString());
+            Assert.Equal("2023-11-14T22:13:20.123456789+00:00", range.GetProperty("end").GetString());
+        }
     }
 
     [Fact]
