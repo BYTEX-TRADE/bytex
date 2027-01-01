@@ -583,6 +583,10 @@ public sealed record HyperliquidAction
     /// <summary>What the action is, for a log line and for a refusal that has to name what was refused.</summary>
     public string Type => _fields.Fields.Count > 0 && _fields.Fields[0].Value is PackText type ? type.Value : "?";
 
+    // Only a top-level action array (orders or cancels) contributes to the batch length.
+    internal int RequestWeight => 1 + (_fields.Fields.Select(static pair => pair.Value)
+        .OfType<PackArray>().FirstOrDefault()?.Items.Count ?? 0) / 40;
+
     private static string ToJson(PackValue value)
     {
         using MemoryStream stream = new();
@@ -793,6 +797,18 @@ public sealed record HyperliquidOrderWire
 /// </summary>
 public sealed class HyperliquidHttp : IDisposable
 {
+    // Preserve the local burst bound in addition to the venue's weighted minute budget.
+    private readonly RateLimiter _pace = new(HyperliquidVenue.RequestsPerWindow, HyperliquidVenue.RequestWindow);
+    private const int MinuteLimit = 1200;
+    private sealed class Debit(int weight)
+    {
+        public long At { get; } = Environment.TickCount64;
+        public int Weight { get; set; } = weight;
+    }
+
+    private readonly Queue<Debit> _debits = new();
+    private int _usedWeight;
+    private TaskCompletionSource? _refunded;
     private readonly HttpClientWrapper _http;
     private readonly ILogger? _logger;
     private readonly bool _mainnet;
@@ -808,7 +824,8 @@ public sealed class HyperliquidHttp : IDisposable
 
         _http = new HttpClientWrapper(
             new Uri(HyperliquidVenue.HttpBase(settings)),
-            new RateLimiter(HyperliquidVenue.RequestsPerWindow, HyperliquidVenue.RequestWindow),
+            // Keep the transport's per-attempt base limit, including retries.
+            new RateLimiter(MinuteLimit, TimeSpan.FromMinutes(1)),
             new RetryPolicy(),
             logger);
 
@@ -841,6 +858,51 @@ public sealed class HyperliquidHttp : IDisposable
     /// <summary>Whether this client signs for mainnet, which is one letter of every digest it makes.</summary>
     public bool IsMainnet => _mainnet;
 
+    private async Task<Debit> ReserveAsync(int weight, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(weight, MinuteLimit);
+        const int window = 60_000;
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            Task changed;
+            TimeSpan wait;
+            lock (_debits)
+            {
+                long now = Environment.TickCount64;
+                while (_debits.TryPeek(out var old) && now - old.At >= window)
+                {
+                    _debits.Dequeue();
+                    _usedWeight -= old.Weight;
+                    old.Weight = 0;
+                }
+                if (_usedWeight + weight <= MinuteLimit)
+                {
+                    var debit = new Debit(weight);
+                    _debits.Enqueue(debit);
+                    _usedWeight += weight;
+                    return debit;
+                }
+                wait = TimeSpan.FromMilliseconds(window - (now - _debits.Peek().At));
+                changed = (_refunded ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+            }
+            try { await changed.WaitAsync(wait, ct).ConfigureAwait(false); }
+            catch (TimeoutException) { } // The oldest debit has expired.
+        }
+    }
+
+    private void Settle(Debit debit, int actual)
+    {
+        lock (_debits)
+        {
+            if (debit.Weight == 0 || debit.Weight == actual) { return; }
+            _usedWeight += actual - debit.Weight;
+            debit.Weight = actual;
+            _refunded?.TrySetResult();
+            _refunded = null;
+        }
+    }
+
     /// <summary>
     /// A read. <paramref name="type"/> is the venue's own request type and <paramref name="fields"/> the rest of the
     /// body - an address, a coin, a window - as strings and numbers already formatted.
@@ -849,10 +911,37 @@ public sealed class HyperliquidHttp : IDisposable
     {
         string json = InfoBody(type, fields);
         using StringContent content = new(json, Encoding.UTF8, "application/json");
-        string text;
         try
         {
-            text = await _http.SendAsync(HttpMethod.Post, HyperliquidVenue.InfoPath, null, content, null, 1, ct).ConfigureAwait(false);
+            int weight = type switch
+            {
+                HyperliquidReads.L2Book or HyperliquidReads.ClearinghouseState or HyperliquidReads.OrderStatus
+                    or "allMids" or "spotClearinghouseState" or "exchangeStatus" => 2,
+                "userRole" => 60,
+                _ => 20,
+            };
+            await _pace.WaitAsync(1, ct).ConfigureAwait(false);
+            int rowsPerUnit = type switch
+            {
+                HyperliquidReads.CandleSnapshot => 60,
+                HyperliquidReads.UserFills or HyperliquidReads.UserFillsByTime or HyperliquidReads.FundingHistory
+                    or "recentTrades" or "historicalOrders" or "userFunding" or "nonUserFundingUpdates"
+                    or "twapHistory" or "userTwapSliceFills" or "userTwapSliceFillsByTime"
+                    or "delegatorHistory" or "delegatorRewards" or "validatorStats" => 20,
+                _ => 0,
+            };
+            // Reserve a full page up front. 100 units cover 2,000 fills or 6,000 candles.
+            int reserve = rowsPerUnit == 0 ? 0 : type == HyperliquidReads.FundingHistory
+                ? HyperliquidVenue.FundingPage / rowsPerUnit : 100;
+            var debit = await ReserveAsync(weight + reserve, ct).ConfigureAwait(false);
+            string text = await _http.SendAsync(HttpMethod.Post, HyperliquidVenue.InfoPath, null, content, null, weight, ct).ConfigureAwait(false);
+            using JsonDocument doc = JsonDocument.Parse(text);
+            if (rowsPerUnit != 0)
+            {
+                int rows = doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement.GetArrayLength() : 0;
+                Settle(debit, weight + rows / rowsPerUnit);
+            }
+            return doc.RootElement.Clone();
         }
         catch (VenueHttpException e)
         {
@@ -860,9 +949,6 @@ public sealed class HyperliquidHttp : IDisposable
             // into the target type" and nothing structured to read a code out of. Measured.
             throw new HyperliquidApiException($"{type}: {LogText.Truncate(e.Body, LogText.MaxBodyLength)}", (int)e.StatusCode, e);
         }
-
-        using JsonDocument doc = JsonDocument.Parse(text);
-        return doc.RootElement.Clone();
     }
 
     /// <summary>The body of a read, exposed so a test can pin what one really looks like.</summary>
@@ -974,7 +1060,9 @@ public sealed class HyperliquidHttp : IDisposable
         string text;
         try
         {
-            text = await _http.SendAsync(HttpMethod.Post, HyperliquidVenue.ExchangePath, null, content, null, 1, ct).ConfigureAwait(false);
+            await _pace.WaitAsync(1, ct).ConfigureAwait(false);
+            await ReserveAsync(action.RequestWeight, ct).ConfigureAwait(false);
+            text = await _http.SendAsync(HttpMethod.Post, HyperliquidVenue.ExchangePath, null, content, null, action.RequestWeight, ct).ConfigureAwait(false);
         }
         catch (VenueHttpException e)
         {
