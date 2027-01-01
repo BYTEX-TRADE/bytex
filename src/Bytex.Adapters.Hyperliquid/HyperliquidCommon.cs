@@ -583,6 +583,10 @@ public sealed record HyperliquidAction
     /// <summary>What the action is, for a log line and for a refusal that has to name what was refused.</summary>
     public string Type => _fields.Fields.Count > 0 && _fields.Fields[0].Value is PackText type ? type.Value : "?";
 
+    // Only a top-level action array (orders or cancels) contributes to the batch length.
+    internal int RequestWeight => 1 + (_fields.Fields.Select(static pair => pair.Value)
+        .OfType<PackArray>().FirstOrDefault()?.Items.Count ?? 0) / 40;
+
     private static string ToJson(PackValue value)
     {
         using MemoryStream stream = new();
@@ -793,6 +797,9 @@ public sealed record HyperliquidOrderWire
 /// </summary>
 public sealed class HyperliquidHttp : IDisposable
 {
+    // Preserve the local burst bound in addition to the venue's weighted minute budget.
+    private readonly RateLimiter _pace = new(HyperliquidVenue.RequestsPerWindow, HyperliquidVenue.RequestWindow);
+    private readonly RateLimiter _budget = new(1200, TimeSpan.FromMinutes(1));
     private readonly HttpClientWrapper _http;
     private readonly ILogger? _logger;
     private readonly bool _mainnet;
@@ -808,7 +815,7 @@ public sealed class HyperliquidHttp : IDisposable
 
         _http = new HttpClientWrapper(
             new Uri(HyperliquidVenue.HttpBase(settings)),
-            new RateLimiter(HyperliquidVenue.RequestsPerWindow, HyperliquidVenue.RequestWindow),
+            _budget,
             new RetryPolicy(),
             logger);
 
@@ -852,7 +859,15 @@ public sealed class HyperliquidHttp : IDisposable
         string text;
         try
         {
-            text = await _http.SendAsync(HttpMethod.Post, HyperliquidVenue.InfoPath, null, content, null, 1, ct).ConfigureAwait(false);
+            int weight = type switch
+            {
+                HyperliquidReads.L2Book or HyperliquidReads.ClearinghouseState or HyperliquidReads.OrderStatus
+                    or "allMids" or "spotClearinghouseState" or "exchangeStatus" => 2,
+                "userRole" => 60,
+                _ => 20,
+            };
+            await _pace.WaitAsync(1, ct).ConfigureAwait(false);
+            text = await _http.SendAsync(HttpMethod.Post, HyperliquidVenue.InfoPath, null, content, null, weight, ct).ConfigureAwait(false);
         }
         catch (VenueHttpException e)
         {
@@ -862,6 +877,22 @@ public sealed class HyperliquidHttp : IDisposable
         }
 
         using JsonDocument doc = JsonDocument.Parse(text);
+        // History surcharges depend on returned rows, not the requested time span.
+        if (doc.RootElement.ValueKind == JsonValueKind.Array)
+        {
+            int count = doc.RootElement.GetArrayLength();
+            int extra = type switch
+            {
+                HyperliquidReads.CandleSnapshot => count / 60,
+                HyperliquidReads.UserFills or HyperliquidReads.UserFillsByTime or HyperliquidReads.FundingHistory
+                    or "recentTrades" or "historicalOrders" or "userFunding" or "nonUserFundingUpdates"
+                    or "twapHistory" or "userTwapSliceFills" or "userTwapSliceFillsByTime"
+                    or "delegatorHistory" or "delegatorRewards" or "validatorStats" => count / 20,
+                _ => 0,
+            };
+            if (extra > 0) { await _budget.WaitAsync(extra, ct).ConfigureAwait(false); }
+        }
+
         return doc.RootElement.Clone();
     }
 
@@ -974,7 +1005,8 @@ public sealed class HyperliquidHttp : IDisposable
         string text;
         try
         {
-            text = await _http.SendAsync(HttpMethod.Post, HyperliquidVenue.ExchangePath, null, content, null, 1, ct).ConfigureAwait(false);
+            await _pace.WaitAsync(1, ct).ConfigureAwait(false);
+            text = await _http.SendAsync(HttpMethod.Post, HyperliquidVenue.ExchangePath, null, content, null, action.RequestWeight, ct).ConfigureAwait(false);
         }
         catch (VenueHttpException e)
         {

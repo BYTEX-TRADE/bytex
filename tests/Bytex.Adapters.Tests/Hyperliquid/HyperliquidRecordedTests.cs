@@ -309,6 +309,51 @@ public sealed partial class HyperliquidRecordedTests
     }
 
     [Fact]
+    public async Task Rest_budget_counts_the_reconciliation_reads_returned_fills_and_order_batch()
+    {
+        using Fixture f = new();
+        var http = OfflineVenue.Read<HyperliquidHttp>(f.Exec, "_http");
+        var wrapper = OfflineVenue.Read<HttpClientWrapper>(http, "_http");
+        var limiter = OfflineVenue.Read<RateLimiter>(wrapper, "_limiter");
+        var debits = OfflineVenue.Read<Queue<DateTime>>(limiter, "_timestamps");
+        await f.Exec.Instruments.LoadAllAsync(default);
+        int catalog = debits.Count;
+
+        string fills = "[" + string.Join(',', Enumerable.Range(1, 40)
+            .Select(i => Fill(120000 + i, oid: 10000 + i, time: 1700000000000L - i * 1000))) + "]";
+        f.Read = request => request.GetProperty("type").GetString() switch
+        {
+            "frontendOpenOrders" => "[]",
+            "userFills" => fills,
+            "clearinghouseState" => HyperliquidPayloads.ClearinghouseState,
+            "orderStatus" => """{"status":"unknownOid"}""",
+            _ => throw new InvalidDataException(request.GetRawText()),
+        };
+        var recovery = await f.Exec.GenerateMassStatusAsync(null, default);
+        Assert.Equal(40, recovery!.FillReports.Count);
+        int recovered = debits.Count;
+        await f.Exec.GenerateOrderStatusReportAsync(_btc, null, new VenueOrderId("101"), default);
+        int checkedOrder = debits.Count;
+
+        var levels = Enumerable.Range(1, 40).Select(i => new HyperliquidOrderWire
+        {
+            Asset = 0, IsBuy = true, Price = (82000 - i).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Size = "0.001", ReduceOnly = false, TimeInForce = HyperliquidActions.Gtc,
+        });
+        f.Write = _ => JsonSerializer.Serialize(new
+        {
+            status = "ok", response = new { type = "order", data = new
+            {
+                statuses = Enumerable.Range(1, 40).Select(i => new { resting = new { oid = 20000 + i } }),
+            } },
+        });
+        await http.ExchangeAsync(HyperliquidActions.Order(levels), http.NextNonce(), default);
+
+        // Recovery costs 20 for orders, 20 + 2 for fills, 2 for the clearinghouse.
+        Assert.Equal((20, 44, 2, 2), (catalog, recovered - catalog, checkedOrder - recovered, debits.Count - checkedOrder));
+    }
+
+    [Fact]
     public async Task Adopted_fills_and_older_open_orders_are_visible_in_reconciliation()
     {
         using Fixture f = new();
