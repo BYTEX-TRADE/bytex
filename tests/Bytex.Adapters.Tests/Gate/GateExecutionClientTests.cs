@@ -195,6 +195,87 @@ public sealed partial class GateExecutionClientTests
         }
     }
 
+    // ----- the margin in use after connect -----
+
+    [Theory]
+    [InlineData(GateProductType.Futures, "orders")]
+    [InlineData(GateProductType.Futures, "balances")]
+    [InlineData(GateProductType.Futures, "positions")]
+    [InlineData(GateProductType.Delivery, "orders")]
+    public async Task The_margin_in_use_is_read_again_after_an_account_push(GateProductType product, string channel)
+    {
+        await using Rig rig = new(product);
+        rig.Routes.On("GET", rig.Prefix + "/accounts", Account("100"));
+        await rig.ConnectAsync();
+        WsSession session = await rig.Server.NextSessionAsync();
+        await rig.Sink.NextAccountStateAsync(); // REST snapshot, 900 held
+        rig.Routes.On("GET", rig.Prefix + "/accounts", Account("1000"));
+
+        await session.SendTextAsync($$"""{"channel":"futures.{{channel}}","event":"update","result":[]}""");
+
+        await LockedBecomesAsync(rig, 0m);
+    }
+
+    [Fact]
+    public async Task A_position_opened_after_connect_takes_margin_out_of_the_free_balance()
+    {
+        await using Rig rig = new(GateProductType.Futures);
+        rig.Routes.On("GET", rig.Prefix + "/accounts", Account("1000"));
+        await rig.ConnectAsync();
+        WsSession session = await rig.Server.NextSessionAsync();
+        await rig.Sink.NextAccountStateAsync();
+        rig.Routes.On("GET", rig.Prefix + "/accounts", Account("100"));
+
+        await session.SendTextAsync("""{"channel":"futures.balances","event":"update","result":[{"balance":1000,"change":-0.1,"type":"fee","time_ms":1700000000000}]}""");
+
+        await LockedBecomesAsync(rig, 900m);
+    }
+
+    [Fact]
+    public async Task The_margin_in_use_is_read_again_after_the_private_stream_reconnects()
+    {
+        await using Rig rig = new(GateProductType.Futures);
+        rig.Routes.On("GET", rig.Prefix + "/accounts", Account("100"));
+        await rig.ConnectAsync();
+        WsSession session = await rig.Server.NextSessionAsync();
+        await rig.Sink.NextAccountStateAsync();
+        rig.Routes.On("GET", rig.Prefix + "/accounts", Account("1000"));
+
+        session.Drop();
+
+        await LockedBecomesAsync(rig, 0m);
+    }
+
+    [Fact]
+    public async Task A_refused_account_read_is_asked_again_without_another_push()
+    {
+        await using Rig rig = new(GateProductType.Futures);
+        rig.Routes.On("GET", rig.Prefix + "/accounts", Account("100"));
+        await rig.ConnectAsync();
+        WsSession session = await rig.Server.NextSessionAsync();
+        await rig.Sink.NextAccountStateAsync();
+        int reads = 0;
+        rig.Routes.On("GET", rig.Prefix + "/accounts", _ => Interlocked.Increment(ref reads) == 1
+            ? StubResponse.Error(400, """{"label":"REQUEST_EXPIRED","message":"request expired"}""")
+            : StubResponse.Json(Account("1000")));
+
+        await session.SendTextAsync("""{"channel":"futures.positions","event":"update","result":[]}""");
+
+        await LockedBecomesAsync(rig, 0m);
+    }
+
+    private static string Account(string available) =>
+        $$"""{"user":1666,"currency":"USDT","total":"1000","available":"{{available}}"}""";
+
+    private static async Task LockedBecomesAsync(Rig rig, decimal locked)
+    {
+        AccountState state = await rig.Sink.NextAccountStateAsync();
+        while (Assert.Single(state.Balances).Locked.Amount != locked)
+        {
+            state = await rig.Sink.NextAccountStateAsync();
+        }
+    }
+
     // ----- the client order id in the text field -----
 
     [Fact]

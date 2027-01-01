@@ -53,6 +53,10 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         lock (_gate) { return new Dictionary<MarketKey, decimal>(_appliedLeverages); }
     }
     private WebSocketClient? _ws;
+    private CancellationTokenSource? _refreshLifetime;
+    private Task? _balanceRefresh;
+    private bool _balanceStale;
+    private static readonly TimeSpan BalanceRefreshInterval = TimeSpan.FromSeconds(2);
 
     public GateFuturesExecutionClient(ClientId clientId, GateExecutionClientConfig config, TradingRuntimeServices services)
         : this(clientId, config, services, GateProductType.Futures)
@@ -135,13 +139,18 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         // the client has just read; without it the socket is not opened rather than opened and silent.
         if (user is { Length: > 0 })
         {
+            lock (_gate) { _refreshLifetime ??= new CancellationTokenSource(); }
             _ws = GateUserStream.Open(
                 GateVenue.WsBase(_config),
                 GateStream.FuturesPrefix,
                 GateVenue.Credentials(_config),
                 Log,
                 HandleMessageAsync,
-                NotifyConnected,
+                () =>
+                {
+                    NotifyConnected();
+                    RefreshBalance();
+                },
                 NotifyDisconnected,
                 _http.NowSeconds,
                 [GateUserStream.Orders, GateUserStream.UserTrades, GateUserStream.FuturesBalances, GateUserStream.Positions],
@@ -162,6 +171,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
     public override async Task DisconnectAsync(CancellationToken ct)
     {
+        await StopBalanceRefreshAsync().ConfigureAwait(false);
         if (_ws is not null)
         {
             await _ws.DisposeAsync().ConfigureAwait(false);
@@ -173,6 +183,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
     protected override void OnDispose()
     {
+        StopBalanceRefreshAsync().GetAwaiter().GetResult();
         _ws?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _http.Dispose();
     }
@@ -292,15 +303,18 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             {
                 case GateStream.FuturesPrefix + GateUserStream.Orders:
                     Each(result, HandleOrderChange);
+                    RefreshBalance();
                     break;
                 case GateStream.FuturesPrefix + GateUserStream.UserTrades:
                     Each(result, HandleUserTrade);
                     break;
                 case GateStream.FuturesPrefix + GateUserStream.FuturesBalances:
                     Each(result, HandleBalance);
+                    RefreshBalance();
                     break;
                 case GateStream.FuturesPrefix + GateUserStream.Positions:
                     Each(result, HandlePosition);
+                    RefreshBalance();
                     break;
             }
         }
@@ -478,6 +492,79 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             Product,
             instrument.Id,
             GateFuturesVenue.MarketQuantity(instrument, Math.Abs(p.Dec("size"))));
+    }
+
+    // No push on this market states the available balance: the balances channel carries the total alone, and a
+    // resting order moves only the margin in use. Only the account read says how much is held, so it is asked for
+    // again: at once, then at most once an interval while pushes keep arriving or the read keeps failing, and after
+    // the stream comes back, whatever it missed while it was gone.
+    private void RefreshBalance()
+    {
+        lock (_gate)
+        {
+            if (_refreshLifetime is not { } lifetime) { return; }
+            _balanceStale = true;
+            if (_balanceRefresh is { IsCompleted: false }) { return; }
+            _balanceRefresh = RefreshBalanceAsync(lifetime.Token);
+        }
+    }
+
+    private async Task RefreshBalanceAsync(CancellationToken ct)
+    {
+        await Task.Yield();
+        try
+        {
+            while (true)
+            {
+                lock (_gate)
+                {
+                    if (!_balanceStale)
+                    {
+                        _balanceRefresh = null;
+                        return;
+                    }
+
+                    _balanceStale = false;
+                }
+
+                bool read;
+                try
+                {
+                    read = await PublishAccountStateAsync(ct).ConfigureAwait(false) is not null;
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    read = false; // The read timed out.
+                }
+
+                if (!read)
+                {
+                    lock (_gate) { _balanceStale = true; }
+                }
+
+                await Task.Delay(BalanceRefreshInterval, ct).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Disconnecting.
+        }
+    }
+
+    private async Task StopBalanceRefreshAsync()
+    {
+        Task? refresh;
+        CancellationTokenSource? lifetime;
+        lock (_gate)
+        {
+            lifetime = _refreshLifetime;
+            _refreshLifetime = null;
+            refresh = _balanceRefresh;
+        }
+
+        lifetime?.Cancel();
+        if (refresh is not null) { await refresh.ConfigureAwait(false); }
+        lifetime?.Dispose();
     }
 
     /// <summary>
