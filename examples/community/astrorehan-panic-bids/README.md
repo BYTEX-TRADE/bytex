@@ -148,7 +148,7 @@ The remaining trades made +54.4% on Coinbase, +70.1% on OKX and +51.5% on Bitfin
 
 ## How the rules were chosen
 
-**Four of about eighty.** This entry is one of four I kept from about eighty ideas, some tried before it and some after. Most were already rejected on older data.
+**Four of about ninety.** This entry is one of four I kept from about ninety ideas, some tried before it and some after. Most were already rejected on older data.
 Eleven, this one included, were run once on January 2025 to November 2026, and I dropped seven of those. So allow for luck: with no skill at all, the best of eleven
 would show a Sharpe ratio of about 1.1 over these 23 months. This one shows 1.12, so that period alone proves nothing, and the
 [test on 2018 to 2020](evidence.md#before-june-2020) went against it. The [other exchanges](evidence.md#other-exchanges) support it, but over the same years.
