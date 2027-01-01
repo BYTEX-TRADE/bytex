@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- `cond.cross` with `direction: either` counts each crossing when the value crosses up and back down on consecutive bars. An action or `flow.counter` wired straight to it used to see one rising edge for the whole run of crossings.
+
 ## [1.0.3]
 
 ### Node control on macOS

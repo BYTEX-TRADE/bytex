@@ -229,7 +229,7 @@ internal static class ConditionNodes
         Factory = ctx => new LogicNode(ctx, combine, identity),
     };
 
-    private sealed class CrossNode : NodeBase, IStatefulNode
+    private sealed class CrossNode : NodeBase, IStatefulNode, IEventOutputs
     {
         private int _previousSign;
         private bool _hasPrevious;
@@ -248,6 +248,9 @@ internal static class ConditionNodes
             : base(ctx)
         {
         }
+
+        // Either way, a crossing down can follow a crossing up on the very next bar.
+        public IEnumerable<string> EventOutputs => P.Str("direction", "above") == "either" ? ["out"] : [];
 
         public override void Evaluate(EvalContext ctx)
         {
