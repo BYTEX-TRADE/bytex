@@ -191,6 +191,28 @@ public class ValidatorTests
         }
     }
 
+    // A tick, volume or value bar closes on activity, so there is no telling how many are left before the session ends.
+    // The node can only answer false, and whatever waited for the last bars of the session to get out never does.
+    [Theory]
+    [InlineData("tick")]
+    [InlineData("volume")]
+    [InlineData("value")]
+    public void The_last_bars_of_a_session_need_bars_that_close_on_the_clock(string aggregation)
+    {
+        StrategyDocument With_(string phase, CandleSeriesRef series) => With(Sound(),
+            new NodeDef { Id = "session", Type = "cond.time.session", Params = Json($$"""{ "phase": "{{phase}}", "bars": 3 }""") })
+            with { CandleSeriesDefinitions = [series] };
+        CandleSeriesRef clock = Sound().CandleSeriesDefinitions[0];
+        CandleSeriesRef activity = clock with { Step = 100, Aggregation = aggregation, Source = "computed" };
+
+        Assert.Equal("session", Block(With_("close", activity), Codes.ParamInvalid).NodeId);
+        Assert.True(Check(With_("close", clock)).IsValid);
+        foreach (string phase in new[] { "inside", "outside", "open" })
+        {
+            Assert.True(Check(With_(phase, activity)).IsValid);
+        }
+    }
+
     [Fact]
     public void A_provider_requirement_includes_the_minimum_version()
     {

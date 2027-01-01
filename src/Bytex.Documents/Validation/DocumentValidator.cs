@@ -988,6 +988,17 @@ public sealed class DocumentValidator
                 }
             }
 
+            if (n.Type == "cond.time.session" && doc.CandleSeriesDefinitions is [var primary, ..]
+                && Enum.TryParse(primary.Aggregation, true, out SamplingMethod sampling) && !sampling.IsTimeBased()
+                && new NodeParams(n.Params, numbers, texts).Str("phase", "inside") == "close")
+            {
+                // How many of these bars are left before the session ends is not knowable, so the node can only answer
+                // false, and an exit waiting for the last bars of the session would never be taken.
+                f.Add(new Finding(FindingLevel.Block, Codes.ParamInvalid,
+                    $"Node '{n.Id}' asks for the last bars of a session, which cannot be counted on {primary.Aggregation} bars: they close on activity, not on the clock, so the condition would never be true.", n.Id,
+                    Fix: "Evaluate on time bars, or use cond.time.window with fixed times."));
+            }
+
             if (n.Type == "ind.psar")
             {
                 NodeParams sar = new(n.Params, numbers, texts);

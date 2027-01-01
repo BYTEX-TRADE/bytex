@@ -169,7 +169,7 @@ internal static class ConditionNodes
                     P.Choice("inside", "Inside the session", "True on every bar between the start and the end; the bars count is not used."),
                     P.Choice("outside", "Outside the session", "True on every bar that is not between the start and the end; the bars count is not used."),
                     P.Choice("open", "The first bars", "True for the first bars of the session, counting from the start.", "bars", "bars", min: "1"),
-                    P.Choice("close", "The last bars", "True for the last bars of the session, counting back from the end.", "bars", "bars", min: "1")),
+                    P.Choice("close", "The last bars", "True for the last bars of the session, counting back from the end. Needs time bars.", "bars", "bars", min: "1")),
                 P.Int("bars", 4, 1, 1000, "Bars", null, "For open and close phases."),
             ],
             Factory = ctx => new SessionPhaseNode(ctx),
