@@ -1,6 +1,9 @@
+using System.Globalization;
 using Bytex.Adapters.Databento;
 using Bytex.Adapters.Tests.Support;
+using Bytex.Core.Common;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -89,6 +92,105 @@ public sealed partial class DatabentoDataClientTests
         {
             client.Dispose();
         }
+    }
+
+    // The vendor's `start` and `end` "filter on ts_recv if it exists in the schema", start inclusive and end
+    // exclusive, and trades and mbp-1 rows carry one. A requester's window is in event time, which is earlier.
+    private static StubResponse ByReceiveTime(RecordedRequest request, string header, params (long Received, string Row)[] rows)
+    {
+        long Bound(string name) => long.Parse(
+            request.Body.Split('&').Single(p => p.StartsWith(name + "=", StringComparison.Ordinal))[(name.Length + 1)..],
+            CultureInfo.InvariantCulture);
+        long start = Bound("start");
+        long end = Bound("end");
+        return StubResponse.Json(header + string.Concat(rows.Where(r => r.Received >= start && r.Received < end).Select(r => r.Row)));
+    }
+
+    private const long WindowStart = 1_704_067_200_000_000_000;
+    private const long WindowEnd = WindowStart + UnixNanos.NanosPerSecond;
+
+    private static async Task<DataResponse> RequestWindowAsync(LoopbackServer server, bool quotes)
+    {
+        var (owner, client) = Client(server);
+        using var runtime = owner;
+        try
+        {
+            runtime.TradingRuntime.MarketDataService.RegisterClient(client);
+            RuntimeModuleId requester = new("data-requester");
+            TaskCompletionSource<DataResponse> reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            runtime.TradingRuntime.MessageBus.Subscribe(Topics.DataResponses(requester), value => reply.TrySetResult((DataResponse)value));
+            UnixNanos start = new(WindowStart);
+            UnixNanos end = new(WindowEnd);
+            RequestCommand request = quotes
+                ? new RequestQuoteTicks(_instrument, start, end, null, client.ClientId, Guid.NewGuid(), runtime.Clock.Timestamp) { Requester = requester }
+                : new RequestTradeTicks(_instrument, start, end, null, client.ClientId, Guid.NewGuid(), runtime.Clock.Timestamp) { Requester = requester };
+            runtime.TradingRuntime.MessageBus.Send(Endpoints.MarketDataServiceRequest, request);
+            return await reply.Task.WaitAsync(Wait.Timeout);
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
+    private static (long Received, string Row) TickRow(bool quotes, long happened, long received) =>
+        (received, quotes
+            ? FormattableString.Invariant($"{received},{happened},4750000000000,4750250000000,5,7\n")
+            : FormattableString.Invariant($"{received},{happened},4750250000000,3,B,1\n"));
+
+    private static StubResponse Ticks(RecordedRequest request, bool quotes, params (long Received, string Row)[] rows) =>
+        ByReceiveTime(request, quotes
+            ? "ts_recv,ts_event,bid_px_00,ask_px_00,bid_sz_00,ask_sz_00\n"
+            : "ts_recv,ts_event,price,size,side,sequence\n", rows);
+
+    [Theory]
+    // Happened just before the end and reached the vendor after it.
+    [InlineData(false, WindowEnd - 200_000, WindowEnd + 150_000)]
+    [InlineData(true, WindowEnd - 200_000, WindowEnd + 150_000)]
+    // Happened at the inclusive end: a bound one nanosecond later does not reach the time it arrived.
+    [InlineData(false, WindowEnd, WindowEnd + 150_000)]
+    // The two clocks differ, and here the vendor's runs behind the venue's.
+    [InlineData(false, WindowStart + 100_000, WindowStart - 50_000)]
+    [InlineData(true, WindowStart + 100_000, WindowStart - 50_000)]
+    public async Task A_tick_inside_the_window_by_event_time_is_returned_wherever_it_was_captured(bool quotes, long happened, long received)
+    {
+        await using LoopbackServer server = new(new Routes().On("POST", "/v0/timeseries.get_range", r => Ticks(r, quotes,
+            TickRow(quotes, WindowStart - 300_000, WindowStart - 100_000),
+            TickRow(quotes, happened, received),
+            TickRow(quotes, WindowEnd + 100_000, WindowEnd + 300_000))).Handle);
+
+        DataResponse response = await RequestWindowAsync(server, quotes);
+
+        Assert.Null(response.Error);
+        Assert.Equal(new UnixNanos(happened), Assert.Single(response.Data).EventTime);
+    }
+
+    [Theory]
+    [InlineData(422)]
+    [InlineData(206)]
+    public async Task A_vendor_that_refuses_the_wider_window_is_asked_for_the_exact_one(int status)
+    {
+        await using LoopbackServer server = new(new Routes().On("POST", "/v0/timeseries.get_range", r =>
+            r.Body.Contains(FormattableString.Invariant($"start={WindowStart}&"), StringComparison.Ordinal)
+                ? Ticks(r, false, TickRow(false, WindowStart + 100_000, WindowStart + 200_000))
+                : new StubResponse(status, "{\"detail\":\"outside the available range\"}")).Handle);
+
+        DataResponse response = await RequestWindowAsync(server, quotes: false);
+
+        Assert.Null(response.Error);
+        Assert.Single(response.Data);
+        Assert.Equal(2, server.Requests.Count);
+    }
+
+    [Fact]
+    public async Task A_window_the_vendor_cannot_serve_is_still_an_error()
+    {
+        await using LoopbackServer server = new(new Routes()
+            .On("POST", "/v0/timeseries.get_range", _ => new StubResponse(206, "ts_recv,ts_event\n")).Handle);
+
+        DataResponse response = await RequestWindowAsync(server, quotes: false);
+
+        Assert.Contains("206", response.Error, StringComparison.Ordinal);
     }
 
     [Fact]
