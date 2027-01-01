@@ -356,6 +356,102 @@ public sealed partial class BybitRecordedTests
         Assert.Equal(3m, (await f.Sink.NextAccountStateAsync()).DefaultLeverage);
     }
 
+    [Theory]
+    [InlineData(false, 600, false)]
+    [InlineData(false, 599, true)]
+    [InlineData(true, 1000, false)]
+    [InlineData(true, 999, true)]
+    public async Task A_spot_reduction_cannot_sell_the_base_fee_or_the_inventory_reserved_for_another_exit(
+        bool amend, int thousandths, bool allowed)
+    {
+        using Fixture f = new(BybitProductType.Spot);
+        var entry = f.Add();
+        var fill = new OrderFilled(entry.ModuleHostId, _strategy, f.Key, entry.ClientOrderId, entry.VenueOrderId, f.Exec.AccountId,
+            new TradeId("8732569"), new PositionId("btc-leg"), entry.Side, entry.Type, entry.Quantity, entry.Price!.Value,
+            Currencies.USDT, new Money(0.001m, Currencies.BTC), LiquiditySide.Taker, Guid.NewGuid(), _now, _now);
+        entry.Apply(fill);
+        var position = new Position(f.Instrument, fill);
+        f.Runtime.TradingRuntime.Cache.AddPosition(position);
+        Assert.Equal(0.999m, position.Quantity.Value);
+
+        // The account also holds unrelated BTC, so the venue cannot enforce the strategy's smaller limit.
+        var exit = f.Orders.Limit(f.Key, OrderSide.Sell, f.Instrument.MakeQuantity(0.4m),
+            f.Instrument.MakePrice(51500m), reduceOnly: true);
+        TrackedOrders.Accept(exit, f.Exec.AccountId, "902");
+        f.Runtime.TradingRuntime.Cache.AddOrder(exit);
+        await f.Account("""
+            {"topic":"wallet","creationTime":1700000000000,"data":[{"accountType":"UNIFIED",
+             "coin":[{"coin":"BTC","equity":"1.25","walletBalance":"1.25","locked":"0.4","totalOrderIM":"0","totalPositionIM":"0"}]}]}
+            """);
+        var size = f.Instrument.MakeQuantity(thousandths / 1000m);
+        if (amend)
+        {
+            await f.Exec.ModifyOrderAsync(new ModifyOrder(exit.ModuleHostId, _strategy, f.Key, exit.ClientOrderId,
+                exit.VenueOrderId, size, null, null, null, Guid.NewGuid(), _now), default);
+        }
+        else
+        {
+            var sell = f.Orders.Market(f.Key, OrderSide.Sell, size, reduceOnly: true);
+            await f.Exec.SubmitOrderAsync(new SubmitOrder(sell.ModuleHostId, _strategy, sell, null, null, null, Guid.NewGuid(), _now), default);
+        }
+
+        if (allowed)
+        {
+            Assert.Equal(amend ? "/v5/order/amend" : "/v5/order/create", Assert.Single(f.Calls).Uri.AbsolutePath);
+            return;
+        }
+
+        Assert.Empty(f.Calls);
+        Assert.IsType(amend ? typeof(OrderModifyRejected) : typeof(OrderRejected), Assert.Single(f.Sink.AllOrderEvents));
+    }
+
+    [Theory]
+    [InlineData(false, 600, true)]
+    [InlineData(false, 601, false)]
+    [InlineData(true, 300, true)]
+    [InlineData(true, 301, false)]
+    public async Task An_unfilled_spot_exit_can_amend_only_against_unreserved_inventory_on_its_own_leg(
+        bool sameLeg, int thousandths, bool allowed)
+    {
+        using Fixture f = new(BybitProductType.Spot);
+        var cache = f.Runtime.TradingRuntime.Cache;
+        PositionId Buy(string id, decimal quantity)
+        {
+            var entry = f.Orders.Market(f.Key, OrderSide.Buy, f.Instrument.MakeQuantity(quantity));
+            var positionId = new PositionId(id);
+            var fill = new OrderFilled(entry.ModuleHostId, _strategy, f.Key, entry.ClientOrderId, new VenueOrderId(id),
+                f.Exec.AccountId, new TradeId(id), positionId, entry.Side, entry.Type, entry.Quantity, f.Instrument.MakePrice(50000m),
+                Currencies.USDT, Money.Zero(Currencies.USDT), LiquiditySide.Taker, Guid.NewGuid(), _now, _now);
+            cache.AddPosition(new Position(f.Instrument, fill));
+            return positionId;
+        }
+
+        Order Exit(PositionId leg, string id, decimal quantity)
+        {
+            var sell = f.Orders.Limit(f.Key, OrderSide.Sell, f.Instrument.MakeQuantity(quantity),
+                f.Instrument.MakePrice(51500m), reduceOnly: true);
+            TrackedOrders.Accept(sell, f.Exec.AccountId, id);
+            cache.AddOrder(sell, leg);
+            Assert.Null(sell.PositionId);
+            Assert.Equal(leg, cache.PositionIdFor(sell.ClientOrderId));
+            return sell;
+        }
+
+        var first = Buy("leg-A", 0.6m);
+        var second = Buy("leg-B", 1m);
+        var exit = Exit(first, "902", 0.2m);
+        Exit(sameLeg ? first : second, "903", 0.3m);
+        await f.Exec.ModifyOrderAsync(new ModifyOrder(exit.ModuleHostId, _strategy, f.Key, exit.ClientOrderId,
+            exit.VenueOrderId, f.Instrument.MakeQuantity(thousandths / 1000m), null, null, null, Guid.NewGuid(), _now), default);
+
+        if (allowed) { Assert.Equal("/v5/order/amend", Assert.Single(f.Calls).Uri.AbsolutePath); }
+        else
+        {
+            Assert.Empty(f.Calls);
+            Assert.IsType<OrderModifyRejected>(Assert.Single(f.Sink.AllOrderEvents));
+        }
+    }
+
     [Fact]
     public async Task A_spot_cancel_all_includes_the_separate_stop_group()
     {
