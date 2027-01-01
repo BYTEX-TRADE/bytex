@@ -115,6 +115,12 @@ public abstract class Order
 
         Quantity = next;
         LeavesQuantity = new Quantity(Math.Max(0m, next.Value - FilledQuantity.Value), Quantity.Precision);
+        // An iceberg cannot show more than the order is.
+        if (DisplayQuantity is { } shown && shown.Value > next.Value)
+        {
+            DisplayQuantity = next;
+        }
+
         return true;
     }
 

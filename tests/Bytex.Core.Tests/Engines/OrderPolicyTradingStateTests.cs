@@ -4,6 +4,7 @@ using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 using Bytex.Core.Tests.Support;
 
 namespace Bytex.Core.Tests.Engines;
@@ -154,6 +155,45 @@ public class OrderPolicyTradingStateTests
         {
             Assert.Equal(2.000m, command.Order.Quantity.Value);
         }
+    }
+
+    // Why: a close is cut to what is held. The slice an iceberg shows cannot be larger than what is left of the order,
+    // so it is cut with it; denying the close for a display size the engine itself made too large leaves the position open.
+    [Theory]
+    [InlineData("0.500", true)]
+    [InlineData("1.000", true)]
+    [InlineData("2.000", false)] // shows more than the order as written: still refused
+    public void Reducing_trims_the_shown_size_of_an_iceberg_close_with_the_order(string shown, bool allowed)
+    {
+        RiskHarness h = Harness();
+        h.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Buy, "0.400", "50000.00");
+        h.Engine.SetTradingState(TradingState.Reducing);
+        LimitOrder iceberg = LimitOrder.Create(new OrderParams
+        {
+            ModuleHostId = TestIds.ModuleHost,
+            StrategyId = TestIds.Strategy,
+            MarketKey = TestIds.BtcUsdt,
+            ClientOrderId = new ClientOrderId("O-1"),
+            Side = OrderSide.Sell,
+            Quantity = Quantity.Parse("1.000"),
+            TimeInForce = TimeInForce.Gtc,
+            ReduceOnly = true,
+            InitId = Guid.NewGuid(),
+            CreatedTime = TestOrders.T0,
+        }, Price.Parse("50000.00"), displayQuantity: Quantity.Parse(shown));
+
+        SubmitOrder command = h.Submit(iceberg);
+
+        if (!allowed)
+        {
+            Assert.Empty(h.Forwarded);
+            Assert.Equal("INVALID_DISPLAY_QUANTITY", Assert.Single(h.Denied).Reason);
+            return;
+        }
+
+        AssertReducingOutcome(h, command, allowed);
+        Assert.Equal(0.400m, iceberg.Quantity.Value);
+        Assert.Equal(0.400m, iceberg.DisplayQuantity?.Value);
     }
 
     [Fact]
