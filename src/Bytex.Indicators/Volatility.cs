@@ -583,6 +583,6 @@ public sealed class YangZhangVolatility : Indicator
         }
 
         double sd = Math.Sqrt(variance);
-        return double.IsFinite(sd) && sd <= (double)decimal.MaxValue ? (decimal)sd : 0m;
+        return double.IsFinite(sd) && sd < (double)decimal.MaxValue ? (decimal)sd : 0m;
     }
 }
