@@ -205,9 +205,15 @@ internal static class RiskNodes
                 _pendingClosed = true;
                 CancelExits();
             }
-            else if (!_closingAfterRefusal && e is PositionChanged change && change.PositionId == _managed &&
+            else if (e is PositionChanged change && change.PositionId == _managed &&
                 Services.Cache.Position(change.PositionId) is { IsOpen: true } position)
             {
+                if (_closingAfterRefusal)
+                {
+                    CloseUncovered(position);
+                    return;
+                }
+
                 // A scale-in and an exit can trade before another frame arrives. Amend on the fill,
                 // and cover a residual immediately if the old exit won the race with its amendment.
                 AdjustProtection(RequireInstrument(), position);
@@ -215,6 +221,27 @@ internal static class RiskNodes
                 {
                     CoverResidual(position);
                 }
+            }
+        }
+
+        /// <summary>
+        /// The close sent after a refused stop is sized to what had filled by then, and an entry that is still working
+        /// can go on filling before its cancel lands. No stop is coming for that quantity, so whatever no working market
+        /// exit is already taking off is closed as well.
+        /// </summary>
+        private void CloseUncovered(Position position)
+        {
+            OrderSide side = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
+            decimal closing = Services.Cache.Orders(marketKey: position.MarketKey, strategyId: Services.StrategyId)
+                .Where(o => !o.IsClosed && o.IsReduceOnly && o.Type == OrderType.Market && o.Side == side
+                    && Services.Cache.PositionIdFor(o.ClientOrderId) == position.Id)
+                .Sum(o => o.LeavesQuantity.Value);
+            decimal uncovered = position.Quantity.Value - closing;
+            if (uncovered > 0m)
+            {
+                MarketOrder close = Services.OrderFactory.Market(position.MarketKey, side,
+                    new Quantity(uncovered, position.Quantity.Precision), reduceOnly: true, tags: ["exit:stop", "node:" + NodeId]);
+                Services.SubmitOrder(close, position.Id);
             }
         }
 
@@ -267,6 +294,8 @@ internal static class RiskNodes
                 bool requestClose = !_closingAfterRefusal && !_timeStopSent;
                 _closingAfterRefusal = true;
                 Services.Emit(NodeId, "exit", "Protective stop refused; closing the unprotected position.");
+                // Whatever the entry still bought would arrive with no stop. Ask it to stop, without holding up the close.
+                OpeningOrderStillWorking(exposed);
                 if (requestClose)
                 {
                     Services.ClosePosition(exposed);
