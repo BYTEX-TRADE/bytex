@@ -33,11 +33,15 @@ public abstract class RuntimeModule : Component
     private readonly Dictionary<MarketKey, List<IIndicator>> _quoteIndicators = new();
     private readonly Dictionary<MarketKey, List<IIndicator>> _tradeIndicators = new();
     private readonly Dictionary<CandleSeries, List<IIndicator>> _barIndicators = new();
-    private readonly Dictionary<CandleSeries, IndicatorWindow> _indicatorWindows = new();
+    private readonly Dictionary<CandleSeries, List<IndicatorWindow>> _indicatorWindows = new();
 
-    private sealed class IndicatorWindow(UnixNanos time)
+    // What one run of a series' indicators has taken. Indicators registered after the series began flowing get a
+    // window of their own: they have taken nothing, whatever the earlier ones have seen.
+    private sealed class IndicatorWindow(UnixNanos time, int start, int end)
     {
-        public UnixNanos Time { get; } = time;
+        public int Start { get; } = start;
+        public int End { get; } = end;
+        public UnixNanos Time { get; set; } = time;
         public Dictionary<Bar, int> Live { get; } = new();
         public Dictionary<Bar, int> History { get; } = new();
     }
@@ -415,29 +419,48 @@ public abstract class RuntimeModule : Component
     private void UpdateBarIndicators(Bar bar, int? historyOccurrence)
     {
         if (bar.IsRevision || !_barIndicators.TryGetValue(bar.CandleSeries, out var indicators)) { return; }
-        if (!_indicatorWindows.TryGetValue(bar.CandleSeries, out var window) || bar.EventTime > window.Time)
+        if (!_indicatorWindows.TryGetValue(bar.CandleSeries, out var windows))
         {
-            window = _indicatorWindows[bar.CandleSeries] = new IndicatorWindow(bar.EventTime);
+            windows = _indicatorWindows[bar.CandleSeries] = new List<IndicatorWindow>();
+        }
+
+        int covered = windows.Count == 0 ? 0 : windows[^1].End;
+        if (indicators.Count > covered)
+        {
+            windows.Add(new IndicatorWindow(bar.EventTime, covered, indicators.Count));
+        }
+
+        foreach (IndicatorWindow window in windows)
+        {
+            if (!TakesBar(window, bar, historyOccurrence)) { continue; }
+            for (int i = window.Start; i < window.End; i++) { indicators[i].Update(bar); }
+        }
+    }
+
+    private static bool TakesBar(IndicatorWindow window, Bar bar, int? historyOccurrence)
+    {
+        if (bar.EventTime > window.Time)
+        {
+            window.Time = bar.EventTime;
+            window.Live.Clear();
+            window.History.Clear();
         }
         else if (bar.EventTime < window.Time)
         {
-            return;
+            return false;
         }
 
         // Identical non-time bars can be legitimate siblings of the same volume split.
         int live = window.Live.GetValueOrDefault(bar), history = window.History.GetValueOrDefault(bar);
         if (historyOccurrence is { } count)
         {
-            if (count <= history) { return; }
+            if (count <= history) { return false; }
             window.History[bar] = count;
-            if (count <= live) { return; }
+            return count > live;
         }
-        else
-        {
-            window.Live[bar] = live + 1;
-            if (live + 1 <= history) { return; }
-        }
-        foreach (IIndicator indicator in indicators) { indicator.Update(bar); }
+
+        window.Live[bar] = live + 1;
+        return live + 1 > history;
     }
 
     private void DeliverHistory(DataResponse response)
