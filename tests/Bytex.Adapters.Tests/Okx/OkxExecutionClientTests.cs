@@ -4,11 +4,13 @@ using Bytex.Adapters.Tests.Fixtures;
 using Bytex.Adapters.Tests.Support;
 using Bytex.Core.Adapters;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 using Bytex.Core.Model.Reports;
 using Bytex.Core.Trading;
 
@@ -644,6 +646,25 @@ public sealed partial class OkxExecutionClientTests
         Assert.Equal(100000m, usdt.Total.Amount);
         Assert.Equal(10000m, usdt.Locked.Amount);
         Assert.Single(rig.Server.RequestsTo(BalancePath));
+    }
+
+    [Fact]
+    public async Task The_connect_snapshot_zeroes_a_currency_the_restored_account_held_and_the_venue_now_leaves_out()
+    {
+        // A node restores its account before it connects, and the account only overwrites the currencies a state
+        // lists. The venue leaves a currency out altogether once cashBal and eq are both zero, so one sold while
+        // the node was down is never mentioned again.
+        await using Rig rig = new();
+        Currency ltc = Currency.FromCode("LTC");
+        CashAccount account = new(new AccountState(rig.Client.AccountId, AccountType.Cash, null, true,
+            [AccountBalance.Of(new Money(3m, ltc), new Money(0m, ltc))], [], new Dictionary<string, string>(), Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now), false);
+        rig.TradingRuntime.TradingRuntime.Cache.AddAccount(account);
+
+        await rig.ConnectAsync();
+        account.Apply(await rig.Sink.NextAccountStateAsync());
+
+        Assert.Equal(0m, account.BalanceTotal(ltc)!.Value.Amount);
+        Assert.Equal(100000m, account.BalanceTotal(Currency.FromCode("USDT"))!.Value.Amount);
     }
 
     [Fact]
