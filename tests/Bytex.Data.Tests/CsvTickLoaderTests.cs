@@ -111,6 +111,27 @@ public sealed class CsvTickLoaderTests : IDisposable
     }
 
     [Theory]
+    [InlineData("0")]
+    [InlineData("0.000001")]
+    public void Trade_import_refuses_prints_with_no_size_left_at_market_precision(string size)
+    {
+        var instrument = TestInstruments.BtcUsdt();
+        string FileWith(string name, string quantity) => _temp.WriteLines(name,
+            "timestamp,price,size,side,trade_id",
+            "2024-01-01T00:00:00Z,42000,0.15,buy,T1",
+            $"2024-01-01T00:00:01Z,41900,{quantity},sell,T2");
+
+        string path = FileWith("trades.csv", size);
+        var error = Assert.Throws<FormatException>(() => CsvLoader.LoadTradeTicks(path, instrument));
+        Assert.Contains("size", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(instrument.Id.Value, error.Message, StringComparison.Ordinal);
+
+        var corrected = CsvLoader.LoadTradeTicks(FileWith("corrected.csv", "0.00001"), instrument);
+        Assert.Equal(["T1", "T2"], corrected.Select(t => t.TradeId.Value));
+        Assert.Equal(.15001m, corrected.Sum(t => t.Size.Value));
+    }
+
+    [Theory]
     [InlineData("buy", AggressorSide.Buyer)]
     [InlineData("BUY", AggressorSide.Buyer)]
     [InlineData("Buyer", AggressorSide.Buyer)]
