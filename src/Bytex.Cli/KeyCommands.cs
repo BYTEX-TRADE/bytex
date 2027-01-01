@@ -537,6 +537,30 @@ internal static class KeyCommands
     private static bool SecondaryFailure(Exception error) =>
         error is VenueHttpException or HttpRequestException or JsonException or TimeoutException or InvalidOperationException;
 
+    /// <summary>
+    /// Whether a probe ended without the venue saying anything about the key: a rate limit, a server error, or no
+    /// usable answer at all. The fact it was asked for is then unknown, which is not the same as "no".
+    /// </summary>
+    private static bool Unanswered(Exception error) => error switch
+    {
+        BitgetApiException e => Busy(e.HttpStatus) || BitgetCode(e.Code) == "rate_limited",
+        GateApiException e => Busy(e.HttpStatus),
+        KrakenApiException e => Busy(e.HttpStatus) || KrakenCode(e.Code) == "rate_limited" || KrakenServiceFault(e.Code),
+        VenueHttpException e => Busy((int)e.StatusCode),
+        _ => SecondaryFailure(error),
+    };
+
+    /// <summary>Kraken's spot platform says it is down, busy or broken in the body of a 200.</summary>
+    private static bool KrakenServiceFault(string code) =>
+        code is "EService:Unavailable" or "EService:Busy" or "EService:Deadline elapsed"
+        || code.StartsWith("EGeneral:Internal error", StringComparison.Ordinal);
+
+    private static bool Busy(int status) => status is (int)HttpStatusCode.TooManyRequests or >= (int)HttpStatusCode.InternalServerError;
+
+    /// <summary>Yes if any of them is a yes; otherwise unknown if any of them is unknown, and no only when all said no.</summary>
+    private static bool? AnyOf(bool? first, bool? second) =>
+        first == true || second == true ? true : first is null || second is null ? null : false;
+
     private static void AddAddressCheck(Report report, JsonElement info, string field)
     {
         if (!info.TryGetProperty(field, out var raw) || raw.ValueKind is not (JsonValueKind.String or JsonValueKind.Array))
@@ -603,7 +627,7 @@ internal static class KeyCommands
             catch (KrakenApiException e)
             {
                 spotRefusal = e;
-                report.Spot = false;
+                report.Spot = Unanswered(e) ? null : false;
             }
         }
 
@@ -621,12 +645,13 @@ internal static class KeyCommands
         }
         catch (KrakenApiException e)
         {
-            report.Futures = false;
+            report.Futures = Unanswered(e) ? null : false;
             if (report.Spot != true)
             {
                 // Neither platform took it. The spot refusal is the one reported, because it is the one that names a
-                // reason: the futures platform answers every bad credential with the same single word.
-                throw spotRefusal ?? e;
+                // reason: the futures platform answers every bad credential with the same single word. A futures platform
+                // that did not answer says nothing about the key, so then it is that silence which is reported.
+                throw Unanswered(e) ? e : spotRefusal ?? e;
             }
         }
 
@@ -689,21 +714,28 @@ internal static class KeyCommands
         report.IpRestricted = restricted;
         report.Checks.Add(new Check(restricted ? "ok" : "warn", "ip-allow-list", restricted ? ips : "no IP restriction; restrict the key to this machine"));
 
-        bool spot = await BitgetMarketWorksAsync(http, BitgetSpotAssetsPath, null, ct).ConfigureAwait(false);
-        report.Spot = spot && rights.Spot;
-        report.Checks.Add(new Check(spot ? "ok" : "warn", "spot", spot ? "spot account readable" : "spot account not readable with this key"));
+        bool? spot = await BitgetMarketWorksAsync(http, BitgetSpotAssetsPath, null, ct).ConfigureAwait(false);
+        report.Spot = rights.Spot ? spot : false;
+        report.Checks.Add(new Check(spot == true ? "ok" : "warn", "spot", spot switch
+        {
+            true => "spot account readable",
+            false => "spot account not readable with this key",
+            null => "spot account could not be checked: the venue did not answer",
+        }));
 
         // Both perpetual families, because a node pointed at the one the key was not granted fails at its first
         // request rather than at its first order.
-        bool usdt = await BitgetMarketWorksAsync(http, BitgetMixAccountsPath, BitgetUsdtFuturesProduct, ct).ConfigureAwait(false);
-        bool usdc = await BitgetMarketWorksAsync(http, BitgetMixAccountsPath, BitgetUsdcFuturesProduct, ct).ConfigureAwait(false);
-        report.Futures = (usdt || usdc) && rights.Futures;
+        bool? usdt = await BitgetMarketWorksAsync(http, BitgetMixAccountsPath, BitgetUsdtFuturesProduct, ct).ConfigureAwait(false);
+        bool? usdc = await BitgetMarketWorksAsync(http, BitgetMixAccountsPath, BitgetUsdcFuturesProduct, ct).ConfigureAwait(false);
+        bool? futures = AnyOf(usdt, usdc);
+        report.Futures = rights.Futures ? futures : false;
+        static string Readable(bool? probe) => probe switch { true => "readable", false => "not readable", null => "not checked" };
         report.Checks.Add(new Check(
-            usdt || usdc ? "ok" : "warn",
+            futures == true ? "ok" : "warn",
             "futures",
-            $"USDT-margined {(usdt ? "readable" : "not readable")}, USDC-margined {(usdc ? "readable" : "not readable")}"));
+            $"USDT-margined {Readable(usdt)}, USDC-margined {Readable(usdc)}"));
 
-        report.CanTrade = report.Spot == true || report.Futures == true;
+        report.CanTrade = AnyOf(report.Spot, report.Futures);
     }
 
     /// <summary>
@@ -713,8 +745,8 @@ internal static class KeyCommands
     /// </summary>
     internal static List<string> BitgetAuthorities(JsonElement info) => Values(info, "authorities");
 
-    /// <summary>Whether one Bitget market answers this key, which is the only way to tell what the key covers.</summary>
-    private static async Task<bool> BitgetMarketWorksAsync(BitgetHttp http, string path, string? productType, CancellationToken ct)
+    /// <summary>Whether one Bitget market answers this key, which is the only way to tell what the key covers. Null when the venue did not say.</summary>
+    private static async Task<bool?> BitgetMarketWorksAsync(BitgetHttp http, string path, string? productType, CancellationToken ct)
     {
         try
         {
@@ -727,7 +759,7 @@ internal static class KeyCommands
         }
         catch (Exception error) when (error is BitgetApiException || SecondaryFailure(error))
         {
-            return false;
+            return Unanswered(error) ? null : false;
         }
     }
 
@@ -783,7 +815,7 @@ internal static class KeyCommands
         }
         catch (GateApiException e)
         {
-            report.Spot = false;
+            report.Spot = Unanswered(e) ? null : false;
             report.Checks.Add(new Check("warn", "account", "spot account query returned " + e.Label + ": " + e.Msg));
         }
 
@@ -795,7 +827,7 @@ internal static class KeyCommands
         }
         catch (GateApiException e)
         {
-            report.Futures = false;
+            report.Futures = Unanswered(e) ? null : false;
             report.Checks.Add(new Check("warn", "futures-account", "futures account query returned " + e.Label + ": " + e.Msg));
         }
 
@@ -1090,6 +1122,7 @@ internal static class KeyCommands
         "EGeneral:Permission denied" => "permission_denied",
         "EAPI:Rate limit exceeded" => "rate_limited",
         "EGeneral:Temporary lockout" => "rate_limited",
+        "apiLimitExceeded" => "rate_limited",
         "authenticationError" => "bad_key",
         _ => null,
     };
