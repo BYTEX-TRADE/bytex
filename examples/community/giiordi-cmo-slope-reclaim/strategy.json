@@ -1,0 +1,334 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only pullback reclaim: buys only while the 120-bar Hull moving average is still rising, after Chande momentum has washed out and recovered into a bounded band for five consecutive bars. A 480-bar post-close cooldown and a daily loss gate keep the strategy from churning in one regime.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "hma:bars"
+    },
+    {
+      "from": "hma:value",
+      "to": "hmaSlope:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "cmo:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "hmaSlope:value",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "cmo:value",
+      "to": "cmoRecovered:a"
+    },
+    {
+      "from": "cmo:value",
+      "to": "cmoNotHot:a"
+    },
+    {
+      "from": "cmoRecovered:out",
+      "to": "recoveryHeld:in"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "entryCore:a"
+    },
+    {
+      "from": "recoveryHeld:out",
+      "to": "entryCore:b"
+    },
+    {
+      "from": "cmoNotHot:out",
+      "to": "entryCore:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryCore:d"
+    },
+    {
+      "from": "entryCore:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "giiordi-cmo-slope-reclaim",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "tags": [
+      "cmo",
+      "hma",
+      "pullback",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "CMO slope reclaim",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "hma",
+      "params": {
+        "period": {
+          "$param": "hmaPeriod"
+        }
+      },
+      "type": "ind.hma"
+    },
+    {
+      "id": "hmaSlope",
+      "params": {
+        "lookback": 8,
+        "percent": true
+      },
+      "type": "ind.slope"
+    },
+    {
+      "id": "cmo",
+      "params": {
+        "period": {
+          "$param": "cmoPeriod"
+        }
+      },
+      "type": "ind.cmo"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "trendUp",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cmoRecovered",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "cmoFloor"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cmoNotHot",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "cmoCeiling"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "recoveryHeld",
+      "params": {
+        "bars": 5
+      },
+      "type": "cond.holdFor"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "bars": 480,
+        "afterAnyClose": true
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "dailyLoss",
+      "params": {
+        "limit": "1",
+        "unit": "percentOfBalance"
+      },
+      "type": "risk.dailyLoss"
+    },
+    {
+      "id": "entryCore",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "balancePct"
+          },
+          "maxPercentOfBalance": "10"
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": "3"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "4"
+        },
+        "timeStopBars": 720,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "HMA period (bars)",
+      "max": "200",
+      "min": "10",
+      "name": "hmaPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "120"
+    },
+    {
+      "label": "CMO period (bars)",
+      "max": "50",
+      "min": "5",
+      "name": "cmoPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "CMO recovery floor",
+      "max": "0",
+      "min": "-60",
+      "name": "cmoFloor",
+      "step": "1",
+      "type": "decimal",
+      "value": "-25"
+    },
+    {
+      "label": "CMO entry ceiling",
+      "max": "60",
+      "min": "0",
+      "name": "cmoCeiling",
+      "step": "1",
+      "type": "decimal",
+      "value": "15"
+    },
+    {
+      "name": "balancePct",
+      "type": "decimal",
+      "label": "Balance per entry (%)",
+      "value": "10",
+      "min": "1",
+      "max": "25",
+      "step": "1"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "trendUp",
+        "cmoRecovered",
+        "cmoNotHot",
+        "recoveryHeld",
+        "entryCore",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
