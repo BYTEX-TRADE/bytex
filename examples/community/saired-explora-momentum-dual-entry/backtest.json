@@ -1,0 +1,16 @@
+{
+  "engine": { "runId": "saired-momentum-dual-entry-real", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [ { "venue": "SIM", "accountType": "cash", "startingBalances": ["10000 USDT"] } ],
+  "data": [
+    { "catalogPath": "./catalog-real", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider" },
+    { "catalogPath": "./catalog-real", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Momentum dual-entry with capped stake sizing (document)",
+      "payload": { "documentPath": "./examples/community/saired-explora-momentum-dual-entry/strategy.json", "strategyId": "SairedMomentumDualEntry-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
