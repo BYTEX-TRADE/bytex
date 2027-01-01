@@ -1,0 +1,50 @@
+{
+  "engine": {
+    "runId": "vol-buffered-trend-4h-stress-fee-0.2pct",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "feeModel": {
+        "kind": "percent",
+        "rate": 0.002
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "VolBufferedTrend-001",
+      "payload": {
+        "documentPath": "examples/community/mumuAP-vol-buffered-trend/strategy.json",
+        "strategyId": "VolBufferedTrend-001",
+        "parameterOverrides": {}
+      }
+    }
+  ],
+  "start": "2020-01-01T00:00:00Z",
+  "end": "2026-12-01T00:00:00Z",
+  "outputDirectory": "./reports"
+}
