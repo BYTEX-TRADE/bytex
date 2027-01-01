@@ -1,0 +1,45 @@
+{
+  "engine": {
+    "runId": "funding-aware-trend",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "margin",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "defaultLeverage": 3
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT-PERP/hour/4/last/provider",
+      "start": "2023-01-01T00:00:00Z",
+      "end": "2026-12-01T00:00:00Z"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP",
+      "start": "2023-01-01T00:00:00Z",
+      "end": "2026-12-01T00:00:00Z"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Funding-aware trend",
+      "payload": {
+        "documentPath": "examples/community/vincentofweb3-funding-aware-trend/strategy.json",
+        "strategyId": "FundingTrend-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
