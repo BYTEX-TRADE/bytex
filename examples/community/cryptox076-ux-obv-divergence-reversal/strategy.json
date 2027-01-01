@@ -1,0 +1,415 @@
+{
+  "schemaVersion": "2.0",
+  "id": "cryptox076-ux-obv-divergence-reversal",
+  "name": "OBV bullish divergence reversal",
+  "description": "Buys a bullish divergence between price and on-balance volume, but only after price confirms it. A bullish divergence is a close that makes a new low over the lookback while OBV does not. That event arms a short window. Inside the window the strategy buys when a later bar closes above the previous bar's high and closes above its own open, and only while the close is still below the 100-period EMA. The stop is an ATR multiple below entry, the target is a fixed R multiple, and the stop moves to breakeven after 1R. A cooldown after losses and a daily realized-loss limit block new entries.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "community",
+      "divergence",
+      "obv",
+      "reversal"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "reversal",
+    "author": "cryptox076-ux"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "divLookback",
+      "type": "int",
+      "label": "Divergence lookback (bars)",
+      "value": "24",
+      "min": "5",
+      "max": "120",
+      "step": "1"
+    },
+    {
+      "name": "confirmBars",
+      "type": "int",
+      "label": "Bars allowed for confirmation after divergence",
+      "value": "6",
+      "min": "1",
+      "max": "48",
+      "step": "1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "atrStopMultiple",
+      "type": "decimal",
+      "label": "Stop distance (x ATR)",
+      "value": "1.8",
+      "min": "0.5",
+      "max": "6",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R multiple)",
+      "value": "2.0",
+      "min": "0.5",
+      "max": "6",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "36",
+      "min": "0",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.05",
+      "min": "0.00001",
+      "max": "5",
+      "step": "0.01"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a losing trade (bars)",
+      "value": "8",
+      "min": "1",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "dailyLossLimit",
+      "type": "decimal",
+      "label": "Daily realized loss limit (USDT)",
+      "value": "400",
+      "min": "0",
+      "max": "100000",
+      "step": "50"
+    },
+    {
+      "name": "emaPeriod",
+      "type": "int",
+      "label": "Slow EMA used only as a stretch filter",
+      "value": "100",
+      "min": "20",
+      "max": "400",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "obv",
+      "type": "ind.obv",
+      "params": {}
+    },
+    {
+      "id": "div",
+      "type": "cond.pattern.divergence",
+      "params": {
+        "type": "bullish",
+        "lookback": {
+          "$param": "divLookback"
+        }
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      }
+    },
+    {
+      "id": "belowEma",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": {
+          "$param": "dailyLossLimit"
+        },
+        "unit": "quote"
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "coolGate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "posGate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "dailyGate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrStopMultiple"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": 1.0,
+          "to": "breakeven",
+          "value": 0.0
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    },
+    {
+      "id": "prev",
+      "type": "level.prevBar",
+      "params": {
+        "back": 1
+      }
+    },
+    {
+      "id": "abovePrevHigh",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "bullish",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "armed",
+      "type": "flow.latch"
+    },
+    {
+      "id": "expired",
+      "type": "cond.time.afterBars",
+      "params": {
+        "bars": {
+          "$param": "confirmBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "obv:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "div:price"
+    },
+    {
+      "from": "obv:value",
+      "to": "div:oscillator"
+    },
+    {
+      "from": "bars:close",
+      "to": "belowEma:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "belowEma:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "coolGate:in"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "coolGate:enable"
+    },
+    {
+      "from": "coolGate:out",
+      "to": "posGate:in"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "posGate:enable"
+    },
+    {
+      "from": "posGate:out",
+      "to": "dailyGate:in"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "dailyGate:enable"
+    },
+    {
+      "from": "dailyGate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bars:bars",
+      "to": "prev:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "abovePrevHigh:a"
+    },
+    {
+      "from": "prev:high",
+      "to": "abovePrevHigh:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "bullish:a"
+    },
+    {
+      "from": "bars:open",
+      "to": "bullish:b"
+    },
+    {
+      "from": "div:out",
+      "to": "armed:set"
+    },
+    {
+      "from": "div:out",
+      "to": "expired:since"
+    },
+    {
+      "from": "expired:out",
+      "to": "armed:reset"
+    },
+    {
+      "from": "armed:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "abovePrevHigh:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "bullish:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "belowEma:out",
+      "to": "setup:d"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
