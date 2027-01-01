@@ -1,0 +1,9 @@
+Backtest daily-fut-filtered (BACKTESTER-001)
+  Period:      2026-06-21T17:00:00.0000000Z -> 2026-12-18T17:00:00.0000000Z
+  Iterations:  181 in 0.540s
+  Orders:      8   Positions: 2 (closed 2, open 0)
+  Win rate:    50.0 %   Winners: 1   Losers: 1   Avg duration: 8.12:00:00
+  [USDT] start 100,000.00  end 99,898.44240413  pnl -101.55759587 (-0.10%)  realized -101.55759587  unrealized 0.00  fees 88.63778827
+           max drawdown 692.29668254 (0.69%)  sharpe -0.09  sortino -0.12  profit factor 0.85  expectancy -50.78
+  [BTC] start 0.00  end 0.00  pnl 0.00 (0.00%)  realized 0.00  unrealized 0.00  fees 0.00
+           max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
