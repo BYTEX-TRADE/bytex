@@ -343,7 +343,7 @@ def bybit_ratio(symbol):
                 break
             time.sleep(2 ** attempt / 2)
         else:
-            raise SystemExit(f"Bybit did not answer for {symbol}")
+            raise SystemExit(f"Bybit did not answer for {symbol}. It refuses requests from some countries and networks.")
         for x in answer["result"].get("list", ()):
             if float(x["buyRatio"]) and float(x["sellRatio"]):
                 out[int(x["timestamp"]) // DAY] = float(x["buyRatio"]) / float(x["sellRatio"])

@@ -28,7 +28,7 @@ Every line is a full rerun by `audit.py --stress`.
 | BTC and ETH, two of its best coins, never held | +89.9% | 0.96 | 22.2% | +20.2% | 0.66 |
 | Accounts ratio only | +120.9% | 1.12 | 17.4% | +47.6% | 1.21 |
 | Top trader ratio only | +57.8% | 0.85 | 15.3% | +9.2% | 0.39 |
-| Ranked by 7-day funding instead | +82.8% | 0.82 | 21.9% | +34.6% | 0.84 |
+| Ranked by 7-day funding instead | +82.6% | 0.82 | 21.9% | +34.7% | 0.84 |
 | 30 random rankings, median | -18.5% | -0.34 | | -5.3% | -0.21 |
 
 Of 188 coins held, 100 made money. BTC, XRP and TRB earned the most, 16,700, 13,400 and 13,300 USDT. ENA lost the most, 16,800.
@@ -148,7 +148,8 @@ so `Prepare` adds them. For 16 months of ICP, LIT and JUP the archive has candle
 
 **The list of coins** has the 248 coins that were ever among the first 36, so that the stress test can rank 36. The strategy itself
 finds the first 30 every day. The list can be rebuilt with
-`python examples/community/astrorehan-crowded-longs/check_symbols.py`, which ranks every contract again and took three minutes here. Three
+`python examples/community/astrorehan-crowded-longs/check_symbols.py`, which ranks every contract again and took three minutes here. What is
+not a coin it takes from Binance's API, and where that does not answer from [data/not-coins.txt](data/not-coins.txt). Three
 contracts that would have ranked are left out: gold (PAXG, 180 days), and two coins whose tickers are not in Latin letters (80 and 49
 days). With gold, the audit gives +105.1% instead of +108.8%. I did not run the other two.
 
