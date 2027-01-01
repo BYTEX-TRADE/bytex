@@ -125,6 +125,33 @@ public sealed class BatchTwoNodeTests
         Assert.Equal(false, h.Eval(node, 3, new() { ["in"] = true })["out"]);
     }
 
+    // "Fire on the first bar" means the first bar the strategy can act on: warm-up history places no orders.
+    [Theory]
+    [InlineData(true, new[] { 1 })]
+    [InlineData(false, new[] { 3 })]
+    public void TimerCountsOnlyTheBarsAfterWarmup(bool fireImmediately, int[] expected)
+    {
+        using NodeHarness h = new();
+        var node = h.Create("flow.timer", new { everyBars = 3, fireImmediately });
+        for (int i = 1; i <= 4; i++)
+        {
+            var warm = h.Eval(node, i, warm: true);
+            Assert.Equal(false, warm["tick"]);
+            Assert.Equal(0m, warm["count"]);
+        }
+
+        List<int> ticks = [];
+        for (int live = 1; live <= 3; live++)
+        {
+            if (Equals(h.Eval(node, 4 + live)["tick"], true))
+            {
+                ticks.Add(live);
+            }
+        }
+
+        Assert.Equal(expected, ticks);
+    }
+
     [Fact]
     public void Issue4519_ScaleInImmediatelyAfterRestartKeepsInputLevels()
     {
