@@ -34,8 +34,14 @@ if (Directory.Exists(catalogPath))
 }
 
 MarketArchive catalog = new(catalogPath);
-using HttpClient http = new(new SocketsHttpHandler { MaxConnectionsPerServer = 64 }) { Timeout = TimeSpan.FromSeconds(60) };
-using SemaphoreSlim downloads = new(64);
+// The ratios are one small file per coin and day, so nearly all the time goes into waiting. HTTP/2 lets many requests share a connection.
+using HttpClient http = new(new SocketsHttpHandler { MaxConnectionsPerServer = 32, EnableMultipleHttp2Connections = true })
+{
+    Timeout = TimeSpan.FromSeconds(60),
+    DefaultRequestVersion = HttpVersion.Version20,
+    DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
+};
+using SemaphoreSlim downloads = new(256);
 Coin[] coins = [.. File.ReadLines($"{Entry}/data/symbols.csv").Skip(1).Select(Coin.Parse)];
 string[] checksums = new string[coins.Length];
 int done = 0;
