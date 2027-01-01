@@ -748,7 +748,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
-        // Gate stops accepting the custom text ID a minute after the order closes.
+        // A cancellation with no fills loses its text lookup after 60 seconds.
         if (venueOrderId is null && clientOrderId is { } client && Services.Cache.Order(client) is { } cached
             && cached.MarketKey == marketKey && cached.AccountId == AccountId)
         {
@@ -910,9 +910,8 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         _instruments.Find(id) ?? (Services.Cache.Instrument(id) is { } cached && cached.InstrumentClass == ExpectedClass ? cached : null);
 
     /// <summary>
-    /// What goes in the order's path. The venue takes either its own id or the user's <c>text</c> id there, and the
-    /// text id works only while the order is resting and for a minute after it closes - so the venue id is preferred
-    /// wherever one is known.
+    /// Prefer the venue ID when known. Futures orders with any fill remain queryable by <c>text</c>,
+    /// but an unfilled cancellation is only queryable by <c>text</c> for 60 seconds.
     /// </summary>
     private static string OrderPath(ClientOrderId? clientOrderId, VenueOrderId? venueOrderId) =>
         venueOrderId is { } v ? v.Value

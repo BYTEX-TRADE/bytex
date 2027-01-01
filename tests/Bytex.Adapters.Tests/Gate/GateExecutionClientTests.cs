@@ -774,9 +774,8 @@ public sealed partial class GateExecutionClientTests
         TrackedOrders.Accept(order, rig.Client.AccountId, id);
         rig.Track(order);
 
-        // After a partial execution and cancellation, the text lookup no longer works
-        // on spot, or on futures once the one-minute grace period has elapsed.
-        rig.TradingRuntime.Clock.SetTime(UnixNanos.FromMilliseconds(1700000120000));
+        // Two minutes after cancellation. Spot filled partially, futures never filled.
+        rig.TradingRuntime.Clock.SetTime(UnixNanos.FromMilliseconds(1700000130000));
         string prefix = rig.Prefix + "/orders/";
         rig.Routes.On("GET", prefix + "t-bid42", _ => new StubResponse(404, GatePayloads.Error("ORDER_NOT_FOUND", "Order not found")))
             .On("GET", prefix + id, product == GateProductType.Spot ? """
@@ -785,8 +784,8 @@ public sealed partial class GateExecutionClientTests
                  "status":"cancelled","finish_as":"cancelled","time_in_force":"gtc",
                  "create_time_ms":"1700000000000","update_time_ms":"1700000010000"}
                 """ : """
-                {"id":900000001,"contract":"BTC_USDT","text":"t-bid42","size":500,"left":300,
-                 "price":"35000","fill_price":"35000","tif":"gtc","status":"finished","finish_as":"cancelled",
+                {"id":900000001,"contract":"BTC_USDT","text":"t-bid42","size":500,"left":500,
+                 "price":"35000","fill_price":"0","tif":"gtc","status":"finished","finish_as":"cancelled",
                  "create_time":1700000000,"finish_time":1700000010}
                 """);
 
@@ -795,7 +794,7 @@ public sealed partial class GateExecutionClientTests
         Assert.NotNull(report);
         Assert.Equal(order.VenueOrderId, report.VenueOrderId);
         Assert.Equal(OrderStatus.Canceled, report.OrderStatus);
-        Assert.Equal(0.02m, report.FilledQuantity.Value);
+        Assert.Equal(product == GateProductType.Spot ? 0.02m : 0m, report.FilledQuantity.Value);
         Assert.Single(rig.Server.RequestsTo(prefix + id));
         Assert.Empty(rig.Server.RequestsTo(prefix + "t-bid42"));
     }
