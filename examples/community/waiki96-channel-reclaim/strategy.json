@@ -1,0 +1,344 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "hour",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 4
+    }
+  ],
+  "description": "Long-only BTCUSDT 4h: buys when the close reclaims the lower band of a 60-bar regression channel while the regression slope is still positive and the fit is decent (r-squared above the floor), i.e. a pullback inside a measured uptrend rather than a falling knife. CMO must not be in deep washout. Protected by a stop under the channel low (0.5 ATR beyond it), targets 2R, trails to breakeven after 1R, and gives up after 90 bars.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "channel:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "linreg:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "cmo:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "channel:lower",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "linreg:slope",
+      "to": "slopeOk:a"
+    },
+    {
+      "from": "linreg:rSquared",
+      "to": "r2Ok:a"
+    },
+    {
+      "from": "cmo:value",
+      "to": "cmoOk:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "slopeOk:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "r2Ok:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cmoOk:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "channel:lower",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "channel:lower",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "waiki96-channel-reclaim",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "medium",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "regression-channel",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Regression channel reclaim",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "channel",
+      "params": {
+        "k": {
+          "$param": "channelK"
+        },
+        "lookback": {
+          "$param": "channelLookback"
+        }
+      },
+      "type": "level.channel"
+    },
+    {
+      "id": "linreg",
+      "params": {
+        "period": {
+          "$param": "channelLookback"
+        }
+      },
+      "type": "ind.linreg"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "cmo",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.cmo"
+    },
+    {
+      "id": "reclaim",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "slopeOk",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "r2Ok",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "r2Min"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cmoOk",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "cmoFloor"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": {
+            "$param": "sizePct"
+          },
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": 90,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Regression channel lookback (bars)",
+      "max": "200",
+      "min": "20",
+      "name": "channelLookback",
+      "step": "5",
+      "type": "int",
+      "value": "60"
+    },
+    {
+      "label": "Channel width (sigma)",
+      "max": "3",
+      "min": "1",
+      "name": "channelK",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Minimum regression r-squared",
+      "max": "0.9",
+      "min": "0",
+      "name": "r2Min",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.15"
+    },
+    {
+      "label": "CMO floor",
+      "max": "0",
+      "min": "-80",
+      "name": "cmoFloor",
+      "step": "5",
+      "type": "decimal",
+      "value": "-30"
+    },
+    {
+      "label": "Stop distance beyond channel low (ATR)",
+      "max": "3",
+      "min": "0.25",
+      "name": "stopAtrMult",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Profit target (R)",
+      "max": "4",
+      "min": "1",
+      "name": "targetR",
+      "step": "0.5",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Position size (% of free balance)",
+      "max": "95",
+      "min": "5",
+      "name": "sizePct",
+      "step": "5",
+      "type": "decimal",
+      "value": "50"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "reclaim",
+        "slopeOk",
+        "r2Ok",
+        "cmoOk",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
