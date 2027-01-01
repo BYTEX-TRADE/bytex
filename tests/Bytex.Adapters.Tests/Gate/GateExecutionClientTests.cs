@@ -755,6 +755,36 @@ public sealed partial class GateExecutionClientTests
         Assert.Equal(0m, eth.Quantity.Value);
     }
 
+    // Why: in dual (hedge) mode the venue lists a contract twice, `dual_long` and `dual_short`, and either leg may
+    // be empty. This client nets, and reconciliation takes a report as the whole position on its market, so a second
+    // report for the same contract replaces the first: an empty short leg closed a long the venue still held, or
+    // failed reconciliation when there was no price to close it at.
+    [Theory]
+    [InlineData(500, 0, "0.05")]
+    [InlineData(500, -200, "0.03")]
+    [InlineData(0, -200, "-0.02")]
+    [InlineData(200, -200, "0")]
+    public async Task The_two_legs_of_a_dual_mode_contract_are_one_net_position(int longSize, int shortSize, string net)
+    {
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        decimal expected = decimal.Parse(net, System.Globalization.CultureInfo.InvariantCulture);
+        string Leg(string mode, int size) =>
+            $$"""{"contract":"BTC_USDT","size":{{size}},"entry_price":"{{(size == 0 ? "0" : "83500")}}","mode":"{{mode}}"}""";
+        rig.Routes.On("GET", "/api/v4/futures/usdt/positions", "[" + Leg("dual_long", longSize) + "," + Leg("dual_short", shortSize) + "]");
+
+        PositionStatusReport report = Assert.Single(
+            await rig.Client.GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None));
+
+        Assert.Equal(expected, report.SignedQuantity);
+
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(rig.Traded);
+        ExecutionMassStatus? status = await rig.Client.GenerateMassStatusAsync(null, CancellationToken.None);
+        rig.TradingRuntime.TradingRuntime.OrderCoordinator.ReconcileMassStatus(status!);
+
+        Assert.Equal(0, rig.TradingRuntime.TradingRuntime.OrderCoordinator.ReconciliationFailures);
+        Assert.Equal(expected, rig.TradingRuntime.TradingRuntime.Cache.PositionsOpen(marketKey: rig.Traded.Id).Sum(p => p.SignedQuantity));
+    }
+
     [Fact]
     public async Task A_spot_account_has_no_position_to_report()
     {
