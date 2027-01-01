@@ -108,6 +108,8 @@ public static class GateFuturesVenue
     /// </summary>
     public const string MultiplierInfo = "contractMultiplier";
 
+    internal const string MarketMaxQuantityInfo = "marketMaxQuantity";
+
     /// <summary>The settlement cycle of a dated contract - BI-WEEKLY, QUARTERLY - as the venue names it.</summary>
     public const string CycleInfo = "deliveryCycle";
 
@@ -342,6 +344,16 @@ public sealed class GateFuturesInstrumentProvider : InstrumentProviderBase
         decimal leverageMax = item.Dec("leverage_max");
         UnixNanos now = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow);
 
+        Dictionary<string, string> info = new(StringComparer.Ordinal)
+        {
+            [GateFuturesVenue.MultiplierInfo] = multiplier.ToString(CultureInfo.InvariantCulture),
+        };
+        // Zero means the ordinary order maximum applies. Store a separate market cap in base units.
+        if (item.Dec("market_order_size_max") is > 0m and var marketMax)
+        {
+            info[GateFuturesVenue.MarketMaxQuantityInfo] = (marketMax * multiplier).ToString(CultureInfo.InvariantCulture);
+        }
+
         return new CryptoPerpetual(new InstrumentSpec
         {
             Id = GateFuturesVenue.ToMarketKey(raw),
@@ -382,10 +394,7 @@ public sealed class GateFuturesInstrumentProvider : InstrumentProviderBase
 
             // The contract's own leverage_max, so per contract - and a zero says the contract published none.
             MarginSource = leverageMax > 0m ? MarginSource.VenuePerContract : MarginSource.VenueSilent,
-            Info = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                [GateFuturesVenue.MultiplierInfo] = multiplier.ToString(CultureInfo.InvariantCulture),
-            },
+            Info = info,
             EventTime = now,
             CreatedTime = now,
         });
