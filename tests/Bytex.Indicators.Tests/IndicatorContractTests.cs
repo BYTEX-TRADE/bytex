@@ -137,6 +137,7 @@ public class IndicatorContractTests
     [Theory]
     // Windowed indicators: the window must be full.
     [InlineData("SMA", "period=5", 5)]
+    [InlineData("KAMA", "period=5", 5)]
     [InlineData("WMA", "period=5", 5)]
     [InlineData("BB", "period=5", 5)]
     [InlineData("DC", "period=5", 5)]
