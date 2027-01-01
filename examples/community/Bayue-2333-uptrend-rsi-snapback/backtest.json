@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "uptrend-rsi-snapback-2025", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "BINANCE", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/60/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Uptrend RSI snap-back",
+      "payload": { "documentPath": "./examples/community/Bayue-2333-uptrend-rsi-snapback/strategy.json", "strategyId": "UptrendRsiSnapback-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
