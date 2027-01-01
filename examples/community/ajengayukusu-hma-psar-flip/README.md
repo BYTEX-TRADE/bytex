@@ -22,6 +22,10 @@ The Hull moving average tracks trend with very little lag, and the Parabolic SAR
 
 Engine commit a0e400c. Dataset: the local synthetic sample catalog written by the engine sample catalog command, 5000 one minute bars, window 2025-01-01T00:01:00Z to 2025-01-04T11:20:00Z. This is synthetic data, not a live market claim. Starting balances 1000000 USDT and 10 BTC, cash account, OHLC path execution.
 
+Write the sample catalog first (backtest.json reads ./catalog):
+
+dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 5000
+
 Validate:
 
 dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/ajengayukusu-hma-psar-flip/strategy.json
