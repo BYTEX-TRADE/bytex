@@ -95,7 +95,7 @@ internal static class ActionNodes
                 TifParam,
                 P.Bool("postOnly", false, "Post only"),
                 P.Bool("reduceOnly", false, "Reduce only"),
-                P.Bool("onlyWhenFlat", true, "Only when flat", "Skip the trigger while a position is open on the instrument."),
+                P.Bool("onlyWhenFlat", true, "Only when flat", "Skip the trigger while a position is open on the instrument. Does not apply to a reduce-only order."),
                 WorkParam,
                 P.Int("cancelAfterBars", 0, 0, 100_000, "Cancel after bars", null, "0 leaves the order working."),
                 P.Str("tag", null, false, "Tag"),
@@ -383,7 +383,8 @@ internal static class ActionNodes
             Instrument instrument = RequireInstrument();
             _order.Refresh(Services);
             bool fire = Triggered(ctx);
-            bool onlyWhenFlat = P.Bool("onlyWhenFlat", true);
+            // A reduce-only order is there to act on an open position, so waiting to be flat would mean never sending it.
+            bool onlyWhenFlat = P.Bool("onlyWhenFlat", true) && !P.Bool("reduceOnly", false);
             if (fire && onlyWhenFlat && Services.Cache.PositionsOpenCount(marketKey: instrument.Id, strategyId: Services.StrategyId) != 0)
             {
                 fire = false;
