@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- `risk.exit` no longer loosens a stop that `act.moveStop` or `act.trail` tightened when a venue refuses to resize it and the stop is placed again.
+
 ## [1.0.3]
 
 ### Node control on macOS
