@@ -473,9 +473,37 @@ public sealed class KucoinFuturesTests
 
         var bars = await KucoinHistory.FetchBarsAsync(http, btc, _candleSeries, null, null, 2, now);
 
-        Assert.Equal(2, bars.Count);
-        Assert.Equal(now, bars[^1].EventTime);
-        Assert.Equal((105m, 0m), (bars[^1].Close.Value, bars[^1].Volume.Value));
+        if (minutes == 2)
+        {
+            Bar traded = Assert.Single(bars);
+            Assert.Equal(UnixNanos.FromMilliseconds(open + 60_000), traded.EventTime);
+            Assert.Equal((105m, 0.1m), (traded.Close.Value, traded.Volume.Value));
+        }
+        else
+        {
+            Assert.Empty(bars);
+        }
+    }
+
+    [Fact]
+    public async Task Quiet_minutes_resume_only_after_a_valid_trade_follows_an_invalid_candle()
+    {
+        const long open = 1_758_441_600_000L;
+        Routes routes = Contracts().On("GET", "/api/v1/kline/query", KucoinPayloads.FuturesCandles(
+            KucoinPayloads.FuturesCandle(open, "104", "106", "103", "105", "100"),
+            KucoinPayloads.FuturesCandle(open + 120_000, "105", "108", "104", "150", "50"),
+            KucoinPayloads.FuturesCandle(open + 240_000, "109", "112", "108", "110", "200")));
+        await using LoopbackServer server = new(routes.Handle);
+        var btc = (await LoadedAsync(server)).Find(_candleSeries.MarketKey)!;
+        using KucoinHttp http = Http(server);
+        var start = UnixNanos.FromMilliseconds(open + 60_000);
+        var now = UnixNanos.FromMilliseconds(open + 360_000);
+
+        var bars = await KucoinHistory.FetchBarsAsync(http, btc, _candleSeries, start, null, null, now);
+
+        Assert.Equal([1L, 2L, 5L, 6L], bars.Select(b => (b.EventTime.Value - start.Value) / Minute + 1));
+        Assert.Equal([105m, 105m, 110m, 110m], bars.Select(b => b.Close.Value));
+        Assert.Equal([0.1m, 0m, 0.2m, 0m], bars.Select(b => b.Volume.Value));
     }
 
     [Fact]

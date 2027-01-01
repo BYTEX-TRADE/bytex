@@ -221,7 +221,8 @@ public static class KucoinHistory
         return null;
     }
 
-    internal static List<Bar> FillQuietIntervals(List<Bar> bars, CandleSeries candleSeries, Instrument instrument, long interval, long lastClose)
+    internal static List<Bar> FillQuietIntervals(List<Bar> bars, CandleSeries candleSeries, Instrument instrument, long interval,
+        long lastClose, IReadOnlySet<long>? invalidCloses = null)
     {
         if (bars.Count == 0 || interval <= 0)
         {
@@ -236,6 +237,8 @@ public static class KucoinHistory
             Price close = bars[i].Close;
             for (long ts = bars[i].EventTime.Value + interval; ts < until && ts <= lastClose; ts += interval)
             {
+                // A reported trade with an unknown close ends the run of quiet intervals.
+                if (invalidCloses?.Contains(ts) == true) { break; }
                 UnixNanos at = new(ts);
                 result.Add(new Bar(candleSeries, close, close, close, close, instrument.MakeQuantity(0m), at, at));
             }
@@ -283,6 +286,7 @@ public static class KucoinHistory
             : toMs - ((take + 1L) * intervalMs);
 
         List<Bar> bars = new();
+        HashSet<long> invalidCloses = new();
         long cursor = Math.Max(0, fromMs);
         while (cursor <= toMs)
         {
@@ -302,6 +306,7 @@ public static class KucoinHistory
                 }
 
                 if (ValidFuturesCandle(k)) { bars.Add(ToFuturesBar(k, candleSeries, instrument, close)); }
+                else { invalidCloses.Add(close.Value); }
             }
 
             // Nothing there, or a page that did not fill and so reached the end of what the venue holds.
@@ -320,16 +325,17 @@ public static class KucoinHistory
             ? (windowStart.Value - offset + interval - 1) / interval * interval + offset
             : lastClose - Math.Min(Math.Max(0L, take - 1L), lastClose / interval) * interval;
         if (firstClose <= lastClose && (ordered.Count == 0 || ordered[0].EventTime.Value > firstClose)
+            && !invalidCloses.Contains(firstClose - interval)
             && await FuturesCloseBeforeAsync(http, candleSeries, instrument, firstClose - interval, ct).ConfigureAwait(false) is { } before)
         {
             UnixNanos at = new(firstClose - interval);
             ordered.Insert(0, new Bar(candleSeries, before, before, before, before, instrument.MakeQuantity(0m), at, at));
-            List<Bar> seeded = FillQuietIntervals(ordered, candleSeries, instrument, interval, lastClose);
+            List<Bar> seeded = FillQuietIntervals(ordered, candleSeries, instrument, interval, lastClose, invalidCloses);
             seeded.RemoveAt(0);
             return BarWindow.Capped(BarWindow.Closed(seeded, candleSeries, start, end, now), start, take);
         }
 
-        List<Bar> filled = FillQuietIntervals(ordered, candleSeries, instrument, interval, lastClose);
+        List<Bar> filled = FillQuietIntervals(ordered, candleSeries, instrument, interval, lastClose, invalidCloses);
         return BarWindow.Capped(BarWindow.Closed(filled, candleSeries, start, end, now), start, take);
     }
 
@@ -378,14 +384,15 @@ public static class KucoinHistory
             foreach (JsonElement k in data.EnumerateArray())
             {
                 long openMs = k[0].LongValue();
-                if (openMs < beforeOpenMs && openMs > newest && ValidFuturesCandle(k))
+                if (openMs < beforeOpenMs && openMs > newest)
                 {
                     newest = openMs;
-                    close = instrument.MakePrice(k[4].DecValue());
+                    close = ValidFuturesCandle(k) ? instrument.MakePrice(k[4].DecValue()) : null;
                 }
             }
 
-            if (close is not null || fromMs == 0)
+            // Never carry an older price through the latest reported candle.
+            if (newest != long.MinValue || fromMs == 0)
             {
                 return close;
             }
