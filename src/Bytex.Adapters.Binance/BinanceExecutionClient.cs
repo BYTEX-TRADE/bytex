@@ -30,6 +30,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     private sealed class StreamHistory
     {
         public HashSet<(VenueOrderId Leg, TradeId Trade)> Trades { get; } = [];
+        public HashSet<(VenueOrderId Leg, long Time, decimal Quantity, decimal? Price)> Amendments { get; } = [];
         public HashSet<VenueOrderId> Terminals { get; } = [];
         public Dictionary<VenueOrderId, UnixNanos?> Replacing { get; } = [];
         public Dictionary<VenueOrderId, (decimal Filled, decimal? Average)> Previous { get; } = [];
@@ -538,13 +539,29 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
                     if (instrument is not null)
                     {
-                        GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, instrument.MakeQuantity(o.Dec("q")),
-                            o.Has("p") && o.Dec("p") > 0m ? instrument.MakePrice(o.Dec("p")) : null,
+                        Quantity quantity = instrument.MakeQuantity(o.Dec("q"));
+                        Price? price = o.Has("p") && o.Dec("p") > 0m ? instrument.MakePrice(o.Dec("p")) : null;
+                        if (_futures && order.Type == OrderType.Limit && o.Has("T")
+                            && !FirstAmendment(order, venueOrderId, o.Long("T"), quantity, price)) { break; }
+
+                        GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, quantity, price,
                             o.Has("sp") && o.Dec("sp") > 0m ? instrument.MakePrice(o.Dec("sp")) : null, ts);
                     }
 
                     break;
                 }
+        }
+    }
+
+    // A futures PUT and an AMENDMENT push acknowledge the same change in either order.
+    // Compare the venue transaction time and terms, never the local arrival times.
+    private bool FirstAmendment(Order order, VenueOrderId? id, long time, Quantity quantity, Price? price)
+    {
+        if (id is not { } leg || time <= 0) { return true; }
+        var history = _history.GetValue(order, static _ => new StreamHistory());
+        lock (_replaceGate)
+        {
+            return history.Amendments.Add((leg, time, quantity.Value, price?.Value));
         }
     }
 
@@ -926,6 +943,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     ["price"] = Json.Fmt(price.Value),
                 };
                 using JsonDocument doc = await _http.PutSignedAsync(OrderPath, q, 1, ct).ConfigureAwait(false);
+                if (doc.RootElement.Has("updateTime")
+                    && !FirstAmendment(order, venueId, doc.RootElement.Long("updateTime"), quantity, price)) { return; }
                 GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, quantity, price, null, Clock.Timestamp);
             }
             else
