@@ -621,6 +621,26 @@ public sealed partial class KrakenExecutionClientTests
         Assert.Equal(1.5m, btc.Free.Amount);
     }
 
+    [Fact]
+    public async Task A_read_of_the_held_amounts_that_fails_is_tried_again()
+    {
+        await using SpotRig rig = new SpotRig();
+        int reads = 0;
+        rig.Routes.On("POST", "/0/private/BalanceEx", _ => Interlocked.Increment(ref reads) switch
+        {
+            1 => StubResponse.Json(KrakenPayloads.Envelope("{\"XXBT\":{\"balance\":\"1.5\",\"hold_trade\":\"1.0\"}}")),
+            2 => StubResponse.Json(KrakenPayloads.Error("EAPI:Invalid nonce")),
+            _ => StubResponse.Json(KrakenPayloads.Envelope("{\"XXBT\":{\"balance\":\"1.5\",\"hold_trade\":\"0.0\"}}")),
+        });
+        rig.Client.HeldReadRetry = TimeSpan.FromMilliseconds(50);
+        await rig.ConnectAsync();
+        await rig.Sink.NextAccountStateAsync();
+
+        await rig.Session.SendTextAsync(KrakenPayloads.Execution("placed-before-this-run", "canceled"));
+
+        Assert.Equal(1.5m, Assert.Single((await rig.Sink.NextAccountStateAsync()).Balances).Free.Amount);
+    }
+
     // ----- spot: reports -----
 
     [Fact]

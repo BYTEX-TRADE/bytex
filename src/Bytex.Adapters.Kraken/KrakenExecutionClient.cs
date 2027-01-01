@@ -123,7 +123,7 @@ internal static class KrakenSpot
 public sealed class KrakenExecutionClient : ExecutionClientBase
 {
     // Spot allows fifteen requests in fifteen seconds, and orders need most of them.
-    private static readonly TimeSpan _heldReadSpacing = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan _heldReadSpacing = TimeSpan.FromSeconds(5);
 
     private readonly KrakenExecutionClientConfig _config;
     private readonly KrakenHttp _http;
@@ -138,6 +138,9 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
     private CancellationTokenSource _session = new();
     private bool _heldStale;
     private bool _readingHeld;
+
+    // Longer than the spacing, so a read that keeps failing does not spend the budget on trying.
+    internal TimeSpan HeldReadRetry { get; set; } = TimeSpan.FromSeconds(15);
 
     public KrakenExecutionClient(ClientId clientId, KrakenExecutionClientConfig config, TradingRuntimeServices services)
         : base(
@@ -545,7 +548,8 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
     /// <summary>
     /// Reads what resting orders hold again. The <c>balances</c> channel carries ledger transactions only, and
     /// placing, amending or cancelling an order makes none, so the <c>executions</c> channel is what says the held
-    /// amounts have moved. Messages that arrive while a read is running or waiting share the next one.
+    /// amounts have moved. Messages that arrive while a read is running or waiting share the next one, and a read
+    /// that fails is tried again.
     /// </summary>
     private void ReadHeldAmountsAgain()
     {
@@ -582,8 +586,16 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
                     _heldStale = false;
                 }
 
-                await PublishHeldAmountsAsync(ct).ConfigureAwait(false);
-                await Task.Delay(_heldReadSpacing, ct).ConfigureAwait(false);
+                bool read = await PublishHeldAmountsAsync(ct).ConfigureAwait(false);
+                if (!read)
+                {
+                    lock (_gate)
+                    {
+                        _heldStale = true;
+                    }
+                }
+
+                await Task.Delay(read ? _heldReadSpacing : HeldReadRetry, ct).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
@@ -597,14 +609,14 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
     // Only the held amounts are taken from this read. The totals stay the socket's, which an answer already on its
     // way when a balances push arrived would otherwise set back.
-    private async Task PublishHeldAmountsAsync(CancellationToken ct)
+    private async Task<bool> PublishHeldAmountsAsync(CancellationToken ct)
     {
         try
         {
             JsonElement data = await _http.PostSignedAsync(KrakenSpot.BalancePath, null, ct).ConfigureAwait(false);
             if (data.ValueKind != JsonValueKind.Object)
             {
-                return;
+                return false;
             }
 
             Dictionary<Currency, decimal> held = data.EnumerateObject()
@@ -631,10 +643,14 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             {
                 GenerateAccountState(Snapshot(), [], reported: true, Clock.Timestamp);
             }
+
+            return true;
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
+            // A request that timed out is also an OperationCanceledException, and is a failed read like any other.
             Log.LogError(e, "Failed to read what Kraken spot orders hold");
+            return false;
         }
     }
 
