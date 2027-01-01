@@ -196,6 +196,32 @@ public sealed partial class TradingNodeTests
     }
 
     [Fact]
+    public async Task Resume_does_not_lift_an_independent_reducing_policy()
+    {
+        Rig rig = new();
+        await using TradingNode node = rig.Node();
+        ProbeStrategy strategy = new(journal: rig.Journal);
+        node.AddStrategy(strategy);
+        await node.StartAsync().WaitAsync(_timeout);
+        await node.Loop.InvokeAsync(() => node.TradingRuntime.OrderPolicy.SetTradingState(TradingState.Reducing)).WaitAsync(_timeout);
+        Assert.False(node.IsHalted);
+
+        // A supervisor retries its release while risk management only permits exits.
+        node.Resume();
+        LimitOrder entry = await node.Loop.InvokeAsync(() =>
+        {
+            var order = strategy.Orders.Limit(rig.Instrument.Id, OrderSide.Buy,
+                rig.Instrument.MakeQuantity(.1m), rig.Instrument.MakePrice(20_000m));
+            strategy.Submit(order);
+            return order;
+        }).WaitAsync(_timeout);
+
+        Assert.Equal(OrderStatus.Denied, entry.Status);
+        Assert.Equal(TradingState.Reducing, node.TradingState);
+        Assert.Equal(0, node.TradingRuntime.Cache.OrdersOpenCount());
+    }
+
+    [Fact]
     public async Task A_running_node_takes_the_limits_a_host_hands_it()
     {
         Rig rig = new();

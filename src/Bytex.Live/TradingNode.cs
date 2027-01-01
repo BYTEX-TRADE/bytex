@@ -358,7 +358,7 @@ public sealed class TradingNode : IAsyncDisposable
         }
         _loop.Post(() =>
         {
-            if (_tradingRuntime.OrderPolicy.TradingState == TradingState.Active)
+            if (!IsHalted)
             {
                 return;
             }
