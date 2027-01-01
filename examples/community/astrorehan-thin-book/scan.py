@@ -168,7 +168,7 @@ def main():
             have = listed.get((venue, coin), set())
             missing += [f"{venue} {coin} {d}" for d in days if d not in have or d - dt.timedelta(days=1) not in have]
             print(f"\r{n}/{len(tasks)} pairs", end="", file=sys.stderr, flush=True)
-    print(f"\n{total} days with a signal on {len(coins)} Binance and {len(BYBIT)} Bybit pairs, {len(missing)} of them not listed, {time.time() - started:.0f} s")
+    print(f"\n{total} days with a signal on {len(coins)} Binance and {len(tasks) - len(coins)} Bybit pairs, {len(missing)} of them not listed, {time.time() - started:.0f} s")
     print("\n".join(missing))
 
 
