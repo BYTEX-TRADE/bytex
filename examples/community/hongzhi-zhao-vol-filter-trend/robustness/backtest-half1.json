@@ -1,0 +1,44 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+      "catalogPath": "./catalog-half1",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "vol-filter-trend-half1",
+    "tradingRuntime": {
+      "environment": "backtest",
+      "loadState": false,
+      "moduleHostId": "BACKTESTER-001",
+      "saveState": false
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Volatility-filtered EMA trend",
+      "payload": {
+        "documentPath": "./strategy.json",
+        "strategyId": "VolFilterTrend-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "barExecution": "ohlcPath",
+      "feeModel": {
+        "kind": "percent",
+        "rate": 0.001
+      },
+      "omsType": "netting",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "venue": "SIM"
+    }
+  ]
+}
