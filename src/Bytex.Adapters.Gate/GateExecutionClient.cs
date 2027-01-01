@@ -550,6 +550,13 @@ public sealed class GateExecutionClient : ExecutionClientBase
 
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
+        // Gate stops accepting the custom text ID once the order leaves the book.
+        if (venueOrderId is null && clientOrderId is { } client && Services.Cache.Order(client) is { } cached
+            && cached.MarketKey == marketKey && cached.AccountId == AccountId)
+        {
+            venueOrderId = cached.VenueOrderId;
+        }
+
         try
         {
             JsonElement o = await _http
