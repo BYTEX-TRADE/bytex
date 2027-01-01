@@ -104,7 +104,7 @@
       "to": "cciFail:reference"
     }
   ],
-  "id": "metamorfosa-cci-adx-reversion",
+  "id": "adminweb1997-cpu-cci-adx-reversion",
   "instruments": [
     {
       "marketKey": "bx-market:v2/SIM/BTCUSDT",
