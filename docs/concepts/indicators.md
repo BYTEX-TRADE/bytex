@@ -60,6 +60,10 @@ price steps that are independent and have no trend. Periods from 5 to 50 behave
 alike, so **give TRIX `4 × period` prices before acting on its sign**. In C#, load
 them with `RequestBars` and pass each one to `Update` in `OnHistoricalData`.
 
+A later first value does not cure this. TA-Lib starts each average from a simple mean
+and gives its first TRIX on input `3 × period - 1`. With a period of 15 that is input
+44, and its sign is wrong in 4.4%. Here it is wrong in 3.0% on the same input.
+
 If the previous average is zero, or the change does not fit a decimal, `Value` is
 0 and `IsInitialized` false for that input. `RateOfChange` throws on the second;
 TRIX moves on, because a reference near zero would then refuse every later price.

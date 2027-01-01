@@ -131,6 +131,8 @@ public class TrixTests
             Assert.Equal(row.Groups[3].Value, Text(100m * (1m - moves.Take(prices - 1).Sum()), "0.0"));
             Assert.Equal(row.Groups[4].Value, Text(rising[prices - Trix.DefaultPeriod - 1], "0.00"));
         }
+
+        Assert.Contains($"Here it is wrong in {Text(WrongWay(moves, 3 * Trix.DefaultPeriod - 1), "0.0")}% on the same input", Guide(), StringComparison.Ordinal);
     }
 
     [Theory]

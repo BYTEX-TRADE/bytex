@@ -5,10 +5,10 @@
 
 The first prints exact fractions, so nothing is rounded before it is printed. Its prices are read
 from Series.cs, the series the other indicator tests use. The second downloads public Binance
-candles and counts how often a TRIX that starts late has the wrong sign on them. No test runs it.
+candles and counts how often a TRIX that starts late has the wrong sign on them, from every start.
+No test runs it.
 """
 import json
-import random
 import re
 import sys
 import urllib.request
@@ -58,8 +58,28 @@ def wrong_way(period, inputs):
     return 100 * acos(min(1.0, sqrt(sum(squares[:inputs - 1]) / sum(squares)))) / pi
 
 
-def on_a_market(symbol, interval, period=15, starts=1000):
-    """The same question asked of real closes: 1,000 random starts against the full history."""
+def simple_start(prices, period):
+    """Changes of the third average when each average starts from a simple mean, as in TA-Lib. First on input 3N - 1."""
+    values = prices
+    for _ in range(3):
+        result = [sum(values[:period]) / period]
+        for value in values[period:]:
+            result.append(result[-1] + 2 / (period + 1) * (value - result[-1]))
+        values = result
+    return [b - a for a, b in zip(values, values[1:])]
+
+
+def wrong_way_simple(period, inputs):
+    """The same chance as wrong_way, for a TRIX that starts from simple means."""
+    full = moves(period, 12 * period + 20)
+    # One price step at a time: what does a step of 1 that happened j inputs ago do to the last change?
+    late = [simple_start([0.0] * (inputs - 1 - j) + [1.0] * (j + 1), period)[-1] for j in range(inputs - 1)]
+    shared = sum(a * b for a, b in zip(late, full))
+    return 100 * acos(shared / sqrt(sum(a * a for a in late) * sum(b * b for b in full))) / pi
+
+
+def on_a_market(symbol, interval, period=15):
+    """The same question asked of real closes: a fresh TRIX from every possible start against the full history."""
     closes, end = [], ""
     while len(closes) < 12000:
         url = f"https://data-api.binance.vision/api/v3/klines?symbol={symbol}&interval={interval}&limit=1000{end}"
@@ -80,13 +100,22 @@ def on_a_market(symbol, interval, period=15, starts=1000):
             result.append(e3 > before)
         return result
 
-    full, pick = signs(closes), random.Random(1)
-    chosen = [pick.randrange(20 * period, len(closes) - 4 * period) for _ in range(starts)]
-    late = [(start, signs(closes[start:start + 4 * period])) for start in chosen]
-    print(f"{symbol} {interval}, {len(closes)} closes, {starts} random starts")
-    for n in (period + 1, 2 * period, 3 * period, 4 * period):
-        wrong = sum(reading[n - 1] != full[start + n - 1] for start, reading in late)
-        print(f"{n}: {100 * wrong / starts:.1f}% wrong, {wrong_way(period, n):.1f}% expected")
+    full, length, first = signs(closes), 4 * period, 3 * period - 1
+    starts = range(20 * period, len(closes) - length)
+    counts = (period + 1, 2 * period, first, 3 * period, length)
+    wrong, simple = dict.fromkeys(counts, 0), dict.fromkeys((first, 3 * period, length), 0)
+    for start in starts:
+        prices = closes[start:start + length]
+        late, mean = signs(prices), simple_start(prices, period)
+        for n in counts:
+            wrong[n] += late[n - 1] != full[start + n - 1]
+        for n in simple:
+            simple[n] += (mean[n - first] > 0) != full[start + n - 1]
+
+    print(f"{symbol} {interval}, {len(closes)} closes, {len(starts)} starts")
+    for n in counts:
+        other = f"; started from simple means {100 * simple[n] / len(starts):.1f}%" if n in simple else ""
+        print(f"{n}: {100 * wrong[n] / len(starts):.1f}% wrong, {wrong_way(period, n):.1f}% expected{other}")
 
 
 def main():
@@ -110,6 +139,10 @@ def main():
     print("\nwrong way at the first reading, and after 4 x period prices")
     for period in (5, 9, 14, 15, 30, 50):
         print(f"{period}: {wrong_way(period, period + 1):.1f}%  {wrong_way(period, 4 * period):.1f}%")
+
+    print("\nwrong way on input 3N - 1, where a TRIX started from simple means gives its first reading: this one, that one")
+    for period in (5, 9, 14, 15, 30):
+        print(f"{period}: {wrong_way(period, 3 * period - 1):.1f}%  {wrong_way_simple(period, 3 * period - 1):.1f}%")
 
 
 if __name__ == "__main__":
