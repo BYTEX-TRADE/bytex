@@ -79,7 +79,7 @@ account states emptied and one equity point a month. The full lists are in your 
 and so does the ending balance. It also prints the tables here and tells you whether your run equals `result.json`.
 
 **The data** is [Binance Vision](https://data.binance.vision/)'s four-hour spot candles. `prepare_data.py` checks each file
-against Binance's checksum and each coin against the SHA-256 in [checksums.txt](checksums.txt). The data is under
+against Binance's checksum and each coin against the SHA-256 in [checksums.txt](checksums.txt). Should Binance change old files, it names the coins and goes on. The data is under
 [CC BY-NC-SA 4.0 and Binance's dataset terms](https://github.com/binance/binance-public-data/blob/master/TERMS_AND_CONDITIONS.md), which do not allow commercial
 use, so it is downloaded and not part of this entry. Binance has no part in this work.
 

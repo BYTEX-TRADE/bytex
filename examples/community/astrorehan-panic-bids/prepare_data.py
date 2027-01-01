@@ -111,9 +111,9 @@ def main():
     known, lines = HERE / "checksums.txt", "".join(f"{value}  {name}\n" for name, value in hashes.items())
     if args.write_checksums:
         known.write_bytes(lines.encode())
-    elif known.read_text() != lines:
-        sys.exit(f"The candles differ from checksums.txt:\n{lines}")
-    print(f"{sum(map(len, parts))} candles of {len(COINS)} coins, checksums match")
+    same = known.read_text().splitlines()
+    changed = [coin for coin in COINS if f"{hashes[f'{coin}.csv']}  {coin}.csv" not in same]
+    print(f"{sum(map(len, parts))} candles of {len(COINS)} coins, {'some have changed' if changed else 'checksums match'}")
 
     subprocess.run(["dotnet", "build", str(ROOT / "src/Bytex.Cli"), "-c", "Release", "-v", "q", "--nologo"], check=True)
     cli_dll = next((ROOT / "src/Bytex.Cli/bin/Release").glob("net*/bytex.dll"))
@@ -128,6 +128,8 @@ def main():
         bytex("import-csv", "--path", catalog, "--file", str(out / f"{coin}.csv"), "--kind", "bars",
               "--instrument", f"bx-market:v2/BINANCE/{coin}USDT", "--candle-series",
               f"bx-candle:v2/BINANCE/{coin}USDT/hour/4/last/provider", "--timestamp-format", "unix_ms")  # fmt: skip
+    if changed:
+        print(f"Binance has changed its candles of {', '.join(changed)} since this entry was run, so your result may differ. audit.py compares the two.")
     print(f"Catalog ready: {catalog}")
 
 
