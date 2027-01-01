@@ -870,6 +870,26 @@ public class OrderCoordinatorReconciliationTests
         Assert.Equal(1, h.Engine.ReconciledDifferences);
     }
 
+    // A venue can report one hedge leg without an id beside legs it names, as the sandbox does for a restored position.
+    [Theory]
+    [InlineData("1.000", 0)]
+    [InlineData("0.400", 1)]
+    public void A_report_without_an_id_leaves_the_legs_other_reports_name(string unnamed, int differences)
+    {
+        ExecHarness h = new(clientOms: OmsType.Hedging);
+        var buy = h.FillMarket("A", OrderSide.Buy, "1.000", "50000.00", commandPositionId: new PositionId("LONG"));
+        var sell = h.FillMarket("B", OrderSide.Sell, "0.750", "51000.00", commandPositionId: new PositionId("SHORT"));
+        var up = PositionReport(PositionSide.Long, unnamed);
+        var down = PositionReport(PositionSide.Short, "0.750", 51_000m) with { VenuePositionId = sell.PositionId };
+
+        h.Engine.ReconcileMassStatus(PositionsOnly(h, up, down));
+
+        Assert.Equal(differences, h.Engine.ReconciledDifferences);
+        Assert.Equal(Quantity.Parse(unnamed).Value, h.Cache.Position(buy.PositionId!.Value)!.SignedQuantity);
+        Assert.Equal(-.75m, h.Cache.Position(sell.PositionId!.Value)!.SignedQuantity);
+        Assert.Equal(2 + differences, h.Cache.Orders().Count);
+    }
+
     [Fact]
     public void Missing_execution_can_average_between_price_ticks()
     {
