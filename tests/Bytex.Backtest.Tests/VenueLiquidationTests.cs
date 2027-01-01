@@ -4,6 +4,7 @@ using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Serialization;
 
 namespace Bytex.Backtest.Tests;
 
@@ -50,6 +51,35 @@ public sealed class VenueLiquidationTests
         Assert.Equal(new[] { .5m, .3m, .2m }, sim.Fills(close).Select(f => f.LastQty.Value));
         Assert.Equal(OrderStatus.Filled, close.Status);
         Assert.True(Assert.Single(sim.Positions).IsClosed);
+    }
+
+    [Fact]
+    public void A_partial_liquidation_keeps_its_native_order_and_venue_ownership_after_restart()
+    {
+        using var first = SimHarness.Perp(Thin);
+        first.Quote(1000, 50000m, 50000m)
+            .At(1100, s => s.Submit(s.Orders.Market(first.Id, OrderSide.Buy, first.Qty(1m))))
+            .Bar(2000, 47400m, 47400m, 47400m, 47400m, 5m).Run();
+        var working = Assert.Single(first.Engine.Cache.OrdersOpen());
+        Assert.Equal(.5m, working.LeavesQuantity.Value);
+        Assert.Single(first.Exchange.Liquidations);
+        string json = BytexJson.Serialize(first.Exchange.CaptureDurableState());
+
+        using var resumed = SimHarness.Perp(Thin);
+        var close = Assert.Single(resumed.Exchange.RestoreDurableState(BytexJson.Deserialize<SimulatedVenueSnapshot>(json)!));
+        var history = Assert.Single(first.Positions).Events;
+        var position = new Bytex.Core.Model.Positions.Position(resumed.Instrument, history[0]);
+        foreach (var fill in history.Skip(1)) { position.Apply(fill); }
+        resumed.Engine.Cache.AddPosition(position);
+        resumed.Engine.Cache.AddOrder(close);
+        resumed.Bar(3000, 47400m, 47400m, 47400m, 47400m, 3m)
+            .Bar(4000, 47400m, 47400m, 47400m, 47400m, 5m).Run();
+
+        Assert.Empty(resumed.Exchange.Liquidations);
+        Assert.Equal(working.VenueOrderId, close.VenueOrderId);
+        Assert.Equal(OrderStatus.Filled, close.Status);
+        Assert.Equal(new[] { .5m, .3m, .2m }, resumed.Fills(close).Select(f => f.LastQty.Value));
+        Assert.True(Assert.Single(resumed.Positions).IsClosed);
     }
 
     [Theory]
