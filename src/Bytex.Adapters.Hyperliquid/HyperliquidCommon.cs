@@ -959,7 +959,11 @@ public sealed class HyperliquidHttp : IDisposable
     /// the venue expects and what it rejects a replay by - so it has to move forward, and two actions signed in the
     /// same millisecond would collide.
     /// </summary>
-    public async Task<JsonElement> ExchangeAsync(HyperliquidAction action, long nonce, CancellationToken ct = default)
+    public Task<JsonElement> ExchangeAsync(HyperliquidAction action, long nonce, CancellationToken ct = default) =>
+        ExchangeAsync(action, nonce, retry: true, ct);
+
+    // A placement is sent once: the venue may have taken it before failing to answer.
+    internal async Task<JsonElement> ExchangeAsync(HyperliquidAction action, long nonce, bool retry, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(action);
         HyperliquidCredentials credentials = Credentials
@@ -974,7 +978,7 @@ public sealed class HyperliquidHttp : IDisposable
         string text;
         try
         {
-            text = await _http.SendAsync(HttpMethod.Post, HyperliquidVenue.ExchangePath, null, content, null, 1, ct).ConfigureAwait(false);
+            text = await _http.SendAsync(HttpMethod.Post, HyperliquidVenue.ExchangePath, null, content, null, 1, ct, retry).ConfigureAwait(false);
         }
         catch (VenueHttpException e)
         {

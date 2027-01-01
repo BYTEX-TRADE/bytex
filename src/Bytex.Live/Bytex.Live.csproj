@@ -3,6 +3,9 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Bytex.Adapters.Binance" />
     <InternalsVisibleTo Include="Bytex.Adapters.Bybit" />
+    <InternalsVisibleTo Include="Bytex.Adapters.Hyperliquid" />
+    <InternalsVisibleTo Include="Bytex.Adapters.Kraken" />
+    <InternalsVisibleTo Include="Bytex.Adapters.Okx" />
     <InternalsVisibleTo Include="Bytex.Live.Hosting" />
     <InternalsVisibleTo Include="Bytex.Live.Tests" />
   </ItemGroup>

@@ -616,6 +616,10 @@ public sealed class OkxHttp : IDisposable
     public Task<JsonElement> PostSignedAsync(string path, object? body, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, path, null, body is null ? string.Empty : JsonSerializer.Serialize(body), signed: true, ct);
 
+    /// <summary>A placement: the transport sends it once, because the venue may have taken it before failing to answer.</summary>
+    internal Task<JsonElement> PostPlacementAsync(string path, object body, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, path, null, JsonSerializer.Serialize(body), signed: true, ct, retry: false);
+
     /// <summary>
     /// One request, repeated while this venue answers that it came too fast.
     ///
@@ -633,13 +637,13 @@ public sealed class OkxHttp : IDisposable
     /// whole instrument list.
     /// </para>
     /// </summary>
-    private async Task<JsonElement> SendAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, string? json, bool signed, CancellationToken ct)
+    private async Task<JsonElement> SendAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, string? json, bool signed, CancellationToken ct, bool retry = true)
     {
         for (int attempt = 1; ; attempt++)
         {
             try
             {
-                return await SendOnceAsync(method, path, query, json, signed, ct).ConfigureAwait(false);
+                return await SendOnceAsync(method, path, query, json, signed, ct, retry).ConfigureAwait(false);
             }
             catch (OkxApiException e) when (e.Code == OkxVenue.ErrorTooManyRequests && attempt < OkxVenue.TooManyRequestsAttempts)
             {
@@ -656,7 +660,7 @@ public sealed class OkxHttp : IDisposable
         }
     }
 
-    private async Task<JsonElement> SendOnceAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, string? json, bool signed, CancellationToken ct)
+    private async Task<JsonElement> SendOnceAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, string? json, bool signed, CancellationToken ct, bool retry)
     {
         // The signature covers the path with its query exactly as it is sent, so the query is folded into the path
         // here rather than handed to the wrapper separately.
@@ -675,7 +679,7 @@ public sealed class OkxHttp : IDisposable
         string text;
         try
         {
-            text = await _http.SendAsync(method, endpoint, null, content, headers.Count > 0 ? headers : null, 1, ct).ConfigureAwait(false);
+            text = await _http.SendAsync(method, endpoint, null, content, headers.Count > 0 ? headers : null, 1, ct, retry).ConfigureAwait(false);
         }
         catch (VenueHttpException e) when (TryError(e.Body) is { } error)
         {

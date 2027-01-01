@@ -370,6 +370,20 @@ public sealed partial class KrakenExecutionClientTests
         Assert.Contains("Insufficient funds", rejected.Reason, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(503, "<html>Service Unavailable</html>")]
+    [InlineData(200, "<html>truncated")]
+    public async Task A_placement_with_no_usable_answer_is_not_reported_as_refused(int status, string body)
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        rig.Routes.On("POST", "/0/private/AddOrder", _ => new StubResponse(status, body));
+
+        await rig.SubmitAsync(rig.Orders.Limit(_btc, OrderSide.Buy, rig.Instrument.MakeQuantity(0.5m), rig.Instrument.MakePrice(50_000m)));
+
+        Assert.IsType<OrderSubmitted>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Single(rig.Server.RequestsTo("/0/private/AddOrder"));
+    }
+
     // ----- spot: the broker id -----
 
     [Fact]
@@ -910,6 +924,21 @@ public sealed partial class KrakenExecutionClientTests
         Assert.IsType<OrderPendingUpdate>(await rig.Sink.NextOrderEventAsync());
         OrderModifyRejected rejected = Assert.IsType<OrderModifyRejected>(await rig.Sink.NextOrderEventAsync());
         Assert.Contains("invalidSize", rejected.Reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(503, "<html>Service Unavailable</html>")]
+    [InlineData(200, "<html>truncated")]
+    public async Task A_futures_placement_with_no_usable_answer_is_not_reported_as_refused(int status, string body)
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        rig.Routes.On("POST", "/derivatives/api/v3/sendorder", _ => new StubResponse(status, body));
+
+        await rig.SubmitAsync(rig.Orders.Limit(_perp, OrderSide.Buy, rig.Instrument.MakeQuantity(0.001m), rig.Instrument.MakePrice(50_000m)));
+
+        Assert.IsType<OrderSubmitted>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Single(rig.Server.RequestsTo("/derivatives/api/v3/sendorder"));
+        Assert.NotEmpty(rig.Server.RequestsTo("/derivatives/api/v3/openorders"));
     }
 
     [Fact]

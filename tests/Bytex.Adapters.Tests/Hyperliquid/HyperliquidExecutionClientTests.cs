@@ -440,6 +440,22 @@ public sealed partial class HyperliquidExecutionClientTests
         Assert.True(rig.LastAction().GetProperty("orders")[0].GetProperty("r").GetBoolean());
     }
 
+    [Theory]
+    [InlineData(503, "<html>Service Unavailable</html>")]
+    [InlineData(200, "<html>truncated")]
+    public async Task A_placement_with_no_usable_answer_is_not_reported_as_refused(int status, string body)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        Func<RecordedRequest, StubResponse> venue = rig.Server.Handler;
+        rig.Server.Handler = request => request.Path == HyperliquidVenue.ExchangePath ? new StubResponse(status, body) : venue(request);
+        Order order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.001m), rig.Btc.MakePrice(50_000m)));
+
+        await rig.SubmitAsync(order);
+
+        Assert.IsType<OrderSubmitted>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Single(rig.Server.RequestsTo(HyperliquidVenue.ExchangePath));
+    }
+
     [Fact]
     public async Task An_order_for_an_instrument_this_client_never_loaded_is_rejected_rather_than_guessed_at()
     {
