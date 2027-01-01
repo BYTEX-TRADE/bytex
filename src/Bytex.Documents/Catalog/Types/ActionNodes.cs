@@ -1495,26 +1495,46 @@ internal static class ActionNodes
         // owns is one it can follow: a document that closes a position usually wants to know at what price it got out.
         private readonly TrackedOrder _order = new();
         private bool _waitingForEntry;
+        private bool _filledInFull;
 
         public CloseNode(NodeBuildContext ctx)
             : base(ctx)
         {
         }
 
-        public void OnOrderEvent(OrderEvent e) => _order.OnOrderEvent(e, Services.Cache);
+        public void OnOrderEvent(OrderEvent e)
+        {
+            _order.OnOrderEvent(e, Services.Cache);
+            if (e.ClientOrderId == _order.Id) { RefreshCompletion(); }
+        }
 
-        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new { order = _order.Save(), waitingForEntry = _waitingForEntry });
+        // PendingFilled also records partial executions. Retain the terminal status across cache eviction.
+        private void RefreshCompletion()
+        {
+            if (_order.Id is { } id && Services.Cache.Order(id) is { } order)
+            {
+                _filledInFull = order.Status == OrderStatus.Filled;
+            }
+        }
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
+        {
+            order = _order.Save(), waitingForEntry = _waitingForEntry, filledInFull = _filledInFull,
+        });
 
         public void LoadState(JsonElement state)
         {
+            bool filledInFull = new NodeCheckpoint(state).Flag("filledInFull");
             _order.Load(state.TryGetProperty("order", out var order) ? order : state);
+            _filledInFull = filledInFull && _order.Id is not null && !_order.IsWorking;
             _waitingForEntry = state.TryGetProperty("waitingForEntry", out var pending) && pending.ValueKind == JsonValueKind.True;
         }
 
         public override void Evaluate(EvalContext ctx)
         {
             _order.Refresh(Services);
-            bool priorFill = _order.PendingFilled;
+            RefreshCompletion();
+            bool priorFill = _order.PendingFilled && _filledInFull;
             decimal? priorPrice = priorFill ? _order.FillPrice : null;
             bool priorReject = _order.PendingRejected;
             string? priorReason = _order.LastReason;
@@ -1536,8 +1556,8 @@ internal static class ActionNodes
             }
 
             ctx.Set("done", requested && !_waitingForEntry);
-            ctx.Set("filled", priorFill || _order.PendingFilled);
-            if ((priorPrice ?? _order.FillPrice) is { } px)
+            ctx.Set("filled", priorFill || (_filledInFull && _order.PendingFilled));
+            if ((priorPrice ?? (_filledInFull ? _order.FillPrice : null)) is { } px)
             {
                 ctx.Set("fillPrice", px);
             }
@@ -1565,6 +1585,7 @@ internal static class ActionNodes
 
             MarketOrder order = Services.OrderFactory.Market(instrument.Id, side, quantity, reduceOnly: true, tags: ["exit:close", "node:" + NodeId]);
             // Track before submitting: with zero latency the simulated venue fills synchronously.
+            _filledInFull = false;
             _order.Track(order, ctx.Index);
             ctx.Emit("close", $"closing {quantity} at market",
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["clientOrderId"] = order.ClientOrderId.Value, ["quantity"] = F(quantity.Value) });

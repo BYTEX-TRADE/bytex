@@ -119,6 +119,93 @@ public sealed class Batch1ActionTests
     }
 
     [Fact]
+    public void Close_pulses_only_after_the_last_fill_of_a_multi_frame_exit()
+    {
+        using NodeHarness h = Venue();
+        var position = h.Open(2m, 100m);
+        var close = h.Create("act.close");
+        void Fill(Order order, decimal price)
+        {
+            var fill = h.Fill(-1m, price, position.Id, order: order);
+            order.Apply(fill);
+            position.Apply(fill);
+            h.Store.UpdateOrder(order);
+            h.Store.UpdatePosition(position);
+            ((IOrderEventObserver)close).OnOrderEvent(fill);
+        }
+        h.OnSubmit = order =>
+        {
+            Batch1NodeServices.Accept(h, order);
+            Fill(order, 98m);
+        };
+
+        var first = h.Eval(close, 1, new() { ["trigger"] = true });
+        Assert.True(position.IsOpen);
+        Assert.Equal(false, first["filled"]);
+        Assert.False(first.ContainsKey("fillPrice"));
+
+        close = h.Restart(close, "act.close");
+        Fill(Assert.Single(h.Orders), 96m);
+        var last = h.Eval(close, 2);
+        Assert.True(position.IsClosed);
+        Assert.Equal(true, last["filled"]);
+        Assert.Equal(97m, last["fillPrice"]);
+        Assert.Equal(false, h.Eval(close, 3)["filled"]);
+    }
+
+    [Fact]
+    public void A_legacy_pending_fill_without_a_cached_order_does_not_prove_completion()
+    {
+        using NodeHarness h = Venue();
+        var close = h.Create("act.close");
+        var legacy = new TrackedOrder { Id = new("old"), PendingFilled = true, FilledQuantity = 1m, FillPrice = 98m };
+        ((IStatefulNode)close).LoadState(legacy.Save());
+
+        var result = h.Eval(close, 1);
+        Assert.Equal(false, result["filled"]);
+        Assert.False(result.ContainsKey("fillPrice"));
+    }
+
+    [Theory]
+    [InlineData(OrderStatus.Canceled)]
+    [InlineData(OrderStatus.Expired)]
+    [InlineData(OrderStatus.Filled)]
+    public void Restored_close_requires_a_complete_fill_after_cache_eviction(OrderStatus terminal)
+    {
+        using NodeHarness h = Venue();
+        h.Open(2m, 100m);
+        var close = h.Create("act.close");
+        h.Eval(close, 1, new() { ["trigger"] = true });
+        var order = Assert.Single(h.Orders);
+        h.Execute(close, order, 1m, 98m);
+        if (terminal == OrderStatus.Filled)
+        {
+            h.Execute(close, order, 1m, 96m);
+        }
+        else if (terminal == OrderStatus.Expired)
+        {
+            var expiry = new OrderExpired(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+                order.VenueOrderId, order.AccountId, Guid.Empty, default, default);
+            order.Apply(expiry);
+            h.Store.UpdateOrder(order);
+            ((IOrderEventObserver)close).OnOrderEvent(expiry);
+        }
+        else
+        {
+            h.Cancel(close, order);
+        }
+        Assert.Equal(terminal, order.Status);
+        h.Store.Reset();
+        close = h.Restart(close, "act.close");
+
+        var result = h.Eval(close, 2);
+        Assert.Equal(terminal == OrderStatus.Filled, result["filled"]);
+        if (terminal == OrderStatus.Filled) { Assert.Equal(97m, result["fillPrice"]); }
+        else { Assert.False(result.ContainsKey("fillPrice")); }
+        Assert.Equal(false, h.Eval(close, 3)["filled"]);
+    }
+
+    [Fact]
     public void Issue5730_Time_stop_cancels_the_remainder_of_its_opening_order()
     {
         using NodeHarness h = Venue();
