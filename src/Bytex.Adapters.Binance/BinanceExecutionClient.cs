@@ -19,6 +19,7 @@ namespace Bytex.Adapters.Binance;
 /// </summary>
 public sealed class BinanceExecutionClient : ExecutionClientBase
 {
+    private CancellationTokenSource _rereadLifetime = new();
     private readonly BinanceExecutionClientConfig _config;
     private readonly string _brokerPrefix;
     private readonly BinanceHttp _http;
@@ -44,6 +45,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     private long _spotRequest;
     private long? _spotSubscription;
     private TaskCompletionSource<bool>? _spotReady;
+    private bool _rereadAccount;
     private CancellationTokenSource? _cts;
 
     public BinanceExecutionClient(ClientId clientId, BinanceExecutionClientConfig config, TradingRuntimeServices services)
@@ -157,6 +159,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
     public override async Task ConnectAsync(CancellationToken ct)
     {
+        _rereadLifetime = new CancellationTokenSource();
+
         // The venue's clock, measured once here rather than on the first order: a signed request is
         // refused outright when this machine has drifted, and ordinary desktop drift is enough to do it.
         await _http.MeasureClockAsync(ct).ConfigureAwait(false);
@@ -179,6 +183,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
     public override async Task DisconnectAsync(CancellationToken ct)
     {
+        await _rereadLifetime.CancelAsync().ConfigureAwait(false);
         await StopRotationAsync().ConfigureAwait(false);
         await CloseStreamAsync(ct).ConfigureAwait(false);
         NotifyDisconnected("disconnect requested");
@@ -250,6 +255,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
     protected override void OnDispose()
     {
+        _rereadLifetime.Cancel();
         StopRotationAsync().GetAwaiter().GetResult();
         _cts?.Cancel();
         _keepAlive?.GetAwaiter().GetResult();
@@ -358,7 +364,11 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 return false;
             }
             _spotSubscription = result.Long("subscriptionId");
-            if (_spotReady?.TrySetResult(true) == false) { NotifyConnected(); }
+            if (_spotReady?.TrySetResult(true) == false)
+            {
+                NotifyConnected();
+                _rereadAccount = true;
+            }
             return false;
         }
         if (_spotSubscription is not { } subscribed) { return false; }
@@ -399,7 +409,12 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         {
             using JsonDocument doc = JsonDocument.Parse(text);
             JsonElement root = doc.RootElement;
-            if (!_futures && !SpotEvent(ref root)) { return Task.CompletedTask; }
+            if (!_futures && !SpotEvent(ref root))
+            {
+                if (!_rereadAccount) { return Task.CompletedTask; }
+                _rereadAccount = false;
+                return RereadAccountAsync();
+            }
             string eventType = root.Str("e");
             switch (eventType)
             {
@@ -580,6 +595,24 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         }
 
         GenerateAccountState(balances, [], reported: true, root.Ms("E"), defaultLeverage: _config.Leverage);
+    }
+
+    // The private stream states nothing about the account when it is subscribed again, so whatever changed while it
+    // was down is only known by reading it.
+    private async Task RereadAccountAsync()
+    {
+        // Short, because order and fill messages wait behind this read so that a slow answer cannot overwrite a newer
+        // balance push; cancelled by a disconnect.
+        using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(_rereadLifetime.Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        try
+        {
+            await PublishAccountStateAsync(deadline.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException e)
+        {
+            Log.LogWarning(e, "Reading the Binance account state did not finish");
+        }
     }
 
     private async Task PublishAccountStateAsync(CancellationToken ct)

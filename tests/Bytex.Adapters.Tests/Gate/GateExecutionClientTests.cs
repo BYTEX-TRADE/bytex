@@ -883,4 +883,19 @@ public sealed partial class GateExecutionClientTests
         OrderRejected rejected = await rig.Sink.NextOrderEventAsync<OrderRejected>();
         Assert.Equal("not enough balance", rejected.Reason);
     }
+
+    [Fact]
+    public async Task The_spot_account_is_read_again_after_the_private_stream_reconnects()
+    {
+        await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
+        await rig.Sink.NextAccountStateAsync();
+        WsSession session = await rig.Server.NextSessionAsync();
+        rig.Routes.On("GET", "/api/v4/spot/accounts", """[{"currency":"USDT","available":"1026","locked":"0"}]""");
+
+        session.Drop();
+
+        AccountState state = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(0m, state.Balances.Single(b => b.Currency.Code == "USDT").Locked.Amount);
+    }
+
 }

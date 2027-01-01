@@ -46,6 +46,7 @@ namespace Bytex.Adapters.Hyperliquid;
 /// </summary>
 public sealed class HyperliquidExecutionClient : ExecutionClientBase
 {
+    private CancellationTokenSource _rereadLifetime = new();
     private readonly HyperliquidExecutionClientConfig _config;
     private readonly HyperliquidHttp _http;
     private readonly HyperliquidInstrumentProvider _instruments;
@@ -98,6 +99,8 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
 
     public override async Task ConnectAsync(CancellationToken ct)
     {
+        _rereadLifetime = new CancellationTokenSource();
+
         await _instruments.InitializeAsync(ct).ConfigureAwait(false);
         foreach (Instrument instrument in _instruments.GetAll())
         {
@@ -144,6 +147,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 if (isReconnect)
                 {
                     NotifyConnected();
+                    return RereadAccountAsync();
                 }
 
                 return Task.CompletedTask;
@@ -161,6 +165,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
 
     public override async Task DisconnectAsync(CancellationToken ct)
     {
+        await _rereadLifetime.CancelAsync().ConfigureAwait(false);
         if (_ws is not null)
         {
             await _ws.DisposeAsync().ConfigureAwait(false);
@@ -172,6 +177,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
 
     protected override void OnDispose()
     {
+        _rereadLifetime.Cancel();
         _ws?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _http.Dispose();
     }
@@ -231,6 +237,24 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     }
 
     // ----- the account -----
+
+    // The private stream states nothing about the account when it is subscribed again, so whatever changed while it
+    // was down is only known by reading it.
+    private async Task RereadAccountAsync()
+    {
+        // Short, because order and fill messages wait behind this read so that a slow answer cannot overwrite a newer
+        // balance push; cancelled by a disconnect.
+        using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(_rereadLifetime.Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        try
+        {
+            await PublishAccountStateAsync(deadline.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException e)
+        {
+            Log.LogWarning(e, "Reading the Hyperliquid account state did not finish");
+        }
+    }
 
     /// <summary>
     /// What the account holds, from a read that needs no credential. The venue reports one collateral balance and

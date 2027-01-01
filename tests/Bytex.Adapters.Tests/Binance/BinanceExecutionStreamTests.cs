@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bytex.Adapters.Binance;
 using Bytex.Adapters.Tests.Support;
 using Bytex.Core.Model;
@@ -287,4 +288,22 @@ public sealed class BinanceExecutionStreamTests
         }
         Assert.False(rig.Client.IsConnected);
     }
+
+    [Fact]
+    public async Task The_account_is_read_again_after_the_spot_user_stream_reconnects()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        WsSession session = await rig.ConnectAsync(SpotAccount);
+        await rig.Sink.NextAccountStateAsync();
+        rig.Routes.On("GET", BinanceVenue.BalancePath(rig.AccountType), SpotAccount.Replace("\"locked\":\"0.50000000\"", "\"locked\":\"0.00000000\"", StringComparison.Ordinal));
+
+        session.Drop();
+        WsSession next = await rig.Server.NextSessionAsync();
+        using JsonDocument subscription = JsonDocument.Parse(await next.ReceiveTextAsync());
+        await next.SendTextAsync(JsonSerializer.Serialize(new { id = subscription.RootElement.GetProperty("id").GetInt64(), status = 200, result = new { subscriptionId = 1 } }));
+
+        AccountState state = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(0m, state.Balances.Single(b => b.Currency.Code == "BTC").Locked.Amount);
+    }
+
 }

@@ -68,6 +68,8 @@ public sealed partial class HyperliquidExecutionClientTests
 
         public Instrument Btc => Client.Instruments.Find(MarketKey.Parse("bx-market:v2/HYPERLIQUID/BTC-PERP"))!;
 
+        public string ClearinghouseState { get; set; } = HyperliquidPayloads.ClearinghouseState;
+
         public Instrument Sol => Client.Instruments.Find(MarketKey.Parse("bx-market:v2/HYPERLIQUID/SOL-PERP"))!;
 
         /// <summary>One handler for both endpoints, because this venue has exactly two.</summary>
@@ -87,7 +89,7 @@ public sealed partial class HyperliquidExecutionClientTests
             return doc.RootElement.GetProperty("type").GetString() switch
             {
                 HyperliquidReads.Meta => StubResponse.Json(HyperliquidPayloads.Meta),
-                HyperliquidReads.ClearinghouseState => StubResponse.Json(HyperliquidPayloads.ClearinghouseState),
+                HyperliquidReads.ClearinghouseState => StubResponse.Json(ClearinghouseState),
                 HyperliquidReads.FrontendOpenOrders => StubResponse.Json(HyperliquidPayloads.NoOpenOrders),
                 HyperliquidReads.UserFills => StubResponse.Json(HyperliquidPayloads.NoOpenOrders),
                 HyperliquidReads.L2Book => StubResponse.Json(HyperliquidPayloads.BtcBook),
@@ -834,4 +836,18 @@ public sealed partial class HyperliquidExecutionClientTests
         Assert.Equal("venue refusal", (await rig.Sink.NextOrderEventAsync<OrderModifyRejected>()).Reason);
         Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderUpdated);
     }
+
+    [Fact]
+    public async Task The_account_is_read_again_after_the_private_stream_reconnects()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Sink.NextAccountStateAsync();
+        rig.ClearinghouseState = HyperliquidPayloads.ClearinghouseState.Replace("\"totalMarginUsed\":\"37766.7\"", "\"totalMarginUsed\":\"0.0\"", StringComparison.Ordinal);
+
+        rig.Session.Drop();
+
+        AccountState state = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(0m, Assert.Single(state.Balances).Locked.Amount);
+    }
+
 }

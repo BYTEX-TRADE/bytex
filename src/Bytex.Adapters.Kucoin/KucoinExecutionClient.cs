@@ -21,6 +21,7 @@ namespace Bytex.Adapters.Kucoin;
 /// </summary>
 public sealed class KucoinExecutionClient : ExecutionClientBase
 {
+    private CancellationTokenSource _rereadLifetime = new();
     private readonly KucoinExecutionClientConfig _config;
     private readonly KucoinHttp _http;
     private readonly KucoinInstrumentProvider _instruments;
@@ -47,6 +48,8 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
     public override async Task ConnectAsync(CancellationToken ct)
     {
+        _rereadLifetime = new CancellationTokenSource();
+
         // The venue's clock, measured once here rather than on the first order: a signed request is
         // refused outright when this machine has drifted, and ordinary desktop drift is enough to do it.
         await _http.MeasureClockAsync(ct).ConfigureAwait(false);
@@ -88,6 +91,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                 {
                     // The drop marked the client disconnected and the socket reconnects by itself: say so, or the mark stays for good while orders and fills flow.
                     NotifyConnected();
+                    return RereadAccountAsync();
                 }
 
                 return Task.CompletedTask;
@@ -104,6 +108,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
     public override async Task DisconnectAsync(CancellationToken ct)
     {
+        await _rereadLifetime.CancelAsync().ConfigureAwait(false);
         if (_ws is not null)
         {
             await _ws.DisposeAsync().ConfigureAwait(false);
@@ -115,6 +120,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
     protected override void OnDispose()
     {
+        _rereadLifetime.Cancel();
         _ws?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _http.Dispose();
     }
@@ -302,6 +308,24 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         }
 
         GenerateAccountState(all, [], reported: true, b.Has("time") ? b.Ms("time") : Clock.Timestamp);
+    }
+
+    // The private stream states nothing about the account when it is subscribed again, so whatever changed while it
+    // was down is only known by reading it.
+    private async Task RereadAccountAsync()
+    {
+        // Short, because order and fill messages wait behind this read so that a slow answer cannot overwrite a newer
+        // balance push; cancelled by a disconnect.
+        using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(_rereadLifetime.Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        try
+        {
+            await PublishAccountStateAsync(deadline.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException e)
+        {
+            Log.LogWarning(e, "Reading the KuCoin account state did not finish");
+        }
     }
 
     private async Task PublishAccountStateAsync(CancellationToken ct)
