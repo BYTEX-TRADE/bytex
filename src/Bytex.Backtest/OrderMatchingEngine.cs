@@ -41,7 +41,8 @@ internal interface IMatchingEngineHost
 
     bool CanFundFill(Order order, Quantity quantity, Price price, LiquiditySide side) => true;
 
-    decimal? CashSellCapacity(Order order) => null;
+    (decimal Quantity, decimal Cost) CashSellCapacity(Order order, decimal wanted, Price price, LiquiditySide side, decimal spent)
+        => (wanted, 0m);
 
     void OnFilled(Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide, UnixNanos ts, decimal? fillReferencePrice);
 }
@@ -1428,12 +1429,7 @@ internal sealed class OrderMatchingEngine
         decimal planned = 0m;
         bool reduce = order.IsReduceOnly && !_hedging;
         decimal capacity = reduce ? (WouldReduce(order) ? Math.Abs(_host.NetPosition(_instrument.Id)) : 0m) : decimal.MaxValue;
-        // Lower bids require more base to reach the same quote amount. Check the entire
-        // walk against available inventory before deciding whether a FOK can execute.
-        if (budget is not null && order.IsSell && _host.CashSellCapacity(order) is { } availableBase)
-        {
-            capacity = Math.Min(capacity, availableBase);
-        }
+        decimal baseSpent = 0m;
         if (reduce && capacity == 0m)
         {
             Close(order);
@@ -1460,6 +1456,18 @@ internal sealed class OrderMatchingEngine
             }
 
             decimal take = _instrument.MakeQuantity(Math.Min(available, Math.Min(target, capacity) - planned)).Value;
+            if (take > 0m && budget is not null && order.IsSell)
+            {
+                // Each bid incurs its own commission. Price the entire walk before committing a FOK.
+                var sale = _host.CashSellCapacity(order, take, _instrument.MakePrice(executionPrice),
+                    maker ? LiquiditySide.Maker : LiquiditySide.Taker, baseSpent);
+                baseSpent += sale.Cost;
+                if (sale.Quantity < take)
+                {
+                    take = sale.Quantity;
+                    capacity = planned + take;
+                }
+            }
             if (take == 0m)
             {
                 break;
@@ -1579,11 +1587,11 @@ internal sealed class OrderMatchingEngine
         // reduced the position would close what was left and open the other side with the rest. It closes at most what
         // is there, and whatever it cannot close is cancelled, as a venue does.
         bool cancelRemainder = false;
-        if (!walking && order.IsQuoteQuantity && order.IsSell &&
-            _host.CashSellCapacity(order) is { } availableBase && availableBase < wanted)
+        if (!walking && order.IsQuoteQuantity && order.IsSell)
         {
-            wanted = availableBase;
-            cancelRemainder = true;
+            decimal available = _host.CashSellCapacity(order, wanted, _instrument.MakePrice(price), liquiditySide, 0m).Quantity;
+            cancelRemainder = available < wanted;
+            wanted = available;
         }
         if (order.IsReduceOnly && !_hedging)
         {
