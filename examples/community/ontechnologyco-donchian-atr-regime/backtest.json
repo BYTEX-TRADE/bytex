@@ -1,0 +1,54 @@
+{
+  "engine": {
+    "runId": "ontechnologyco-donchian-atr-regime",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["1000000 USDT", "10 BTC"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.DonchianAtrRegime.DonchianAtrRegimeStrategy",
+      "payload": {
+        "strategyId": "DonchianAtrRegime-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "entryLookback": 24,
+        "exitLookback": 12,
+        "fastEmaPeriod": 20,
+        "slowEmaPeriod": 60,
+        "atrPeriod": 14,
+        "minAtrPct": 0.0004,
+        "maxAtrPct": 0.025,
+        "stopAtrMultiple": 2.5,
+        "referenceEquity": 1000000,
+        "riskFraction": 0.01,
+        "maxNotionalFraction": 0.25,
+        "minTradeSize": 0.01,
+        "cooldownBars": 8,
+        "maxHoldBars": 180
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
