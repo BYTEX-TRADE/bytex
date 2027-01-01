@@ -1,0 +1,32 @@
+17:27:00.779 info: Bytex.Core.Engines.MarketDataService[0] Registered data client GATE
+17:27:01.017 info: Bytex.Core.Engines.OrderCoordinator[0] Registered execution client GATE-SANDBOX for GATE
+17:27:01.346 info: Bytex.Core.Trading.ModuleHost[0] Registered strategy EmaCross-001
+17:27:01.348 info: Bytex.Live.TradingNode[0] Starting trading node SANDBOX-001 (Sandbox)
+17:27:02.982 info: Bytex.Adapters.Gate.GateDataClient[0] WebSocket connected to wss://api.gateio.ws/ws/v4/
+17:27:02.987 info: Bytex.Core.Engines.MarketDataService[0] Data client GATE connected
+17:27:03.031 info: Bytex.Live.Sandbox.SandboxExecutionClient[0] Asked GATE for the book of bx-market:v2/GATE/BTC_USDT: this node's paper venue matches against it
+17:27:03.057 info: Bytex.Core.Portfolios.Portfolio[0] Initialized account CashAccount(id=GATE-SANDBOX, type=Cash, base=None, balances=[100000.00000000 USDT, 1.00000000 BTC])
+17:27:03.068 info: Bytex.Core.Engines.OrderCoordinator[0] Execution client GATE-SANDBOX connected
+17:27:03.069 info: Bytex.Core.TradingRuntime.TradingRuntime[0] Starting tradingRuntime SANDBOX-001 (Sandbox, instance b0bfc17c73634c6a9ce4ed008e723791)
+17:27:03.118 info: Bytex.Core.TradingRuntime.TradingRuntime[0] TradingRuntime SANDBOX-001 running
+17:27:03.119 info: Bytex.Live.TradingNode[0] Trading node SANDBOX-001 running with 1 strategies
+17:28:03.119 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 1257 processed, orders open 0, positions open 0, data 1249, events 1
+17:29:03.120 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 2516 processed, orders open 0, positions open 0, data 2507, events 1
+17:30:03.130 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 3783 processed, orders open 0, positions open 0, data 3773, events 1
+17:31:03.125 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 5097 processed, orders open 0, positions open 0, data 5086, events 1
+17:32:03.124 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 6350 processed, orders open 0, positions open 0, data 6338, events 1
+17:33:03.129 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 7615 processed, orders open 0, positions open 0, data 7602, events 1
+17:34:03.134 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 8877 processed, orders open 0, positions open 0, data 8863, events 1
+17:35:03.125 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 10211 processed, orders open 0, positions open 0, data 10196, events 1
+17:36:03.119 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 11448 processed, orders open 0, positions open 0, data 11432, events 1
+17:37:03.124 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 12718 processed, orders open 0, positions open 0, data 12701, events 1
+17:38:03.123 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 13974 processed, orders open 0, positions open 0, data 13956, events 1
+17:39:03.133 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 15267 processed, orders open 0, positions open 0, data 15248, events 1
+17:40:03.129 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 16560 processed, orders open 0, positions open 0, data 16540, events 1
+17:41:03.133 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 17783 processed, orders open 0, positions open 0, data 17762, events 1
+17:42:00.639 info: Bytex.Live.TradingNode[0] Stopping trading node SANDBOX-001
+17:42:02.671 info: Bytex.Core.TradingRuntime.TradingRuntime[0] Stopping tradingRuntime SANDBOX-001
+17:42:02.676 info: Bytex.Core.TradingRuntime.TradingRuntime[0] TradingRuntime SANDBOX-001 stopped
+17:42:02.678 warn: Bytex.Core.Engines.OrderCoordinator[0] Execution client GATE-SANDBOX disconnected: disconnect requested
+17:42:02.722 warn: Bytex.Core.Engines.MarketDataService[0] Data client GATE disconnected: disconnect requested
+17:42:02.724 info: Bytex.Live.TradingNode[0] Trading node SANDBOX-001 stopped
