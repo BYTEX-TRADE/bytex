@@ -1,0 +1,347 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 60
+    }
+  ],
+  "description": "Long only. Buys when the MACD line crosses above its signal line while price is above the 100-bar EMA and RSI(14) sits in a 50-60 band (momentum turning up, not yet stretched). Protects with a 2.5xATR stop, 2R target, breakeven trail after 1R and a 168-bar time stop.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "macd:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "macd:value",
+      "to": "macdTurn:value"
+    },
+    {
+      "from": "macd:signal",
+      "to": "macdTurn:reference"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiAboveLow:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiBelowHigh:a"
+    },
+    {
+      "from": "macdTurn:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "rsiAboveLow:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "rsiBelowHigh:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrScaled:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrScaled:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    }
+  ],
+  "id": "jiuninnai-macd-trend-rsi-band",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "macd",
+      "trend",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "MACD turn inside an uptrend, RSI band gated",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "macd",
+      "params": {
+        "fast": 12,
+        "signal": 9,
+        "slow": 26
+      },
+      "type": "ind.macd"
+    },
+    {
+      "id": "trend",
+      "params": {
+        "period": {
+          "$param": "trendEma"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "macdTurn",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "aboveTrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsiAboveLow",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "rsiLow"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsiBelowHigh",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "rsiHigh"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 168,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    },
+    {
+      "id": "atrScaled",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "atrMult"
+        }
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "stopPrice",
+      "params": {
+        "op": "subtract"
+      },
+      "type": "ind.math"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Trend EMA (bars)",
+      "max": "300",
+      "min": "20",
+      "name": "trendEma",
+      "step": "5",
+      "type": "int",
+      "value": "100"
+    },
+    {
+      "label": "RSI band low",
+      "max": "60",
+      "min": "30",
+      "name": "rsiLow",
+      "step": "1",
+      "type": "decimal",
+      "value": "50"
+    },
+    {
+      "label": "RSI band high",
+      "max": "85",
+      "min": "55",
+      "name": "rsiHigh",
+      "step": "1",
+      "type": "decimal",
+      "value": "60"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "atrMult",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2.5"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "macdTurn",
+        "aboveTrend",
+        "rsiAboveLow",
+        "rsiBelowHigh",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
