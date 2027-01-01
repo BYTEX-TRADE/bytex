@@ -228,7 +228,7 @@ public sealed class KucoinHttp : IDisposable
     {
         ArgumentNullException.ThrowIfNull(settings);
         _credentials = requireCredentials ? KucoinVenue.Credentials(settings) : KucoinVenue.OptionalCredentials(settings);
-        _http = new HttpClientWrapper(new Uri(KucoinVenue.HttpBase(settings)), new RateLimiter(KucoinVenue.RequestsPerWindow, KucoinVenue.RequestWindow), new RetryPolicy(), logger);
+        _http = new HttpClientWrapper(new Uri(KucoinVenue.HttpBase(settings)), RateLimiter.Shared($"kucoin:{KucoinVenue.HttpBase(settings)}", KucoinVenue.RequestsPerWindow, KucoinVenue.RequestWindow), new RetryPolicy(), logger);
         _clock = new VenueClock(KucoinVenue.Venue.Value, logger);
         ProductType = settings.ProductType;
         _logger = logger;

@@ -32,6 +32,8 @@ public static class LogText
 
 public sealed class RateLimiter
 {
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, RateLimiter> _shared = new(StringComparer.Ordinal);
+
     private readonly int _capacity;
     private readonly TimeSpan _interval;
     private readonly Queue<DateTime> _timestamps = new();
@@ -42,6 +44,47 @@ public sealed class RateLimiter
         ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
         _capacity = capacity;
         _interval = interval;
+    }
+
+    /// <summary>
+    /// The one limiter for a venue connection in this process. A node runs the data client and the execution
+    /// client for the same venue side by side; when each built its own limiter with the full venue budget, the
+    /// aggregate allowance was roughly double the budget the limiter exists to enforce, and the venue answered
+    /// 429 (or worse) while no local limiter had throttled. Keyed by venue and base address, so spot and
+    /// futures, mainnet and testnet, keep separate budgets; the first caller's capacity and interval win.
+    /// Sharing across accounts on the same base address is conservative in the safe direction.
+    /// </summary>
+    public static RateLimiter Shared(string key, int capacity, TimeSpan interval)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        key = NormalizeKey(key);
+        RateLimiter limiter = _shared.GetOrAdd(key, _ => new RateLimiter(capacity, interval));
+        if (limiter._capacity != capacity || limiter._interval != interval)
+        {
+            throw new InvalidOperationException(
+                $"Rate limiter '{key}' already exists with capacity {limiter._capacity} per {limiter._interval}; " +
+                $"refusing a second budget of {capacity} per {interval} under the same key.");
+        }
+
+        return limiter;
+    }
+
+    // Callers build the key from a base address, and the same address can be spelled with a trailing
+    // slash or a differently-cased scheme/host. Those spellings are one venue connection and must share
+    // one budget, so the key is folded before it reaches the registry. Any path keeps its case.
+    private static string NormalizeKey(string key)
+    {
+        string trimmed = key.Trim().TrimEnd('/');
+        int scheme = trimmed.IndexOf("://", StringComparison.Ordinal);
+        if (scheme < 0)
+        {
+            return trimmed;
+        }
+
+        int path = trimmed.IndexOf('/', scheme + 3);
+        return path < 0
+            ? trimmed.ToLowerInvariant()
+            : trimmed[..path].ToLowerInvariant() + trimmed[path..];
     }
 
     public async Task WaitAsync(int weight = 1, CancellationToken ct = default)

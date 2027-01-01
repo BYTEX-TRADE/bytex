@@ -372,7 +372,8 @@ public sealed class KrakenHttp : IDisposable
         ProductType = settings.ProductType;
         _http = new HttpClientWrapper(
             new Uri(KrakenVenue.HttpBase(settings)),
-            new RateLimiter(
+            RateLimiter.Shared(
+                $"kraken:{KrakenVenue.HttpBase(settings)}",
                 ProductType == KrakenProductType.Futures ? KrakenFuturesVenue.RequestsPerWindow : KrakenVenue.RequestsPerWindow,
                 ProductType == KrakenProductType.Futures ? KrakenFuturesVenue.RequestWindow : KrakenVenue.RequestWindow),
             new RetryPolicy(),
