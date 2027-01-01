@@ -211,7 +211,7 @@ internal static class Sizing
     /// </para>
     /// </summary>
     public static Quantity? Compute(IStrategyServices services, Instrument instrument, NodeParams sizing, decimal entryPrice, decimal? stopPrice, Action<string>? onCapped = null,
-        OrderSide? side = null, bool reduceOnly = false)
+        OrderSide? side = null, bool reduceOnly = false, bool oneOrder = true)
     {
         ArgumentNullException.ThrowIfNull(sizing);
         string mode = sizing.Str("mode", "fixed");
@@ -279,19 +279,14 @@ internal static class Sizing
             raw = ceiling;
         }
 
-        if (instrument.MaxQuantity is { } max && raw > max.Value)
+        if (oneOrder)
         {
-            raw = max.Value;
-        }
-        if (instrument.MaxNotional is { } cap)
-        {
-            if (cap.Currency.Equals(instrument.QuoteCurrency)) { raw = Math.Min(raw, cap.Amount / unitCost); }
-            else if (cap.Currency.Equals(instrument.SettlementCurrency)) { raw = Math.Min(raw, cap.Amount / settlementCost); }
-            else { return null; }
+            if (OrderLimit(instrument, entryPrice, raw) is not { } limited)
+            {
+                return null;
+            }
 
-            // Venue rounding may round up to the nearest lot. Never round past a hard ceiling.
-            decimal step = instrument.SizeIncrement.Value;
-            raw = decimal.Floor(raw / step) * step;
+            raw = limited;
         }
 
         raw = Affordable(services, instrument, entryPrice, settlementCost, raw, side, reduceOnly);
@@ -302,6 +297,33 @@ internal static class Sizing
         }
 
         return quantity;
+    }
+
+    /// <summary>
+    /// The quantity cut to what the venue takes in one order at this price, or null when its notional limit is in a
+    /// currency the price does not value.
+    /// </summary>
+    public static decimal? OrderLimit(Instrument instrument, decimal price, decimal raw)
+    {
+        if (instrument.MaxQuantity is { } max && raw > max.Value)
+        {
+            raw = max.Value;
+        }
+
+        if (instrument.MaxNotional is { } cap)
+        {
+            decimal multiplier = instrument.Multiplier.Value;
+            decimal unitCost = instrument.IsInverse ? multiplier : price * multiplier;
+            if (cap.Currency.Equals(instrument.QuoteCurrency)) { raw = Math.Min(raw, cap.Amount / unitCost); }
+            else if (cap.Currency.Equals(instrument.SettlementCurrency)) { raw = Math.Min(raw, cap.Amount / (instrument.IsInverse ? multiplier / price : unitCost)); }
+            else { return null; }
+
+            // Venue rounding may round up to the nearest lot. Never round past a hard ceiling.
+            decimal step = instrument.SizeIncrement.Value;
+            raw = decimal.Floor(raw / step) * step;
+        }
+
+        return raw;
     }
 
     /// <summary>

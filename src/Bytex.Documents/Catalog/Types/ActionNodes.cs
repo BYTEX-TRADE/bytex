@@ -1375,7 +1375,7 @@ internal static class ActionNodes
                 NodeParams sizing = P.Obj("sizing");
                 Quantity? total = ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q)
                     : ctx.IsConnected("quantity") ? null
-                    : Sizing.Compute(Services, instrument, sizing, (from + to) / 2m, null, m => ctx.Emit("sizing", m), side);
+                    : Sizing.Compute(Services, instrument, sizing, (from + to) / 2m, null, m => ctx.Emit("sizing", m), side, oneOrder: false);
                 if (total is null)
                 {
                     ctx.Emit("skip", "trigger ignored: sizing produced no quantity");
@@ -1405,6 +1405,14 @@ internal static class ActionNodes
                             decimal priceValue = levels == 1 ? from : from + (to - from) * i / (levels - 1);
                             Price price = instrument.MakePrice(priceValue);
                             if (price.Value <= 0m) { continue; }
+                            // The venue's largest order is per rung. A wired quantity is sent as it was given.
+                            if (!ctx.IsConnected("quantity"))
+                            {
+                                if (Sizing.OrderLimit(instrument, price.Value, size.Value) is not { } limited) { continue; }
+                                size = instrument.MakeQuantity(limited);
+                                if (size.Value <= 0m || (instrument.MinQuantity is { } lot && size.Value < lot.Value)) { continue; }
+                            }
+
                             if (instrument.MinNotional is { } floor)
                             {
                                 Money value = instrument.NotionalValue(size, price, useQuoteForInverse: floor.Currency.Equals(instrument.QuoteCurrency));
