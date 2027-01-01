@@ -26,6 +26,9 @@ internal readonly struct NodeCheckpoint
         _ => throw Invalid(name),
     };
 
+    public bool? OptionalFlag(string name) =>
+        !_state.TryGetProperty(name, out var item) || item.ValueKind == JsonValueKind.Null ? null : Flag(name);
+
     public decimal? Number(string name, decimal? fallback = null)
     {
         if (!_state.TryGetProperty(name, out var item)) { return fallback; }

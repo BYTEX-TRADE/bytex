@@ -174,6 +174,8 @@ internal static class RiskNodes
     private sealed class ExitNode : NodeBase, IPositionEventObserver, IOrderEventObserver, IStatefulNode, IStoppableNode
     {
         private PositionId? _managed;
+        // The side being protected; null for a checkpoint written before it was saved.
+        private bool? _managedLong;
         private decimal _entry;
         private decimal _risk;
         private decimal? _stop;
@@ -385,6 +387,7 @@ internal static class RiskNodes
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
         {
             managed = _managed?.Value,
+            managedLong = _managedLong,
             entry = _entry,
             risk = _risk,
             stop = _stop,
@@ -409,6 +412,7 @@ internal static class RiskNodes
             ClientOrderId? targetOrder = fields.Identifier("targetOrder") is { } targetId ? new ClientOrderId(targetId) : null;
             decimal? stop = fields.Number("stop");
             decimal? target = fields.Number("target");
+            bool? managedLong = fields.OptionalFlag("managedLong");
             // Evaluate every conversion before publishing any part of the restored protection.
             (_entry, _risk, _openedAt, _trailing, _timeStopSent, _closingAfterRefusal, _awaitingTargetLevel,
                 _atr, _stopLevel, _targetLevel) =
@@ -416,6 +420,7 @@ internal static class RiskNodes
                 fields.Flag("trailing"), fields.Flag("timeStopSent"), fields.Flag("closingAfterRefusal"),
                 fields.Flag("awaitingTargetLevel"), fields.Number("atr"), fields.Number("stopLevel", stop), fields.Number("targetLevel", target));
             _managed = managed;
+            _managedLong = managedLong;
             _stop = stop;
             _target = target;
             _stopOrder = stopOrder;
@@ -496,7 +501,7 @@ internal static class RiskNodes
             // Only a position that was already open when the state was read is the one this node was protecting. One that
             // this very run opened belongs to the entry node that opened it, and gets its own stop from its own fill.
             var eligible = Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId)
-                .Where(p => p.TsOpened <= _resumedAt).ToArray();
+                .Where(p => p.TsOpened <= _resumedAt && (_managedLong is not { } wasLong || p.IsLong == wasLong)).ToArray();
             Position? position = eligible.FirstOrDefault(p => p.Id == _managed)
                 ?? (eligible.Length == 1 ? eligible[0] : null);
             if (position is null)
@@ -597,6 +602,7 @@ internal static class RiskNodes
         private void Attach(EvalContext ctx, Instrument instrument, Position position)
         {
             _managed = position.Id;
+            _managedLong = position.IsLong;
             _entry = position.AvgPxOpen;
             _openedAt = ctx.Index;
             _requestedTrail = null;
