@@ -177,8 +177,8 @@ def main() -> int:
     def equity_at(y, m, d):
         t = int(datetime(y, m, d, tzinfo=timezone.utc).timestamp())
         ks = [k for k in eq if k <= t]
-        return eq[max(ks)]
-    print(f"INFO  equity 2023-12-31={equity_at(2024,1,1):.2f} 2024-12-31={equity_at(2025,1,1):.2f} 2025-12-31={equity_at(2026,1,1):.2f} 2026-12-31={equity_at(2027,1,1):.2f}")
+        return f"{eq[max(ks)]:.2f}" if ks else "n/a"
+    print(f"INFO  equity 2023-12-31={equity_at(2024,1,1)} 2024-12-31={equity_at(2025,1,1)} 2025-12-31={equity_at(2026,1,1)} 2026-12-31={equity_at(2027,1,1)}")
 
     # 7. Determinism compare
     if a.compare:

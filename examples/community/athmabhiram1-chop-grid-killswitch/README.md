@@ -451,10 +451,11 @@ $ documents validate --document .../strategy.json --catalog ./catalog --json
 ```
 
 `dotnet test tests/Bytex.Cli.Tests --filter "FullyQualifiedName~ShippedArtifactsTests|FullyQualifiedName~ShippedExampleTests|FullyQualifiedName~ExampleStrategyTests"`
-→ **53 passed, 0 failed** with this folder in place (47 before this
-correction pass added four ablation configs and two variant documents; the
-shipped-example tests load `strategy.json`, every `ablations/*.json` config
-and variant, and validate the saved `result.json` shape).
+→ **55 passed, 0 failed** with this folder in place (47 before this
+correction pass; +4 ablation configs, +2 variant documents, +2026 config and
++2026 saved result. The shipped-example tests load `strategy.json`, every
+`ablations/*.json` config and variant, and validate the saved `result.json`
+shapes).
 
 ## 15. Limitations
 
@@ -484,12 +485,74 @@ and variant, and validate the saved `result.json` shape).
   of scope; `modes.live.allowAiAnnotationConditions` is false and no live
   rules are claimed.
 
-## 16. AI disclosure
+## 16. 2026 out-of-sample test (locked before fetch)
+
+Protocol: the strategy document, parameters and all §9 ablations were first
+locked in commit `66aedf97334eba6011df01973740e6f84448533a` (pushed to the PR
+branch). Only after that commit existed was 2026 data fetched — once — and the
+locked, unchanged document run on it once. No parameter was changed after
+seeing 2026, and parameters are not changed after this section either.
+
+Data provenance (2026):
+
+- Endpoint/window: same `fetch_data.py`, kline opens
+  2026-01-01T00:00:00Z (`1767225600000`) ≤ open < 2027-01-01T00:00:00Z
+  (`1798761600000`), close-stamped as in §6. Fetch command:
+  `python .../fetch_data.py btcusdt-15m-2026.csv --start-ms 1767225600000 --end-ms 1798761600000`
+  (endpoint `https://data-api.binance.vision/api/v3/klines`, `BTCUSDT&interval=15m`).
+- **35,040 bars, no gaps, no irregular closeTimes**; first close stamp
+  `1767226500000`, last `1798761600000`; window high 97,924.49, low 40,832.87.
+- SHA-256 of the generated CSV: `05abf1ff1ceec5fe341cd27b97ef1f78ecbdf1235d96b9feaff96e56b52a9ebb`.
+  The raw CSV is not committed (regenerate with the command above); the
+  catalog is built with `fetch-instruments` into `./catalog-2026` and the
+  same `import-csv` flags as §5, and the run config is
+  `ablations/outofsample-2026.json` (unchanged defaults, `parameterOverrides: {}`).
+  The unedited engine output is committed at `out-of-sample-2026/result.json`.
+- `check.py` passes on this window too (all checks, incl. CSV hash/endpoints
+  via overrides): `--csv-sha256 05abf1ff…a9ebb --expected-bars 35040
+  --first-ts 1767226500000 --last-ts 1798761600000 --expected-gaps ' '`
+  with `--report-dir`/`--result` pointed at the 2026 run (281 arms audited,
+  0 bound mismatches, 0 latch-persistence arms).
+
+Result (run `chop-grid-btc15m-2026-oos`, 35,040 iterations, single run):
+
+| Figure | 2026 OOS | Design period (§7, for comparison) |
+| --- | --- | --- |
+| Ending balance (USDT) | 98,660.57 | 96,246.10 (3 years) |
+| Total PnL | −1,339.43 (−1.34%) | −3,753.90 (−3.75%) |
+| Gross PnL (PnL + fees) | −432.60 | −1,308.35 |
+| Commissions | 906.83 | 2,445.55 |
+| Max drawdown | 1,428.31 (1.43%) | 3,855.54 (3.85%) |
+| Profit factor | 0.511 | 0.491 |
+| Expectancy | −5.23 USDT/trade | −5.19 USDT/trade |
+| Orders / positions | 3,216 / 256 (139 W / 117 L) | 9,050 / 723 (398 W / 325 L) |
+| Largest winner / loser | +41.49 / −267.00 | +63.97 / −190.90 |
+| Market-close slippage (qty-weighted) | 292.78 USDT (173/180 non-zero) | 648.25 USDT (478/491) |
+| Rejected orders | 1,100 (1,097 buy limits + 3 TP sells) | 3,028 (3,020 + 8) |
+
+Per-exit-type split for 2026, same derivation as §7: limit take-profit
+76 positions **+875.68**; session close 121 positions **−494.56**; intraday
+kill close 59 positions **−1,720.55** (largest loss −267.00).
+
+Buy-and-hold on the same 2026 window (same derivation as §7): 100,000 USDT at
+the first open (87,648.21) with 0.1% fees each side, sold at the last close
+(49,382.95) → **56,229.59 USDT (−43.77%)**.
+
+Honest reading: out of sample, the locked strategy loses again, at a similar
+per-trade rate (expectancy −5.23 vs −5.19) and profit factor (0.51 vs 0.49).
+There is no sign of a design-period edge that failed to generalise — there was
+no design-period edge. The one relative bright spot is defensive: in a
+−43.77% buy-and-hold year it lost −1.34%, because it holds no overnight
+inventory; that is capital preservation relative to holding spot, not
+profitability, and it is reported as exactly that.
+
+## 17. AI disclosure
 
 Yes — AI assistance was used to draft the strategy document, scripts and this
 README, and to prepare this correction pass (close-stamp migration, text
-corrections, new ablations). Everything reported was actually run: the Binance
-fetch, catalog build, both validations, the main backtest twice, all ablation
-and sensitivity runs, the 2025 slice run, `check.py`, and the test suite above
-were executed locally at the pinned engine commit, and every number in this
-README is taken from those engine outputs.
+corrections, new ablations, 2026 out-of-sample run). Everything reported was
+actually run: the Binance fetches, catalog builds, both validations, the main
+backtest twice, all ablation and sensitivity runs, the 2025 slice run, the
+single locked 2026 out-of-sample run (§16, after commit `66aedf9`), `check.py`,
+and the test suite above were executed locally at the pinned engine commit,
+and every number in this README is taken from those engine outputs.
