@@ -198,6 +198,20 @@ public abstract class BarAggregator
     internal decimal UnitValue(Price price) => price.Value == 0m ? 0m :
         Instrument.Multiplier.Value * (Instrument.IsInverse ? 1m / Math.Abs(price.Value) : Math.Abs(price.Value));
 
+    /// <summary>
+    /// What <paramref name="size"/> is worth. An inverse contract divides last: a reciprocal is rarely a finite decimal,
+    /// and rounding it before multiplying moves a total that comes out exact off its threshold.
+    /// </summary>
+    internal decimal ValueOf(decimal size, Price price) => price.Value == 0m ? 0m : Instrument.IsInverse
+        ? size * Instrument.Multiplier.Value / Math.Abs(price.Value)
+        : size * UnitValue(price);
+
+    /// <summary>
+    /// How far short of a value threshold still counts as reaching it. Only inverse values need it: several thirds of a
+    /// coin add up to a hair under one.
+    /// </summary>
+    internal decimal ValueSlack => Instrument.IsInverse ? 0.000000000000000001m : 0m;
+
     public CandleSeries CandleSeries { get; }
 
     protected Action<Bar> Handler { get; }
@@ -240,23 +254,23 @@ public abstract class BarAggregator
         }
     }
 
-    internal void Split(Price price, decimal size, UnixNanos time, Bar? source, decimal unit, ref decimal progress)
+    internal void Split(Price price, decimal size, UnixNanos time, Bar? source, decimal unit, decimal total, decimal slack, ref decimal progress)
     {
         // Keep split portions as decimals until the complete bar is rounded by the builder.
-        decimal remaining = size * unit;
+        decimal remaining = total;
         if (unit == 0m)
         {
             AddPortion(size);
             return;
         }
 
-        while (remaining > 0m)
+        while (remaining > slack)
         {
             decimal take = Math.Min(CandleSeries.Spec.Step - progress, remaining);
             AddPortion(take / unit);
             progress += take;
             remaining -= take;
-            if (progress >= CandleSeries.Spec.Step)
+            if (CandleSeries.Spec.Step - progress <= slack)
             {
                 progress = 0m;
                 Emit(time);
@@ -342,10 +356,10 @@ public sealed class VolumeBarAggregator : BarAggregator
     }
 
     protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime) =>
-        Split(price, size.Value, eventTime, null, 1m, ref _cumulative);
+        Split(price, size.Value, eventTime, null, 1m, size.Value, 0m, ref _cumulative);
 
     internal override void HandleBarCore(Bar bar) =>
-        Split(bar.Close, bar.Volume.Value, bar.EventTime, bar, 1m, ref _cumulative);
+        Split(bar.Close, bar.Volume.Value, bar.EventTime, bar, 1m, bar.Volume.Value, 0m, ref _cumulative);
 }
 
 public sealed class ValueBarAggregator : BarAggregator
@@ -361,10 +375,10 @@ public sealed class ValueBarAggregator : BarAggregator
     }
 
     protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime) =>
-        Split(price, size.Value, eventTime, null, UnitValue(price), ref _cumulative);
+        Split(price, size.Value, eventTime, null, UnitValue(price), ValueOf(size.Value, price), ValueSlack, ref _cumulative);
 
     internal override void HandleBarCore(Bar bar) =>
-        Split(bar.Close, bar.Volume.Value, bar.EventTime, bar, UnitValue(bar.Close), ref _cumulative);
+        Split(bar.Close, bar.Volume.Value, bar.EventTime, bar, UnitValue(bar.Close), ValueOf(bar.Volume.Value, bar.Close), ValueSlack, ref _cumulative);
 }
 
 /// <summary>

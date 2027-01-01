@@ -48,6 +48,8 @@ public abstract class InformationBarAggregator : BarAggregator
     /// <summary>The threshold this kind of bar closes at, in whatever it counts.</summary>
     protected decimal Threshold => CandleSeries.Spec.Step;
 
+    private protected decimal FlowSlack => CandleSeries.Spec.Aggregation.FlowUnit() == SamplingMethod.Value ? ValueSlack : 0m;
+
     /// <summary>
     /// A trade carries the side that took the liquidity, which is better than any inference from prices, so it is kept
     /// for the update that follows immediately.
@@ -72,7 +74,7 @@ public abstract class InformationBarAggregator : BarAggregator
         {
             SamplingMethod.Tick => 1m,
             SamplingMethod.Volume => size.Value,
-            _ => size.Value * UnitValue(price),
+            _ => ValueOf(size.Value, price),
         };
 
         Builder.Update(price, size, eventTime);
@@ -164,7 +166,7 @@ public sealed class ImbalanceBarAggregator : InformationBarAggregator
 
     protected override void Accumulate(int sign, decimal flow) => _imbalance += sign * flow;
 
-    protected override bool Crossed() => Math.Abs(_imbalance) >= Threshold;
+    protected override bool Crossed() => Math.Abs(_imbalance) >= Threshold - FlowSlack;
 
     protected override void ResetFlow() => _imbalance = 0m;
 }
@@ -216,7 +218,7 @@ public sealed class RunsBarAggregator : InformationBarAggregator
         }
     }
 
-    protected override bool Crossed() => Math.Max(_buys, _sells) >= Threshold;
+    protected override bool Crossed() => Math.Max(_buys, _sells) >= Threshold - FlowSlack;
 
     protected override void ResetFlow()
     {

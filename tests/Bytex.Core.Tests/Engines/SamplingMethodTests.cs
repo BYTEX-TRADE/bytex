@@ -2,6 +2,7 @@ using Bytex.Core.Engines;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Tests.Support;
 using Bytex.Core.Timing;
@@ -50,6 +51,68 @@ public class SamplingMethodTests
         value.HandleTradeTick(Trade("5000", "1", At(0, 2)));
         Assert.Equal(5, bars.Count);
         Assert.All(bars, b => Assert.Equal(0.2m, b.Volume.Value));
+    }
+
+    // A coin-margined contract worth 100 USD. At 60000, 600 contracts are exactly 1 BTC, but 100/60000 has no finite
+    // decimal form: dividing before multiplying puts the total a hair above or below the threshold.
+    private static CryptoPerpetual InverseContract() => new(new InstrumentSpec
+    {
+        Id = TestIds.BtcPerp, AssetClass = AssetClass.Crypto, InstrumentClass = InstrumentClass.Swap, IsInverse = true,
+        BaseCurrency = Currencies.BTC, SettlementCurrency = Currencies.BTC, QuoteCurrency = Currencies.USD,
+        Multiplier = new Quantity(100m, 0), PricePrecision = 1, SizePrecision = 0,
+        PriceIncrement = Price.Parse("0.1"), SizeIncrement = Quantity.Parse("1"),
+    });
+
+    private static TradeTick InverseTrade(string price, string size, UnixNanos ts) =>
+        new(TestIds.BtcPerp, Price.Parse(price), Quantity.Parse(size), AggressorSide.Buyer, new TradeId($"I-{ts.Value}"), ts, ts);
+
+    [Theory]
+    [InlineData("30000.0", "300")]
+    [InlineData("60000.0", "600")]
+    public void Inverse_value_bar_closes_on_exactly_its_threshold_and_carries_nothing_over(string price, string contracts)
+    {
+        List<Bar> bars = [];
+        CandleSeries series = new(TestIds.BtcPerp, SamplingRule.Parse("bx-sampling:v2/value/1/last"), CandleOrigin.Computed);
+        ValueBarAggregator aggregator = new(InverseContract(), series, bars.Add, new TestClock());
+
+        aggregator.HandleTradeTick(InverseTrade(price, contracts, At(0, 0)));
+        AssertBar(Assert.Single(bars), price, price, price, price, contracts, At(0, 0));
+
+        bars.Clear();
+        aggregator.HandleTradeTick(InverseTrade("120000.0", "1200", At(0, 1)));
+        AssertBar(Assert.Single(bars), "120000.0", "120000.0", "120000.0", "120000.0", "1200", At(0, 1));
+    }
+
+    [Fact]
+    public void Inverse_value_bar_closes_when_several_trades_add_up_to_its_threshold()
+    {
+        // Three trades of 100 contracts at 30000 are a third of a BTC each.
+        List<Bar> bars = [];
+        CandleSeries series = new(TestIds.BtcPerp, SamplingRule.Parse("bx-sampling:v2/value/1/last"), CandleOrigin.Computed);
+        ValueBarAggregator aggregator = new(InverseContract(), series, bars.Add, new TestClock());
+
+        for (int i = 0; i < 3; i++)
+        {
+            aggregator.HandleTradeTick(InverseTrade("30000.0", "100", At(0, i)));
+        }
+
+        AssertBar(Assert.Single(bars), "30000.0", "30000.0", "30000.0", "30000.0", "300", At(0, 2));
+    }
+
+    [Theory]
+    [InlineData("bx-sampling:v2/valueimbalance/1/last")]
+    [InlineData("bx-sampling:v2/valueruns/1/last")]
+    public void Inverse_value_information_bar_closes_on_exactly_its_threshold(string spec)
+    {
+        List<Bar> bars = [];
+        CandleSeries series = new(TestIds.BtcPerp, SamplingRule.Parse(spec), CandleOrigin.Computed);
+        InformationBarAggregator aggregator = spec.Contains("imbalance", StringComparison.Ordinal)
+            ? new ImbalanceBarAggregator(InverseContract(), series, bars.Add, new TestClock())
+            : new RunsBarAggregator(InverseContract(), series, bars.Add, new TestClock());
+
+        aggregator.HandleTradeTick(InverseTrade("30000.0", "300", At(0, 0)));
+
+        AssertBar(Assert.Single(bars), "30000.0", "30000.0", "30000.0", "30000.0", "300", At(0, 0));
     }
 
     [Fact]
