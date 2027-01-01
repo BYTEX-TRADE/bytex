@@ -197,7 +197,8 @@ PartiallyFilled → Canceled | Expired | PendingUpdate | PendingCancel | Partial
 ```
 
 `OrderUpdated`, `OrderModifyRejected`, and `OrderCancelRejected` do not change
-the status except to leave a pending state. Duplicate fills (same `TradeId`)
+the status except to leave a pending state. An `Initialized` order takes an
+`OrderUpdated` only while it is a child waiting for its parent to fill. Duplicate fills (same `TradeId`)
 are ignored. Every event is kept on the order (`order.Events`), which is what
 the Redis persistence stores and replays.
 

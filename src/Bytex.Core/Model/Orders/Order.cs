@@ -385,7 +385,8 @@ public abstract class Order
 
     private void ApplyUpdated(OrderUpdated updated)
     {
-        if (IsClosed || Status == OrderStatus.Initialized)
+        // A child waiting for its parent to fill has been sent nowhere, so the engine holding it can amend it.
+        if (IsClosed || (Status == OrderStatus.Initialized && ParentOrderId is null))
         {
             throw new InvalidOrderTransitionException(ClientOrderId, Status, nameof(OrderUpdated));
         }
