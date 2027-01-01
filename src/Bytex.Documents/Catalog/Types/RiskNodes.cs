@@ -981,6 +981,9 @@ internal static class RiskNodes
         private decimal? _restoredPnl;
         private decimal _lastRealized;
 
+        /// <summary>What was booked between the last save and the load, by UTC day: nothing here was listening then.</summary>
+        private readonly Dictionary<DateOnly, decimal> _unheard = new();
+
         public DailyLossNode(NodeBuildContext ctx)
             : base(ctx)
         {
@@ -999,9 +1002,10 @@ internal static class RiskNodes
             if (_day is null || day > _day)
             {
                 // A stop can execute before the first evaluation of the new UTC day.
-                _baseline = _lastRealized;
+                _baseline = _lastRealized - _unheard.GetValueOrDefault(day);
                 _day = day;
                 _restoredPnl = null;
+                _unheard.Clear();
             }
             else if (day < _day)
             {
@@ -1009,8 +1013,9 @@ internal static class RiskNodes
             }
             else if (_restoredPnl is { } saved)
             {
-                _baseline = _lastRealized - saved;
+                _baseline = _lastRealized - saved - _unheard.GetValueOrDefault(day);
                 _restoredPnl = null;
+                _unheard.Clear();
             }
 
             _lastRealized = realized;
@@ -1021,13 +1026,47 @@ internal static class RiskNodes
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
         {
             day = _day,
-            pnl = _restoredPnl ?? (Realized - _baseline),
+            pnl = _restoredPnl is { } restored ? restored + _unheard.GetValueOrDefault(_day.GetValueOrDefault()) : Realized - _baseline,
+            at = Services.Clock.Timestamp.Value,
+            open = Services.Cache.PositionsOpen(marketKey: Ctx.MarketKey).ToDictionary(p => p.Id.Value, p => p.RealizedPnl.Amount, StringComparer.Ordinal),
         });
 
         public void LoadState(JsonElement state)
         {
             _day = state.GetProperty("day").Deserialize<DateOnly?>();
             _restoredPnl = _day.HasValue ? state.GetProperty("pnl").GetDecimal() : null;
+            _unheard.Clear();
+            if (_day.HasValue && state.TryGetProperty("at", out JsonElement at) && state.TryGetProperty("open", out JsonElement open))
+            {
+                ReadUnheard(new UnixNanos(at.GetInt64()), open);
+            }
+        }
+
+        /// <summary>
+        /// A fill made while the node was down is reconciled before the strategy runs, so no event reports it. The cache
+        /// still shows it: a position open at the save whose realized PnL has moved, or one opened since.
+        /// </summary>
+        private void ReadUnheard(UnixNanos savedAt, JsonElement openAtSave)
+        {
+            foreach (Position position in Services.Cache.Positions(marketKey: Ctx.MarketKey))
+            {
+                decimal booked;
+                if (openAtSave.TryGetProperty(position.Id.Value, out JsonElement before))
+                {
+                    booked = position.RealizedPnl.Amount - before.GetDecimal();
+                }
+                else if (position.TsOpened > savedAt)
+                {
+                    booked = position.RealizedPnl.Amount;
+                }
+                else
+                {
+                    continue;
+                }
+
+                DateOnly day = DateOnly.FromDateTime(position.TsLast.ToDateTimeOffset().UtcDateTime);
+                _unheard[day] = _unheard.GetValueOrDefault(day) + booked;
+            }
         }
 
         public override void Evaluate(EvalContext ctx)
@@ -1045,9 +1084,10 @@ internal static class RiskNodes
             if (_restoredPnl.HasValue || _day != day)
             {
                 // The portfolio may be restored with its original cumulative total or restarted from zero.
-                _baseline = realized - (day == _day ? _restoredPnl.GetValueOrDefault() : 0m);
+                _baseline = realized - (day == _day ? _restoredPnl.GetValueOrDefault() : 0m) - _unheard.GetValueOrDefault(day);
                 _day = day;
                 _restoredPnl = null;
+                _unheard.Clear();
             }
 
             _lastRealized = realized;
