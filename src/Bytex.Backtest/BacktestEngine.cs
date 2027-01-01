@@ -55,6 +55,13 @@ public sealed class BacktestEngine : IDisposable
     // (timestamp, then the order it was added in) and the cursor is worked out again after every sort.
     private readonly List<int> _sortedOrder = new();
     private int _dispatched;
+
+    // Markets whose book was built from data before the start, which the venue has not been shown yet.
+    private readonly HashSet<MarketKey> _carried = new();
+
+    // Markets with quotes or bars in a configured run, whose rows from before the start are not read. Those may be
+    // newer than the book, so the venue takes its prices from the data as it arrives.
+    internal HashSet<MarketKey> PricedApartFromBooks { get; } = new();
     private UnixNanos? _lastDispatchedTs;
     private int _lastDispatchedOrder = -1;
     private bool _accountsInitialized;
@@ -289,6 +296,12 @@ public sealed class BacktestEngine : IDisposable
     {
         ThrowIfDisposed();
         if (start > end) { throw new ArgumentException("The backtest start cannot be after its end.", nameof(start)); }
+        RunRange(start, end, streaming);
+    }
+
+    // A chunked run's batch can end before the run starts: it is only read into the books, and the clock stays put.
+    internal void RunRange(UnixNanos? start, UnixNanos? end, bool streaming)
+    {
         EnsureSorted();
         if (_sorted.Count == 0)
         {
@@ -303,7 +316,7 @@ public sealed class BacktestEngine : IDisposable
         Stopwatch stopwatch = Stopwatch.StartNew();
         RunStarted = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow);
         UnixNanos first = start ?? _sorted[0].CreatedTime;
-        UnixNanos last = end ?? _sorted[^1].CreatedTime;
+        UnixNanos last = end ?? (_sorted[^1].CreatedTime > first ? _sorted[^1].CreatedTime : first);
         BacktestStart ??= first;
         BacktestEnd = last;
 
@@ -327,12 +340,26 @@ public sealed class BacktestEngine : IDisposable
 
         // A streaming run continues where the last one stopped. Replaying the earlier batches sent the venue data it had
         // already matched against, so orders filled at prices that were history by the time they were placed.
+        // Rows a later start skips over are ahead of the clock, and building books from them would show the future.
+        bool opening = _clock.Timestamp >= first;
         for (int i = _dispatched; i < _sorted.Count; i++)
         {
             IData element = _sorted[i];
             UnixNanos ts = element.CreatedTime;
             if (ts < first)
             {
+                // A book is built up by its updates, so the ones from before the start are still part of it.
+                if (opening && element is OrderBookDelta or OrderBookDeltas or OrderBookDepth)
+                {
+                    CarryBook(element, ref i);
+                    _carried.Add(element.MarketKey!.Value);
+                }
+                else if (element is QuoteTick or Bar { CandleSeries.Spec.PriceType: not PriceType.Mark })
+                {
+                    // Newer prices than the book's, which the venue would have replaced it with.
+                    _carried.Remove(element.MarketKey!.Value);
+                }
+
                 _dispatched = i + 1;
                 _lastDispatchedTs = ts;
                 _lastDispatchedOrder = _sortedOrder[i];
@@ -343,6 +370,8 @@ public sealed class BacktestEngine : IDisposable
             {
                 break;
             }
+
+            ShowCarriedBooks();
 
             MarketKey? closingMarket = element is Bar closing && closing.EventTime == ts &&
                 closing.CandleSeries.Spec.IsTimeAggregated && closing.CandleSeries.Spec.PriceType != PriceType.Mark
@@ -381,6 +410,12 @@ public sealed class BacktestEngine : IDisposable
             {
                 break;
             }
+        }
+
+        // A batch that ends before the start is not the book at the start yet, so the venue waits for the rest.
+        if (last >= first)
+        {
+            ShowCarriedBooks();
         }
 
         if (!StoppedOnFault)
@@ -501,6 +536,39 @@ public sealed class BacktestEngine : IDisposable
                 return;
             }
         }
+    }
+
+    // Applied to the book only: nothing is published, since no strategy was running when these arrived.
+    private void CarryBook(IData element, ref int index)
+    {
+        OrderBook book = Cache.GetOrCreateOrderBook(element.MarketKey!.Value, BookType.L2);
+        switch (element)
+        {
+            case OrderBookDelta head:
+                book.Apply(ReadBookUpdate(head, ref index));
+                break;
+            case OrderBookDeltas deltas:
+                book.Apply(deltas);
+                break;
+            case OrderBookDepth depth:
+                book.Apply(depth);
+                break;
+        }
+    }
+
+    // The venue matches the book the strategies read, from the start rather than from the next update to it.
+    private void ShowCarriedBooks()
+    {
+        foreach (MarketKey market in _carried)
+        {
+            if (!PricedApartFromBooks.Contains(market)
+                && _exchanges.TryGetValue(market.Venue, out SimulatedExchange? exchange) && Cache.OrderBook(market) is { } book)
+            {
+                exchange.ProcessOrderBook(book, _clock.Timestamp);
+            }
+        }
+
+        _carried.Clear();
     }
 
     private OrderBookDeltas ReadBookUpdate(OrderBookDelta head, ref int index)
@@ -754,6 +822,7 @@ public sealed class BacktestEngine : IDisposable
     {
         ThrowIfDisposed();
         _tradingRuntime.Reset();
+        _carried.Clear();
         foreach (SimulatedExchange exchange in _exchanges.Values)
         {
             exchange.Reset();
@@ -788,6 +857,7 @@ public sealed class BacktestEngine : IDisposable
     {
         ThrowIfDisposed();
         _data.Clear();
+        _carried.Clear();
         _sorted.Clear();
         _sortedOrder.Clear();
         _dataSorted = false;

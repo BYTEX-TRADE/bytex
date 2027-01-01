@@ -244,6 +244,10 @@ wrote it, it was dropped, and they passed on the venue's default.
   the fill to the position the order names.
 - The venue sees each data element before strategies do, so resting orders
   match before the strategy reacts to the same tick.
+- A book is built up by its updates, so book data from before a run's start is
+  applied to the book without being published or traded against. A configured
+  run reads `book_deltas` and `book_depth` from their own stream's `Start` for
+  this; set that `Start` where the data has a snapshot to skip older rows.
 - The venue holds what an order will need while it rests, and publishes the
   account so `Locked` and `Free` say what is still available. On a cash account
   that is the quote currency a buy will spend plus its commission, or the base

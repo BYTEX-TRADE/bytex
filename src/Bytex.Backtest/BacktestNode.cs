@@ -731,7 +731,7 @@ public sealed partial class BacktestNode
                 {
                     engine.AddData(batch);
                     // Only the final batch may advance the clock to the requested end of the run.
-                    engine.Run(run.Start, batch[^1].CreatedTime, streaming: true);
+                    engine.RunRange(run.Start, batch[^1].CreatedTime, streaming: true);
                     engine.ReleaseDispatched();
                     if (engine.StoppedOnFault)
                     {
@@ -775,6 +775,7 @@ public sealed partial class BacktestNode
     {
         var (start, end) = StreamBounds(dataConfig, run);
         if (start > end) { yield break; }
+        start = ReadFrom(dataConfig, start);
 
         IAsyncEnumerable<IData> source = dataConfig.DataKind.ToLowerInvariant() switch
         {
@@ -879,6 +880,10 @@ public sealed partial class BacktestNode
             if (id is { } marketKey)
             {
                 marketKeys.Add(marketKey);
+                if (dataConfig.DataKind.ToLowerInvariant() is "quotes" or "bars" && dataConfig.CandleSeries?.Spec.PriceType != PriceType.Mark)
+                {
+                    engine.PricedApartFromBooks.Add(marketKey);
+                }
             }
         }
 
@@ -907,6 +912,7 @@ public sealed partial class BacktestNode
             MarketArchive catalog = catalogs[dataConfig.CatalogPath];
             var (start, end) = StreamBounds(dataConfig, run);
             if (start > end) { continue; }
+            start = ReadFrom(dataConfig, start);
             IEnumerable<IData> data = dataConfig.DataKind.ToLowerInvariant() switch
             {
                 "quotes" => (await catalog.QuoteTicksAsync(Require(dataConfig.MarketKey, dataConfig), start, end, ct).ConfigureAwait(false)).Cast<IData>(),
@@ -938,6 +944,11 @@ public sealed partial class BacktestNode
     private static (UnixNanos? Start, UnixNanos? End) StreamBounds(BacktestDataConfig stream, BacktestRunConfig run) =>
         (stream.Start is null || run.Start > stream.Start ? run.Start : stream.Start,
          stream.End is null || run.End < stream.End ? run.End : stream.End);
+
+    // A book is built up by its updates, so it is read from where its stream begins: the engine applies what comes
+    // before the run's start to the book without running it.
+    private static UnixNanos? ReadFrom(BacktestDataConfig stream, UnixNanos? start) =>
+        stream.DataKind.ToLowerInvariant() is "book_deltas" or "book_depth" ? stream.Start : start;
 
     private static MarketKey Require(MarketKey? id, BacktestDataConfig config) =>
         id ?? throw new InvalidOperationException($"Data config for '{config.DataKind}' requires an instrument id.");
