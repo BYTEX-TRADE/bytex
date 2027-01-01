@@ -44,6 +44,8 @@ public sealed class BinanceDataClient : DataClientBase
     // Reserve room for protocol pongs on each market-data connection.
     private const int ControlBurstLimit = 4;
     private const int ControlIntervalMs = 1100;
+    // The venue answers the stream after this with "Too many subscriptions", then closes the connection.
+    private const int MaxStreamsPerConnection = 1024;
 
     private sealed class ControlWindow
     {
@@ -202,10 +204,10 @@ public sealed class BinanceDataClient : DataClientBase
 
                 return;
             case SubscribeQuoteTicks q:
-                AddStream($"{Lower(q.MarketKey)}@bookTicker");
+                if (!AddStream($"{Lower(q.MarketKey)}@bookTicker")) { RefuseStream(command); }
                 break;
             case SubscribeTradeTicks t:
-                AddStream($"{Lower(t.MarketKey)}@trade");
+                if (!AddStream($"{Lower(t.MarketKey)}@trade")) { RefuseStream(command); }
                 break;
             case SubscribeBars seconds when BinanceVenue.IsFutures(_config.AccountType)
                 && seconds.CandleSeries.Spec.Aggregation == SamplingMethod.Second:
@@ -215,17 +217,28 @@ public sealed class BinanceDataClient : DataClientBase
                 && BinanceVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval:
                 {
                     string stream = $"{Lower(b.CandleSeries.MarketKey)}@kline_{interval}";
-                    lock (_subscriptions) { _klineStreams[stream] = b.CandleSeries; }
-                    AddStream(stream);
+                    bool added;
+                    lock (_subscriptions)
+                    {
+                        added = AddStream(stream);
+                        if (added) { _klineStreams[stream] = b.CandleSeries; }
+                    }
+                    if (!added) { RefuseStream(command); }
                     break;
                 }
 
             case SubscribeOrderBookDeltas d:
                 DepthStream book = new(d.Depth);
+                bool carried;
                 lock (_subscriptions)
                 {
-                    _books[d.MarketKey] = book;
-                    AddStream($"{Lower(d.MarketKey)}@depth@{BinanceVenue.BookStreamInterval}");
+                    carried = AddStream($"{Lower(d.MarketKey)}@depth@{BinanceVenue.BookStreamInterval}");
+                    if (carried) { _books[d.MarketKey] = book; }
+                }
+                if (!carried)
+                {
+                    RefuseStream(command);
+                    break;
                 }
                 try
                 {
@@ -257,13 +270,13 @@ public sealed class BinanceDataClient : DataClientBase
             // markPriceUpdate frame arrives each second with the mark price in p, the index price in i and the
             // funding rate in r, exactly as on the USD-margined one. Spot has none of the three to subscribe to.
             case SubscribeMarkPrices m when BinanceVenue.IsFutures(_config.AccountType):
-                AddMarkConsumer(m.MarketKey, command.GetType());
+                if (!AddMarkConsumer(m.MarketKey, command.GetType())) { RefuseStream(command); }
                 break;
             case SubscribeIndexPrices i when BinanceVenue.IsFutures(_config.AccountType):
-                AddMarkConsumer(i.MarketKey, command.GetType());
+                if (!AddMarkConsumer(i.MarketKey, command.GetType())) { RefuseStream(command); }
                 break;
             case SubscribeFundingRates f when BinanceVenue.IsFutures(_config.AccountType):
-                AddMarkConsumer(f.MarketKey, command.GetType());
+                if (!AddMarkConsumer(f.MarketKey, command.GetType())) { RefuseStream(command); }
                 break;
             default:
                 Sink.OnSubscriptionFailed(ClientId, command, $"{command.GetType().Name} is not supported by the Binance {_config.AccountType} data client");
@@ -271,12 +284,13 @@ public sealed class BinanceDataClient : DataClientBase
         }
     }
 
-    private void AddMarkConsumer(MarketKey id, Type kind)
+    private bool AddMarkConsumer(MarketKey id, Type kind)
     {
         lock (_subscriptions)
         {
+            if (!AddStream($"{Lower(id)}@markPrice@1s")) { return false; }
             _markConsumers.Add((id, kind));
-            AddStream($"{Lower(id)}@markPrice@1s");
+            return true;
         }
     }
 
@@ -313,13 +327,22 @@ public sealed class BinanceDataClient : DataClientBase
         return Task.CompletedTask;
     }
 
-    private void AddStream(string stream)
+    // False when the stream is new and the connection it belongs on is full.
+    private bool AddStream(string stream)
     {
         lock (_subscriptions)
         {
-            if (_streams.Add(stream)) { SendSubscribe([stream]); }
+            if (_streams.Contains(stream)) { return true; }
+            bool market = IsMarketStream(stream);
+            if (_streams.Count(s => IsMarketStream(s) == market) >= MaxStreamsPerConnection) { return false; }
+            _streams.Add(stream);
+            SendSubscribe([stream]);
+            return true;
         }
     }
+
+    private void RefuseStream(SubscribeCommand command) => Sink.OnSubscriptionFailed(ClientId, command,
+        string.Create(CultureInfo.InvariantCulture, $"Binance carries at most {MaxStreamsPerConnection} streams on one connection, and this client's is full."));
 
     private void SendSubscribe(IReadOnlyList<string> streams)
     {
@@ -358,7 +381,8 @@ public sealed class BinanceDataClient : DataClientBase
                     while (window.Sent.TryPeek(out long oldest) && now - oldest >= ControlIntervalMs) { window.Sent.Dequeue(); }
                     if (window.Sent.Count < ControlBurstLimit)
                     {
-                        bool subscribe = window.Pending.First().Value;
+                        // Unsubscribes go first, so a replacement is never asked for before there is room.
+                        bool subscribe = !window.Pending.ContainsValue(false);
                         var topics = window.Pending.Where(x => x.Value == subscribe).Select(x => x.Key).Take(100).ToArray();
                         socket.SendText(JsonSerializer.Serialize(new
                         {

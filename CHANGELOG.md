@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Binance market data
+
+- Refuse a stream that would not fit the 1024 a Binance connection carries, instead of sending it and losing every stream on that connection to a close and an endless resubscribe.
+
 ## [1.0.3]
 
 ### Node control on macOS
