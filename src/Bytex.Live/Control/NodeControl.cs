@@ -536,12 +536,20 @@ public sealed class NodeControlServer : IAsyncDisposable
         };
     }
 
-    /// <summary>The newest of the last trade and the last quote the node holds; null when it has neither (a bars-only node).</summary>
-    private static object? LastPrice(Bytex.Core.Caching.Cache cache, MarketKey id)
+    // A position and its displayed price must use the same tick. Trades win ties.
+    private static (TradeTick? Trade, QuoteTick? Quote) LatestTick(Bytex.Core.Caching.Cache cache, MarketKey id)
     {
         TradeTick? trade = cache.TradeTick(id);
         QuoteTick? quote = cache.QuoteTick(id);
-        if (trade is { } t && (quote is not { } newer || newer.EventTime <= t.EventTime))
+        return trade is { } t && (quote is null || quote.Value.EventTime <= t.EventTime)
+            ? (trade, null) : (null, quote);
+    }
+
+    /// <summary>The newest of the last trade and the last quote the node holds; null when it has neither (a bars-only node).</summary>
+    private static object? LastPrice(Bytex.Core.Caching.Cache cache, MarketKey id)
+    {
+        var (trade, quote) = LatestTick(cache, id);
+        if (trade is { } t)
         {
             return new { price = Text(t.Price.Value), kind = "trade", ts = t.EventTime.Value, bid = (string?)null, ask = (string?)null };
         }
@@ -551,8 +559,11 @@ public sealed class NodeControlServer : IAsyncDisposable
             : null;
     }
 
-    private static Price? Reference(Bytex.Core.Caching.Cache cache, MarketKey id) =>
-        cache.Price(id, PriceType.Last) ?? cache.Price(id, PriceType.Mid);
+    private static Price? Reference(Bytex.Core.Caching.Cache cache, MarketKey id)
+    {
+        var (trade, quote) = LatestTick(cache, id);
+        return trade?.Price ?? quote?.Mid ?? cache.Price(id, PriceType.Last) ?? cache.Price(id, PriceType.Mid);
+    }
 
     private static string Text(decimal value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 

@@ -2,6 +2,8 @@ using System.Text.Json;
 using Bytex.Core.TradingRuntime;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Events;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
@@ -177,6 +179,45 @@ public sealed class NodeControlViewTests
         JsonElement warmup = Assert.Single(s.GetProperty("document").GetProperty("warmup").EnumerateArray());
         Assert.Equal((0, 3, 0, true), (warmup.GetProperty("needed").GetInt32(), warmup.GetProperty("received").GetInt32(), warmup.GetProperty("fromHistory").GetInt32(), warmup.GetProperty("done").GetBoolean()));
         Assert.False(s.GetProperty("document").GetProperty("warmupPending").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_newer_quote_moves_the_control_views_unrealized_pnl_with_the_displayed_price()
+    {
+        await using TradingNode node = new(new TradingNodeConfig());
+        var market = TestInstruments.BtcUsdt("FAKE");
+        node.AddInstrument(market);
+        ProbeStrategy strategy = new();
+        node.AddStrategy(strategy);
+        await using NodeControlServer server = new("quote-view", node);
+        var cache = node.TradingRuntime.Cache;
+        var time = UnixNanos.FromSeconds(1_700_000_000);
+        var fill = new OrderFilled(node.ModuleHostId, strategy.StrategyId, market.Id, new ClientOrderId("ENTRY"),
+            new VenueOrderId("V1"), new AccountId("FAKE-001"), new TradeId("F1"), new PositionId("P1"),
+            OrderSide.Buy, OrderType.Market, market.MakeQuantity(0.05m), market.MakePrice(50000m),
+            Currencies.USDT, Money.Zero(Currencies.USDT), LiquiditySide.Taker, Guid.NewGuid(), time, time);
+        cache.AddPosition(new Position(market, fill));
+
+        (string? Source, decimal Pnl) View()
+        {
+            var view = ControlMessage.Of(ControlProtocol.View, server.ViewPayload(), time.Value).Payload!.Value;
+            var row = Assert.Single(view.GetProperty("strategies").EnumerateArray());
+            var price = row.GetProperty("instruments")[0].GetProperty("lastPrice");
+            var pnl = row.GetProperty("positions")[0].GetProperty("unrealizedPnl").GetString();
+            return (price.GetProperty("kind").GetString(), decimal.Parse(pnl!, System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        var trade = new TradeTick(market.Id, market.MakePrice(50100m), market.MakeQuantity(1m),
+            AggressorSide.Buyer, new TradeId("T1"), time, time);
+        cache.AddTradeTick(trade);
+        Assert.Equal(("trade", 5m), View());
+
+        cache.AddQuoteTick(TestInstruments.Quote(market, 49899m, 49901m, time.Add(TimeSpan.FromSeconds(1))));
+        Assert.Equal(("quote", -5m), View());
+
+        var later = time.Add(TimeSpan.FromSeconds(2));
+        cache.AddTradeTick(trade with { TradeId = new TradeId("T2"), EventTime = later, CreatedTime = later });
+        Assert.Equal(("trade", 5m), View());
     }
 
     [Fact]
