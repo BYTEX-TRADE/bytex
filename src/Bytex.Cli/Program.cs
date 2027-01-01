@@ -262,6 +262,9 @@ internal static class Program
     private static bool HasProperty(JsonElement obj, string name) =>
         obj.EnumerateObject().Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
+    // Two spellings of the same setting must not silently replace capital or risk limits.
+    private static readonly JsonSerializerOptions _configOptions = new(BytexJson.Strict) { AllowDuplicateProperties = false };
+
     /// <summary>
     /// A configuration file, read strictly: a member this engine does not know is refused by name rather than skipped.
     ///
@@ -276,13 +279,13 @@ internal static class Program
     {
         try
         {
-            return JsonSerializer.Deserialize<T>(json, BytexJson.Strict);
+            return JsonSerializer.Deserialize<T>(json, _configOptions);
         }
         catch (JsonException e)
         {
             throw new InvalidOperationException(
-                $"{path} has a setting this engine does not have, so nothing would have read it: {e.Message} "
-                + "Remove it, or correct its spelling. A setting this engine does not know is not a setting.", e);
+                $"{path} has a setting this engine does not have or cannot accept as written. {e.Message} "
+                + "Check its spelling and value, and specify each setting only once.", e);
         }
     }
 
