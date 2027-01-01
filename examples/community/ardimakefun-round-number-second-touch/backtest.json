@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "ardimakefun-round-number-second-touch",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-real",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Round-number second-touch continuation",
+      "payload": {
+        "documentPath": "./examples/community/ardimakefun-round-number-second-touch/strategy.json",
+        "strategyId": "RoundSecondTouch-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
