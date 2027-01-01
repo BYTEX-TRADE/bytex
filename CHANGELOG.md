@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Restart a durable paper node that also persists its cache. The sandbox accepts state the cache database already loaded where it agrees with the checkpoint, instead of refusing to start
+
 ## [1.0.3]
 
 ### Node control on macOS

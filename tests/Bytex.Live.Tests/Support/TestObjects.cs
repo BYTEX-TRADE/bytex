@@ -86,6 +86,8 @@ internal sealed class ProbeStrategy : Strategy
 
     public void Close(Position position) => ClosePosition(position);
 
+    public void Cancel(Order order) => CancelOrder(order);
+
     public void Modify(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null) => ModifyOrder(order, quantity, price, triggerPrice);
 
     protected override void OnStart()

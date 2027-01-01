@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Bytex.Core.Caching;
 using Bytex.Core.TradingRuntime;
 using Bytex.Core.Adapters;
 using Bytex.Core.Model;
@@ -6,11 +7,13 @@ using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Plugins;
 using Bytex.Live.Persistence;
 using Bytex.Live.Sandbox;
 using Bytex.Live.Tests.Support;
+using Bytex.Persistence.Redis;
 
 namespace Bytex.Live.Tests;
 
@@ -24,7 +27,8 @@ public sealed class SandboxCheckpointTests
         internal readonly ProbeStrategy Strategy;
         internal readonly FakeDataClientFactory Feed;
         internal SandboxExecutionClient Venue => (SandboxExecutionClient)Assert.Single(Node.ExecutionClients);
-        internal Rig(string directory, bool halted = true, string owner = "PAPER-001", SandboxExecutionClientConfig? config = null)
+        internal Rig(string directory, bool halted = true, string owner = "PAPER-001", SandboxExecutionClientConfig? config = null,
+            ICacheDatabase? database = null)
         {
             Journal journal = new();
             Feed = new FakeDataClientFactory(journal);
@@ -33,13 +37,18 @@ public sealed class SandboxCheckpointTests
             registry.AddExecutionClientFactory(new SandboxExecutionClientFactory());
             Node = new(new TradingNodeConfig
             {
-                TradingRuntime = new TradingRuntimeConfig { Environment = TradingEnvironment.Sandbox, ModuleHostId = new ModuleHostId(owner) },
+                TradingRuntime = new TradingRuntimeConfig
+                {
+                    Environment = TradingEnvironment.Sandbox,
+                    ModuleHostId = new ModuleHostId(owner),
+                    Cache = new() { Persist = database is not null },
+                },
                 DataClients = [new ClientEntry("FAKE", "FAKE-DATA", new FakeDataClientConfig())],
                 ExecutionClients = [new ClientEntry("SANDBOX", "FAKE", config ?? DefaultConfig)],
                 Store = new NodeStoreConfig { Directory = directory, SaveInterval = TimeSpan.Zero },
                 StartHalted = halted,
                 HeartbeatInterval = TimeSpan.Zero,
-            }, registry);
+            }, registry, cacheDatabase: database);
             Node.AddInstrument(Market);
             Strategy = new("Probe-001", journal, [Market.Id]) { SubscribeTo = Market.Id };
             Node.AddStrategy(Strategy);
@@ -124,6 +133,133 @@ public sealed class SandboxCheckpointTests
             Assert.True(second.Venue.VerifyCleanup(true));
             return true;
         });
+    }
+
+    [Fact]
+    public async Task Restart_with_a_persisted_cache_resumes_the_checkpoint_the_cache_already_loaded()
+    {
+        using TestDirectory dir = new();
+        MemoryRedisStore store = new();
+        RedisCacheDatabase Database() => new(new RedisCacheConfig { ModuleHostId = "PAPER-001" }, store);
+        ClientOrderId resting;
+        ClientOrderId held;
+        ClientOrderId withdrawn;
+
+        using (RedisCacheDatabase database = Database())
+        {
+            await using Rig first = new(dir.Path, halted: false, database: database);
+            await first.Start();
+            await first.Quote();
+            (resting, held, withdrawn) = await first.Read(() =>
+            {
+                // Closed and reopened, so that the netting position has been through more than one life.
+                first.Strategy.Submit(first.Strategy.Orders.Market(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(1m)));
+                first.Strategy.Submit(first.Strategy.Orders.Market(first.Market.Id, OrderSide.Sell, first.Market.MakeQuantity(1m)));
+                first.Strategy.Submit(first.Strategy.Orders.Market(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(1m)));
+                // The emulator holds these; the venue, and so the checkpoint, hears of neither after the last save.
+                Order cancelled = first.Strategy.Orders.StopMarket(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(.1m),
+                    first.Market.MakePrice(200m), emulationTrigger: TriggerType.BidAsk);
+                first.Strategy.Submit(cancelled);
+                Order limit = first.Strategy.Orders.Limit(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(.1m), first.Market.MakePrice(10m));
+                first.Strategy.Submit(limit);
+                Assert.Equal(OrderStatus.Accepted, limit.Status);
+                // Denied by the risk engine: the venue never hears of it, so only the cache keeps it.
+                Order denied = first.Strategy.Orders.Limit(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(100000m), first.Market.MakePrice(10m));
+                first.Strategy.Submit(denied);
+                Assert.Equal(OrderStatus.Denied, denied.Status);
+                first.Strategy.Cancel(cancelled);
+                Assert.Equal(OrderStatus.Canceled, cancelled.Status);
+                Order emulated = first.Strategy.Orders.StopMarket(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(.1m),
+                    first.Market.MakePrice(300m), emulationTrigger: TriggerType.BidAsk);
+                first.Strategy.Submit(emulated);
+                Assert.Equal(OrderStatus.Emulated, emulated.Status);
+                return (limit.ClientOrderId, emulated.ClientOrderId, cancelled.ClientOrderId);
+            });
+        }
+
+        using (RedisCacheDatabase database = Database())
+        {
+            await using Rig second = new(dir.Path, database: database);
+            await second.Start();
+            await second.Quote();
+            await second.Read(() =>
+            {
+                var cache = second.Node.TradingRuntime.Cache;
+                Assert.Equal(resting, Assert.Single(cache.OrdersOpen()).ClientOrderId);
+                Assert.Equal(7, cache.Orders().Count);
+                Assert.Equal(OrderStatus.Emulated, cache.Order(held)!.Status);
+                Assert.Equal(OrderStatus.Canceled, cache.Order(withdrawn)!.Status);
+                Assert.Equal(1m, Assert.Single(cache.PositionsOpen()).SignedQuantity);
+
+                // The venue must be matching the very order the cache holds: a fill has to reach it.
+                second.Node.Resume();
+                second.Node.TradingRuntime.MarketDataService.Process(TestInstruments.Quote(second.Market, 8m, 9m,
+                    second.Node.TradingRuntime.Clock.Timestamp.Add(TimeSpan.FromMilliseconds(1))));
+                Assert.Equal(OrderStatus.Filled, cache.Order(resting)!.Status);
+                Assert.Empty(cache.OrdersOpen());
+                Assert.Equal(1.1m, cache.PositionsOpen().Sum(position => position.SignedQuantity));
+                return true;
+            });
+        }
+
+        using (RedisCacheDatabase database = Database())
+        {
+            await using Rig third = new(dir.Path, database: database);
+            await third.Start();
+            await third.Read(() =>
+            {
+                var cache = third.Node.TradingRuntime.Cache;
+                Assert.Equal(OrderStatus.Filled, cache.Order(resting)!.Status);
+                Assert.Empty(cache.OrdersOpen());
+                Assert.Equal(1.1m, cache.PositionsOpen().Sum(position => position.SignedQuantity));
+                return true;
+            });
+        }
+    }
+
+    [Fact]
+    public async Task Restart_refuses_a_persisted_cache_that_missed_fills_the_checkpoint_holds()
+    {
+        using TestDirectory dir = new();
+        MemoryRedisStore store = new();
+        RedisCacheDatabase Database() => new(new RedisCacheConfig { ModuleHostId = "PAPER-001" }, store);
+
+        using (RedisCacheDatabase database = Database())
+        {
+            await using Rig first = new(dir.Path, halted: false, database: database);
+            await first.Start();
+            await first.Quote();
+            await first.Read(() =>
+            {
+                first.Strategy.Submit(first.Strategy.Orders.Market(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(1m)));
+                return true;
+            });
+        }
+
+        // One run without the database: the position ends at the same size, through fills the database never saw.
+        await using (Rig second = new(dir.Path))
+        {
+            await second.Start();
+            await second.Quote();
+            await second.Read(() =>
+            {
+                second.Node.Resume();
+                second.Node.TradingRuntime.MarketDataService.Process(TestInstruments.Quote(second.Market, 104m, 105m,
+                    second.Node.TradingRuntime.Clock.Timestamp.Add(TimeSpan.FromMilliseconds(1))));
+                second.Strategy.Submit(second.Strategy.Orders.Market(second.Market.Id, OrderSide.Sell, second.Market.MakeQuantity(.5m)));
+                second.Strategy.Submit(second.Strategy.Orders.Market(second.Market.Id, OrderSide.Buy, second.Market.MakeQuantity(.5m)));
+                Position position = Assert.Single(second.Node.TradingRuntime.Cache.PositionsOpen());
+                Assert.Equal(1m, position.SignedQuantity);
+                Assert.Equal(3, position.Events.Count);
+                return true;
+            });
+        }
+
+        using (RedisCacheDatabase database = Database())
+        {
+            await using Rig third = new(dir.Path, database: database);
+            await Assert.ThrowsAsync<InvalidDataException>(() => third.Start());
+        }
     }
 
     [Fact]
