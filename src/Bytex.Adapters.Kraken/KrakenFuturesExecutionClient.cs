@@ -421,7 +421,9 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         if (order.Status == OrderStatus.PendingUpdate || reason == "edited_by_user" || quantity != order.Quantity
             || price != order.Price || stop != order.TriggerPrice)
         {
-            GenerateOrderUpdated(order.StrategyId, order.MarketKey, order.ClientOrderId, id, quantity, price, stop, ts);
+            // The order's creation time survives edits, including on a reconnect snapshot.
+            var updated = o.Long("last_update_time") > 0 ? o.Ms("last_update_time") : ts;
+            GenerateOrderUpdated(order.StrategyId, order.MarketKey, order.ClientOrderId, id, quantity, price, stop, updated);
         }
     }
 

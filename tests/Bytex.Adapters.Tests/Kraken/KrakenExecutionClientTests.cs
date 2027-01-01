@@ -891,6 +891,42 @@ public sealed partial class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task Reconnecting_after_an_edit_recovers_the_working_price_at_the_venue_update_time()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        const string id = "7a2f793e-26f3-4987-a938-56d296a11560";
+        var order = rig.Orders.Limit(_perp, OrderSide.Buy, rig.Instrument.MakeQuantity(0.003m), rig.Instrument.MakePrice(35000m));
+        TrackedOrders.Accept(order, rig.Client.AccountId, id);
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        rig.TradingRuntime.Clock.SetTime(UnixNanos.FromMilliseconds(1700000020000));
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, order.StrategyId, _perp,
+            order.ClientOrderId, order.VenueOrderId, null, rig.Instrument.MakePrice(34950m), null, null,
+            Guid.NewGuid(), rig.TradingRuntime.Clock.Timestamp), default);
+        var pending = await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>();
+        order.Apply(pending);
+
+        // The socket drops before the edit confirmation. The fresh snapshot contains
+        // both the original placement time and the later change to the resting price.
+        rig.Session.Drop();
+        WsSession resumed = await rig.Server.NextSessionAsync();
+        await resumed.ReceiveTextAsync(Wait.Timeout);
+        await resumed.SendTextAsync(KrakenPayloads.FuturesChallenge);
+        for (int i = 0; i < KrakenFuturesVenue.PrivateFeeds.Count; i++) { await resumed.ReceiveTextAsync(Wait.Timeout); }
+        await resumed.SendTextAsync("""
+            {"feed":"open_orders_snapshot","account":"e258dba9-4dd4-4da5-bfef-75beb91c098e","orders":[
+              {"instrument":"PF_XBTUSD","order_id":"7a2f793e-26f3-4987-a938-56d296a11560","type":"limit",
+               "time":1700000000000,"last_update_time":1700000020042,"qty":0.003,"filled":0,
+               "limit_price":34950,"stop_price":0,"direction":1,"reduce_only":false}]}
+            """);
+
+        var updated = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal(order.VenueOrderId, updated.VenueOrderId);
+        Assert.Equal(34950m, updated.Price!.Value.Value);
+        Assert.Equal(UnixNanos.FromMilliseconds(1700000020042), updated.EventTime);
+        Assert.True(updated.EventTime > pending.EventTime);
+    }
+
+    [Fact]
     public async Task A_refused_amend_arrives_inside_a_successful_answer_here_too()
     {
         await using FuturesRig rig = await new FuturesRig().ConnectAsync();
