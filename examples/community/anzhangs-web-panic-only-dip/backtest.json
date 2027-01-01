@@ -1,0 +1,37 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/OKX/BTC-USDT/hour/1/last/provider",
+      "catalogPath": "../../catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "panic-only-dip",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Panic-only dip",
+      "payload": {
+        "documentPath": "./strategy.json",
+        "strategyId": "PanicOnlyDip-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "venue": "OKX",
+      "omsType": "netting",
+      "barExecution": "ohlcPath"
+    }
+  ]
+}
