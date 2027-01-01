@@ -290,13 +290,8 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         }
 
         bool allAccountsAvailable = true;
-        foreach (InstrumentRef declared in Document.Instruments)
+        foreach (MarketKey id in SizedMarkets())
         {
-            if (!MarketKey.TryParse(declared.MarketKey, out MarketKey id))
-            {
-                continue;
-            }
-
             if (Cache.AccountForVenue(id.Venue) is not { } account)
             {
                 // Check accounts that have arrived, and retry the others on the next live observation.
@@ -321,6 +316,24 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         }
 
         _leverageChecked = allAccountsAvailable;
+    }
+
+    // Leverage is what orders are sized with, so a market the document only reads - a spot price on a cash venue beside
+    // the perpetual it trades - has none to grant. Actions place orders there, risk.sizing sizes them and a plugin node
+    // may do either. A document with none of those is judged on all it declares.
+    private IEnumerable<MarketKey> SizedMarkets()
+    {
+        Dictionary<string, MarketKey> declared = Document.Instruments.ToDictionary(i => i.Ref, i => MarketKey.Parse(i.MarketKey), StringComparer.Ordinal);
+        MarketKey[] acted = _plan!.Nodes
+            .Where(n => n.Node.Type == "risk.sizing" || n.Descriptor.Kind == NodeKind.Custom
+                || (n.Descriptor.Kind == NodeKind.Action && n.Node.Type is not ("act.signal" or "act.note")))
+            .Select(n => new NodeParams(n.Node.Params, _plan.Parameters, _plan.TextParameters).StrOrNull("instrument") is { } reference &&
+                declared.TryGetValue(reference, out MarketKey named)
+                    ? named
+                    : n.SourceCandleSeries?.MarketKey ?? _plan.PrimaryInstrument)
+            .Distinct()
+            .ToArray();
+        return acted.Length > 0 ? acted : declared.Values;
     }
 
     /// <summary>

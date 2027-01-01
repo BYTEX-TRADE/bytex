@@ -54,7 +54,8 @@ rather than a request: the venue grants leverage, and a run whose venue grants
 less refuses to trade the strategy instead of sizing it at what the venue
 allows. A strategy written for ten times leverage and run at one is a different
 strategy, not a cautious version of the same one. A venue granting more is no
-objection - the document states a floor.
+objection - the document states a floor. Only the markets its action nodes act
+on have to grant it: an instrument a document merely reads needs no leverage.
 
 Position sizing then uses the leverage the account holds for the instrument:
 the most a document may take is the free balance times that leverage. Leverage
