@@ -55,4 +55,41 @@ public class DecimalMathTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => DecimalMath.Sqrt(-0.0001m));
     }
+
+    [Theory]
+    [InlineData("1", "0")]
+    [InlineData("10", "1")]
+    [InlineData("100", "2")]
+    [InlineData("0.1", "-1")]
+    [InlineData("0.001", "-3")]
+    [InlineData("100000000000000000000", "20")]
+    public void Powers_of_ten_have_exact_logarithms(string value, string expected)
+    {
+        Check.Close(Series.Parse(expected)[0], DecimalMath.Log10(Series.Parse(value)[0]), 0.0000000000000000000000001m);
+    }
+
+    [Fact]
+    public void The_logarithm_of_two_is_correct_well_beyond_double_precision()
+    {
+        // log10(2) = 0.30102999566398119521373889472449302676819... (OEIS A007524)
+        Check.Close(0.3010299956639811952137388947m, DecimalMath.Log10(2m), 0.0000000000000000000000001m);
+    }
+
+    [Fact]
+    public void Logarithms_add_over_products()
+    {
+        // log10(a * b) = log10(a) + log10(b), with neither side computed from the other.
+        Check.Close(
+            DecimalMath.Log10(3m) + DecimalMath.Log10(7m),
+            DecimalMath.Log10(21m),
+            0.0000000000000000000000001m);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    public void A_non_positive_logarithm_argument_is_rejected(string value)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => DecimalMath.Log10(Series.Parse(value)[0]));
+    }
 }
