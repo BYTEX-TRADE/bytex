@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Indicators
+
+- Add the Vortex indicator (`VortexIndicator`, factory key `VORTEX`): positive and negative directional movement over summed true range, first reading after `period + 1` bars.
+
 ## [1.0.3]
 
 ### Node control on macOS

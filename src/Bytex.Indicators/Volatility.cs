@@ -424,3 +424,124 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Vortex indicator: the positive and negative directional movements of the last
+/// <c>period</c> bar-to-bar transitions, each divided by the summed true range over
+/// the same transitions (Botes &amp; Siepman, 2010).
+///
+/// <para>
+/// Positive movement is <c>|high - previousLow|</c> and negative movement is
+/// <c>|low - previousHigh|</c>, so a bar that travels away from the previous bar's
+/// opposite extreme counts toward that direction even when its own range is small.
+/// True range includes the previous close, which keeps gaps in the denominator.
+/// Both lines sit near 1 when movement is balanced; the line that rises above the
+/// other is the direction the recent travel favours.
+/// </para>
+///
+/// <para>
+/// The first bar only seeds the previous extremes, so the first reading needs
+/// <c>period + 1</c> bars. A window whose true ranges sum to zero has no travel to
+/// divide by, so both lines read 0 rather than a ratio of two zeros.
+/// </para>
+/// </summary>
+public sealed class VortexIndicator : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _positiveMovement;
+    private readonly RollingWindow _negativeMovement;
+    private readonly RollingWindow _trueRange;
+    private decimal _previousHigh;
+    private decimal _previousLow;
+    private decimal _previousClose;
+    private bool _hasPrevious;
+
+    public VortexIndicator(int period = DefaultPeriod)
+        : base($"VORTEX({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _positiveMovement = new RollingWindow(period);
+        _negativeMovement = new RollingWindow(period);
+        _trueRange = new RollingWindow(period);
+    }
+
+    public int Period => _trueRange.Capacity;
+
+    /// <summary>Positive vortex line: summed positive movement over summed true range.</summary>
+    public decimal Plus { get; private set; }
+
+    /// <summary>Negative vortex line: summed negative movement over summed true range.</summary>
+    public decimal Minus { get; private set; }
+
+    /// <summary><see cref="Plus"/> minus <see cref="Minus"/>; positive when recent travel favours the upside.</summary>
+    public decimal Value => Plus - Minus;
+
+    public override void Update(Bar bar)
+    {
+        decimal high = bar.High.Value;
+        decimal low = bar.Low.Value;
+        decimal close = bar.Close.Value;
+        HasInputs = true;
+
+        if (!_hasPrevious)
+        {
+            _previousHigh = high;
+            _previousLow = low;
+            _previousClose = close;
+            _hasPrevious = true;
+            return;
+        }
+
+        decimal positive = Math.Abs(high - _previousLow);
+        decimal negative = Math.Abs(low - _previousHigh);
+        decimal trueRange = Math.Max(
+            high - low,
+            Math.Max(Math.Abs(high - _previousClose), Math.Abs(low - _previousClose)));
+
+        var nextPositive = _positiveMovement.Prepare(positive);
+        var nextNegative = _negativeMovement.Prepare(negative);
+        var nextRange = _trueRange.Prepare(trueRange);
+        nextPositive.Commit();
+        nextNegative.Commit();
+        nextRange.Commit();
+
+        _previousHigh = high;
+        _previousLow = low;
+        _previousClose = close;
+
+        if (!_trueRange.IsFull)
+        {
+            return;
+        }
+
+        decimal range = _trueRange.Sum;
+        Plus = range == 0m ? 0m : _positiveMovement.Sum / range;
+        Minus = range == 0m ? 0m : _negativeMovement.Sum / range;
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("A vortex indicator is built from bar ranges, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("A vortex indicator needs bar highs and lows, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("A vortex indicator is built from bars, whose range is the whole of the period's.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _positiveMovement.Clear();
+        _negativeMovement.Clear();
+        _trueRange.Clear();
+        _previousHigh = 0m;
+        _previousLow = 0m;
+        _previousClose = 0m;
+        _hasPrevious = false;
+        Plus = 0m;
+        Minus = 0m;
+    }
+}
