@@ -182,6 +182,20 @@ public sealed class OkxCommandTests
     }
 
     [Fact]
+    public async Task A_spot_mode_account_is_not_reported_as_able_to_trade_derivatives()
+    {
+        // acctLv 1 is the venue's "Spot mode", which takes no swap or futures order whatever the key may do.
+        string spotMode = AccountConfig.Replace("\"acctLv\":\"2\"", "\"acctLv\":\"1\"", StringComparison.Ordinal);
+
+        (CliResult cli, JsonElement json, _) = await VerifyAsync(r => OkxKey(r, spotMode));
+
+        Assert.Equal(0, cli.ExitCode);
+        Assert.True(Fact(json, "markets", "spot"));
+        Assert.False(Fact(json, "markets", "futures"));
+        Assert.Contains("spot mode", cli.StdOut, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_trading_key_reports_its_facts_and_no_secret_leaves_the_process()
     {
         (CliResult cli, JsonElement json, IReadOnlyList<RecordedRequest> requests) = await VerifyAsync(r => OkxKey(r, AccountConfig));
