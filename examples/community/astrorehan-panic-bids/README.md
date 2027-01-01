@@ -166,6 +166,11 @@ candle late, but at the poor price of the Engine's market order, and the profit 
 
 ## How the rules were chosen
 
+**Four of about eighty.** This entry is one of four I kept from about eighty ideas, some tried before it and some after. Most were already rejected on older data.
+Eleven, this one included, were run once on January 2025 to November 2026, and I dropped seven of those. So allow for luck: with no skill at all, the best of eleven
+would show a Sharpe ratio of about 1.1 over these 23 months. This one shows 1.12, so that period alone proves nothing, and the
+[test on 2018 to 2020](#before-june-2020) went against it.
+
 1. On data up to 2024 I first tried hourly bids on perpetuals (38 versions) and on spot (75), then four-hour bids on spot (63). Buying below the market made money
    in all of them, selling above the market lost. I took round numbers from the middle of the four-hour table, not the best cell.
 2. Before opening January 2025 to November 2026 I wrote down ten marks. Among them: a Sharpe ratio above 0.5, a fall below 15%, at least 100 trades, a profit with
