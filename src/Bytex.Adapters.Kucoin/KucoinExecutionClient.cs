@@ -768,6 +768,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
         try
         {
+            bool leftStopList = false;
             if (clientOrderId is { } stopId && IsUntriggeredStop(stopId))
             {
                 Dictionary<string, string> stopQuery = new(symbol) { ["clientOid"] = VenueOid(stopId) };
@@ -784,10 +785,13 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                 }
 
                 // Not in the stop list: it may have triggered unheard, and the order it turned into is a plain one.
+                leftStopList = true;
             }
 
             JsonElement o = await _http.GetSignedAsync(path, symbol, ct).ConfigureAwait(false);
             if (o.ValueKind != JsonValueKind.Object || ParseOrder(o) is not { } report || report.MarketKey != marketKey) { return null; }
+            // Saying it triggered moves the engine's order to the plain order's id, so its trades and their fees apply.
+            if (leftStopList) { report = report with { TsTriggered = report.TsAccepted }; }
             if (RegularId(clientOrderId, venueOrderId) is { } expected)
             {
                 return expected == report.VenueOrderId ? report : null;

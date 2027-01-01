@@ -176,6 +176,34 @@ public sealed partial class KucoinExecutionClientTests
         Assert.Single(rig.Server.RequestsTo(plain));
     }
 
+    [Fact]
+    public async Task A_stop_that_filled_unheard_is_reconciled_with_its_real_trade()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = rig.Orders.StopMarket(rig.Instrument.Id, OrderSide.Sell, rig.Qty(1m), rig.Px(115m));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "stop-1");
+        rig.Track(order);
+        rig.Routes.On("GET", "/api/v1/hf/orders/active/symbols", KucoinPayloads.Envelope("""{"symbols":[]}"""));
+        rig.Routes.On("GET", "/api/v1/stop-order", KucoinPayloads.Envelope("""{"items":[]}"""));
+        rig.Routes.On("GET", "/api/v1/stop-order/queryOrderByClientOid", KucoinPayloads.Envelope("[]"));
+        rig.Routes.On("GET", "/api/v1/hf/orders/client-order/" + order.ClientOrderId.Value, KucoinPayloads.Envelope($$"""
+            {"symbol":"BTC-USDT","id":"o9","clientOid":"{{order.ClientOrderId.Value}}","type":"market","side":"sell",
+             "size":"1","dealSize":"1","dealFunds":"114","stop":"loss","stopPrice":"115","stopTriggered":true,
+             "active":false,"cancelExist":false,"createdAt":1700000000000}
+            """));
+        rig.Routes.On("GET", "/api/v1/hf/fills", KucoinPayloads.Envelope("""
+            {"items":[{"symbol":"BTC-USDT","orderId":"o9","tradeId":"t1","side":"sell","size":"1","price":"114",
+              "fee":"0.114","feeCurrency":"USDT","createdAt":1700000000000}]}
+            """));
+
+        var status = await rig.Client.GenerateMassStatusAsync(null, CancellationToken.None);
+        rig.TradingRuntime.TradingRuntime.OrderCoordinator.ReconcileMassStatus(status!);
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        OrderFilled fill = Assert.Single(order.Events.OfType<OrderFilled>());
+        Assert.Equal(("t1", 0.114m), (fill.TradeId.Value, fill.Commission.Amount));
+    }
+
     private sealed class Rig : IAsyncDisposable
     {
         private WsSession? _session;
