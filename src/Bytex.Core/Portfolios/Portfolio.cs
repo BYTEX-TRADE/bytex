@@ -117,20 +117,21 @@ public sealed class Portfolio : Component, IPortfolio
                 continue;
             }
 
-            if (order.IsQuoteQuantity && order.IsBuy)
+            bool quoteQuantity = order.IsQuoteQuantity && !order.QuantityInBase;
+            if (quoteQuantity && order.IsBuy)
             {
                 Accumulate(locked, new Money(order.LeavesQuantity.Value, instrument.QuoteCurrency));
                 continue;
             }
 
             Price? price = order.Price ?? order.TriggerPrice ?? _cache.Price(order.MarketKey, order.IsBuy ? PriceType.Ask : PriceType.Bid);
-            if (price is null && (order.IsBuy || order.IsQuoteQuantity))
+            if (price is null && (order.IsBuy || quoteQuantity))
             {
                 continue;
             }
 
             Quantity quantity = order.LeavesQuantity;
-            if (order.IsQuoteQuantity)
+            if (quoteQuantity)
             {
                 if (price is not { Value: > 0m } reference || instrument.Multiplier.IsZero)
                 {
@@ -141,7 +142,7 @@ public sealed class Portfolio : Component, IPortfolio
             }
 
             Money amount = cash.CalculateBalanceLocked(instrument, order.Side, quantity, price.GetValueOrDefault());
-            if (order.IsReduceOnly && !order.IsQuoteQuantity && order.IsSell && order.ParentOrderId is not null &&
+            if (order.IsReduceOnly && !quoteQuantity && order.IsSell && order.ParentOrderId is not null &&
                 order.Contingency is ContingencyType.Oco or ContingencyType.Ouo &&
                 order.LinkedOrderIds is [var siblingId] && _cache.Order(siblingId) is { IsOpen: true, IsReduceOnly: true, IsSell: true } sibling &&
                 sibling.ParentOrderId == order.ParentOrderId && sibling.OrderListId == order.OrderListId &&
