@@ -193,6 +193,41 @@ public sealed class BookMatchingTests
     }
 
     [Fact]
+    public void A_timer_cannot_offer_a_consumed_L1_quote_again()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        Order? first = null, retry = null, refreshed = null;
+        int snapshots = 0, beforeRetry = 0;
+        sim.Engine.TradingRuntime.MessageBus.Subscribe(Topics.BookSnapshots(sim.Id), message =>
+        {
+            if (message is OrderBook { BookType: BookType.L1 }) { snapshots++; }
+        });
+        sim.Quote(800, 98m, 99m)
+            .At(900, s =>
+            {
+                var service = sim.Engine.TradingRuntime.MarketDataService;
+                service.Execute(new UnsubscribeOrderBookDeltas(sim.Id, null, Guid.Empty, s.Now));
+                service.Execute(new SubscribeOrderBookSnapshots(sim.Id, BookType.L1, 1,
+                    TimeSpan.FromMilliseconds(200), null, Guid.Empty, s.Now));
+            })
+            .Quote(1000, 99m, 100m, 1m)
+            .At(1050, s => first = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1150, s =>
+            {
+                beforeRetry = snapshots;
+                retry = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m)));
+            })
+            .Quote(1250, 99m, 100m, 1m)
+            .At(1350, s => refreshed = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(1400, 99m, 101m).Run();
+
+        Assert.Equal(1, beforeRetry);
+        Assert.Equal(1m, first!.FilledQuantity.Value);
+        Assert.Empty(sim.Fills(retry!));
+        Assert.Equal(1m, refreshed!.FilledQuantity.Value);
+    }
+
+    [Fact]
     public void A_fresh_book_offers_its_depth_again()
     {
         // What was eaten is eaten only for as long as that state of the book stands. The next one is a new market,

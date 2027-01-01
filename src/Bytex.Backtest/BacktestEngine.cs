@@ -202,6 +202,14 @@ public sealed class BacktestEngine : IDisposable
 
         _tradingRuntime.MessageBus.Subscribe($"data.book.deltas.{config.Venue}.*", MatchBook, priority: BookMatchingPriority);
         _tradingRuntime.MessageBus.Subscribe($"data.book.snapshots.{config.Venue}.*", MatchBook, priority: BookMatchingPriority);
+        _tradingRuntime.MessageBus.Subscribe($"data.quotes.{config.Venue}.*", message =>
+        {
+            // Dispatch already matched the quote. The data service has now applied it to the L1 book.
+            if (message is QuoteTick quote && _tradingRuntime.Cache.OrderBook(quote.MarketKey) is { BookType: BookType.L1 } book)
+            {
+                matched[quote.MarketKey] = (book, book.UpdateCount);
+            }
+        }, priority: BookMatchingPriority);
 
         foreach (Instrument instrument in _tradingRuntime.Cache.Instruments(config.Venue))
         {
