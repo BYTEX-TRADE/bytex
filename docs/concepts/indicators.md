@@ -20,6 +20,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
+| Stoch RSI | `StochasticRelativeStrengthIndex(rsiPeriod, rangePeriod)` | `Value` 0–100, unsmoothed (no %D averaging) |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
@@ -40,6 +41,22 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Stoch RSI: which readings rank, and when
+
+`StochasticRelativeStrengthIndex` ranks the current Wilder RSI reading among
+the last `rangePeriod` of them. Only **settled** readings enter that window:
+the RSI is applied unchanged, so a reading joins the ranking once
+`rsiPeriod` changes have been seen, and the first value appears on price
+number `rsiPeriod + rangePeriod` - the first `rsiPeriod` prices settle the
+average, the next `rangePeriod - 1` fill the window, and the last one is the
+reading being placed. Ranking a warm-up reading beside settled ones would
+publish a level the textbook does not define.
+
+Like the `%K` of `Stochastics`, a window whose readings are all equal has no
+high or low to place the current value against, so a flat RSI range reads as
+50 rather than dividing by zero. Unlike `Stochastics` there is no `%D`
+smoothing: `Value` is the raw stochastic reading of the RSI.
 
 ### Ichimoku: which cloud
 
