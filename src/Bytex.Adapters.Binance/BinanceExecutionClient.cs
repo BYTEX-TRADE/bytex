@@ -527,6 +527,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     lock (_replaceGate)
                     {
                         if (order.TradeIds.Contains(trade) || !history.Trades.Add((venueOrderId, trade))) { return; }
+                        if (_futures && status == "FILLED") { history.Terminals.Add(venueOrderId); }
                     }
                     GenerateOrderFilled(strategyId, marketKey, clientOrderId, venueOrderId, null, trade, side, type,
                         size, price, instrument.QuoteCurrency, commission, maker ? LiquiditySide.Maker : LiquiditySide.Taker, fillTime);
@@ -926,7 +927,13 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     ["price"] = Json.Fmt(price.Value),
                 };
                 using JsonDocument doc = await _http.PutSignedAsync(OrderPath, q, 1, ct).ConfigureAwait(false);
-                GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, quantity, price, null, Clock.Timestamp);
+                // A futures edit keeps the same order. The stream may already have closed it
+                // while the older PUT acknowledgement and the cache update are still in flight.
+                lock (_replaceGate)
+                {
+                    if (order.IsClosed || (_history.TryGetValue(order, out var stream) && stream.Terminals.Count > 0)) { return; }
+                    GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, quantity, price, null, Clock.Timestamp);
+                }
             }
             else
             {
