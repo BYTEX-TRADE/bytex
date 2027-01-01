@@ -798,7 +798,8 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                 "LastPrice" => TriggerType.LastPrice,
                 _ => TriggerType.Default,
             }, null, TrailingOffsetType.Price, null,
-            avg > 0m ? avg : null, o.Str("timeInForce") == "PostOnly", o.Bool("reduceOnly"), null, null, ContingencyType.None, o.Str("rejectReason"));
+            // Historical Retail Price Improvement orders were maker-only.
+            avg > 0m ? avg : null, o.Str("timeInForce") is "PostOnly" or "RPI", o.Bool("reduceOnly"), null, null, ContingencyType.None, o.Str("rejectReason"));
     }
 
     private async IAsyncEnumerable<JsonElement> RowsAsync(string path, Dictionary<string, string> query,

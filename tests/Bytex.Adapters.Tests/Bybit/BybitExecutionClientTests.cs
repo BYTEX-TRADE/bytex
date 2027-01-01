@@ -445,6 +445,35 @@ public sealed partial class BybitExecutionClientTests
         BybitExecRig.AssertSigned(fills);
     }
 
+    [Theory]
+    [InlineData("RPI", true)]
+    [InlineData("GTC", false)]
+    public async Task Filled_orders_in_history_retain_their_original_maker_constraint(string timeInForce, bool postOnly)
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        // 20 November 2026 UTC, before the crypto RPI retirement.
+        rig.Routes.On("GET", "/v5/order/history", BybitPayloads.Envelope($$"""
+            {"category":"linear","nextPageCursor":"","list":[{
+              "symbol":"BTCUSDT","orderId":"1898429756234567890","orderLinkId":"maker-42","side":"Sell",
+              "orderType":"Limit","price":"83200.0","qty":"0.500","timeInForce":"{{timeInForce}}","orderStatus":"Filled",
+              "leavesQty":"0","cumExecQty":"0.500","avgPrice":"83200.0","reduceOnly":false,
+              "cancelType":"UNKNOWN","rejectReason":"EC_NoError","createdTime":"1795132805000","updatedTime":"1795132807000"
+            }]}
+            """));
+
+        OrderStatusReport report = Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(
+            rig.Instrument.Id, UnixNanos.FromMilliseconds(1795132800000), UnixNanos.FromMilliseconds(1795219199999),
+            openOnly: false, CancellationToken.None));
+
+        RecordedRequest request = Assert.Single(rig.Server.RequestsTo("/v5/order/history"));
+        Assert.Equal("1795132800000", request.Query("startTime"));
+        Assert.Equal("1795219199999", request.Query("endTime"));
+        Assert.Equal(OrderStatus.Filled, report.OrderStatus);
+        Assert.Equal(0.5m, report.FilledQuantity.Value);
+        Assert.Equal(TimeInForce.Gtc, report.TimeInForce);
+        Assert.Equal(postOnly, report.PostOnly);
+    }
+
     [Fact]
     public async Task An_order_query_maps_identity_quantities_prices_flags_and_times()
     {
