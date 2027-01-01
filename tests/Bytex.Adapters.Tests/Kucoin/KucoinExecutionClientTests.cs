@@ -151,6 +151,31 @@ public sealed partial class KucoinExecutionClientTests
         Assert.Equal(order.ClientOrderId.Value, Assert.Single(rig.Server.RequestsTo(path)).Query("clientOid"));
     }
 
+    [Fact]
+    public async Task A_stop_that_triggered_unheard_is_found_among_the_plain_orders()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = rig.Track(rig.Orders.StopMarket(rig.Instrument.Id, OrderSide.Sell, rig.Qty(1m), rig.Px(115m)));
+        const string stops = "/api/v1/stop-order/queryOrderByClientOid";
+        string plain = "/api/v1/hf/orders/client-order/" + order.ClientOrderId.Value;
+        // The stop left the stop order list when it triggered, and the order it turned into has filled.
+        rig.Routes.On("GET", stops, KucoinPayloads.Envelope("[]"));
+        rig.Routes.On("GET", plain, KucoinPayloads.Envelope($$"""
+            {"symbol":"BTC-USDT","id":"o9","clientOid":"{{order.ClientOrderId.Value}}","type":"market","side":"sell",
+             "size":"1","dealSize":"1","dealFunds":"114","stop":"loss","stopPrice":"115","stopTriggered":true,
+             "active":false,"cancelExist":false,"createdAt":1700000000000}
+            """));
+
+        var report = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, order.ClientOrderId, null, CancellationToken.None);
+
+        Assert.NotNull(report);
+        Assert.Equal(OrderStatus.Filled, report!.OrderStatus);
+        Assert.Equal(1m, report.FilledQuantity.Value);
+        Assert.Equal(114m, report.AvgPx);
+        Assert.Single(rig.Server.RequestsTo(stops));
+        Assert.Single(rig.Server.RequestsTo(plain));
+    }
+
     private sealed class Rig : IAsyncDisposable
     {
         private WsSession? _session;
