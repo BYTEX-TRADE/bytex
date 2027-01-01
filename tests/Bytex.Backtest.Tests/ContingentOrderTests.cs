@@ -1,7 +1,9 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
+using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Backtest.Tests;
 
@@ -116,6 +118,78 @@ public sealed class ContingentOrderTests
         Assert.Equal(0, sim.Exchange.OpenOrderCount);
         Assert.True(Assert.Single(sim.Positions).IsClosed);
     }
+
+    [Theory]
+    [InlineData(ContingencyType.Oco, 1, true)]
+    [InlineData(ContingencyType.Oco, 2, true)]
+    [InlineData(ContingencyType.Ouo, 1, true)]
+    [InlineData(ContingencyType.Ouo, 2, true)]
+    [InlineData(ContingencyType.Oco, 1, false)]
+    public void An_exit_cancelled_before_it_arrives_takes_no_hold_when_its_sibling_partly_fills(ContingencyType contingency, int cancelled, bool entryFirst)
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            LatencyModel = LatencyModel.Uniform(TimeSpan.FromSeconds(1)),
+            StartingBalances = [new Money(10_000m, Currencies.USDT), new Money(4m, Currencies.BTC)],
+        });
+        OrderList? list = null;
+        decimal lockedWhileResting = -1m;
+        decimal leftResting = -1m;
+        sim.Quote(1000, 99m, 100m)
+            .At(1500, s => list = s.SubmitList(EntryWithUnrestrictedExits(s, sim, contingency, entryFirst)))
+            // The exit is still on its way, so the engine cancels it without asking the venue.
+            .At(1700, s => s.Cancel(Exit(list!, cancelled)))
+            .Quote(3000, 99m, 100m)
+            .Quote(5000, cancelled == 1 ? 110m : 89m, cancelled == 1 ? 111m : 90m, size: 0.5m)
+            .At(6000, s =>
+            {
+                Order other = Exit(list!, 3 - cancelled);
+                lockedWhileResting = s.Store.AccountForVenue(sim.Id.Venue)!.Balances[Currencies.BTC].Locked.Amount;
+                leftResting = other.IsClosed ? 0m : other.LeavesQuantity.Value;
+                s.CancelAll(sim.Id);
+            })
+            .Quote(8000, 99m, 100m)
+            .Run();
+
+        Assert.Equal(0.5m, Exit(list!, 3 - cancelled).FilledQuantity.Value);
+        // Only what is still resting is held: nothing for the exit the venue never worked.
+        Assert.Equal(leftResting, lockedWhileResting);
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+        Assert.Equal(0m, sim.Account.Balances[Currencies.BTC].Locked.Amount);
+    }
+
+    // A bracket marks its exits reduce-only, which a cash venue takes no hold for. A list built by hand need not.
+    private static OrderList EntryWithUnrestrictedExits(ScriptedStrategy strategy, SimHarness sim, ContingencyType contingency, bool entryFirst)
+    {
+        OrderListId listId = strategy.Orders.GenerateOrderListId();
+        ClientOrderId entryId = strategy.Orders.GenerateClientOrderId();
+        ClientOrderId stopId = strategy.Orders.GenerateClientOrderId();
+        ClientOrderId targetId = strategy.Orders.GenerateClientOrderId();
+
+        OrderParams Params(ClientOrderId id, OrderSide side, ContingencyType type, ClientOrderId[] linked, ClientOrderId? parent) => new()
+        {
+            ModuleHostId = strategy.ModuleHostId,
+            StrategyId = strategy.StrategyId,
+            MarketKey = sim.Id,
+            ClientOrderId = id,
+            Side = side,
+            Quantity = sim.Qty(2m),
+            Contingency = type,
+            OrderListId = listId,
+            LinkedOrderIds = linked,
+            ParentOrderId = parent,
+            InitId = Guid.NewGuid(),
+            CreatedTime = strategy.Now,
+        };
+
+        Order entry = MarketOrder.Create(Params(entryId, OrderSide.Buy, ContingencyType.Oto, [stopId, targetId], null));
+        Order stop = StopMarketOrder.Create(Params(stopId, OrderSide.Sell, contingency, [targetId], entryId), sim.Px(90m));
+        Order target = LimitOrder.Create(Params(targetId, OrderSide.Sell, contingency, [stopId], entryId), sim.Px(110m));
+        return new OrderList(listId, entryFirst ? [entry, stop, target] : [stop, entry, target]);
+    }
+
+    /// <summary>The stop is exit 1 and the target exit 2, wherever the entry sits in the list.</summary>
+    private static Order Exit(OrderList list, int number) => list.Orders.Where(o => o.ParentOrderId is not null).ElementAt(number - 1);
 
     [Fact]
     public void A_partial_entry_stays_working_without_activating_the_exits()

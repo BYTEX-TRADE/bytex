@@ -983,6 +983,9 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 {
                     if (child.IsClosed)
                     {
+                        // The engine cancels a dormant exit itself while the list is on its way. The venue never
+                        // works it, so it must not stay a sibling whose hold a partial fill would resize.
+                        _orders.Remove(child.ClientOrderId);
                         continue;
                     }
 
@@ -1030,9 +1033,11 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
             foreach (Order order in command.OrderList.Orders)
             {
-                // A previous leg can fill during admission and cancel this leg synchronously.
+                // A previous leg can fill during admission and cancel this leg synchronously, and the engine
+                // cancels a dormant exit itself. Either way the venue has nothing left to keep for it.
                 if (order.IsClosed)
                 {
+                    _orders.Remove(order.ClientOrderId);
                     continue;
                 }
 
