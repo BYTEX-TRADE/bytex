@@ -76,11 +76,15 @@ public sealed partial class KucoinFuturesExecutionClientTests
         Assert.Equal(OrderStatus.Triggered, stop.Status);
     }
 
-    [Fact]
-    public async Task An_isolated_margin_top_up_refreshes_only_its_settlement_balance_before_the_next_wallet_push()
+    [Theory]
+    [InlineData("XBTUSDTM")]
+    [InlineData("ETHUSDTM")]
+    public async Task An_isolated_margin_top_up_refreshes_only_its_settlement_balance_before_the_next_wallet_push(string symbol)
     {
         const string overview = "/api/v1/account-overview";
         await using Rig rig = await new Rig(leverage: 10).ConnectAsync();
+        Assert.Equal("XBTUSDTM", rig.Contract.RawSymbol.Value);
+        Assert.Null(rig.Client.Instruments.Find(KucoinFuturesVenue.ToMarketKey("ETHUSDTM")));
         AccountState initial = await rig.Sink.NextAccountStateAsync();
         Assert.Equal(99000m, Assert.Single(initial.Balances, b => b.Currency == Currencies.USDT).Free.Amount);
         var other = Assert.Single(initial.Balances, b => b.Currency.Code == "USDC");
@@ -90,9 +94,9 @@ public sealed partial class KucoinFuturesExecutionClientTests
             {"currency":"USDT","accountEquity":100000,"unrealisedPNL":0,"marginBalance":100000,
              "positionMargin":1250,"orderMargin":250,"frozenFunds":0,"availableBalance":98500}
             """));
-        await rig.Session.SendTextAsync("""
+        await rig.Session.SendTextAsync($$$"""
             {"type":"message","topic":"/contract/positionAll","subject":"position.change","data":{
-              "symbol":"XBTUSDTM","settleCurrency":"USDT","changeReason":"marginChange","marginMode":"ISOLATED",
+              "symbol":"{{{symbol}}}","settleCurrency":"USDT","changeReason":"marginChange","marginMode":"ISOLATED",
               "crossMode":false,"isOpen":true,"currentQty":100,"avgEntryPrice":75000,"markPrice":75000,
               "currentCost":7500,"posInit":750,"posCross":500,"posMargin":1250,"unrealisedPnl":0,
               "openingTimestamp":1771400783360,"currentTimestamp":1771474169458}}

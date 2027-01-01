@@ -380,21 +380,23 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
 
     private Task HandlePositionAsync(JsonElement p)
     {
-        if (!p.Has("symbol") || FindByRaw(p.Str("symbol")) is not { } instrument)
-        {
-            return Task.CompletedTask;
-        }
+        if (!p.Has("symbol")) { return Task.CompletedTask; }
 
-        decimal contracts = p.Has("currentQty") ? p.Dec("currentQty") : 0m;
-        Log.LogDebug(
-            "KuCoin futures position {Instrument}: {Quantity}",
-            instrument.Id,
-            KucoinFuturesVenue.ToQuantity(instrument, Math.Abs(contracts)));
+        Instrument? instrument = FindByRaw(p.Str("symbol"));
+        if (instrument is not null)
+        {
+            decimal contracts = p.Has("currentQty") ? p.Dec("currentQty") : 0m;
+            Log.LogDebug(
+                "KuCoin futures position {Instrument}: {Quantity}",
+                instrument.Id,
+                KucoinFuturesVenue.ToQuantity(instrument, Math.Abs(contracts)));
+        }
 
         // posMargin covers only this position. The overview also accounts for other positions,
         // working orders and frozen funds sharing its collateral.
-        return p.Str("changeReason") == "marginChange"
-            ? PublishAccountStateAsync(CancellationToken.None, instrument.SettlementCurrency.Code)
+        string settlement = instrument?.SettlementCurrency.Code ?? p.Str("settleCurrency");
+        return p.Str("changeReason") == "marginChange" && KucoinFuturesVenue.SettlementCurrencies.Contains(settlement)
+            ? PublishAccountStateAsync(CancellationToken.None, settlement)
             : Task.CompletedTask;
     }
 
