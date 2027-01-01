@@ -1,0 +1,56 @@
+{
+  "engine": {
+    "runId": "fg-7-stress-guard",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ],
+      "barExecution": "ohlcPath",
+      "probSlippage": 0,
+      "fillModelSeed": 37
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./fillguard-catalog-7-stress",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Community.FillGuard.FillGuardStrategy",
+      "payload": {
+        "strategyId": "FillGuard-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "fastPeriod": 10,
+        "slowPeriod": 30,
+        "tradeSize": 0.5,
+        "mode": "guard",
+        "thresholdBps": 8,
+        "badOrders": 2,
+        "cooldownBars": 120,
+        "probeFraction": 0.25,
+        "controlEvery": 2
+      }
+    }
+  ],
+  "outputDirectory": "./fillguard-reports"
+}
