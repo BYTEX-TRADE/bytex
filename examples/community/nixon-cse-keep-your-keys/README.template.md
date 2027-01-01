@@ -99,6 +99,6 @@ python3 $D/check.py ./reports
 
 `get_data.py` downloads Binance's public [5-minute BTCUSDT files](https://data.binance.vision/?prefix=data/spot/monthly/klines/BTCUSDT/5m/), checks each against its published checksum and prints the SHA-256 of what it prepared. That should be `66198ee362e98ce4c077ca10d0dbb5aa6c07c53dc6e56c7b21e0ecf6899faf9c` for the full run and `d966e38eaf2060a2079c555071420c3e469a2a32af02bdc3599e58505fc97481` for the quick run. `check.py` recalculates each figure for 2022 to 2026 and fails if one differs; `unseen.py check` does the earlier years.
 
-## Credits
+## How it was made
 
-The idea of slices that must come home first is from a design report by [mithileshofficial06](https://github.com/mithileshofficial06), whose own entry is [ExitPilot](https://github.com/BYTEX-TRADE/bytex/pull/6436). This entry was made with the help of an AI assistant (Claude), for code, tests and text.
+This entry was made with the help of an AI assistant (Claude), for code, tests and text.
