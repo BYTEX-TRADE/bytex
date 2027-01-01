@@ -512,6 +512,48 @@ public sealed partial class GateExecutionClientTests
     // ----- amendment, which differs per market -----
 
     [Fact]
+    public async Task A_futures_partial_fill_at_the_old_price_cannot_confirm_a_pending_reprice()
+    {
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        var session = await rig.Server.NextSessionAsync();
+        var order = rig.Orders.Limit(rig.Traded.Id, OrderSide.Buy, rig.Qty(0.05m), rig.Px(50000m),
+            clientOrderId: new ClientOrderId("O-1"));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "900000001");
+        rig.Track(order);
+        rig.Routes.On("PUT", "/api/v4/futures/usdt/orders/900000001", """
+            {"id":900000001,"text":"t-O-1","contract":"BTC_USDT","status":"open","size":500,"left":400,
+             "price":"49900","create_time":1700000000,"update_time":1700000002}
+            """);
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, Rig.Strategy, order.MarketKey,
+            order.ClientOrderId, order.VenueOrderId, null, rig.Px(49900m), null, null, Guid.NewGuid(),
+            TestTradingRuntime.Now), CancellationToken.None);
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>());
+
+        // A hundred contracts traded just before the edit. The orders feed precedes usertrades.
+        await session.SendTextAsync("""
+            {"channel":"futures.orders","event":"update","result":[{"contract":"BTC_USDT","id":900000001,
+             "text":"t-O-1","status":"open","size":500,"left":400,"price":"50000","fill_price":"50000",
+             "create_time":1700000000,"update_time":1700000001,"update_id":2}]}
+            """);
+        await session.SendTextAsync("""
+            {"channel":"futures.usertrades","event":"update","result":[{"contract":"BTC_USDT","id":10412,
+             "order_id":900000001,"text":"t-O-1","price":"50000","size":100,"role":"maker",
+             "fee":"0.1","create_time":1700000001,"create_time_ms":1700000001000}]}
+            """);
+        order.Apply(Assert.IsType<OrderFilled>(await rig.Sink.NextOrderEventAsync()));
+
+        await session.SendTextAsync("""
+            {"channel":"futures.orders","event":"update","result":[{"contract":"BTC_USDT","id":900000001,
+             "text":"t-O-1","status":"open","size":500,"left":400,"price":"49900","fill_price":"50000",
+             "create_time":1700000000,"update_time":1700000002,"update_id":3}]}
+            """);
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderUpdated>());
+        Assert.Equal(49900m, order.Price!.Value.Value);
+        Assert.Equal(0.01m, order.FilledQuantity.Value);
+        Assert.Single(rig.Sink.AllOrderEvents.OfType<OrderUpdated>());
+    }
+
+    [Fact]
     public async Task A_perpetual_order_is_amended_in_place_with_a_signed_size()
     {
         // The venue takes a new size, a new price, or both, and refuses a change of side - so the amended size keeps
