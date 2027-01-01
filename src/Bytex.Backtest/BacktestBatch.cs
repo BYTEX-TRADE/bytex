@@ -482,14 +482,13 @@ public static class BacktestBatchPlanner
         }
 
         string leaf = segments[^1];
-        JsonValue node = Value(value);
         switch (current)
         {
             case JsonObject obj:
-                obj[leaf] = node;
+                obj[leaf] = Replacing(obj[leaf], value);
                 break;
             case JsonArray array when int.TryParse(leaf, CultureInfo.InvariantCulture, out int index) && index >= 0 && index < array.Count:
-                array[index] = node;
+                array[index] = Replacing(array[index], value);
                 break;
             default:
                 throw new InvalidOperationException($"'{path}' cannot be set on this strategy's payload: '{leaf}' has nowhere to go.");
@@ -569,6 +568,13 @@ public static class BacktestBatchPlanner
         obj[segment] = created;
         return created;
     }
+
+    /// <summary>
+    /// The value to write over what is there. Text stays text: a document keeps its parameters' values and bounds as
+    /// strings, and one rewritten as a number or a flag could no longer be read.
+    /// </summary>
+    private static JsonValue Replacing(JsonNode? existing, string text) =>
+        existing?.GetValueKind() == JsonValueKind.String ? JsonValue.Create(text) : Value(text);
 
     /// <summary>A value as the text says it: a number, true or false, or a string.</summary>
     private static JsonValue Value(string text) =>
