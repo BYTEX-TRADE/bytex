@@ -1,0 +1,114 @@
+{
+  "schemaVersion": "2.0",
+  "id": "ericttffhh-grid-mean-reversion",
+  "name": "HYPE long grid mean reversion with range-break stop",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/OKX/HYPE-USDT-SWAP"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "now",
+      "type": "data.price"
+    },
+    {
+      "id": "inRange",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": "57.32"
+      }
+    },
+    {
+      "id": "low",
+      "type": "level.pinned",
+      "params": {
+        "price": "57.32"
+      }
+    },
+    {
+      "id": "high",
+      "type": "level.pinned",
+      "params": {
+        "price": "72.95"
+      }
+    },
+    {
+      "id": "grid",
+      "type": "act.grid",
+      "params": {
+        "levels": 20,
+        "profitPerGrid": "1.2",
+        "sizePerLevel": "0.2",
+        "side": "buy",
+        "postOnly": false
+      }
+    },
+    {
+      "id": "position",
+      "type": "data.position"
+    },
+    {
+      "id": "belowStop",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "54.454"
+      }
+    },
+    {
+      "id": "stopHit",
+      "type": "cond.all"
+    },
+    {
+      "id": "stop",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    {
+      "from": "now:value",
+      "to": "inRange:a"
+    },
+    {
+      "from": "inRange:out",
+      "to": "grid:enable"
+    },
+    {
+      "from": "low:price",
+      "to": "grid:from"
+    },
+    {
+      "from": "high:price",
+      "to": "grid:to"
+    },
+    {
+      "from": "now:value",
+      "to": "belowStop:a"
+    },
+    {
+      "from": "belowStop:out",
+      "to": "stopHit:a"
+    },
+    {
+      "from": "position:open",
+      "to": "stopHit:b"
+    },
+    {
+      "from": "stopHit:out",
+      "to": "stop:trigger"
+    }
+  ]
+}
