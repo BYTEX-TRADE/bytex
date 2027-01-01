@@ -1,0 +1,230 @@
+{
+  "schemaVersion": "2.0",
+  "id": "spread-gated-breakout",
+  "name": "Spread-gated breakout",
+  "description": "Uses completed bars to define a range and submits a cash-spot entry only when a new quote breaks it with an acceptable spread.",
+  "metadata": {
+    "author": "succinateworld-ux",
+    "tags": [
+      "breakout",
+      "execution",
+      "spread"
+    ],
+    "difficulty": "intermediate",
+    "marketRegime": "trending"
+  },
+  "evaluation": "quote",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "minuteBars",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "maxSpreadFraction",
+      "type": "decimal",
+      "label": "Maximum quoted spread as a fraction of midpoint",
+      "value": "0.002",
+      "min": "0",
+      "max": "0.05",
+      "step": "0.0001"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "minuteBars"
+      }
+    },
+    {
+      "id": "quote",
+      "type": "data.quotes",
+      "params": {
+        "instrument": "primary"
+      }
+    },
+    {
+      "id": "frame",
+      "type": "data.price"
+    },
+    {
+      "id": "channel",
+      "type": "ind.donchian",
+      "params": {
+        "period": 12,
+        "excludeCurrent": false
+      }
+    },
+    {
+      "id": "aboveRange",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "positiveBid",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": 0
+      }
+    },
+    {
+      "id": "uncrossed",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": 0
+      }
+    },
+    {
+      "id": "spreadFraction",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "spreadWithinLimit",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "maxSpreadFraction"
+        }
+      }
+    },
+    {
+      "id": "validQuote",
+      "type": "cond.all"
+    },
+    {
+      "id": "entryAllowed",
+      "type": "cond.all"
+    },
+    {
+      "id": "enter",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "tif": "fok",
+        "sizing": {
+          "mode": "notional",
+          "value": 1000,
+          "maxNotional": 1000,
+          "maxPercentOfBalance": 10
+        },
+        "onlyWhenFlat": true,
+        "tag": "spread-breakout-entry"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "percent",
+          "offset": {
+            "value": 0.8
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": 0
+        },
+        "trail": {
+          "enabled": false
+        },
+        "timeStopBars": 4
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "channel:bars"
+    },
+    {
+      "from": "quote:mid",
+      "to": "aboveRange:a"
+    },
+    {
+      "from": "channel:upper",
+      "to": "aboveRange:b"
+    },
+    {
+      "from": "quote:bid",
+      "to": "positiveBid:a"
+    },
+    {
+      "from": "quote:spread",
+      "to": "uncrossed:a"
+    },
+    {
+      "from": "positiveBid:out",
+      "to": "validQuote:a"
+    },
+    {
+      "from": "uncrossed:out",
+      "to": "validQuote:b"
+    },
+    {
+      "from": "quote:spread",
+      "to": "spreadFraction:a"
+    },
+    {
+      "from": "quote:mid",
+      "to": "spreadFraction:b"
+    },
+    {
+      "from": "spreadFraction:value",
+      "to": "spreadWithinLimit:a"
+    },
+    {
+      "from": "frame:isTick",
+      "to": "entryAllowed:a"
+    },
+    {
+      "from": "validQuote:out",
+      "to": "entryAllowed:b"
+    },
+    {
+      "from": "aboveRange:out",
+      "to": "entryAllowed:c"
+    },
+    {
+      "from": "spreadWithinLimit:out",
+      "to": "entryAllowed:d"
+    },
+    {
+      "from": "entryAllowed:out",
+      "to": "enter:trigger"
+    },
+    {
+      "from": "quote:ask",
+      "to": "enter:price"
+    },
+    {
+      "from": "enter:position",
+      "to": "protect:position"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
