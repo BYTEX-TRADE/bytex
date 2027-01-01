@@ -670,6 +670,17 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         // Withdraw every claim on this collateral pool, including dormant exits
         // and bids on instruments with no position. Keep the venue's own closes
         // working across bars when the participation budget limits a fill.
+        // Inserts already queued on this venue have no matching-engine entry
+        // yet. Use the same withdrawal path as a cancel-all that overtakes them.
+        foreach (ClientOrderId id in _inserting)
+        {
+            if (_orders.TryGetValue(id, out var pending) &&
+                _instruments.TryGetValue(pending.MarketKey, out var market) && market.SettlementCurrency.Equals(currency))
+            {
+                _withdrawn.Add(id);
+            }
+        }
+
         foreach (Order held in _pendingChildren.ToList())
         {
             if (_instruments[held.MarketKey].SettlementCurrency.Equals(currency) && _pendingChildren.Remove(held))
