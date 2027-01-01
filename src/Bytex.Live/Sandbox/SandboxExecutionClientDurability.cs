@@ -3,6 +3,7 @@ using System.Text.Json;
 using Bytex.Backtest;
 using Bytex.Core.Caching;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Positions;
 using Bytex.Core.Serialization;
@@ -96,22 +97,13 @@ public sealed partial class SandboxExecutionClient
             || positions.Any(position => position.ModuleHostId != Services.ModuleHostId || position.AccountId != AccountId || position.MarketKey.Venue != Venue)
             || hostOrders.Select(order => order.ClientOrderId).Distinct().Count() != hostOrders.Length
             || positions.Select(position => position.Id).Distinct().Count() != positions.Length
-            || cache.Orders(Venue).Count != 0 || cache.Positions(Venue).Count != 0)
+            || !HoldsOnlyCheckpointState(cache, hostOrders, positions))
         { throw new InvalidDataException("Sandbox host checkpoint has duplicate/foreign or preexisting state."); }
         var host = hostOrders.ToDictionary(order => order.ClientOrderId);
         foreach (var native in document.Venue.Orders)
         {
             var order = SimulatedExchange.DecodeDurableOrder(native);
-            if (!host.TryGetValue(order.ClientOrderId, out var matching) || matching.Status != order.Status
-                || matching.FilledQuantity != order.FilledQuantity || matching.Quantity != order.Quantity || matching.VenueOrderId != order.VenueOrderId
-                || matching.ModuleHostId != order.ModuleHostId || matching.StrategyId != order.StrategyId || matching.MarketKey != order.MarketKey
-                || matching.AccountId != order.AccountId || matching.PositionId != order.PositionId || matching.Side != order.Side || matching.Type != order.Type
-                || matching.TimeInForce != order.TimeInForce || matching.Price != order.Price || matching.TriggerPrice != order.TriggerPrice
-                || matching.ExpireTime != order.ExpireTime || matching.DisplayQuantity != order.DisplayQuantity
-                || matching.IsPostOnly != order.IsPostOnly || matching.IsReduceOnly != order.IsReduceOnly || matching.IsQuoteQuantity != order.IsQuoteQuantity
-                || matching.EmulationTrigger != order.EmulationTrigger || matching.TriggerMarketKey != order.TriggerMarketKey
-                || matching.Contingency != order.Contingency || matching.ParentOrderId != order.ParentOrderId || matching.OrderListId != order.OrderListId
-                || !matching.LinkedOrderIds.SequenceEqual(order.LinkedOrderIds))
+            if (!host.TryGetValue(order.ClientOrderId, out var matching) || !SameOrder(matching, order))
             { throw new InvalidDataException("Sandbox native and host order evidence differ."); }
         }
         if (hostOrders.Count(order => order.IsOpen) != document.Venue.Orders.Count)
@@ -130,16 +122,51 @@ public sealed partial class SandboxExecutionClient
             { throw new InvalidDataException("Sandbox host position has no native evidence."); }
         }
         var nativeOrders = _exchange.RestoreDurableState(document.Venue).ToDictionary(order => order.ClientOrderId);
-        foreach (var position in positions) { cache.AddPosition(position); }
+        foreach (var position in positions.Where(position => cache.Position(position.Id) is null)) { cache.AddPosition(position); }
         var restoredOrders = hostOrders.Select(order => nativeOrders.GetValueOrDefault(order.ClientOrderId) ?? order).ToArray();
-        foreach (var order in restoredOrders) { cache.AddOrder(order, order.PositionId); }
+        foreach (var order in restoredOrders)
+        {
+            if (cache.Order(order.ClientOrderId) is null) { cache.AddOrder(order, order.PositionId); }
+            // The venue matches its own instance of a working order, so the cache has to hold that one.
+            else if (nativeOrders.ContainsKey(order.ClientOrderId)) { cache.ReplaceOrder(order); }
+        }
         foreach (var group in restoredOrders.Where(order => order.OrderListId.HasValue).GroupBy(order => order.OrderListId!.Value))
         {
-            cache.AddOrderList(new OrderList(group.Key, group.ToArray()));
+            cache.AddOrderList(new OrderList(group.Key, group.Select(order => cache.Order(order.ClientOrderId)!).ToArray()));
         }
         _restoredCheckpoint = true;
         _restored = true;
     }
+
+    // A node with a persisted cache has loaded the same history from its database before this runs. That is accepted
+    // where it says what the checkpoint says. An order that was never submitted (denied, or held by the emulator) is not
+    // the venue's: the database records it as it happens, while the checkpoint is only written for venue activity.
+    private bool HoldsOnlyCheckpointState(Cache cache, Order[] orders, Position[] positions)
+    {
+        var savedOrders = orders.ToDictionary(order => order.ClientOrderId);
+        var savedPositions = positions.ToDictionary(position => position.Id);
+        return cache.Orders(Venue).All(held => savedOrders.TryGetValue(held.ClientOrderId, out var saved)
+                ? NeverSubmitted(held) && NeverSubmitted(saved) && held.StrategyId == saved.StrategyId && held.ModuleHostId == saved.ModuleHostId
+                    || SameOrder(saved, held)
+                : NeverSubmitted(held) && held.ModuleHostId == Services.ModuleHostId)
+            && cache.Positions(Venue).All(held => savedPositions.TryGetValue(held.Id, out var saved)
+                && saved.AccountId == held.AccountId && saved.SignedQuantity == held.SignedQuantity
+                && saved.Events.Select(fill => fill.TradeId).SequenceEqual(held.Events.Select(fill => fill.TradeId)));
+    }
+
+    private static bool NeverSubmitted(Order order) => order.Events.All(e => e is not OrderSubmitted);
+
+    private static bool SameOrder(Order left, Order right) =>
+        left.Status == right.Status && left.FilledQuantity == right.FilledQuantity && left.Quantity == right.Quantity
+        && left.VenueOrderId == right.VenueOrderId && left.ModuleHostId == right.ModuleHostId && left.StrategyId == right.StrategyId
+        && left.MarketKey == right.MarketKey && left.AccountId == right.AccountId && left.PositionId == right.PositionId
+        && left.Side == right.Side && left.Type == right.Type && left.TimeInForce == right.TimeInForce && left.Price == right.Price
+        && left.TriggerPrice == right.TriggerPrice && left.ExpireTime == right.ExpireTime && left.DisplayQuantity == right.DisplayQuantity
+        && left.IsPostOnly == right.IsPostOnly && left.IsReduceOnly == right.IsReduceOnly && left.IsQuoteQuantity == right.IsQuoteQuantity
+        && left.EmulationTrigger == right.EmulationTrigger && left.TriggerMarketKey == right.TriggerMarketKey
+        && left.Contingency == right.Contingency && left.ParentOrderId == right.ParentOrderId && left.OrderListId == right.OrderListId
+        && left.LinkedOrderIds.SequenceEqual(right.LinkedOrderIds);
+
     internal void OnHostReconciled()
     {
         if (_durable is null) { return; }
