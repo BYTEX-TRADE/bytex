@@ -1,0 +1,37 @@
+# Command: dotnet run --no-build --project src/Bytex.Cli -- --plugins ./plugins run --config ~/bytex-hackathon/sandbox/sandbox-bybit-ema-cross.json
+# Started UTC: 2027-01-01T09:00:21Z
+# Stop rule: stop after first simulated OrderFilled (+10s grace) or 1800s (30m) max
+
+09:00:22.860 info: Bytex.Core.Engines.MarketDataService[0] Registered data client BYBIT
+09:00:22.929 info: Bytex.Core.Engines.OrderCoordinator[0] Registered execution client BYBIT-SANDBOX for BYBIT
+09:00:23.007 info: Bytex.Core.Trading.ModuleHost[0] Registered strategy EmaCross-001
+09:00:23.007 info: Bytex.Live.TradingNode[0] Starting trading node SANDBOX-001 (Sandbox)
+09:00:24.888 info: Bytex.Adapters.Bybit.BybitDataClient[0] WebSocket connected to wss://stream.bybit.com/v5/public/spot
+09:00:24.890 info: Bytex.Core.Engines.MarketDataService[0] Data client BYBIT connected
+09:00:24.923 info: Bytex.Live.Sandbox.SandboxExecutionClient[0] Asked BYBIT for the book of bx-market:v2/BYBIT/BTCUSDT: this node's paper venue matches against it
+09:00:24.935 info: Bytex.Core.Portfolios.Portfolio[0] Initialized account CashAccount(id=BYBIT-SANDBOX, type=Cash, base=None, balances=[100000.00000000 USDT, 1.00000000 BTC])
+09:00:24.939 info: Bytex.Core.Engines.OrderCoordinator[0] Execution client BYBIT-SANDBOX connected
+09:00:24.939 info: Bytex.Core.TradingRuntime.TradingRuntime[0] Starting tradingRuntime SANDBOX-001 (Sandbox, instance 7a5c7c55ffe24beab7d029f3f4527128)
+09:00:24.959 info: Bytex.Core.TradingRuntime.TradingRuntime[0] TradingRuntime SANDBOX-001 running
+09:00:24.959 info: Bytex.Live.TradingNode[0] Trading node SANDBOX-001 running with 1 strategies
+09:01:24.958 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 441 processed, orders open 0, positions open 0, data 433, events 1
+09:02:24.959 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 823 processed, orders open 0, positions open 0, data 814, events 1
+09:03:24.958 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 1238 processed, orders open 0, positions open 0, data 1228, events 1
+09:04:24.957 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 1729 processed, orders open 0, positions open 0, data 1718, events 1
+09:05:24.958 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 2350 processed, orders open 0, positions open 0, data 2338, events 1
+09:06:24.958 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 3392 processed, orders open 0, positions open 0, data 3379, events 1
+09:07:24.960 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 3843 processed, orders open 0, positions open 0, data 3829, events 1
+09:08:24.958 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 4390 processed, orders open 0, positions open 0, data 4375, events 1
+09:09:24.957 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 5175 processed, orders open 0, positions open 0, data 5159, events 1
+09:10:24.959 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 6635 processed, orders open 0, positions open 0, data 6618, events 1
+09:11:24.959 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 7320 processed, orders open 0, positions open 0, data 7302, events 1
+09:12:24.960 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 8071 processed, orders open 0, positions open 0, data 8052, events 1
+09:13:24.960 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 8581 processed, orders open 0, positions open 0, data 8561, events 1
+09:14:00.052 info: Bytex.Core.Engines.OrderCoordinator[0] OrderSubmitted(O-20270101-091400-001-001-1)
+09:14:00.059 info: Bytex.Core.Engines.OrderCoordinator[0] OrderAccepted(O-20270101-091400-001-001-1)
+09:14:00.084 info: Bytex.Core.Engines.OrderCoordinator[0] OrderFilled(O-20270101-091400-001-001-1, Buy 0.010000 @ 49499.6, commission=0.49499600 USDT, Taker)
+09:14:00.084 info: Bytex.Examples.Strategies.EmaCross[0] Filled Buy 0.010000 @ 49499.6 (Taker)
+09:14:24.960 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 9027 processed, orders open 0, positions open 1, data 9006, events 6
+09:14:24.967 info: Bytex.Live.TradingNode[0] Stopping trading node SANDBOX-001
+
+# Finished UTC: 2027-01-01T09:14:27Z (elapsed=845.1s, exit=130, fill_detected=True)
