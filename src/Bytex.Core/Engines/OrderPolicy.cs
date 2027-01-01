@@ -1617,9 +1617,54 @@ public sealed class OrderPolicy : Component
                     amount += held.Total.Amount * rate;
                 }
             }
+
+            foreach (var (market, units) in Holdings(account))
+            {
+                amount += HoldingValue(market, units, currency) ?? 0m;
+            }
         }
 
         return new Money(amount, currency);
+    }
+
+    /// <summary>
+    /// What a cash account owns that none of its balances shows: shares, and anything else without a base currency.
+    /// A reported holdings snapshot speaks for the shares; otherwise the open positions do.
+    /// </summary>
+    private Dictionary<MarketKey, decimal> Holdings(Account account)
+    {
+        Dictionary<MarketKey, decimal> held = new();
+        foreach (Position position in _cache.PositionsOpen(account.Id.Venue))
+        {
+            if (position.AccountId == account.Id && _cache.Instrument(position.MarketKey) is { BaseCurrency: null } instrument &&
+                (instrument is not Equity || account.Securities is null))
+            {
+                held[position.MarketKey] = held.GetValueOrDefault(position.MarketKey) + position.SignedQuantity;
+            }
+        }
+
+        foreach (SecurityBalance security in account.Securities?.Values ?? [])
+        {
+            held[security.MarketKey] = security.Total;
+        }
+
+        return held;
+    }
+
+    private decimal? HoldingValue(MarketKey market, decimal units, Currency currency)
+    {
+        if (units == 0m)
+        {
+            return 0m;
+        }
+
+        if (_cache.Instrument(market) is not { } instrument || PositionPrice(market, units > 0m) is not { } price)
+        {
+            return null;
+        }
+
+        decimal? rate = instrument.QuoteCurrency == currency ? 1m : _cache.ExchangeRate(instrument.QuoteCurrency, currency);
+        return units * price.Value * instrument.Multiplier.Value * rate;
     }
 
     private static readonly IReadOnlyDictionary<Currency, Money> EmptyMoney = new Dictionary<Currency, Money>();
@@ -1638,6 +1683,7 @@ public sealed class OrderPolicy : Component
         private readonly Dictionary<Currency, Money> _unrealized;
         private readonly List<(Position Position, decimal Entry, decimal Signed)> _unpricedPositions = [];
         private readonly Dictionary<(Currency Target, Currency Asset), decimal> _unpricedAssets = new();
+        private readonly List<(Currency Target, MarketKey Market, decimal Units)> _unpricedHoldings = [];
         private readonly Dictionary<Currency, Money> _equity = new();
 
         public PeriodMark(
@@ -1683,6 +1729,14 @@ public sealed class OrderPolicy : Component
                                 _unpricedAssets[(currency, asset)] = held.Total.Amount;
                             }
                         }
+
+                        foreach (var (market, units) in policy.Holdings(account))
+                        {
+                            if (policy.HoldingValue(market, units, currency) is null)
+                            {
+                                _unpricedHoldings.Add((currency, market, units));
+                            }
+                        }
                     }
                 }
             }
@@ -1693,6 +1747,16 @@ public sealed class OrderPolicy : Component
                 {
                     _equity[pair.Target] += new Money(units * rate, pair.Target);
                     _unpricedAssets.Remove(pair);
+                }
+            }
+
+            for (int i = _unpricedHoldings.Count - 1; i >= 0; i--)
+            {
+                var (target, market, units) = _unpricedHoldings[i];
+                if (policy.HoldingValue(market, units, target) is { } value)
+                {
+                    _equity[target] += new Money(value, target);
+                    _unpricedHoldings.RemoveAt(i);
                 }
             }
         }

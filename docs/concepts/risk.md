@@ -218,7 +218,9 @@ the orders closing the book would be a switch nobody could use.
 `MaxLossPerPeriod` and `MaxExposure` are off unless they are set. Both are a
 `RiskLimit`: either `RiskLimit.Of(money)`, which is only ever compared with a
 figure in its own currency, or `RiskLimit.PercentOfEquity(percent)`, which is
-read against the equity the account held when the period opened.
+read against the equity the account held when the period opened. On a
+cash account that is the balances together with the market value of what they do
+not show: spot coins, and shares and other instruments without a base currency.
 
 Both are measured from the portfolio, and both let through anything that
 reduces - a reduce-only order, or one on the other side of a position the
