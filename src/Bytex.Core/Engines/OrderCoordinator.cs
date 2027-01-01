@@ -374,7 +374,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         _owners.TryGetValue(order.ClientOrderId, out ClientId routed) ? routed :
         order.AccountId is { } account ? AccountClient(account, order.MarketKey.Venue)?.ClientId : null;
 
-    private IExecutionClient? AccountClient(AccountId account, Venue venue)
+    internal IExecutionClient? AccountClient(AccountId account, Venue venue)
     {
         if (ClientFor(null, venue) is { } routed && routed.AccountId == account)
         {

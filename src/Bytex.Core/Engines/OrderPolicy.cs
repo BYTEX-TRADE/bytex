@@ -466,6 +466,15 @@ public sealed class OrderPolicy : Component
             return true;
         }
 
+        // A targeted order that names no client is sent to the client of the position's account, so that account is
+        // the one whose holding and money have to cover it.
+        if (command.ClientId is null && command.PositionId is { } target && _cache.Position(target) is { } lot &&
+            ResolveAccount?.Invoke(null, order.MarketKey.Venue) != lot.AccountId &&
+            ResolveAccountClient?.Invoke(lot.AccountId, order.MarketKey.Venue) is { } owner)
+        {
+            command = command with { ClientId = owner };
+        }
+
         if (TradingState == TradingState.Halted)
         {
             Deny(order, "TRADING_HALTED");
@@ -501,6 +510,8 @@ public sealed class OrderPolicy : Component
     internal Func<StrategyId, StrategyConfig?>? StrategySettings { get; set; }
 
     internal Func<ClientId?, Venue, AccountId?>? ResolveAccount { get; set; }
+
+    internal Func<AccountId, Venue, ClientId?>? ResolveAccountClient { get; set; }
 
     internal Func<StrategyId, ClientId?, Venue, OmsType>? ResolveOrderOms { get; set; }
 

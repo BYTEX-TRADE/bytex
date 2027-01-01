@@ -66,6 +66,7 @@ public sealed class TradingRuntime : IDisposable
 
         OrderPolicy.StrategySettings = id => ModuleHost.Strategy(id)?.Config;
         OrderPolicy.ResolveAccount = (clientId, venue) => OrderCoordinator.ClientFor(clientId, venue)?.AccountId;
+        OrderPolicy.ResolveAccountClient = (account, venue) => OrderCoordinator.AccountClient(account, venue)?.ClientId;
         OrderPolicy.ResolveOrderOms = OrderCoordinator.ResolveOms;
         Cache.RoutedAccount = venue => OrderCoordinator.ClientFor(null, venue)?.AccountId;
         Portfolio.Initialize(clock, LoggerFactory);
