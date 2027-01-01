@@ -93,6 +93,15 @@ public interface IStoppableNode
     void OnStrategyStopping();
 }
 
+/// <summary>
+/// A node whose bool outputs, as it is configured, report events rather than a state: true on two evaluations in a
+/// row is two events, so a trigger counts each one instead of waiting for the output to drop first.
+/// </summary>
+internal interface IEventOutputs
+{
+    IEnumerable<string> EventOutputs { get; }
+}
+
 /// <summary>Called when the phase containing the node becomes active or inactive.</summary>
 public interface IPhaseAware
 {
@@ -280,6 +289,9 @@ public sealed class Frame
 
     internal HashSet<string> Pulses { get; } = new(StringComparer.Ordinal);
 
+    // Bool outputs that report events. They count at every trigger, but do not chain transitions as pulses do.
+    internal HashSet<string> Events { get; } = new(StringComparer.Ordinal);
+
     internal decimal? SizingPrice(string key) => _sizingPrices.TryGetValue(key, out decimal price) ? price : null;
 
     public bool TryGet(string key, out object? value) => _values.TryGetValue(key, out value);
@@ -346,7 +358,7 @@ public sealed class EvalContext
 
     public bool IsConnected(string input) => _inputs.ContainsKey(input);
 
-    internal bool IsPulse(string input) => _inputs.TryGetValue(input, out string? key) && _frame.Pulses.Contains(key);
+    internal bool IsPulse(string input) => _inputs.TryGetValue(input, out string? key) && (_frame.Pulses.Contains(key) || _frame.Events.Contains(key));
 
     public object? Input(string input) => _inputs.TryGetValue(input, out string? key) && _frame.TryGet(key, out object? v) ? v : null;
 

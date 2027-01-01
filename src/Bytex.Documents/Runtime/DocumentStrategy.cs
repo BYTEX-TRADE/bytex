@@ -342,12 +342,21 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         _positionObservers.Clear();
         _annotationObservers.Clear();
         _frame.Pulses.Clear();
+        _frame.Events.Clear();
 
         foreach (PlannedNode node in _plan.Nodes)
         {
             foreach (PortSpec output in node.Descriptor.Outputs.Where(port => port.Kind == ValueKind.Pulse))
             {
                 _frame.Pulses.Add(node.Node.Id + ":" + output.Name);
+            }
+
+            if (node.Evaluator is IEventOutputs events)
+            {
+                foreach (string port in events.EventOutputs)
+                {
+                    _frame.Events.Add(node.Node.Id + ":" + port);
+                }
             }
 
             if (node.Evaluator is IIndicatorHost host)

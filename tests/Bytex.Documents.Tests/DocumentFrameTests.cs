@@ -4,6 +4,7 @@ using Bytex.Backtest;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.TradingRuntime;
 using Bytex.Documents.Runtime;
@@ -68,6 +69,18 @@ public partial class DocumentFrameTests
         return (engine.GetResult(), strategy);
     }
 
+    private static List<IData> Closes(params decimal[] closes)
+    {
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        return closes.Select((close, i) =>
+        {
+            Price price = instrument.MakePrice(close);
+            UnixNanos time = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, i + 1, 0, TimeSpan.Zero));
+            return (IData)new Bar(series, price, price, price, price, instrument.MakeQuantity(100m), time, time);
+        }).ToList();
+    }
+
     private static StrategyDocument Pulses() => Document(
         [Node("clock", "flow.timer", new { everyBars = 1, fireImmediately = true }), Node("n", "flow.counter")],
         [Wire("clock:tick", "n:increment"), Wire("clock:tick", "buy:trigger")]);
@@ -78,6 +91,38 @@ public partial class DocumentFrameTests
         (BacktestResult result, DocumentStrategy strategy) = Fixtures.RunBacktest(Pulses(), 5);
         Assert.Equal(5m, strategy.LastValues["n:count"]);
         Assert.Equal(5, result.Fills.Count);
+    }
+
+    [Fact]
+    public void Crossings_on_consecutive_bars_are_separate_events()
+    {
+        // Against a level of 100 the close crosses up, down, up and down: four crossings on four bars in a row.
+        StrategyDocument d = Document(
+            [Node("level", "level.pinned", new { price = "100" }), Node("cross", "cond.cross", new { direction = "either" }), Node("n", "flow.counter")],
+            [Wire("bars:close", "cross:value"), Wire("level:price", "cross:reference"), Wire("cross:out", "n:increment"), Wire("cross:out", "buy:trigger")]);
+
+        var (result, strategy) = Run(d, Closes(90m, 110m, 90m, 110m, 90m));
+
+        Assert.Equal(4m, strategy.LastValues["n:count"]);
+        Assert.Equal(4, result.Fills.Count);
+    }
+
+    [Fact]
+    public void A_crossing_either_way_does_not_chain_a_second_transition_in_its_frame()
+    {
+        // One crossing only: the close goes from 90 to above the level and stays there.
+        StrategyDocument d = Document(
+            [Node("level", "level.pinned", new { price = "100" }), Node("up", "cond.cross", new { direction = "above" }),
+                Node("either", "cond.cross", new { direction = "either" })],
+            [Wire("bars:close", "up:value"), Wire("level:price", "up:reference"), Wire("bars:close", "either:value"), Wire("level:price", "either:reference"), Wire("up:out", "buy:trigger")]) with
+        {
+            Phases = [new PhaseDef { Id = "a", Initial = true }, new PhaseDef { Id = "b" }, new PhaseDef { Id = "c" }],
+            Transitions = [new TransitionDef { From = "a", To = "b", On = "up:out" }, new TransitionDef { From = "b", To = "c", On = "either:out" }],
+        };
+
+        var (_, strategy) = Run(d, Closes(90m, 110m, 120m));
+
+        Assert.Equal("b", strategy.CurrentPhase);
     }
 
     [Fact]
