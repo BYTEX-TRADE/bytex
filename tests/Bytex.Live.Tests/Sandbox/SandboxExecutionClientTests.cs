@@ -482,6 +482,68 @@ public sealed partial class SandboxExecutionClientTests
         Assert.Equal(method == SamplingMethod.Minute ? 1 : 2, h.Strategy.OrderEvents.OfType<OrderFilled>().Count());
     }
 
+    [Theory]
+    [InlineData(SamplingMethod.Volume, false)]
+    [InlineData(SamplingMethod.Volume, true)]
+    [InlineData(SamplingMethod.Minute, false)]
+    public async Task A_recovery_close_consumes_each_provider_bar_once_even_when_close_times_match(SamplingMethod method, bool retry)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var config = new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", StartingBalances = ["100000 USDT"], MatchAgainstBook = false,
+        };
+        try
+        {
+            using (Harness live = new(config))
+            {
+                live.Client.AttachDurableStore(directory.FullName, false, () => { }, () => false);
+                await live.ConnectAsync();
+                live.Client.OnHostReconciled();
+                live.Quote(29999m, 30000m, 1);
+                live.Strategy.Submit(live.Strategy.Orders.Market(live.Instrument.Id, OrderSide.Buy, live.Instrument.MakeQuantity(.2m)));
+                Assert.Equal(.2m, Assert.Single(live.TradingRuntime.Cache.PositionsOpen()).Quantity.Value);
+            }
+
+            using Harness h = new(config);
+            h.Client.AttachDurableStore(directory.FullName, true, () => { }, () => true);
+            h.Client.RequireRecoveryCloseOnly();
+            await h.ConnectAsync();
+            h.Client.OnHostReconciled();
+            h.TradingRuntime.OrderPolicy.SetTradingState(TradingState.Reducing);
+            var position = Assert.Single(h.TradingRuntime.Cache.PositionsOpen());
+            var market = h.Instrument;
+            var series = new CandleSeries(market.Id, new SamplingRule(1, method, PriceType.Last), CandleOrigin.Provider);
+            var at = _t0.Add(TimeSpan.FromSeconds(120));
+            h.Clock.SetTime(at);
+            var px = market.MakePrice(30000m);
+            void Publish() => h.TradingRuntime.MarketDataService.OnData(new Bar(series, px, px, px, px, market.MakeQuantity(1m), at, at));
+
+            Publish();
+            var first = h.Client.CleanupLiquidityVersion(market.Id);
+            Assert.NotNull(first);
+            var reduction = h.Client.CloseSandboxPosition(h.TradingRuntime, position);
+            Assert.Equal(.1m, reduction.FilledQuantity.Value);
+            Assert.True(reduction.IsOpen);
+            if (retry)
+            {
+                await h.Client.CancelOrderAsync(new CancelOrder(reduction.ModuleHostId, reduction.StrategyId, market.Id,
+                    reduction.ClientOrderId, reduction.VenueOrderId, null, Guid.NewGuid(), at), default);
+                Assert.Equal(OrderStatus.Canceled, reduction.Status);
+                reduction = h.Client.CloseSandboxPosition(h.TradingRuntime, position);
+                Assert.Equal(0m, reduction.FilledQuantity.Value);
+            }
+            Publish();
+
+            bool sibling = method == SamplingMethod.Volume;
+            Assert.Equal(sibling, first != h.Client.CleanupLiquidityVersion(market.Id));
+            Assert.Equal(sibling && !retry ? .2m : .1m, reduction.FilledQuantity.Value);
+            Assert.Equal(sibling, position.IsClosed);
+            Assert.Equal(sibling ? 2 : 1, h.Strategy.OrderEvents.OfType<OrderFilled>().Count());
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
     [Fact]
     public async Task A_resting_limit_buy_stays_open_until_a_later_quote_crosses_its_price()
     {
