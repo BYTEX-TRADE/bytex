@@ -244,6 +244,32 @@ public sealed class BinanceExecutionStreamTests
     }
 
     [Fact]
+    public async Task A_confirmed_futures_leverage_change_reaches_the_account_before_the_next_wallet_event()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        WsSession session = await rig.ConnectAsync(FuturesBalance);
+        await rig.Sink.NextAccountStateAsync();
+
+        // A trader changes BTCUSDT leverage in the venue UI. A wallet update follows on the same socket.
+        await session.SendTextAsync("""
+            {"e":"ACCOUNT_CONFIG_UPDATE","E":1700000001123,"T":1700000001120,"ac":{"s":"BTCUSDT","l":5}}
+            """);
+        await session.SendTextAsync("""
+            {"e":"ACCOUNT_UPDATE","E":1700000002456,"T":1700000002452,"a":{"m":"DEPOSIT",
+              "B":[{"a":"USDT","wb":"122707.35137903","cw":"122707.35137903","bc":"100"}],"P":[]}}
+            """);
+
+        var change = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(UnixNanos.FromMilliseconds(1700000001123), change.EventTime);
+        Assert.Equal(5m, change.Leverages![rig.Instrument.Id]);
+        Assert.Empty(change.Balances);
+
+        var wallet = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(122707.35137903m, Assert.Single(wallet.Balances).Total.Amount);
+        Assert.Equal(5m, wallet.Leverages![rig.Instrument.Id]);
+    }
+
+    [Fact]
     public async Task A_futures_ACCOUNT_UPDATE_reports_the_wallet_balance()
     {
         await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);

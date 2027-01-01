@@ -26,6 +26,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     private readonly bool _futures;
     private readonly object _accountGate = new();
     private readonly Dictionary<Currency, decimal> _held = [];
+    private Dictionary<MarketKey, decimal>? _streamLeverages;
     private readonly object _replaceGate = new();
     private sealed class StreamHistory
     {
@@ -170,6 +171,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             }
         }
 
+        _streamLeverages = null;
         await ApplyLeverageAsync(ct).ConfigureAwait(false);
         await PublishAccountStateAsync(ct).ConfigureAwait(false);
         lock (_rotationGate) { _rotationLifetime ??= new CancellationTokenSource(); }
@@ -415,6 +417,9 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 case "ACCOUNT_UPDATE":
                     HandleFuturesAccount(root);
                     break;
+                case "ACCOUNT_CONFIG_UPDATE" when _futures:
+                    HandleLeverageChange(root);
+                    break;
                 case "eventStreamTerminated" when !_futures:
                     _spotSubscription = null;
                     NotifyDisconnected("Spot subscription ended");
@@ -562,6 +567,23 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         GenerateAccountState(balances, [], reported: true, root.Ms("E"));
     }
 
+    private void HandleLeverageChange(JsonElement root)
+    {
+        // Multi-assets mode uses "ai" on this same event. Only "ac" names a contract and its leverage.
+        if (!root.TryGetProperty("ac", out var change) || change.Str("s") is not { Length: > 0 } symbol) { return; }
+        long leverage = change.Long("l");
+        if (leverage <= 0) { return; }
+
+        MarketKey market = BinanceVenue.ToMarketKey(symbol, _config.AccountType);
+        if (_instruments.Find(market) is null && Services.Cache.Instrument(market) is null) { return; }
+
+        // Copy on change so later events cannot rewrite an already published account state.
+        Dictionary<MarketKey, decimal> updated = _streamLeverages is null ? [] : new(_streamLeverages);
+        updated[market] = leverage;
+        _streamLeverages = updated;
+        GenerateAccountState([], [], reported: true, root.Ms("E"), leverages: updated, defaultLeverage: _config.Leverage);
+    }
+
     private void HandleFuturesAccount(JsonElement root)
     {
         JsonElement a = root.GetProperty("a");
@@ -579,7 +601,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             balances.Add(AccountBalance.Of(new Money(wallet, currency), new Money(locked, currency)));
         }
 
-        GenerateAccountState(balances, [], reported: true, root.Ms("E"), defaultLeverage: _config.Leverage);
+        GenerateAccountState(balances, [], reported: true, root.Ms("E"),
+            leverages: _streamLeverages, defaultLeverage: _config.Leverage);
     }
 
     private async Task PublishAccountStateAsync(CancellationToken ct)
