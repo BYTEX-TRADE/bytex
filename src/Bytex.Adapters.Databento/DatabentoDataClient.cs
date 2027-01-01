@@ -174,6 +174,15 @@ public sealed class DatabentoDataClient : DataClientBase
 
         await foreach (IReadOnlyDictionary<string, string> row in RowsAsync("mbp-1", symbol, start, end, ct).ConfigureAwait(false))
         {
+            // QuoteTick cannot carry F_MAYBE_BAD_BOOK. A channel gap can leave plausible but stale levels.
+            const byte maybeBadBook = 1 << 2;
+            if (row.TryGetValue("flags", out string? flags)
+                && byte.TryParse(flags, NumberStyles.Integer, CultureInfo.InvariantCulture, out byte bits)
+                && (bits & maybeBadBook) != 0)
+            {
+                continue;
+            }
+
             if (Undefined(row, "bid_px_00") || Undefined(row, "ask_px_00")
                 || Price(row, "bid_px_00") <= 0m || Price(row, "ask_px_00") <= 0m
                 || Dec(Field(row, "bid_sz_00")) <= 0m || Dec(Field(row, "ask_sz_00")) <= 0m)
