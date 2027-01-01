@@ -577,6 +577,52 @@ public sealed partial class BybitExecutionClientTests
         Assert.Equal(25_001m, position.AvgPxOpen);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Bybit_mass_status_requires_a_known_position_quantity(bool recovered)
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        string empty = BybitPayloads.Envelope("""{"list":[]}""");
+        rig.Routes.On("GET", "/v5/order/realtime", empty)
+            .On("GET", "/v5/execution/list", empty)
+            .On("GET", "/v5/position/list", r => StubResponse.Json(BybitPayloads.Envelope(
+                recovered && r.Query("symbol") == "BTCUSDT"
+                    ? """{"list":[{"symbol":"BTCUSDT","side":"","size":0}]}"""
+                    : recovered
+                        ? """{"list":[{"symbol":"BTCUSDT","side":"Buy","size":0.4},{"symbol":"BTCUSDT","side":"Sell","size":"unknown"}]}"""
+                        : """{"list":[{"symbol":"BTCUSDT","side":"Sell","size":"unknown"}]}""")));
+
+        if (recovered)
+        {
+            var status = await rig.Client.GenerateMassStatusAsync(null, CancellationToken.None);
+            Assert.Equal(PositionSide.Flat, Assert.Single(status!.PositionReports).PositionSide);
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => rig.Client.GenerateMassStatusAsync(null, CancellationToken.None));
+            Assert.Contains("position", error.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        Assert.Equal(2, rig.Server.RequestsTo("/v5/position/list").Count);
+    }
+
+    [Theory]
+    [InlineData("0.400", PositionSide.Short, 0.4)]
+    [InlineData("\"0.400\"", PositionSide.Short, 0.4)]
+    [InlineData("0", PositionSide.Flat, 0)]
+    [InlineData("\"0\"", PositionSide.Flat, 0)]
+    public async Task Bybit_position_sizes_accept_numbers_and_strings(string size, PositionSide side, decimal quantity)
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        rig.Routes.On("GET", "/v5/position/list", BybitPayloads.Envelope($$"""
+            {"list":[{"symbol":"BTCUSDT","side":"Sell","size":{{size}},"updatedTime":"1672282722500"}]}
+            """));
+
+        var report = Assert.Single(await rig.Client.GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None));
+        Assert.Equal(side, report.PositionSide);
+        Assert.Equal(quantity, report.Quantity.Value);
+    }
+
     [Fact]
     public async Task A_missing_position_quantity_is_not_a_flat_bybit_position()
     {

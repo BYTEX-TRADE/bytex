@@ -644,7 +644,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
     {
         IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, since, null, openOnly: true, ct).ConfigureAwait(false);
         IReadOnlyList<FillReport> fills = await GenerateFillReportsAsync(null, null, since, null, ct).ConfigureAwait(false);
-        IReadOnlyList<PositionStatusReport> positions = await GeneratePositionStatusReportsAsync(null, null, null, ct).ConfigureAwait(false);
+        IReadOnlyList<PositionStatusReport> positions = await ReadPositionsAsync(null, requireComplete: true, ct).ConfigureAwait(false);
         return new ExecutionMassStatus(ClientId, AccountId, Venue, orders, fills, positions, Clock.Timestamp, Guid.NewGuid());
     }
 
@@ -887,7 +887,10 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         return fills;
     }
 
-    public override async Task<IReadOnlyList<PositionStatusReport>> GeneratePositionStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, CancellationToken ct)
+    public override Task<IReadOnlyList<PositionStatusReport>> GeneratePositionStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, CancellationToken ct) =>
+        ReadPositionsAsync(marketKey, requireComplete: false, ct);
+
+    private async Task<IReadOnlyList<PositionStatusReport>> ReadPositionsAsync(MarketKey? marketKey, bool requireComplete, CancellationToken ct)
     {
         if (_config.ProductType == BybitProductType.Spot)
         {
@@ -898,6 +901,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
         List<PositionStatusReport> reports = new();
         HashSet<MarketKey> reported = [];
+        HashSet<MarketKey> incomplete = [];
         async Task ReadAsync(MarketKey? target)
         {
             foreach (var market in Markets(target))
@@ -905,10 +909,19 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                 Dictionary<string, string> q = new(market, StringComparer.Ordinal) { ["category"] = Category };
                 await foreach (var p in RowsAsync("/v5/position/list", q, ct).ConfigureAwait(false))
                 {
-                    if (!decimal.TryParse(p.Str("size"), NumberStyles.Float, CultureInfo.InvariantCulture, out decimal size)) { continue; }
                     MarketKey id = BybitVenue.ToMarketKey(p.Str("symbol"), _config.ProductType);
                     if (target.HasValue && id != target.Value) { continue; }
                     if (Find(id) is not { } instrument) { continue; }
+                    if (!p.TryGetProperty("size", out var value) ||
+                        !decimal.TryParse(value.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out decimal size))
+                    {
+                        if (requireComplete && target.HasValue)
+                        {
+                            throw new InvalidDataException($"Missing or invalid Bybit position quantity for {id}.");
+                        }
+                        if (requireComplete) { incomplete.Add(id); }
+                        continue;
+                    }
 
                     reported.Add(id);
                     PositionSide side = size == 0m ? PositionSide.Flat :
@@ -922,11 +935,22 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         await ReadAsync(marketKey).ConfigureAwait(false);
         if (!marketKey.HasValue)
         {
+            // Retry the whole symbol so a valid hedge leg cannot hide an unreadable one.
+            if (incomplete.Count > 0)
+            {
+                reports.RemoveAll(report => incomplete.Contains(report.MarketKey));
+                reported.ExceptWith(incomplete);
+            }
+
             // A settle-coin listing omits flat positions. Only an explicit symbol
             // response can distinguish a venue close from an absent report.
-            foreach (var held in Services.Cache.PositionsOpen(Venue).Select(p => p.MarketKey).Distinct())
+            foreach (var held in Services.Cache.PositionsOpen(Venue).Select(p => p.MarketKey).Union(incomplete))
             {
                 if (!reported.Contains(held) && Find(held) is not null) { await ReadAsync(held).ConfigureAwait(false); }
+            }
+            if (!incomplete.IsSubsetOf(reported))
+            {
+                throw new InvalidDataException("Missing or invalid Bybit position quantity after the symbol query.");
             }
         }
 
