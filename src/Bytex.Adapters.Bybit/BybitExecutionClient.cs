@@ -798,7 +798,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                 "LastPrice" => TriggerType.LastPrice,
                 _ => TriggerType.Default,
             }, null, TrailingOffsetType.Price, null,
-            // Retail Price Improvement orders also rest as maker-only liquidity.
+            // Historical Retail Price Improvement orders were maker-only.
             avg > 0m ? avg : null, o.Str("timeInForce") is "PostOnly" or "RPI", o.Bool("reduceOnly"), null, null, ContingencyType.None, o.Str("rejectReason"));
     }
 

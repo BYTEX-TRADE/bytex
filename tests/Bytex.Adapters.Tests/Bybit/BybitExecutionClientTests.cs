@@ -445,36 +445,33 @@ public sealed partial class BybitExecutionClientTests
         BybitExecRig.AssertSigned(fills);
     }
 
-    [Fact]
-    public async Task A_partially_filled_RPI_order_keeps_its_maker_constraint_through_cancellation()
+    [Theory]
+    [InlineData("RPI", true)]
+    [InlineData("GTC", false)]
+    public async Task Filled_orders_in_history_retain_their_original_maker_constraint(string timeInForce, bool postOnly)
     {
         await using BybitExecRig rig = new(BybitProductType.Linear);
-        static string Orders(string status, string leaves, string cancel, long updated) => BybitPayloads.Envelope($$"""
+        // 20 November 2026 UTC, before the crypto RPI retirement.
+        rig.Routes.On("GET", "/v5/order/history", BybitPayloads.Envelope($$"""
             {"category":"linear","nextPageCursor":"","list":[{
               "symbol":"BTCUSDT","orderId":"1898429756234567890","orderLinkId":"maker-42","side":"Sell",
-              "orderType":"Limit","price":"83200.0","qty":"0.500","timeInForce":"RPI","orderStatus":"{{status}}",
-              "leavesQty":"{{leaves}}","cumExecQty":"0.200","avgPrice":"83200.0","reduceOnly":false,
-              "cancelType":"{{cancel}}","rejectReason":"EC_NoError","createdTime":"1741757405000","updatedTime":"{{updated}}"
+              "orderType":"Limit","price":"83200.0","qty":"0.500","timeInForce":"{{timeInForce}}","orderStatus":"Filled",
+              "leavesQty":"0","cumExecQty":"0.500","avgPrice":"83200.0","reduceOnly":false,
+              "cancelType":"UNKNOWN","rejectReason":"EC_NoError","createdTime":"1795132805000","updatedTime":"1795132807000"
             }]}
-            """);
-        rig.Routes
-            .On("GET", "/v5/order/realtime", Orders("PartiallyFilled", "0.300", "UNKNOWN", 1741757406000))
-            .On("GET", "/v5/order/history", Orders("Cancelled", "0", "CancelByUser", 1741757407000));
+            """));
 
-        OrderStatusReport resting = Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(
-            rig.Instrument.Id, null, null, openOnly: true, CancellationToken.None));
-        OrderStatusReport closed = Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(
-            rig.Instrument.Id, null, null, openOnly: false, CancellationToken.None));
+        OrderStatusReport report = Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(
+            rig.Instrument.Id, UnixNanos.FromMilliseconds(1795132800000), UnixNanos.FromMilliseconds(1795219199999),
+            openOnly: false, CancellationToken.None));
 
-        Assert.Equal(OrderStatus.PartiallyFilled, resting.OrderStatus);
-        Assert.Equal(OrderStatus.Canceled, closed.OrderStatus);
-        Assert.Equal(resting.VenueOrderId, closed.VenueOrderId);
-        Assert.All(new[] { resting, closed }, report =>
-        {
-            Assert.Equal(0.2m, report.FilledQuantity.Value);
-            Assert.Equal(TimeInForce.Gtc, report.TimeInForce);
-            Assert.True(report.PostOnly);
-        });
+        RecordedRequest request = Assert.Single(rig.Server.RequestsTo("/v5/order/history"));
+        Assert.Equal("1795132800000", request.Query("startTime"));
+        Assert.Equal("1795219199999", request.Query("endTime"));
+        Assert.Equal(OrderStatus.Filled, report.OrderStatus);
+        Assert.Equal(0.5m, report.FilledQuantity.Value);
+        Assert.Equal(TimeInForce.Gtc, report.TimeInForce);
+        Assert.Equal(postOnly, report.PostOnly);
     }
 
     [Fact]
