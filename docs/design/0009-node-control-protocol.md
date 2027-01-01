@@ -186,13 +186,19 @@ since the Unix epoch, and a value that is null is left out of the JSON.
 ```
 { moduleHostId, environment, running,
   accounts:   [ { accountId, balances: [ { currency, total, free, locked } ] } ],
-  strategies: [ { id, state,
+  strategies: [ { id, state?,
       document?,                      // what the strategy says about itself (IStrategyMonitorView), else absent
       instruments: [ { marketKey, lastPrice?: { price, kind: "trade" | "quote", ts, bid?, ask? } } ],
       positions:   [ { positionId, marketKey, side, quantity, avgPxOpen, unrealizedPnl?, realizedPnl, currency, tsOpened } ],
       orders:      [ { clientOrderId, venueOrderId?, marketKey, side, type, status, quantity, filledQuantity,
                        price?, triggerPrice?, reduceOnly, sizeAhead?, queuePosition?, tags[] } ] } ] }
 ```
+
+Positions and open orders held under an id no strategy is registered with are
+listed too, in an entry with that id and no `state`, because nothing runs under
+it: `EXTERNAL` for what no strategy claims, or the id of a strategy from an
+earlier run that the cache restored. Such an entry is there only while it holds
+something.
 
 `lastPrice` is the newer of the last trade and the last quote the node holds
 (a quote is reported as its mid, with bid and ask); a node that subscribes to

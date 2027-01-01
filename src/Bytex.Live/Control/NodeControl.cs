@@ -352,6 +352,29 @@ public sealed class NodeControlServer : IAsyncDisposable
     };
 
     /// <summary>
+    /// The registered strategies, then every other id that holds an open position or order: EXTERNAL, where
+    /// reconciliation puts what no strategy claims, or a strategy of an earlier run that the cache restored. Nothing
+    /// runs under those, but <see cref="StatusPayload"/> counts what they hold.
+    /// </summary>
+    private IEnumerable<(StrategyId Id, Strategy? Strategy)> Holders(Bytex.Core.Caching.Cache cache)
+    {
+        IReadOnlyList<Strategy> registered = _node.TradingRuntime.ModuleHost.Strategies;
+        foreach (Strategy strategy in registered)
+        {
+            yield return (strategy.StrategyId, strategy);
+        }
+
+        IEnumerable<StrategyId> unregistered = cache.PositionsOpen().Select(p => p.StrategyId)
+            .Concat(cache.OrdersOpen().Select(o => o.StrategyId))
+            .Except(registered.Select(s => s.StrategyId))
+            .OrderBy(id => id.Value, StringComparer.Ordinal);
+        foreach (StrategyId id in unregistered)
+        {
+            yield return (id, null);
+        }
+    }
+
+    /// <summary>
     /// Everything a monitor needs to draw a node: built on the tradingRuntime thread, because it reads the cache and the strategies.
     /// Numbers that are prices, quantities or money travel as invariant text; times are nanoseconds since the Unix epoch.
     /// </summary>
@@ -373,10 +396,11 @@ public sealed class NodeControlServer : IAsyncDisposable
                 accountId = a.Id.Value,
                 balances = a.Balances.Values.Select(b => new { currency = b.Currency.Code, total = Text(b.Total.Amount), free = Text(b.Free.Amount), locked = Text(b.Locked.Amount) }).ToList(),
             }).ToList(),
-            strategies = _node.TradingRuntime.ModuleHost.Strategies.Select(s =>
+            strategies = Holders(cache).Select(holder =>
             {
-                IReadOnlyList<Position> positions = cache.PositionsOpen(strategyId: s.StrategyId);
-                IReadOnlyList<Order> orders = cache.OrdersOpen(strategyId: s.StrategyId);
+                (StrategyId strategyId, Strategy? s) = holder;
+                IReadOnlyList<Position> positions = cache.PositionsOpen(strategyId: strategyId);
+                IReadOnlyList<Order> orders = cache.OrdersOpen(strategyId: strategyId);
                 object? document = null;
                 List<MarketKey> instruments = positions.Select(p => p.MarketKey).Concat(orders.Select(o => o.MarketKey)).ToList();
                 if (s is IStrategyMonitorView monitor)
@@ -395,7 +419,7 @@ public sealed class NodeControlServer : IAsyncDisposable
                     }
                     catch (Exception error)
                     {
-                        _log.LogWarning(error, "Control channel: unavailable monitor for {Strategy}", s.StrategyId);
+                        _log.LogWarning(error, "Control channel: unavailable monitor for {Strategy}", strategyId);
                         document = new { error = "Monitor data unavailable." };
                     }
                 }
@@ -403,8 +427,8 @@ public sealed class NodeControlServer : IAsyncDisposable
 
                 return new
                 {
-                    id = s.StrategyId.Value,
-                    state = s.State.ToString(),
+                    id = strategyId.Value,
+                    state = s?.State.ToString(),
                     document,
                     instruments = instruments.Distinct().Select(id => new { marketKey = id.ToString(), lastPrice = LastPrice(cache, id) }).ToList(),
                     positions = positions.Select(p => new
