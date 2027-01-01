@@ -48,7 +48,9 @@ flow, events).
   document is written back out.
 - **Phases** group nodes that are only active while the phase is; transitions
   fire on a port such as `buy:filled`. Nodes outside every phase are always
-  active, which is where actions and risk nodes usually belong.
+  active, which is where actions and risk nodes usually belong. Two nodes joined
+  by a wire need a phase in common, or one of them outside every phase. A
+  `bars` wire that only names the series a node is computed on is the exception.
 - **Fired-once** documents (`repeat.enabled = false`) finish when their first
   position closes.
 - **An action node owns the orders it places.** It tags them with its own id,

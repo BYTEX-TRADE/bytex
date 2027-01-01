@@ -472,7 +472,7 @@ public class ValidatorTests
     {
         StrategyDocument doc = Sound() with
         {
-            Phases = [new PhaseDef { Id = "hunting", Initial = true, Nodes = ["above"] }, new PhaseDef { Id = "holding", Nodes = ["buy"] }],
+            Phases = [new PhaseDef { Id = "hunting", Initial = true, Nodes = ["above"] }, new PhaseDef { Id = "holding", Nodes = ["above", "buy"] }],
         };
 
         ValidationReport report = Check(doc);
@@ -491,6 +491,56 @@ public class ValidatorTests
 
         // The baseline has an entry and no exit at all, which is a warning: some strategies close by hand.
         Assert.Contains(Check(doc).Warnings, w => w.Code == Codes.NoExit);
+    }
+
+    // A value lives for one frame and only the nodes of the current phase are walked, so a wire between two phases that
+    // are never current together delivers nothing: an action is never triggered, an exit never sees its position.
+    [Fact]
+    public void A_wire_between_nodes_that_are_never_active_together_is_refused()
+    {
+        StrategyDocument doc = Sound() with
+        {
+            Phases = [new PhaseDef { Id = "hunting", Initial = true, Nodes = ["above"] }, new PhaseDef { Id = "holding", Nodes = ["buy"] }],
+            Transitions = [new TransitionDef { From = "hunting", To = "holding", On = "above:out" }],
+        };
+
+        Finding finding = Block(doc, Codes.EdgeInactive);
+
+        Assert.Equal("buy", finding.NodeId);
+        Assert.Equal("trigger", finding.Port);
+    }
+
+    [Theory]
+    [InlineData("hunting", null)]
+    [InlineData(null, "holding")]
+    [InlineData("hunting", "hunting holding")]
+    public void A_wire_between_nodes_that_can_be_active_together_is_not_refused(string? source, string? target)
+    {
+        List<string> PhasesOf(string id) =>
+        [
+            .. (source?.Split(' ').Contains(id) == true ? new[] { "above" } : []),
+            .. (target?.Split(' ').Contains(id) == true ? new[] { "buy" } : []),
+        ];
+
+        StrategyDocument doc = Sound() with
+        {
+            Phases = [new PhaseDef { Id = "hunting", Initial = true, Nodes = PhasesOf("hunting") }, new PhaseDef { Id = "holding", Nodes = PhasesOf("holding") }],
+            Transitions = [new TransitionDef { From = "hunting", To = "holding", On = "avg:ready" }],
+        };
+
+        Assert.DoesNotContain(Check(doc).Findings, f => f.Code == Codes.EdgeInactive);
+    }
+
+    // The engine feeds an indicator its series whichever phase is current, so this wire works across phases.
+    [Fact]
+    public void A_bars_wire_that_names_a_series_is_not_refused_across_phases()
+    {
+        StrategyDocument doc = Sound() with
+        {
+            Phases = [new PhaseDef { Id = "hunting", Initial = true, Nodes = ["bars"] }, new PhaseDef { Id = "holding", Nodes = ["avg"] }],
+        };
+
+        Assert.DoesNotContain(Check(doc).Findings, f => f.Code == Codes.EdgeInactive);
     }
 
     [Fact]
