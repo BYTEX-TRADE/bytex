@@ -24,7 +24,7 @@ public sealed class BybitDataClient : DataClientBase
     private readonly HashSet<(MarketKey Id, Type Kind)> _tickerConsumers = [];
     private readonly HashSet<string> _topics = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CandleSeries> _klineTopics = new(StringComparer.Ordinal);
-    private readonly Dictionary<MarketKey, UnixNanos> _nextFunding = new();
+    private readonly Dictionary<MarketKey, (decimal? Rate, UnixNanos? Time)> _nextFunding = new();
     private readonly Dictionary<MarketKey, (decimal Bid, decimal Ask, decimal BidSize, decimal AskSize)> _bookTops = new();
 
     /// <summary>
@@ -523,12 +523,19 @@ public sealed class BybitDataClient : DataClientBase
         }
 
         if (instrument.InstrumentClass != InstrumentClass.Swap) { return; }
-        if (snapshot || d.Has("nextFundingTime")) { _nextFunding.Remove(instrument.Id); }
-        if (d.Long("nextFundingTime") > 0) { _nextFunding[instrument.Id] = d.Ms("nextFundingTime"); }
-        if (d.Has("fundingRate") && d.Str("fundingRate").Length > 0)
+        // A delta can advance the settlement without repeating an unchanged rate, or vice versa.
+        if (snapshot) { _nextFunding.Remove(instrument.Id); }
+        bool hasRate = d.Has("fundingRate");
+        bool hasTime = d.Has("nextFundingTime");
+        if (!hasRate && !hasTime) { return; }
+
+        var prior = _nextFunding.GetValueOrDefault(instrument.Id);
+        decimal? rate = hasRate ? (d.Str("fundingRate").Length > 0 ? d.Dec("fundingRate") : null) : prior.Rate;
+        UnixNanos? next = hasTime ? (d.Long("nextFundingTime") > 0 ? d.Ms("nextFundingTime") : null) : prior.Time;
+        _nextFunding[instrument.Id] = (rate, next);
+        if (rate is { } value && (hasRate || (next.HasValue && next != prior.Time)))
         {
-            HandleData(new FundingRateUpdate(instrument.Id, d.Dec("fundingRate"),
-                _nextFunding.TryGetValue(instrument.Id, out var next) ? next : null, ts, now));
+            HandleData(new FundingRateUpdate(instrument.Id, value, next, ts, now));
         }
     }
 

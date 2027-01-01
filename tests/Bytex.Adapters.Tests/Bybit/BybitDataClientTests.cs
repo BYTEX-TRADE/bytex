@@ -294,6 +294,39 @@ public sealed partial class BybitDataClientTests
     }
 
     [Fact]
+    public async Task The_next_funding_period_is_published_even_when_the_rate_does_not_change()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Mark(_perp), CancellationToken.None);
+        await rig.Client.SubscribeAsync(new SubscribeFundingRates(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("subscribe tickers.BTCUSDT", await rig.NextControlMessageAsync());
+
+        await rig.Session.SendTextAsync("""
+            {"topic":"tickers.BTCUSDT","type":"snapshot","ts":1796111999000,
+             "data":{"symbol":"BTCUSDT","fundingRate":"0.0001","nextFundingTime":"1796112000000"}}
+            """);
+        var initial = Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+
+        // BTCUSDT at the 2026-12-01 08:00 UTC roll. Bybit omitted the unchanged rate.
+        await rig.Session.SendTextAsync("""
+            {"topic":"tickers.BTCUSDT","type":"delta","data":{"symbol":"BTCUSDT","price24hPcnt":"0.017879",
+             "lastPrice":"60677.10","turnover24h":"6486106865.5956","volume24h":"109260.7420",
+             "nextFundingTime":"1796140800000","bid1Price":"60677.10","bid1Size":"0.004",
+             "ask1Price":"60677.20","ask1Size":"5.064"},"cs":858987285900,"ts":1796112000559}
+            """);
+        await rig.Session.SendTextAsync("""
+            {"topic":"tickers.BTCUSDT","type":"delta","ts":1796112000659,
+             "data":{"symbol":"BTCUSDT","markPrice":"60677.1"}}
+            """);
+
+        var rolled = Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(initial.Rate, rolled.Rate);
+        Assert.Equal(UnixNanos.FromMilliseconds(1796140800000), rolled.NextFundingTime);
+        Assert.Equal(UnixNanos.FromMilliseconds(1796112000559), rolled.EventTime);
+        Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+    }
+
+    [Fact]
     public async Task A_ticker_snapshot_yields_mark_index_and_funding_and_a_delta_only_what_changed()
     {
         await using Rig rig = await new Rig().ConnectAsync();
