@@ -311,6 +311,34 @@ public class OrderScheduleTests
         Assert.Equal(4, h.Client.Received<SubmitOrder>().Count());
     }
 
+    [Fact]
+    public void A_scheduled_bracket_exit_amended_while_it_waits_is_amended_here_and_released_as_amended()
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(2), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        OrderList bracket = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"),
+            Price.Parse("45000.00"), Price.Parse("52000.00"), entryPrice: Price.Parse("50000.00"), entryType: OrderType.Limit,
+            entryOrderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmitList(bracket);
+        Order first = Assert.Single(h.Client.Received<SubmitOrder>()).Order;
+        h.Accept(first);
+        Order stop = bracket.Orders[1];
+
+        strategy.DoModify(stop, triggerPrice: Price.Parse("47000.00"));
+
+        // The venue has never been sent the stop, so there is nothing there to amend.
+        Assert.Empty(h.Client.Received<ModifyOrder>());
+        Assert.Equal(Price.Parse("47000.00"), stop.TriggerPrice);
+        Assert.Contains("OnOrderUpdated", strategy.Calls);
+
+        h.Client.EmitFilled(first, "T1", "0.500", "50000.00");
+
+        SubmitOrder released = Assert.Single(h.Client.Received<SubmitOrder>(), c => c.Order == stop);
+        Assert.Equal(Price.Parse("47000.00"), released.Order.TriggerPrice);
+    }
+
     [Theory]
     [InlineData("0.001", "0.001", "0.001", 1)]
     [InlineData("0.003", "0.001", "0.001", 3)]

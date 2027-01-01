@@ -564,7 +564,9 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return;
         }
 
-        if (existing is not { IsEmulated: true } held)
+        // Exits waiting for a worked entry are held here like emulated orders, so the venue has nothing to amend.
+        bool heldExit = existing is { Status: OrderStatus.Initialized, ParentOrderId: { } parent } && _scheduledEntries.ContainsKey(parent);
+        if (!existing.IsEmulated && !heldExit)
         {
             if (command.ClientId is null && Owner(existing) is { } id && id != ClientFor(null, command.MarketKey.Venue)?.ClientId)
             {
@@ -575,6 +577,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return;
         }
 
+        Order held = existing;
         if (held.MarketKey != command.MarketKey || held.StrategyId != command.StrategyId ||
             command.Quantity is { IsZero: true } || (command.Price is not null && held.Price is null))
         {
@@ -586,7 +589,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         Process(new OrderUpdated(held.ModuleHostId, held.StrategyId, held.MarketKey, held.ClientOrderId, null, null,
             command.Quantity ?? held.Quantity, command.Price ?? held.Price, command.TriggerPrice ?? held.TriggerPrice,
             Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
-        Review(held.TriggerMarketKey ?? held.MarketKey);
+        if (!heldExit)
+        {
+            Review(held.TriggerMarketKey ?? held.MarketKey);
+        }
     }
 
     private void HandleCancelOrder(CancelOrder command)
