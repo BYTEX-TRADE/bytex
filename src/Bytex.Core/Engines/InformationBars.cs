@@ -68,6 +68,8 @@ public abstract class InformationBarAggregator : BarAggregator
     protected sealed override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime)
     {
         int sign = Sign(price.Value);
+        // A close handler can deliver a quote before HandleTradeTick returns.
+        _aggressor = AggressorSide.None;
         decimal flow = CandleSeries.Spec.Aggregation.FlowUnit() switch
         {
             SamplingMethod.Tick => 1m,
