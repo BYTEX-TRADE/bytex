@@ -363,6 +363,42 @@ public sealed partial class BinanceRecordedTests
         return (await f.Client.GenerateOrderStatusReportAsync(f.Key, null, new VenueOrderId("28"), default))!;
     }
 
+    [Theory]
+    [InlineData(Spot)]
+    [InlineData(Usd)]
+    public async Task Dense_order_history_resumes_by_id_when_two_orders_share_the_page_boundary_millisecond(BinanceAccountType type)
+    {
+        using Fixture f = new(type);
+        const long firstId = 20072994037;
+        const long from = 1699997800000;
+        // A market maker replaces a quote every two seconds. Two orders share the
+        // last millisecond on page one. Advancing by time would miss the second.
+        var orders = Enumerable.Range(0, 1001).Select(i => new
+        {
+            symbol = "BTCUSDT", clientOrderId = FormattableString.Invariant($"bid-{i}"), orderId = firstId + i,
+            side = "BUY", status = i == 1000 ? "FILLED" : "CANCELED", type = "LIMIT", timeInForce = "GTC",
+            price = "35000.00", origQty = "0.010", executedQty = i == 1000 ? "0.010" : "0.000",
+            time = from + (Math.Min(i, 999) * 2000), updateTime = from + (Math.Min(i, 999) * 2000) + 500,
+        }).ToArray();
+        f.Reply = uri =>
+        {
+            var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+            long id = long.Parse(query["orderId"] ?? "1", System.Globalization.CultureInfo.InvariantCulture);
+            int limit = int.Parse(query["limit"] ?? "500", System.Globalization.CultureInfo.InvariantCulture);
+            return JsonSerializer.Serialize(orders.Where(o => o.orderId >= id).Take(limit));
+        };
+
+        var reports = await f.Client.GenerateOrderStatusReportsAsync(f.Key, UnixNanos.FromMilliseconds(from),
+            UnixNanos.FromMilliseconds(from + 2000000), openOnly: false, default);
+
+        Assert.Equal(1001, reports.Count);
+        Assert.Equal(1001, reports.Select(r => r.VenueOrderId).Distinct().Count());
+        Assert.Equal(OrderStatus.Filled, reports.Last().OrderStatus);
+        Assert.Equal(0.01m, reports.Last().FilledQuantity.Value);
+        Assert.Equal(2, f.Calls.Count);
+        Assert.Contains("orderId=20072995037", f.Calls[1].Query, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_maker_report_preserves_post_only()
     {

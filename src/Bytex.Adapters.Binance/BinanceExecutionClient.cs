@@ -1176,15 +1176,33 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             q["endTime"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
         }
 
-        using JsonDocument all = await _http.GetSignedAsync(_http.Prefix + "/allOrders", q, BinanceVenue.Weights.AllOrders, ct).ConfigureAwait(false);
-        foreach (JsonElement o in all.RootElement.EnumerateArray())
+        // A bounded interval can contain more than a page even within the venue's
+        // time cap. Order IDs are inclusive and distinguish orders placed in the same ms.
+        const int pageSize = 1000;
+        if (start.HasValue) { q["limit"] = pageSize.ToString(CultureInfo.InvariantCulture); }
+        long cursor = 0;
+        while (true)
         {
-            OrderStatusReport? report = ParseOrderReport(o);
-            if (report is not null && (!start.HasValue || report.TsAccepted >= start.Value)
-                && (!end.HasValue || report.TsAccepted <= end.Value))
+            ct.ThrowIfCancellationRequested();
+            using JsonDocument all = await _http.GetSignedAsync(_http.Prefix + "/allOrders", q, BinanceVenue.Weights.AllOrders, ct).ConfigureAwait(false);
+            long newest = -1;
+            foreach (JsonElement o in all.RootElement.EnumerateArray())
             {
-                reports.Add(report);
+                long orderId = o.Long("orderId");
+                if (orderId < cursor) { continue; }
+                newest = Math.Max(newest, orderId);
+                OrderStatusReport? report = ParseOrderReport(o);
+                if (report is not null && (!start.HasValue || report.TsAccepted >= start.Value)
+                    && (!end.HasValue || report.TsAccepted <= end.Value))
+                {
+                    reports.Add(report);
+                }
             }
+
+            if (!start.HasValue || all.RootElement.GetArrayLength() < pageSize) { break; }
+            if (newest < cursor) { throw new InvalidDataException("Binance order history cursor did not advance."); }
+            cursor = checked(newest + 1);
+            q["orderId"] = cursor.ToString(CultureInfo.InvariantCulture);
         }
 
         return reports;
