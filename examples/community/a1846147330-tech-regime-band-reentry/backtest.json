@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "signal-quality-pullback-v4-final",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog/bytex-regime-reentry",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Signal-quality pullback PO",
+      "payload": {
+        "documentPath": "examples/community/a1846147330-tech-regime-band-reentry/strategy.json",
+        "strategyId": "RegimeBand-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports/final-v4"
+}

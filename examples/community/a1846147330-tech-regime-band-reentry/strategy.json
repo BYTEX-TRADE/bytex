@@ -1,0 +1,645 @@
+{
+  "schemaVersion": "2.0",
+  "id": "signal-quality-po",
+  "name": "Signal-quality pullback PO",
+  "description": "V3 risk-budgeted pullback with predeclared signal-quality gate PO",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rangePeriod",
+      "type": "int",
+      "value": "30",
+      "min": "10",
+      "max": "80",
+      "step": "1"
+    },
+    {
+      "name": "adxCap",
+      "type": "decimal",
+      "value": "25",
+      "min": "15",
+      "max": "40"
+    },
+    {
+      "name": "minWidth",
+      "type": "decimal",
+      "value": "0.004",
+      "min": "0",
+      "max": "0.05"
+    },
+    {
+      "name": "maxWidth",
+      "type": "decimal",
+      "value": "0.03",
+      "min": "0.005",
+      "max": "0.10"
+    },
+    {
+      "name": "allocation",
+      "type": "decimal",
+      "value": "4",
+      "min": "1",
+      "max": "12"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "value": "2.5",
+      "min": "1",
+      "max": "3"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "value": "1.8",
+      "min": "0.8",
+      "max": "2.5"
+    },
+    {
+      "name": "feeReserve",
+      "type": "decimal",
+      "value": "0.002",
+      "min": "0",
+      "max": "0.02"
+    },
+    {
+      "name": "targetFloor",
+      "type": "decimal",
+      "value": "0.004",
+      "min": "0.002",
+      "max": "0.025"
+    },
+    {
+      "name": "riskBudget",
+      "type": "decimal",
+      "value": "0.035",
+      "min": "0.005",
+      "max": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "bands",
+      "type": "ind.bbands",
+      "params": {
+        "period": {
+          "$param": "rangePeriod"
+        },
+        "k": 2
+      }
+    },
+    {
+      "id": "strength",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "reentry",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "weakTrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxCap"
+        }
+      }
+    },
+    {
+      "id": "enoughRange",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "minWidth"
+        }
+      }
+    },
+    {
+      "id": "notCrisis",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "maxWidth"
+        }
+      }
+    },
+    {
+      "id": "entryGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskBudget"
+          },
+          "maxPercentOfBalance": {
+            "$param": "allocation"
+          }
+        }
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": false
+        },
+        "timeStopBars": 45
+      }
+    },
+    {
+      "id": "slowTrend",
+      "type": "ind.ema",
+      "params": {
+        "period": 100
+      }
+    },
+    {
+      "id": "positiveTrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "finalGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "stopDistance",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "feeDistance",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "feeReserve"
+        }
+      }
+    },
+    {
+      "id": "totalRisk",
+      "type": "ind.math",
+      "params": {
+        "op": "add"
+      }
+    },
+    {
+      "id": "effectiveStop",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "targetDistance",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "targetR"
+        }
+      }
+    },
+    {
+      "id": "targetRatio",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "costGate",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "targetFloor"
+        }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 12
+      }
+    },
+    {
+      "id": "dailyBudget",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": 0.12,
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "riskGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "oneBarSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": 1
+      }
+    },
+    {
+      "id": "positiveBar",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": 0
+      }
+    },
+    {
+      "id": "entryQuality",
+      "type": "cond.all"
+    },
+    {
+      "id": "emaSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": 25
+      }
+    },
+    {
+      "id": "emaDisplacement",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": 25
+      }
+    },
+    {
+      "id": "normDrift",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "persistent",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": 0.8
+      }
+    },
+    {
+      "id": "meanGap",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "roomBuffer",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": 0.15
+      }
+    },
+    {
+      "id": "roomRequired",
+      "type": "ind.math",
+      "params": {
+        "op": "add"
+      }
+    },
+    {
+      "id": "roomLeft",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bands:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "strength:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "reentry:value"
+    },
+    {
+      "from": "bands:lower",
+      "to": "reentry:reference"
+    },
+    {
+      "from": "strength:value",
+      "to": "weakTrend:a"
+    },
+    {
+      "from": "bands:width",
+      "to": "enoughRange:a"
+    },
+    {
+      "from": "bands:width",
+      "to": "notCrisis:a"
+    },
+    {
+      "from": "reentry:out",
+      "to": "entryGate:a"
+    },
+    {
+      "from": "weakTrend:out",
+      "to": "entryGate:b"
+    },
+    {
+      "from": "enoughRange:out",
+      "to": "entryGate:c"
+    },
+    {
+      "from": "notCrisis:out",
+      "to": "entryGate:d"
+    },
+    {
+      "from": "entryGate:out",
+      "to": "finalGate:a"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bars:bars",
+      "to": "slowTrend:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "positiveTrend:a"
+    },
+    {
+      "from": "slowTrend:value",
+      "to": "positiveTrend:b"
+    },
+    {
+      "from": "positiveTrend:out",
+      "to": "finalGate:b"
+    },
+    {
+      "from": "finalGate:out",
+      "to": "riskGate:a"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDistance:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "feeDistance:a"
+    },
+    {
+      "from": "stopDistance:value",
+      "to": "totalRisk:a"
+    },
+    {
+      "from": "feeDistance:value",
+      "to": "totalRisk:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "effectiveStop:a"
+    },
+    {
+      "from": "totalRisk:value",
+      "to": "effectiveStop:b"
+    },
+    {
+      "from": "stopDistance:value",
+      "to": "targetDistance:a"
+    },
+    {
+      "from": "targetDistance:value",
+      "to": "targetRatio:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "targetRatio:b"
+    },
+    {
+      "from": "targetRatio:value",
+      "to": "costGate:a"
+    },
+    {
+      "from": "costGate:out",
+      "to": "riskGate:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "riskGate:c"
+    },
+    {
+      "from": "dailyBudget:ok",
+      "to": "riskGate:d"
+    },
+    {
+      "from": "riskGate:out",
+      "to": "entryQuality:a"
+    },
+    {
+      "from": "effectiveStop:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "bars:close",
+      "to": "oneBarSlope:value"
+    },
+    {
+      "from": "oneBarSlope:value",
+      "to": "positiveBar:a"
+    },
+    {
+      "from": "positiveBar:out",
+      "to": "entryQuality:b"
+    },
+    {
+      "from": "entryQuality:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "slowTrend:value",
+      "to": "emaSlope:value"
+    },
+    {
+      "from": "emaSlope:value",
+      "to": "emaDisplacement:a"
+    },
+    {
+      "from": "emaDisplacement:value",
+      "to": "normDrift:a"
+    },
+    {
+      "from": "atr:value",
+      "to": "normDrift:b"
+    },
+    {
+      "from": "normDrift:value",
+      "to": "persistent:a"
+    },
+    {
+      "from": "persistent:out",
+      "to": "entryQuality:c"
+    },
+    {
+      "from": "bands:middle",
+      "to": "meanGap:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "meanGap:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "roomBuffer:a"
+    },
+    {
+      "from": "feeDistance:value",
+      "to": "roomRequired:a"
+    },
+    {
+      "from": "roomBuffer:value",
+      "to": "roomRequired:b"
+    },
+    {
+      "from": "meanGap:value",
+      "to": "roomLeft:a"
+    },
+    {
+      "from": "roomRequired:value",
+      "to": "roomLeft:b"
+    },
+    {
+      "from": "roomLeft:out",
+      "to": "entryQuality:d"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "reentry",
+        "weakTrend",
+        "enoughRange",
+        "notCrisis",
+        "entryGate",
+        "positiveTrend",
+        "finalGate",
+        "costGate",
+        "riskGate",
+        "positiveBar",
+        "entryQuality",
+        "persistent",
+        "roomLeft"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "Manage",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
