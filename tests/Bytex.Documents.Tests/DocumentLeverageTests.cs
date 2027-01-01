@@ -133,6 +133,102 @@ public sealed class DocumentLeverageTests
         Assert.InRange(multiple, 9.5m, 10m);
     }
 
+    // The signal comes from a spot market the document never trades. A cash venue grants no leverage, and the document
+    // needs none there: its leverage is what its orders are sized with.
+    [Fact]
+    public void An_instrument_that_is_only_read_needs_no_leverage()
+    {
+        (IReadOnlyList<Position> positions, MarketKey traded) = RunBasis(
+            """{ "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": true, "sizing": { "mode": "fixed", "value": "0.1" } } }""",
+            """{ "from": "gate:out", "to": "buy:trigger" }""");
+
+        Assert.Equal(traded, Assert.Single(positions).MarketKey);
+    }
+
+    // A sizing node fed by the spot price sizes against the spot account, so that market still has to grant it.
+    [Fact]
+    public void An_instrument_a_sizing_node_sizes_on_has_to_grant_the_leverage()
+    {
+        (IReadOnlyList<Position> positions, _) = RunBasis(
+            """
+            { "id": "size", "type": "risk.sizing", "params": { "sizing": { "mode": "percentOfBalance", "value": "500" } } },
+            { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": true } }
+            """,
+            """
+            { "from": "gate:out", "to": "buy:trigger" },
+            { "from": "spot:close", "to": "size:entry" },
+            { "from": "size:quantity", "to": "buy:quantity" }
+            """);
+
+        Assert.Empty(positions);
+    }
+
+    // A perpetual on a margin venue, traded while a spot price on a cash venue is read beside it.
+    private static (IReadOnlyList<Position> Positions, MarketKey Traded) RunBasis(string actions, string edges)
+    {
+        StrategyDocument document = DocumentJson.Deserialize($$"""
+            {
+              "schemaVersion": "2.0",
+              "id": "spot-signal",
+              "name": "Trade the perp on the spot price",
+              "instruments": [
+                { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT-PERP" },
+                { "ref": "spot", "marketKey": "bx-market:v2/SPOT/BTCUSDT" }
+              ],
+              "candleSeriesDefinitions": [
+                { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" },
+                { "ref": "signal", "instrument": "spot", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+              ],
+              "account": { "leverage": 10 },
+              "nodes": [
+                { "id": "perp", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "spot", "type": "data.bars", "params": { "candleSeries": "signal" } },
+                { "id": "basis", "type": "ind.math", "params": { "op": "subtract" } },
+                { "id": "gate", "type": "cond.compare", "params": { "op": "gt", "value": "-1000000" } },
+                {{actions}}
+              ],
+              "edges": [
+                { "from": "perp:close", "to": "basis:a" },
+                { "from": "spot:close", "to": "basis:b" },
+                { "from": "basis:value", "to": "gate:a" },
+                {{edges}}
+              ]
+            }
+            """);
+        ValidationReport report = new DocumentValidator().Validate(document);
+        Assert.True(report.IsValid, string.Join("; ", report.Findings.Select(f => f.Code + " " + f.Message)));
+
+        Instrument traded = Perp();
+        Venue spotVenue = new("SPOT");
+        CurrencyPair spot = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSDT"), spotVenue),
+            AssetClass = AssetClass.Crypto, InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USDT, BaseCurrency = Currencies.BTC,
+            PricePrecision = 1, SizePrecision = 3,
+            PriceIncrement = new Price(0.1m, 1), SizeIncrement = new Quantity(0.001m, 3),
+        });
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "spot-signal" });
+        engine.AddInstrument(traded);
+        engine.AddInstrument(spot);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim, AccountType = AccountType.Margin,
+            StartingBalances = [new Money(Balance, Currencies.USDT)], DefaultLeverage = 10m,
+        });
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = spotVenue, AccountType = AccountType.Cash, StartingBalances = [new Money(Balance, Currencies.USDT)],
+        });
+        engine.AddData(Fixtures.RandomWalkBars(spot, Fixtures.MinuteBars(spot), 40).Cast<IData>());
+        engine.AddData(Fixtures.RandomWalkBars(traded, Fixtures.MinuteBars(traded), 40).Cast<IData>());
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-001") });
+        engine.AddStrategy(strategy);
+        engine.Run();
+
+        return (engine.TradingRuntime.Cache.Positions(), traded.Id);
+    }
+
     [Fact]
     public void A_venue_that_grants_less_than_the_document_asks_will_not_trade_it()
     {
