@@ -922,17 +922,22 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
         if (e is PositionClosed && _hadPosition && !Document.Repeat.Enabled && _stopReason is null)
         {
-            _stopReason = "finished";
-            _finished = true;
-            // Another resting entry can trade on the same update, before the deferred stop runs.
-            foreach (Order entry in Cache.Orders(strategyId: StrategyId).Where(o => !o.IsReduceOnly && !o.IsClosed && o.Status != OrderStatus.PendingCancel).ToArray())
-            {
-                CancelOrder(entry);
-            }
-
-            Emit("complete", "strategy", "fired-once strategy: position closed, run complete");
-            ScheduleStop();
+            CompleteFiredOnce();
         }
+    }
+
+    private void CompleteFiredOnce()
+    {
+        _stopReason = "finished";
+        _finished = true;
+        // Another resting entry can trade on the same update, before the deferred stop runs.
+        foreach (Order entry in Cache.Orders(strategyId: StrategyId).Where(o => !o.IsReduceOnly && !o.IsClosed && o.Status != OrderStatus.PendingCancel).ToArray())
+        {
+            CancelOrder(entry);
+        }
+
+        Emit("complete", "strategy", "fired-once strategy: position closed, run complete");
+        ScheduleStop();
     }
 
     // ----- Evaluation -----
@@ -1222,6 +1227,20 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         }
 
         Emit("lifecycle", "strategy", $"state restored: phase {_phase}, bar {_index}");
+
+        if (!Document.Repeat.Enabled && !_finished)
+        {
+            // A fill made while the strategy was not running raised no event for it, so the cache is what says whether
+            // the one position has opened, or has already closed, since the state was saved.
+            if (Cache.PositionsOpen(strategyId: StrategyId).Count > 0)
+            {
+                _hadPosition = true;
+            }
+            else if (_hadPosition && Cache.PositionsClosed(strategyId: StrategyId).Count > 0)
+            {
+                CompleteFiredOnce();
+            }
+        }
     }
 
     // ----- Services -----
