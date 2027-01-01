@@ -937,12 +937,13 @@ public sealed class OrderPolicy : Component
             size = Quantity.FromDecimal(reversal.Opening);
             net = 0m;
         }
-        if (Opposes(order, net) && pending?.Orders(instrument.Id) is null or 0)
+        if (Opposes(order, net) && (leg is not null || pending?.Orders(instrument.Id) is null or 0))
         {
-            // Reserve margin for the new side without borrowing the margin
-            // that will only become available after the close executes.
+            // An earlier addition does not consume the selected leg's closing allowance.
+            // Carry only the opening excess into the tier for later orders on the new side.
             Quantity opening = new(Math.Max(0m, size.Value - Math.Abs(net)), Math.Max(size.Precision, instrument.SizePrecision));
-            return account.CalculateInitialMargin(instrument, opening, price);
+            if (leg is null || pending is null || opening.IsZero) { return account.CalculateInitialMargin(instrument, opening, price); }
+            size = opening;
         }
 
         if (account.MarginModel is TieredMarginModel)

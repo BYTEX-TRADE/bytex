@@ -260,6 +260,35 @@ public class OrderPolicyMarginTests
     }
 
     [Theory]
+    [InlineData("0.500", false, 1250, true)]
+    [InlineData("0.500", false, 1249, false)]
+    [InlineData("1.500", false, 2500, true)]
+    [InlineData("1.500", false, 2499, false)]
+    [InlineData("1.500", true, 11250, true)]
+    [InlineData("1.500", true, 11249, false)]
+    public void Directed_hedge_list_reserves_only_the_opening_part_of_each_order(
+        string sellSize, bool repeatSell, decimal free, bool approved)
+    {
+        RiskHarness h = Harness(2500m + free, 2500m, 20m);
+        h.Engine.ResolveOrderOms = (_, _, _) => OmsType.Hedging;
+        var account = Assert.IsType<MarginAccount>(h.Cache.AccountForVenue(TestIds.Binance));
+        account.MarginModel = new TieredMarginModel([new MarginTier(0, .05m, .02m), new MarginTier(100000m, .10m, .03m)]);
+        var leg = h.AddPosition(Perp(), OrderSide.Buy, "1.000", "50000.00");
+        var add = Buy("ADD", "0.500");
+        var sell = TestOrders.Limit("SELL", Perp().Id, OrderSide.Sell, sellSize, "50000.00");
+        List<Order> orders = [add, sell];
+        if (repeatSell) { orders.Add(TestOrders.Limit("EXTEND", Perp().Id, OrderSide.Sell, sellSize, "50000.00")); }
+        OrderList list = new(new OrderListId("OL-HEDGE"), orders);
+
+        // The buy needs 1,250. The sell can close the starting long even if the buy has yet to fill.
+        h.Engine.Execute(new SubmitOrderList(add.ModuleHostId, add.StrategyId, list, leg.Id, null, null, Guid.Empty, h.Clock.Timestamp));
+
+        Assert.Equal(approved ? 1 : 0, h.Forwarded.Count);
+        Assert.Equal(approved ? 0 : orders.Count, h.Denied.Count);
+        Assert.All(h.Denied, d => Assert.StartsWith("INSUFFICIENT_MARGIN", d.Reason, StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("50000.00", 7499, false)]
     [InlineData("50000.00", 7500, true)]
     [InlineData("60000.00", 7999, false)]
