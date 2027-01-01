@@ -567,6 +567,40 @@ public sealed partial class BybitDataClientTests
         Assert.Equal(expected.Order(), restored.Order());
     }
 
+    [Fact]
+    public async Task A_replay_refused_for_one_topic_is_sent_again_one_topic_at_a_time()
+    {
+        await using Rig rig = await new Rig(type: BybitProductType.Spot).ConnectAsync();
+        string[] symbols = ["BTCUSDT", "ETHUSDT", "GONEUSDT"];
+        foreach (string symbol in symbols)
+        {
+            await rig.Client.SubscribeAsync(Commands.Trades(MarketKey.Parse($"bx-market:v2/BYBIT/{symbol}")), CancellationToken.None);
+            await rig.NextControlMessageAsync();
+        }
+
+        rig.Session.Drop();
+        WsSession retry = await rig.Server.NextSessionAsync();
+        using JsonDocument replay = JsonDocument.Parse(await retry.ReceiveTextAsync());
+        Assert.Equal(symbols.Length, replay.RootElement.GetProperty("args").GetArrayLength());
+
+        // The venue takes none of a request that names one topic it does not have.
+        await retry.SendTextAsync(JsonSerializer.Serialize(new
+        {
+            success = false,
+            ret_msg = "Invalid symbol :[publicTrade.GONEUSDT]",
+            req_id = replay.RootElement.TryGetProperty("req_id", out JsonElement id) ? id.GetString() : string.Empty,
+            op = "subscribe",
+        }));
+
+        List<string> again = [];
+        foreach (string _ in symbols)
+        {
+            again.Add(await rig.NextControlMessageAsync(retry));
+        }
+
+        Assert.Equal(symbols.Select(s => $"subscribe publicTrade.{s}").Order(), again.Order());
+    }
+
     [Theory]
     [InlineData(BybitProductType.Spot, null, "60")]
     [InlineData(BybitProductType.Spot, 61, "60")]

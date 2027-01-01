@@ -24,6 +24,8 @@ public sealed class BybitDataClient : DataClientBase
     private readonly HashSet<(MarketKey Id, Type Kind)> _tickerConsumers = [];
     private readonly HashSet<string> _topics = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CandleSeries> _klineTopics = new(StringComparer.Ordinal);
+    // The topics each replay request carried, by its req_id, until the venue answers it.
+    private readonly Dictionary<string, string[]> _replays = new(StringComparer.Ordinal);
     private readonly Dictionary<MarketKey, UnixNanos> _nextFunding = new();
     private readonly Dictionary<MarketKey, (decimal Bid, decimal Ask, decimal BidSize, decimal AskSize)> _bookTops = new();
 
@@ -61,9 +63,12 @@ public sealed class BybitDataClient : DataClientBase
                 {
                     _bookTops.Clear();
                     _nextFunding.Clear();
+                    _replays.Clear();
                     foreach (string[] group in _topics.Chunk(10))
                     {
-                        Send(new { op = "subscribe", args = group });
+                        string id = $"replay-{_replays.Count}";
+                        _replays[id] = group;
+                        Send(new { req_id = id, op = "subscribe", args = group });
                     }
                 }
 
@@ -339,6 +344,38 @@ public sealed class BybitDataClient : DataClientBase
         return _instruments.Find(id) ?? Services.Cache.Instrument(id);
     }
 
+    /// <summary>
+    /// The venue refuses a whole subscribe request when one of its topics is invalid, such as a delisted symbol. A
+    /// refused replay is sent again one topic at a time, so that only the invalid one stays silent.
+    /// </summary>
+    private void HandleSubscribeReply(JsonElement reply)
+    {
+        if (reply.Str("op") != "subscribe")
+        {
+            return;
+        }
+
+        lock (_subscriptions)
+        {
+            _replays.Remove(reply.Str("req_id"), out string[]? group);
+            if (!reply.TryGetProperty("success", out JsonElement success) || success.ValueKind != JsonValueKind.False)
+            {
+                return;
+            }
+
+            Log.LogWarning("Bybit refused a subscription: {Reason}", LogText.Truncate(reply.Str("ret_msg"), LogText.MaxMessageLength));
+            if (group is not { Length: > 1 })
+            {
+                return;
+            }
+
+            foreach (string topic in group.Where(_topics.Contains))
+            {
+                Send(new { op = "subscribe", args = new[] { topic } });
+            }
+        }
+    }
+
     private Task HandleMessageAsync(string text)
     {
         try
@@ -347,6 +384,7 @@ public sealed class BybitDataClient : DataClientBase
             JsonElement root = doc.RootElement;
             if (!root.TryGetProperty("topic", out JsonElement topicElement))
             {
+                HandleSubscribeReply(root);
                 return Task.CompletedTask;
             }
 
