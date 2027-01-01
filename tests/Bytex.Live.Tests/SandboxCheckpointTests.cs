@@ -333,6 +333,40 @@ public sealed class SandboxCheckpointTests
     }
 
     [Fact]
+    public async Task Released_checkpoint_owner_cannot_erase_the_next_nodes_resting_order()
+    {
+        using TestDirectory dir = new();
+        await using (Rig first = new(dir.Path)) { await first.Start(); }
+        string path = dir.Checkpoint;
+        string scope = JsonNode.Parse(await File.ReadAllTextAsync(path))!["scope"]!.GetValue<string>();
+        using var previous = new SandboxDurableStore(Path.GetDirectoryName(path)!, scope, "FAKE-SANDBOX");
+        var flat = Assert.IsType<SandboxDurableDocument>(previous.Read());
+        previous.Dispose();
+
+        await using Rig active = new(dir.Path);
+        await active.Start();
+        active.Node.Resume();
+        Assert.False(await active.Read(() => active.Node.IsHalted));
+        await active.Quote();
+        OrderStatus status = await active.Read(() =>
+        {
+            Order order = active.Strategy.Orders.Limit(active.Market.Id, OrderSide.Buy,
+                active.Market.MakeQuantity(.1m), active.Market.MakePrice(90m));
+            active.Strategy.Submit(order);
+            return order.Status;
+        });
+        Assert.Equal(OrderStatus.Accepted, status);
+        string current = await File.ReadAllTextAsync(path);
+        Assert.Single(JsonNode.Parse(current)!["hostOrders"]!.AsArray());
+
+        // A delayed save from the released owner must not replace the new generation's file.
+        Exception? error = Record.Exception(() => previous.Save(flat));
+        Assert.Equal(current, await File.ReadAllTextAsync(path));
+        Assert.IsType<ObjectDisposedException>(error);
+        Assert.Throws<ObjectDisposedException>(() => previous.Read());
+    }
+
+    [Fact]
     public async Task A_running_durable_account_has_one_writer_and_refuses_a_competing_node()
     {
         using TestDirectory dir = new();

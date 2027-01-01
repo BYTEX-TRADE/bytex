@@ -13,6 +13,8 @@ internal sealed record SandboxDurableDocument(int Version, string Scope, string 
 internal sealed class SandboxDurableStore : IDisposable
 {
     private const int MaximumBytes = 32 * 1024 * 1024;
+    private readonly object _gate = new();
+    private bool _disposed;
     private readonly FileStream _lease;
     private readonly string _path;
     private readonly string _scope;
@@ -46,6 +48,15 @@ internal sealed class SandboxDurableStore : IDisposable
     }
     internal SandboxDurableDocument? Read()
     {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return ReadCore();
+        }
+    }
+
+    private SandboxDurableDocument? ReadCore()
+    {
         if (_failed) { throw new IOException("Sandbox durable owner requires recovery."); }
         if (Directory.Exists(_path)) { throw new InvalidDataException("Sandbox checkpoint path is not a file."); }
         if (!File.Exists(_path))
@@ -75,6 +86,16 @@ internal sealed class SandboxDurableStore : IDisposable
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(document with { ContentSha256 = null }, BytexJson.Options)));
 
     internal void Save(SandboxDurableDocument document)
+    {
+        // Hold the lease through the final rename, even when shutdown races with a callback.
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            SaveCore(document);
+        }
+    }
+
+    private void SaveCore(SandboxDurableDocument document)
     {
         if (_failed) { throw new IOException("Sandbox durable owner requires recovery."); }
         if (document.Scope != _scope || document.Version != 1 || document.HostOrders.Count > 100000 || document.HostPositions.Count > 100000)
@@ -106,5 +127,12 @@ internal sealed class SandboxDurableStore : IDisposable
         catch { _failed = true; throw; }
         finally { if (File.Exists(temporary)) { File.Delete(temporary); } }
     }
-    public void Dispose() => _lease.Dispose();
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _disposed = true;
+            _lease.Dispose();
+        }
+    }
 }
