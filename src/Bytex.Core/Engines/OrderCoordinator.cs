@@ -1879,7 +1879,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         // Reductions belong to the position being reduced. Only genuinely new
         // exposure is adopted under a registered claim or the external strategy.
-        var reducing = positions.Where(p => Math.Sign(p.SignedQuantity) != Math.Sign(difference)).ToArray();
+        // A netting venue holds only the sum of what may be opposing positions here. A sum that grew reduced none of them.
+        bool grew = AccountClient(report.AccountId, report.MarketKey.Venue)?.OmsType != OmsType.Hedging
+            && (cached == 0m || Math.Sign(difference) == Math.Sign(cached));
+        Position[] reducing = grew ? [] : positions.Where(p => Math.Sign(p.SignedQuantity) != Math.Sign(difference)).ToArray();
         if (reducing.Length > 1 && reducing.Sum(p => Math.Abs(p.SignedQuantity)) > Math.Abs(difference))
         {
             RecordReconciliationFailure($"Unattributed partial reduction across multiple positions for {report.MarketKey}.");
