@@ -29,6 +29,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
+| CMF | `ChaikinMoneyFlow(period)` | `Value` −1–1 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
 | Linear regression | `LinearRegression(period)` | `Value`, `Slope`, `Intercept`, `RSquared` |
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
@@ -40,6 +41,19 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Chaikin money flow
+
+`ChaikinMoneyFlow(period)` (factory key `CMF`, default period 20) weighs each bar's close within its range by
+that bar's volume: the signed volumes `((close − low) − (high − close)) / (high − low) × volume` are summed over
+the period and divided by the period's volume, so `Value` runs from −1 (every close at its low) to 1 (every close
+at its high). `IsInitialized` waits for the full window, and `Value` is left at zero until then.
+
+Two special cases fix how a reading should be interpreted. A zero-range bar (`high == low`) has no multiplier, so
+it contributes zero signed volume - but its volume still counts in the denominator, diluting the reading towards
+zero rather than vanishing. A window whose total volume is zero traded nothing, so there is no closing pressure
+to weigh: `Value` reads 0 while `IsInitialized` stays true (the window is full), and the first bars that do trade
+bring the reading back.
 
 ### Ichimoku: which cloud
 
@@ -66,7 +80,7 @@ rather than measuring nothing:
 
 - **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
   single value, a quote or a trade is refused.
-- **The money flow index** needs volume, which a quote does not carry.
+- **The money flow index and Chaikin money flow** need volume, which a quote does not carry.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
 
@@ -96,8 +110,8 @@ zero.
 do and may withdraw, and the side with more of it is not the side that wins.
 
 **A strategy document cannot use it yet.** A document's indicator nodes are fed
-bars, and a document has no book input; the other seven are all available as
-nodes (`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
+bars, and a document has no book input; the other eight are all available as
+nodes (`ind.cci`, `ind.mfi`, `ind.cmf`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
 `ind.psar`, `ind.ichimoku`).
 
 ## Using them in a strategy

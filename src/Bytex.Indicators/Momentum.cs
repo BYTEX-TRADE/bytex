@@ -159,6 +159,83 @@ public sealed class MoneyFlowIndex : Indicator
 }
 
 /// <summary>
+/// Chaikin money flow: volume-weighted closing pressure over the period, from -1 to 1.
+///
+/// <para>
+/// Each bar contributes its volume times its money flow multiplier, ((close - low) - (high - close)) / (high - low),
+/// and the value is that signed total over the window's volume. A close at the high contributes its whole volume,
+/// a close at the low gives it all away negative, and a flat bar contributes nothing signed - but its volume still
+/// counts in the denominator, so a zero-range bar dilutes the reading rather than vanishing from it. A window
+/// whose volume is zero traded nothing, so there is no pressure to weigh and it reads zero once the window is full.
+/// </para>
+///
+/// <para>
+/// It needs volume, so like the money flow index it takes bars and nothing else.
+/// </para>
+/// </summary>
+public sealed class ChaikinMoneyFlow : Indicator
+{
+    public const int DefaultPeriod = 20;
+
+    private readonly RollingWindow _moneyFlowVolume;
+    private readonly RollingWindow _volume;
+
+    public ChaikinMoneyFlow(int period = DefaultPeriod)
+        : base($"CMF({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _moneyFlowVolume = new RollingWindow(period);
+        _volume = new RollingWindow(period);
+    }
+
+    public int Period => _moneyFlowVolume.Capacity;
+
+    /// <summary>Value from -1 to 1.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value, bar.Volume.Value);
+
+    public void Update(decimal high, decimal low, decimal close, decimal volume)
+    {
+        decimal range = high - low;
+        // (close - low) - (high - close) is 2 * close - high - low written so that a close near decimal.MaxValue
+        // cannot overflow on the doubling.
+        decimal moneyFlowVolume = range == 0m ? 0m : ((close - low) - (high - close)) / range * volume;
+        var signed = _moneyFlowVolume.Prepare(moneyFlowVolume);
+        var total = _volume.Prepare(volume);
+        signed.Commit();
+        total.Commit();
+        HasInputs = true;
+
+        if (!_volume.IsFull)
+        {
+            return;
+        }
+
+        decimal windowVolume = _volume.Sum;
+        Value = windowVolume == 0m ? 0m : _moneyFlowVolume.Sum / windowVolume;
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("A Chaikin money flow is price and volume, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("A Chaikin money flow needs volume, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("A Chaikin money flow is built from bars, whose volume is the whole of the period's.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _moneyFlowVolume.Clear();
+        _volume.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Chande momentum oscillator: what share of the period's movement went one way, from -100 to 100 (R7.8).
 ///
 /// <para>
