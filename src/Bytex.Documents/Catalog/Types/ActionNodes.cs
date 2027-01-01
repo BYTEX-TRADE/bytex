@@ -335,6 +335,13 @@ internal static class ActionNodes
 
     internal static OrderSide Side(string s) => s == "sell" ? OrderSide.Sell : OrderSide.Buy;
 
+    // The quantity on the wire. risk.sizing does not know which way an order goes, so its rule is asked again with
+    // the side: a figure capped by the free quote balance would cut a sale of what the account already holds.
+    private static Quantity? WiredQuantity(EvalContext ctx, Instrument instrument, OrderSide side, bool reduceOnly) =>
+        ctx.WiredSizing(instrument.Id) is { } rule ? rule.Size(side, reduceOnly)
+        : ctx.Dec("quantity") is { } wired ? instrument.MakeQuantity(wired)
+        : null;
+
     internal static TimeInForce Tif(string s) => s switch { "ioc" => TimeInForce.Ioc, "fok" => TimeInForce.Fok, "day" => TimeInForce.Day, _ => TimeInForce.Gtc };
 
     internal static decimal ApplyOffset(NodeParams offset, Instrument instrument, decimal price, decimal? atr, int direction,
@@ -463,7 +470,9 @@ internal static class ActionNodes
         {
             OrderSide side = Side(P.Str("side", "buy"));
             // The price the frame is about, which on a bar close is the bar's close and on a tick is the tick (R13.7).
-            if ((ctx.IsConnected("price") && ctx.Dec("price") is null) || (ctx.IsConnected("quantity") && ctx.Dec("quantity") is null))
+            bool reduceOnly = P.Bool("reduceOnly", false);
+            Quantity? quantity = WiredQuantity(ctx, instrument, side, reduceOnly);
+            if ((ctx.IsConnected("price") && ctx.Dec("price") is null) || (ctx.IsConnected("quantity") && quantity is null))
             {
                 ctx.Emit("skip", "trigger ignored: missing connected price or quantity");
                 return;
@@ -493,12 +502,11 @@ internal static class ActionNodes
             decimal priceValue = ApplyOffset(P.Obj("offset"), instrument, basePrice, ctx.Dec("atr"), direction);
             Price price = instrument.MakePrice(priceValue);
 
-            Quantity? quantity = ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q) : null;
             decimal sizingPrice = orderType == "market" ? basePrice : price.Value;
             if (quantity is null)
             {
                 NodeParams sizing = P.Obj("sizing");
-                quantity = Sizing.Compute(Services, instrument, sizing, sizingPrice, ctx.Dec("stop"), m => ctx.Emit("sizing", m), side, P.Bool("reduceOnly", false));
+                quantity = Sizing.Compute(Services, instrument, sizing, sizingPrice, ctx.Dec("stop"), m => ctx.Emit("sizing", m), side, reduceOnly);
             }
 
             if (quantity is null || quantity.Value.Value <= 0m)
@@ -508,7 +516,6 @@ internal static class ActionNodes
             }
 
             TimeInForce tif = Tif(P.Str("tif", "gtc"));
-            bool reduceOnly = P.Bool("reduceOnly", false);
             bool postOnly = P.Bool("postOnly", false);
             List<string> tags = P.StrOrNull("tag") is { } tag ? [tag, "node:" + NodeId] : ["node:" + NodeId];
 
@@ -615,7 +622,9 @@ internal static class ActionNodes
                 ctx.Emit("skip", "trigger ignored: position already open");
             }
 
-            if (fire && (_entry.IsWorking || (ctx.IsConnected("quantity") && ctx.Dec("quantity") is null)))
+            OrderSide side = Side(P.Str("side", "buy"));
+            Quantity? wired = fire ? WiredQuantity(ctx, instrument, side, reduceOnly: false) : null;
+            if (fire && (_entry.IsWorking || (ctx.IsConnected("quantity") && wired is null)))
             {
                 fire = false;
                 ctx.Emit("skip", _entry.IsWorking ? "entry is already working" : "missing connected quantity");
@@ -644,12 +653,11 @@ internal static class ActionNodes
             {
                 decimal stopValue = ctx.Dec("stop")!.Value;
                 decimal targetValue = ctx.Dec("target")!.Value;
-                OrderSide side = Side(P.Str("side", "buy"));
                 bool isBuy = side == OrderSide.Buy;
                 decimal entryPrice = instrument.MakePrice(reference!.Value).Value;
                 decimal stopPrice = instrument.MakePrice(stopValue).Value;
                 decimal targetPrice = instrument.MakePrice(targetValue).Value;
-                Quantity? quantity = ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q) : null;
+                Quantity? quantity = wired;
                 bool positive = entryPrice > 0m && stopPrice > 0m && targetPrice > 0m;
                 bool validLevels = positive && (isBuy ? stopPrice < entryPrice && targetPrice > entryPrice : stopPrice > entryPrice && targetPrice < entryPrice);
                 if (quantity is null && validLevels)
@@ -1373,8 +1381,7 @@ internal static class ActionNodes
                 int levels = P.Int("levels", 4);
                 OrderSide side = Side(P.Str("side", "buy"));
                 NodeParams sizing = P.Obj("sizing");
-                Quantity? total = ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q)
-                    : ctx.IsConnected("quantity") ? null
+                Quantity? total = ctx.IsConnected("quantity") ? WiredQuantity(ctx, instrument, side, reduceOnly: false)
                     : Sizing.Compute(Services, instrument, sizing, (from + to) / 2m, null, m => ctx.Emit("sizing", m), side);
                 if (total is null)
                 {

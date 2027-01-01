@@ -932,12 +932,20 @@ internal static class RiskNodes
                 return;
             }
 
-            Quantity? quantity = Sizing.Compute(Services, instrument, sizing, entry, ctx.Dec("stop"), m => ctx.Emit("sizing", m));
+            if (Sizing.Request(Services, instrument, sizing, entry, ctx.Dec("stop"), m => ctx.Emit("sizing", m)) is not { } request)
+            {
+                ctx.Set("ok", false);
+                return;
+            }
+
+            Quantity? quantity = Sizing.Fit(Services, instrument, request, side: null, reduceOnly: false);
             ctx.Set("ok", quantity is not null);
             if (quantity is { } q)
             {
                 ctx.SetSizedQuantity(q.Value, entry);
             }
+
+            ctx.SetSizingRule(new SizingRule(instrument.Id, entry, (side, reduceOnly) => Sizing.Fit(Services, instrument, request, side, reduceOnly)));
         }
     }
 
