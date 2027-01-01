@@ -362,6 +362,35 @@ internal static class Reference
         return (upValues, downValues);
     }
 
+    /// <summary>
+    /// Botes &amp; Siepman's Vortex indicator over <paramref name="period"/> bar-to-bar transitions: first valid value
+    /// appears on bar <paramref name="period"/> (after <paramref name="period"/> + 1 total inputs).
+    /// </summary>
+    public static (decimal?[] ViPlus, decimal?[] ViMinus) Vortex(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] viPlus = new decimal?[bars.Count];
+        decimal?[] viMinus = new decimal?[bars.Count];
+        decimal[] tr = TrueRange(bars);
+
+        for (int i = period; i < bars.Count; i++)
+        {
+            decimal sumTr = 0m;
+            decimal sumPlus = 0m;
+            decimal sumMinus = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                sumTr += tr[j];
+                sumPlus += Math.Abs(bars[j].High - bars[j - 1].Low);
+                sumMinus += Math.Abs(bars[j].Low - bars[j - 1].High);
+            }
+
+            viPlus[i] = sumTr == 0m ? 0m : sumPlus / sumTr;
+            viMinus[i] = sumTr == 0m ? 0m : sumMinus / sumTr;
+        }
+
+        return (viPlus, viMinus);
+    }
+
     /// <summary>Square root by interval halving; slow, but obviously correct and independent of the engine's Newton iteration.</summary>
     public static decimal SqrtByBisection(decimal value)
     {

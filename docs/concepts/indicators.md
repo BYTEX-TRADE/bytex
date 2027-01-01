@@ -27,6 +27,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
 | ADX | `AverageDirectionalIndex(period)` | `Value`, `PlusDi`, `MinusDi` |
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
+| Vortex | `VortexIndicator(period)` (default `14`) | `ViPlus`, `ViMinus`, `Value` (`ViPlus − ViMinus`) |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
@@ -40,6 +41,25 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Vortex: warm-up and zero-range windows
+
+`VortexIndicator(period)` (factory key `VORTEX`, parameter `period`, default
+`14`, rejecting `period < 1`) computes Botes & Siepman's (2010) directional
+movement ratios over a rolling window of `period` bar-to-bar transitions:
+
+- `+VM = |high − previousLow|` and `−VM = |low − previousHigh|`,
+- `TR = max(high − low, |high − previousClose|, |low − previousClose|)`,
+- `ViPlus = sum(+VM) / sum(TR)`, `ViMinus = sum(−VM) / sum(TR)`, and
+  `Value = ViPlus − ViMinus` (plain dimensionless ratios, not percentages).
+
+Because bar 1 only seeds the previous high, low, and close, `HasInputs` turns
+`true` on bar 1 while `ViPlus`, `ViMinus`, and `Value` remain `0` until
+`period` transitions have completed — so `IsInitialized` becomes `true` on bar
+`period + 1`. When summed true range over the active window is zero (for
+example, flat bars sitting at the previous close), `ViPlus`, `ViMinus`, and
+`Value` all report `0` rather than dividing by zero, and recover as soon as a
+non-zero true-range transition enters the window.
 
 ### Ichimoku: which cloud
 
@@ -61,11 +81,13 @@ strategy waiting on the flag would otherwise be answered from zeroes.
 
 ### Indicators that refuse what they cannot measure
 
-Most indicators take a price from anything. Four of these do not, and say so
+Most indicators take a price from anything. Several of these do not, and say so
 rather than measuring nothing:
 
-- **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
-  single value, a quote or a trade is refused.
+- **Ichimoku, Supertrend, the parabolic SAR and the Vortex indicator** need a
+  bar's high and low, so a single value, a quote or a trade is refused (for
+  Vortex, collapsing a bar to `high = low = close` would force
+  `+VM = −VM = TR` and collapse both lines identically).
 - **The money flow index** needs volume, which a quote does not carry.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
