@@ -41,7 +41,7 @@ internal interface IMatchingEngineHost
 
     bool CanFundFill(Order order, Quantity quantity, Price price, LiquiditySide side) => true;
 
-    bool CanFundBuyStop(Order order, IReadOnlyList<(decimal Price, decimal Size)> plan, decimal adjustment) => true;
+    bool TryReserveBuyStop(Order order, IReadOnlyList<(decimal Price, decimal Size)> plan, decimal adjustment) => true;
 
     void OnFilled(Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide, UnixNanos ts, decimal? fillReferencePrice);
 }
@@ -1472,9 +1472,7 @@ internal sealed class OrderMatchingEngine
             }
         }
 
-        if ((order.TimeInForce == TimeInForce.Fok && planned < target) ||
-            (order.IsBuy && order.Type is OrderType.StopMarket or OrderType.TrailingStopMarket &&
-                !_host.CanFundBuyStop(order, plan, adjustment)))
+        if (order.TimeInForce == TimeInForce.Fok && planned < target)
         {
             Close(order);
             Cancel(order);
@@ -1494,6 +1492,15 @@ internal sealed class OrderMatchingEngine
                 && !ApplyConversion(order, target, touchPrice))
             {
                 Close(order);
+                return;
+            }
+
+            // Quote conversion can replace the trigger hold. Reserve the walk after conversion.
+            if (order.IsBuy && order.Type is OrderType.StopMarket or OrderType.TrailingStopMarket &&
+                !_host.TryReserveBuyStop(order, plan, adjustment))
+            {
+                Close(order);
+                Cancel(order);
                 return;
             }
 

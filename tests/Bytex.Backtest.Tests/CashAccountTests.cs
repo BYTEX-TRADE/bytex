@@ -100,6 +100,41 @@ public sealed class CashAccountTests
         Assert.Equal(funded ? OrderStatus.Filled : OrderStatus.Canceled, stop.Status);
     }
 
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 0.1)]
+    public void A_gapped_fok_buy_stop_holds_the_next_ask_during_the_first_fill_callback(bool quoteQuantity, decimal fee)
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(240.01m + 2m * fee, Currencies.USDT), Money.Zero(Currencies.BTC)],
+            FeeModel = new FixedQuoteFeeModel(fee),
+            BypassRisk = true,
+        });
+        StopMarketOrder? stop = null;
+        LimitOrder? nested = null;
+        decimal? held = null;
+        sim.Engine.TradingRuntime.MessageBus.Subscribe("events.*", e =>
+        {
+            if (e is OrderFilled fill && fill.ClientOrderId == stop?.ClientOrderId && nested is null)
+            {
+                held = sim.Account.BalanceLocked(Currencies.USDT)?.Amount;
+                nested = sim.Strategy.Submit(sim.Strategy.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(10.01m)));
+            }
+        });
+        sim.Quote(1000, 99m, 100m)
+            .At(1100, s => stop = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(quoteQuantity ? 240.01m : 2m),
+                sim.Px(110m), timeInForce: TimeInForce.Fok, quoteQuantity: quoteQuantity)))
+            .BookDepth(1300, 119m, 120m, 1m, 2).Run();
+
+        Assert.Equal(OrderStatus.Filled, stop!.Status);
+        Assert.Equal([120m, 120.01m], sim.Fills(stop).Select(f => f.LastPx.Value));
+        Assert.Equal(120.01m + fee, held);
+        Assert.Equal(OrderStatus.Rejected, nested!.Status);
+        Assert.Equal(0m, sim.Balance(Currencies.USDT));
+        Assert.Equal(0m, sim.Account.BalanceLocked(Currencies.USDT)?.Amount);
+    }
+
     [Fact]
     public void Stop_buys_are_held_at_the_trigger_including_taker_fees()
     {
