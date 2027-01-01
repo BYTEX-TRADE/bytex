@@ -222,26 +222,31 @@ public sealed record BacktestBatch
     public string Summary(Currency currency)
     {
         IReadOnlyList<BacktestBatchRow> rows = Rows(currency);
+        // These three columns are what tells one run from another, so they widen to fit rather than cut a value off.
+        int instrument = Math.Max(22, rows.Select(r => r.Instrument.Length).DefaultIfEmpty().Max());
+        int period = Math.Max(22, rows.Select(r => r.Period.Length).DefaultIfEmpty().Max());
+        int parameters = Math.Max(28, rows.Select(r => r.Parameters.Length).DefaultIfEmpty().Max());
+        string Names(object index, string market, string span, string swept) =>
+            string.Create(CultureInfo.InvariantCulture, $"{index,4}  {market.PadRight(instrument)} {span.PadRight(period)} {swept.PadRight(parameters)}");
+
         List<string> lines =
         [
             $"Batch: {Runs.Count} run(s), {Completed} finished, {Failed} failed ({currency.Code})",
             string.Empty,
-            string.Format(CultureInfo.InvariantCulture, "{0,4}  {1,-22} {2,-22} {3,-28} {4,6} {5,12} {6,9} {7,9} {8,7}",
-                "#", "Instrument", "Period", "Parameters", "Trades", "PnL", "Return %", "MaxDD %", "Sharpe"),
+            Names("#", "Instrument", "Period", "Parameters") + string.Format(CultureInfo.InvariantCulture,
+                " {0,6} {1,12} {2,9} {3,9} {4,7}", "Trades", "PnL", "Return %", "MaxDD %", "Sharpe"),
         ];
 
         foreach (BacktestBatchRow row in rows.Where(r => r.Failure.Length == 0).OrderByDescending(r => r.ReturnPercent).Concat(rows.Where(r => r.Failure.Length > 0)))
         {
-            lines.Add(row.Failure.Length > 0
-                ? string.Format(CultureInfo.InvariantCulture, "{0,4}  {1,-22} {2,-22} {3,-28} failed: {4}", row.Index, Short(row.Instrument, 22), Short(row.Period, 22), Short(row.Parameters, 28), row.Failure)
-                : string.Format(CultureInfo.InvariantCulture, "{0,4}  {1,-22} {2,-22} {3,-28} {4,6} {5,12:0.##} {6,9:0.##} {7,9:0.##} {8,7:0.##}",
-                    row.Index, Short(row.Instrument, 22), Short(row.Period, 22), Short(row.Parameters, 28), row.Trades, row.TotalPnl, row.ReturnPercent, row.MaxDrawdownPercent, row.SharpeRatio));
+            lines.Add(Names(row.Index, row.Instrument, row.Period, row.Parameters) + (row.Failure.Length > 0
+                ? " failed: " + row.Failure
+                : string.Format(CultureInfo.InvariantCulture, " {0,6} {1,12:0.##} {2,9:0.##} {3,9:0.##} {4,7:0.##}",
+                    row.Trades, row.TotalPnl, row.ReturnPercent, row.MaxDrawdownPercent, row.SharpeRatio)));
         }
 
         return string.Join(Environment.NewLine, lines);
     }
-
-    private static string Short(string text, int width) => text.Length <= width ? text : text[..(width - 1)] + "~";
 
     /// <summary>
     /// The runs that produced something, best first by whatever is being looked for - <c>row => row.ReturnPercent</c>,
