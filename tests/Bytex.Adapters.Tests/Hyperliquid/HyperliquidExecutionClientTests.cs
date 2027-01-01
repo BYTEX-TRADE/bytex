@@ -277,6 +277,39 @@ public sealed partial class HyperliquidExecutionClientTests
         Assert.All(actions, a => Assert.Equal(5, a.GetProperty("leverage").GetInt32()));
     }
 
+    [Fact]
+    public async Task A_leverage_call_the_network_drops_does_not_stop_the_client_connecting()
+    {
+        // Every attempt for asset 0 is dropped, so the retries run out and the failure reaches the client. That leaves
+        // one contract at the leverage it had, the same as a refusal, and is no reason to leave the others unset.
+        await using Rig rig = new(leverage: 5m);
+        Func<RecordedRequest, StubResponse> answer = rig.Server.Handler;
+        rig.Server.Handler = request =>
+            request.Path == HyperliquidVenue.ExchangePath && request.Body.Contains("\"asset\":0,", StringComparison.Ordinal)
+                ? StubResponse.Dropped
+                : answer(request);
+
+        await rig.ConnectAsync();
+
+        Assert.Equal([0, 1, 2, 4, 5], rig.Actions().Select(a => a.GetProperty("asset").GetInt32()).Distinct().Order().ToArray());
+    }
+
+    [Fact]
+    public async Task A_leverage_answer_that_is_not_json_does_not_stop_the_client_connecting()
+    {
+        await using Rig rig = new(leverage: 5m);
+        Func<RecordedRequest, StubResponse> answer = rig.Server.Handler;
+        int writes = 0;
+        rig.Server.Handler = request =>
+            request.Path == HyperliquidVenue.ExchangePath && Interlocked.Increment(ref writes) == 1
+                ? StubResponse.Json("<html>maintenance</html>")
+                : answer(request);
+
+        await rig.ConnectAsync();
+
+        Assert.Equal(5, rig.Actions().Count);
+    }
+
     /// <summary>
     /// <b>A leverage past an asset's own maximum stops the node instead of being applied to some assets and not
     /// others.</b> This test used to assert the opposite - BTC at 40x and ETH at 25x took a configured 25x while ATOM,

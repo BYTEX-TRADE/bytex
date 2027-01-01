@@ -29,6 +29,9 @@ internal sealed record StubResponse(int Status, string Body, string ContentType 
 
     public static StubResponse Error(int status, string body) => new(status, body);
 
+    /// <summary>No answer at all: the connection is closed once the request has been read.</summary>
+    public static StubResponse Dropped { get; } = new(0, string.Empty);
+
     public static StubResponse Binary(byte[] bytes) => new(200, string.Empty, "application/octet-stream", bytes);
 }
 
@@ -263,6 +266,11 @@ internal sealed class LoopbackServer : IAsyncDisposable
             catch (Exception e)
             {
                 response = new StubResponse(500, "stub handler failed: " + e.Message, "text/plain");
+            }
+
+            if (ReferenceEquals(response, StubResponse.Dropped))
+            {
+                return;
             }
 
             await WriteResponseAsync(stream, response);
