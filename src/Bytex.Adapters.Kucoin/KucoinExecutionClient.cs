@@ -922,7 +922,8 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         return new OrderStatusReport(AccountId, marketKey, clientOid.Length == 0 ? null : EngineId(clientOid), new VenueOrderId(o.Str("id")),
             o.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell, type, tif, status,
             instrument.MakeQuantity(size), instrument.MakeQuantity(filled), created, updated, Clock.Timestamp, Guid.NewGuid(),
-            limit && price > 0m ? instrument.MakePrice(price) : null, trigger > 0m ? instrument.MakePrice(trigger) : null, TriggerType.Default, null, TrailingOffsetType.Price, null,
+            limit && price > 0m ? instrument.MakePrice(price) : null, trigger > 0m ? instrument.MakePrice(trigger) : null, TriggerType.Default, null, TrailingOffsetType.Price,
+            o.Bool("iceberg") && o.Dec("visibleSize") is > 0m and var visible && visible <= size ? instrument.MakeQuantity(visible) : null,
             filled > 0m && dealFunds > 0m ? dealFunds / filled : null, o.Bool("postOnly"), false, expiry, null, ContingencyType.None, null);
     }
 

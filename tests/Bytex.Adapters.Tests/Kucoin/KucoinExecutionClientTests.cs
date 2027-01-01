@@ -787,6 +787,39 @@ public sealed partial class KucoinExecutionClientTests
     }
 
     [Fact]
+    public async Task An_adopted_spot_iceberg_keeps_its_visible_slice_across_partial_fills()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        // A resting iceberg entered outside this process. Reconcile it, then query it
+        // again after another slice trades on the venue.
+        static string Row(string filled, string funds, string remaining, long update) => $$"""
+            {"id":"67120bbef094e200070976f6","clientOid":"iceberg-42","symbol":"BTC-USDT","opType":"DEAL",
+             "type":"limit","side":"buy","price":"50000","size":"0.5","funds":"25000","dealSize":"{{filled}}",
+             "dealFunds":"{{funds}}","timeInForce":"GTC","postOnly":false,"hidden":false,"iceberg":true,
+             "visibleSize":"0.1","cancelAfter":0,"cancelExist":false,"inOrderBook":true,"remainSize":"{{remaining}}",
+             "active":true,"createdAt":1729235902748,"lastUpdatedAt":{{update}} }
+            """;
+        string open = Row("0.2", "10000", "0.3", 1729235909862);
+        rig.Routes.On("GET", "/api/v1/hf/orders/active", KucoinPayloads.Envelope($"[{open}]"))
+            .On("GET", "/api/v1/stop-order", KucoinPayloads.Envelope("""{"items":[],"currentPage":1,"totalPage":0}"""))
+            .On("GET", "/api/v1/hf/orders/67120bbef094e200070976f6",
+                KucoinPayloads.Envelope(Row("0.3", "15000", "0.2", 1729235911020)));
+
+        var first = Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(rig.Instrument.Id, null, null, true, default));
+        var next = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, null, first.VenueOrderId, default);
+
+        Assert.NotNull(next);
+        Assert.Equal(rig.Qty(0.2m), first.FilledQuantity);
+        Assert.Equal(rig.Qty(0.3m), next.FilledQuantity);
+        Assert.All(new[] { first, next }, report =>
+        {
+            Assert.Equal(OrderStatus.PartiallyFilled, report.OrderStatus);
+            Assert.Equal(rig.Qty(0.5m), report.Quantity);
+            Assert.Equal(rig.Qty(0.1m), report.DisplayQuantity);
+        });
+    }
+
+    [Fact]
     public async Task Open_orders_are_read_symbol_by_symbol_and_include_the_stop_orders()
     {
         await using Rig rig = await new Rig().ConnectAsync();
