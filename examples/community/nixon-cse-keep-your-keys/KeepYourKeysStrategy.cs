@@ -84,6 +84,7 @@ public sealed class KeepYourKeysStrategy : Strategy<KeepYourKeysConfig>
     private decimal _targetBitcoin;
     private int _votes;
     private bool _isSwapping;
+    private Order? _lastOrder;
 
     public KeepYourKeysStrategy(KeepYourKeysConfig config)
         : base(config)
@@ -338,6 +339,11 @@ public sealed class KeepYourKeysStrategy : Strategy<KeepYourKeysConfig>
 
     private void SwapOnOneExchange(decimal total, decimal price)
     {
+        if (_lastOrder is { IsClosed: false })
+        {
+            return; // A large order can take hours to fill. Sending the rest again would buy it twice.
+        }
+
         decimal needed = _targetBitcoin - _bitcoin;
         if (Math.Abs(needed) * price < Config.FinishedWithin * total)
         {
@@ -348,7 +354,8 @@ public sealed class KeepYourKeysStrategy : Strategy<KeepYourKeysConfig>
         Quantity affordable = Affordable(_markets[0], _bars[0]!.Value, _dollars);
         Quantity wanted = _markets[0].MakeQuantity(Math.Abs(needed));
         Quantity quantity = needed > 0m && affordable < wanted ? affordable : wanted;
-        SubmitOrder(OrderFactory.Market(_markets[0].Id, needed > 0m ? OrderSide.Buy : OrderSide.Sell, quantity));
+        _lastOrder = OrderFactory.Market(_markets[0].Id, needed > 0m ? OrderSide.Buy : OrderSide.Sell, quantity);
+        SubmitOrder(_lastOrder);
     }
 
     /// <summary>
