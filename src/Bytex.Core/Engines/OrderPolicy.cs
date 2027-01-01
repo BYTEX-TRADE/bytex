@@ -901,7 +901,7 @@ public sealed class OrderPolicy : Component
             {
                 Quantity size = Contracts(refPx);
                 // A hedging venue nets an order against the leg it names and nothing else.
-                decimal? leg = hedging && target is { } named ? ClosableLeg(order, named)?.SignedQuantity ?? 0m : null;
+                decimal? leg = NamedLeg(order, target, clientId) is { } named ? ClosableLeg(order, named)?.SignedQuantity ?? 0m : null;
                 Money required = AdditionalMargin(marginAccount, instrument, order, size, refPx, pending, hedgeOpening, leg);
                 required = pending?.Reserve(order.MarketKey.Venue, required) ?? required;
                 Money free = marginAccount.BalanceFree(required.Currency) ?? Money.Zero(required.Currency);
@@ -1818,7 +1818,7 @@ public sealed class OrderPolicy : Component
             {
                 return "TRADING_REDUCING: order does not close the specified position";
             }
-            if (target is { } named && IsHedging(order, clientId))
+            if (NamedLeg(order, target, clientId) is { } named)
             {
                 // Only the named leg can be closed. An excess is trimmed to it, as a netting close is trimmed to the holding.
                 return ClosableLeg(order, named) is { } leg && (!order.IsQuoteQuantity || FitsPosition(instrument, order, leg.Quantity.Value))
@@ -1843,11 +1843,17 @@ public sealed class OrderPolicy : Component
 
     // On a hedging venue a named position is a leg of its own, whatever the account nets to.
     private bool Reduces(Instrument instrument, Order order, PositionId? target, ClientId? clientId) =>
-        target is { } id && IsHedging(order, clientId)
+        NamedLeg(order, target, clientId) is { } id
             ? ClosableLeg(order, id) is { } leg && FitsPosition(instrument, order, leg.Quantity.Value)
             : WouldReduce(order, clientId);
 
-    // The coordinator routes a named order to the leg's own account, or denies it.
+    // The leg an order is judged against. One held on an account other than the order's is left to the net rule: a
+    // submitted list is not routed to the leg's owner, so it cannot be counted on to close it.
+    private PositionId? NamedLeg(Order order, PositionId? target, ClientId? clientId) =>
+        target is { } id && IsHedging(order, clientId) &&
+        (_cache.Position(id) is not { } leg || leg.AccountId == AccountFor(order.MarketKey.Venue, clientId)?.Id)
+            ? id : null;
+
     private Position? ClosableLeg(Order order, PositionId id) =>
         _cache.Position(id) is { IsOpen: true } leg && leg.MarketKey == order.MarketKey && leg.StrategyId == order.StrategyId &&
         leg.IsOppositeSide(order.Side) ? leg : null;
