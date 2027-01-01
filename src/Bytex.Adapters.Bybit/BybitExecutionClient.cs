@@ -25,6 +25,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
     private readonly string _apiKey;
     private readonly string _apiSecret;
     private readonly HashSet<string> _seenExecutions = new(StringComparer.Ordinal);
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Order, OrderPendingUpdate> _reportedAmendments = new();
     private WebSocketClient? _ws;
 
     public BybitExecutionClient(ClientId clientId, BybitExecutionClientConfig config, TradingRuntimeServices services)
@@ -282,31 +283,34 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             case "New":
             case "Untriggered":
             case "PartiallyFilled":
-                if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.PendingUpdate)
+                if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized)
                 {
-                    if (order.Status == OrderStatus.PendingUpdate)
-                    {
-                        decimal px = o.Dec("price");
-                        decimal tp = o.Dec("triggerPrice");
-                        Quantity quantity = instrument.MakeQuantity(o.Dec("qty"));
-                        Price? price = px > 0m ? instrument.MakePrice(px) : null;
-                        Price? trigger = tp > 0m ? instrument.MakePrice(tp) : null;
-                        // An execution can change leavesQty before Bybit applies the edit.
-                        // The old terms on that push do not acknowledge the pending change.
-                        if (o.Str("orderStatus") == "PartiallyFilled" && order.VenueOrderId == venueOrderId
-                            && quantity == order.Quantity && price == order.Price && trigger == order.TriggerPrice)
-                        {
-                            return;
-                        }
-
-                        GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, quantity, price, trigger, ts);
-                    }
-                    else
-                    {
-                        GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
-                    }
+                    GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                    break;
                 }
 
+                // A trade changes PendingUpdate to PartiallyFilled without resolving the amendment.
+                if (order.Status is not (OrderStatus.PendingUpdate or OrderStatus.PartiallyFilled)
+                    || order.Events.LastOrDefault(e => e is OrderPendingUpdate or OrderUpdated or OrderModifyRejected)
+                        is not OrderPendingUpdate pending)
+                {
+                    break;
+                }
+
+                decimal px = o.Dec("price");
+                decimal tp = o.Dec("triggerPrice");
+                Quantity quantity = instrument.MakeQuantity(o.Dec("qty"));
+                Price? price = px > 0m ? instrument.MakePrice(px) : null;
+                Price? trigger = tp > 0m ? instrument.MakePrice(tp) : null;
+                if (order.VenueOrderId == venueOrderId && quantity == order.Quantity && price == order.Price && trigger == order.TriggerPrice)
+                {
+                    break;
+                }
+
+                // The same push can repeat before the sink applies the first update.
+                if (_reportedAmendments.TryGetValue(order, out var reported) && reported.EventId == pending.EventId) { break; }
+                _reportedAmendments.AddOrUpdate(order, pending);
+                GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, quantity, price, trigger, ts);
                 break;
             case "Triggered":
                 if (order.Status is not (OrderStatus.Triggered or OrderStatus.PartiallyFilled))

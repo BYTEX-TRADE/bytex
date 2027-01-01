@@ -316,12 +316,30 @@ public sealed partial class BybitRecordedTests
 
         // The order feed reports the match before the edit. Both messages are PartiallyFilled.
         await f.Account(Partial("1", "0.8", "35000", 1700000000100));
-        await f.Account(Partial(resize ? "0.7" : "1", resize ? "0.5" : "0.8", resize ? "35000" : "34900", 1700000000200));
+        await f.Account($$"""
+            {"topic":"execution","data":[{"category":"linear","symbol":"BTCUSDT","orderId":"{{id}}",
+             "orderLinkId":"working17","execId":"trade17","execType":"Trade","execPrice":"35000","execQty":"0.2",
+             "execFee":"1.4","execTime":"1700000000100","side":"Buy","orderType":"Limit","isMaker":true}]}
+            """);
+        order.Apply(await f.Sink.NextOrderEventAsync<OrderFilled>());
+        Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
+        await f.Account(Partial("1", "0.8", "35000", 1700000000150));
+        Assert.Empty(f.Sink.AllOrderEvents.OfType<OrderUpdated>());
+
+        string edited = Partial(resize ? "0.7" : "1", resize ? "0.5" : "0.8", resize ? "35000" : "34900", 1700000000200);
+        await f.Account(edited);
+        await f.Account(edited);
 
         var confirmed = Assert.Single(f.Sink.AllOrderEvents.OfType<OrderUpdated>());
         Assert.Equal(UnixNanos.FromMilliseconds(1700000000200), confirmed.EventTime);
         Assert.Equal(resize ? 0.7m : 1m, confirmed.Quantity.Value);
         Assert.Equal(resize ? 35000m : 34900m, confirmed.Price!.Value.Value);
+        order.Apply(confirmed);
+        Assert.Equal(0.2m, order.FilledQuantity.Value);
+        Assert.Equal(resize ? 0.5m : 0.8m, order.LeavesQuantity.Value);
+        Assert.Equal(confirmed.Price, order.Price);
+        await f.Account(Partial("1", "0.8", "35000", 1700000000100));
+        Assert.Single(f.Sink.AllOrderEvents.OfType<OrderUpdated>());
     }
 
     [Fact]
