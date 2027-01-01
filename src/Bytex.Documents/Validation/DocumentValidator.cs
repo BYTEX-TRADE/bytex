@@ -988,6 +988,21 @@ public sealed class DocumentValidator
                 }
             }
 
+            if (n.Type is "act.order" or "act.ladder" or "act.dca" or "act.grid")
+            {
+                NodeParams p = new(n.Params, numbers, texts);
+                // The ladder, DCA and grid nodes are post-only unless told otherwise; of act.order's types only the
+                // ones that send a price carry the flag.
+                bool postOnly = p.Bool("postOnly", n.Type != "act.order")
+                    && (n.Type != "act.order" || p.Str("orderType", "market") is "limit" or "stopLimit" or "limitIfTouched");
+                if (postOnly && p.Str("tif", "gtc") is "ioc" or "fok")
+                {
+                    f.Add(new Finding(FindingLevel.Block, Codes.ParamInvalid,
+                        $"Node '{n.Id}' sends post-only orders with time in force '{p.Str("tif", "gtc")}'. Post-only may not trade on arrival and {p.Str("tif", "gtc")} may not rest, so none of them can ever fill.", n.Id,
+                        Fix: "Use 'gtc', or set postOnly to false."));
+                }
+            }
+
             if (n.Type == "ind.psar")
             {
                 NodeParams sar = new(n.Params, numbers, texts);

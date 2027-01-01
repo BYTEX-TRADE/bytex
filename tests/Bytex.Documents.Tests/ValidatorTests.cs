@@ -191,6 +191,47 @@ public class ValidatorTests
         }
     }
 
+    // A post-only order may not trade when it arrives, and an immediate-or-cancel or fill-or-kill order may not rest:
+    // together they describe an order that can never fill, and venues refuse the pair.
+    [Theory]
+    [InlineData("act.order", """{"orderType":"limit","postOnly":true,"tif":"ioc"}""", false)]
+    [InlineData("act.order", """{"orderType":"stopLimit","postOnly":true,"tif":"fok"}""", false)]
+    [InlineData("act.order", """{"orderType":"limit","postOnly":true,"tif":"gtc"}""", true)]
+    [InlineData("act.order", """{"orderType":"limit","tif":"ioc"}""", true)]
+    [InlineData("act.order", """{"orderType":"market","postOnly":true,"tif":"ioc"}""", true)]
+    [InlineData("act.ladder", """{"tif":"ioc"}""", false)]
+    [InlineData("act.dca", """{"tif":"fok"}""", false)]
+    [InlineData("act.grid", """{"tif":"ioc"}""", false)]
+    [InlineData("act.grid", """{"tif":"ioc","postOnly":false}""", true)]
+    [InlineData("act.ladder", """{"tif":"day"}""", true)]
+    public void Post_only_orders_must_be_able_to_rest(string type, string parameters, bool allowed)
+    {
+        string[] wires = type switch
+        {
+            "act.dca" => ["above:out>trigger", "buy:position>position"],
+            "act.grid" => ["above:out>enable", "bars:close>from", "bars:close>to"],
+            "act.ladder" => ["above:out>trigger", "bars:close>from", "bars:close>to"],
+            _ => ["above:out>trigger", "bars:close>price"],
+        };
+        StrategyDocument doc = With(Sound(), new NodeDef { Id = "orders", Type = type, Params = Json(parameters) });
+        doc = doc with
+        {
+            Edges = [.. doc.Edges, .. wires.Select(w => w.Split('>')).Select(w => new EdgeDef { From = w[0], To = "orders:" + w[1] })],
+        };
+
+        if (allowed)
+        {
+            ValidationReport report = Check(doc);
+            Assert.True(report.IsValid, string.Join("; ", report.Blocks.Select(x => x.Message)));
+        }
+        else
+        {
+            Finding finding = Block(doc, Codes.ParamInvalid);
+            Assert.Equal("orders", finding.NodeId);
+            Assert.Contains("post-only", finding.Message, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void A_provider_requirement_includes_the_minimum_version()
     {
