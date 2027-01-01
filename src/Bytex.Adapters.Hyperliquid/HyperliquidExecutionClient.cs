@@ -120,8 +120,9 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 _credentials.Account);
         }
 
-        await PublishAccountStateAsync(ct).ConfigureAwait(false);
+        // Leverage first: the account state says what the venue granted, which is only known once it has answered.
         await ApplyLeverageAsync(ct).ConfigureAwait(false);
+        await PublishAccountStateAsync(ct).ConfigureAwait(false);
 
         _ws = new WebSocketClient(new WebSocketClientConfig
         {
@@ -261,7 +262,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             // splitting it across instruments would either double-count it or invent a division the venue does not
             // make. So the account carries one balance, and the two numbers the venue really publishes are recorded
             // where they can be read without being misread as per-instrument.
-            Dictionary<MarketKey, decimal> leverages = [];
+            Dictionary<MarketKey, decimal> leverages = GrantedLeverages() ?? [];
             if (state.TryGetProperty(AssetPositions, out var positions) && positions.ValueKind == JsonValueKind.Array)
             {
                 foreach (var item in positions.EnumerateArray())
@@ -288,12 +289,27 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                     [CrossMaintenanceMarginUsed] = Json.Trim(maintenance),
                 },
                 leverages: leverages.Count == 0 ? null : leverages,
-                defaultLeverage: _config.Leverage);
+                defaultLeverage: _leverageRefused ? null : _config.Leverage);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             Log.LogError(e, "Failed to load the Hyperliquid account state for {Account}", _credentials.Account);
         }
+    }
+
+    // The configured leverage as far as the venue acknowledged it. One refusal means the figure no longer holds for
+    // every instrument, so it is then stated per instrument and the refused ones are left unsaid.
+    private readonly Dictionary<MarketKey, decimal> _grantedLeverages = new();
+    private volatile bool _leverageRefused;
+
+    private Dictionary<MarketKey, decimal>? GrantedLeverages()
+    {
+        if (!_leverageRefused)
+        {
+            return null;
+        }
+
+        lock (_grantedLeverages) { return new Dictionary<MarketKey, decimal>(_grantedLeverages); }
     }
 
     /// <summary>
@@ -330,9 +346,11 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                     HyperliquidActions.UpdateLeverage(asset.Index, _config.CrossMargin && !asset.IsolatedOnly, leverage),
                     _http.NextNonce(),
                     ct).ConfigureAwait(false);
+                lock (_grantedLeverages) { _grantedLeverages[instrument.Id] = leverage; }
             }
             catch (HyperliquidApiException e)
             {
+                _leverageRefused = true;
                 Log.LogWarning("Hyperliquid refused {Leverage}x on {Instrument}: {Reason}", leverage, instrument.Id, e.Detail);
             }
         }

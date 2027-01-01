@@ -380,6 +380,27 @@ public sealed partial class OkxRecordedTests
     }
 
     [Fact]
+    public async Task A_refused_leverage_is_not_reported_as_granted()
+    {
+        using Fixture f = new(OkxInstrumentType.Swap, 10m);
+        await f.Client.Instruments.LoadAllAsync(default);
+        f.Reply = uri => uri.AbsolutePath != OkxVenue.SetLeveragePath
+            ? OkxPayloads.AccountBalance
+            : f.Calls[^1].Body.Contains("ETH-USDT-SWAP", StringComparison.Ordinal)
+                ? """{"code":"59102","msg":"Leverage exceeds the maximum limit","data":[]}"""
+                : """{"code":"0","msg":"","data":[]}""";
+
+        await OfflineVenue.Delegate<Func<CancellationToken, Task>>(f.Client, "ApplyLeverageAsync")(default);
+        await OfflineVenue.Delegate<Func<CancellationToken, Task>>(f.Client, "PublishAccountStateAsync")(default);
+        AccountState state = await f.Sink.NextAccountStateAsync();
+
+        Assert.Null(state.DefaultLeverage);
+        Assert.NotNull(state.Leverages);
+        Assert.Equal(10m, state.Leverages[_swap]);
+        Assert.False(state.Leverages.ContainsKey(MarketKey.Parse("bx-market:v2/OKX/ETH-USDT-SWAP")));
+    }
+
+    [Fact]
     public async Task Cross_margin_reconciliation_excludes_isolated_legs()
     {
         using Fixture f = new(OkxInstrumentType.Swap);
