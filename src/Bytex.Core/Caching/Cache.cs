@@ -447,7 +447,7 @@ public sealed class Cache : ICache
 
     /// <summary>
     /// Keeps the queue in step with one order: an order resting at a price stands in the queue there, one that has
-    /// been repriced joins the back of the new one, and one that has stopped resting stands in none.
+    /// been repriced or made larger joins the back of the queue again, and one that has stopped resting stands in none.
     /// </summary>
     private void TrackQueue(Order order)
     {
@@ -458,7 +458,9 @@ public sealed class Cache : ICache
             return;
         }
 
-        if (OwnOrders.PriceOf(order.ClientOrderId) != resting)
+        // Size added to a resting order is new size: it queues behind what already rests there, as a repriced order does.
+        bool grew = OwnOrders.Grew(order);
+        if (grew || OwnOrders.PriceOf(order.ClientOrderId) != resting)
         {
             OwnOrders.Joined(order, resting, OrderBook(order.MarketKey), order.TsLast);
         }

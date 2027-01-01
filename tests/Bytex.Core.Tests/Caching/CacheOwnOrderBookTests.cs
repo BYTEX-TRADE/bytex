@@ -297,6 +297,61 @@ public class CacheOwnOrderBookTests
         Assert.Equal(2, cache.OwnOrders.QueuePosition(second.ClientOrderId));
     }
 
+    // Size added to a resting order is new size: a venue queues it behind what already rests at that price, and the
+    // simulated venue sends the whole order to the back for it.
+    [Fact]
+    public void An_order_amended_to_a_larger_size_joins_the_back_of_the_queue()
+    {
+        Cache cache = WithBook();
+        LimitOrder first = Resting(cache, "O-1", OrderSide.Buy, 49_000m, "2.000");
+        cache.AddTradeTick(Trade(49_000m, 5m, AggressorSide.Seller));
+        LimitOrder second = Resting(cache, "O-2", OrderSide.Buy, 49_000m);
+        Assert.Equal(0m, cache.OwnOrders.SizeAhead(first.ClientOrderId));
+
+        first.Apply(TestEvents.Updated(first, "4.000"));
+        cache.UpdateOrder(first);
+
+        Assert.Equal(5m, cache.OwnOrders.SizeAhead(first.ClientOrderId));
+        Assert.Equal(5m, cache.OwnOrders.SizeAheadAtJoin(first.ClientOrderId));
+        Assert.Equal(1, cache.OwnOrders.QueuePosition(second.ClientOrderId));
+        Assert.Equal(2, cache.OwnOrders.QueuePosition(first.ClientOrderId));
+    }
+
+    [Fact]
+    public void An_order_amended_to_a_smaller_size_keeps_its_place_and_growing_again_loses_it()
+    {
+        Cache cache = WithBook();
+        LimitOrder order = Resting(cache, "O-1", OrderSide.Buy, 49_000m, "2.000");
+        cache.AddTradeTick(Trade(49_000m, 5m, AggressorSide.Seller));
+
+        order.Apply(TestEvents.Updated(order, "1.000"));
+        cache.UpdateOrder(order);
+        Assert.Equal(0m, cache.OwnOrders.SizeAhead(order.ClientOrderId));
+
+        order.Apply(TestEvents.Updated(order, "2.000"));
+        cache.UpdateOrder(order);
+        Assert.Equal(5m, cache.OwnOrders.SizeAhead(order.ClientOrderId));
+    }
+
+    // A quote order is worked out in base units again from its budget as it executes. That is not size anyone added.
+    [Fact]
+    public void A_quote_order_restated_in_base_units_by_a_later_execution_keeps_its_place()
+    {
+        Cache cache = WithBook();
+        LimitOrder order = TestOrders.Limit("Q-1", Btc.Id, OrderSide.Buy, "49000", "49000", quoteQuantity: true);
+        cache.AddOrder(order);
+        order.Apply(TestEvents.Submitted(order));
+        order.Apply(TestEvents.Accepted(order, "V-Q"));
+        order.Apply(TestEvents.Updated(order, "0.900") with { QuantityInBase = true });
+        cache.UpdateOrder(order);
+        cache.AddTradeTick(Trade(49_000m, 4m, AggressorSide.Seller));
+
+        order.Apply(TestEvents.Updated(order, "0.950") with { QuantityInBase = true });
+        cache.UpdateOrder(order);
+
+        Assert.Equal(1m, cache.OwnOrders.SizeAhead(order.ClientOrderId));
+    }
+
     private static OrderBook Applied(Cache cache, params (OrderSide Side, decimal Price, decimal Size, ulong Id)[] rows)
     {
         OrderBook book = cache.GetOrCreateOrderBook(Btc.Id, BookType.L2);

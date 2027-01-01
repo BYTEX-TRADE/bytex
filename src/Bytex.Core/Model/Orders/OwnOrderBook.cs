@@ -50,6 +50,9 @@ public sealed class OwnOrderBook
         public long Sequence { get; init; }
 
         public decimal Untraded { get; set; }
+
+        /// <summary>The order's size when last seen.</summary>
+        public decimal Size { get; set; }
     }
 
     /// <summary>How many orders are being tracked.</summary>
@@ -58,7 +61,7 @@ public sealed class OwnOrderBook
     /// <summary>
     /// An order came to rest at a price. What is resting there already is ahead of it; a price nobody is quoting has
     /// nothing ahead of it. Called again for the same order - a modify that moved its price - it joins the back of the
-    /// queue at the new price, which is what a venue does with a repriced order.
+    /// queue at the new price, which is what a venue does with a repriced order, and with one made larger.
     /// </summary>
     public void Joined(Order order, decimal price, OrderBook? book, UnixNanos now)
     {
@@ -73,6 +76,7 @@ public sealed class OwnOrderBook
             Joined = now,
             Sequence = ++_sequence,
             Untraded = ahead,
+            Size = order.Quantity.Value,
         };
     }
 
@@ -84,6 +88,22 @@ public sealed class OwnOrderBook
     {
         _entries.Clear();
         _sequence = 0;
+    }
+
+    /// <summary>
+    /// Notes the order's size and says whether it has grown since it was last seen. A quote order shown in base units
+    /// is worked out again from its budget as it executes, so a larger figure there is not new size.
+    /// </summary>
+    internal bool Grew(Order order)
+    {
+        if (!_entries.TryGetValue(order.ClientOrderId, out Entry? entry))
+        {
+            return false;
+        }
+
+        bool grew = !(order.IsQuoteQuantity && order.QuantityInBase) && order.Quantity.Value > entry.Size;
+        entry.Size = order.Quantity.Value;
+        return grew;
     }
 
     internal void ReachedFront(ClientOrderId id)
