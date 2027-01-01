@@ -299,6 +299,48 @@ public sealed partial class GateExecutionClientTests
 
     // ----- the market order that is a limit order -----
 
+    [Theory]
+    [InlineData(true, 4000, true)]
+    [InlineData(true, 4001, false)]
+    [InlineData(false, 4001, true)]
+    public async Task Perpetual_market_orders_use_their_own_contract_ceiling(bool market, int contracts, bool accepted)
+    {
+        await using Rig rig = new(GateProductType.Futures);
+        const string path = "/api/v4/futures/usdt/orders";
+        // POWR_USDT lists ten base units per contract and a smaller maximum for markets.
+        rig.Routes.On("GET", "/api/v4/futures/usdt/contracts", """
+            [{"name":"POWR_USDT","type":"direct","status":"trading","in_delisting":false,
+              "quanto_multiplier":"10","order_size_min":"1","order_size_max":"6000","market_order_size_max":"4000",
+              "order_price_round":"0.00001","leverage_max":"10","maintenance_rate":"0.08",
+              "maker_fee_rate":"-0.0001","taker_fee_rate":"0.00075"}]
+            """).On("POST", path, _ => accepted
+                ? StubResponse.Json("""{"id":900000002,"contract":"POWR_USDT","text":"t-O-2","create_time":1798811200}""")
+                : new StubResponse(400, GatePayloads.Error("SIZE_TOO_LARGE", "Order size exceeds maximum")));
+        await rig.ConnectAsync();
+        MarketKey key = GateFuturesVenue.ToMarketKey("POWR_USDT");
+        var instrument = ((GateFuturesExecutionClient)rig.Client).Instruments.Find(key)!;
+        var qty = instrument.MakeQuantity(contracts * 10m);
+        Assert.Equal(60000m, instrument.MaxQuantity!.Value.Value);
+        var id = new ClientOrderId("O-2");
+        Order order = market
+            ? rig.Orders.Market(key, OrderSide.Buy, qty, clientOrderId: id)
+            : rig.Orders.Limit(key, OrderSide.Buy, qty, instrument.MakePrice(0.0405m), clientOrderId: id);
+
+        await rig.SubmitAsync(rig.Track(order));
+
+        if (accepted)
+        {
+            Assert.Equal(contracts, rig.Body(path).GetProperty("size").GetInt64());
+            Assert.IsType<OrderSubmitted>(Assert.Single(rig.Sink.AllOrderEvents));
+        }
+        else
+        {
+            Assert.Empty(rig.Server.RequestsTo(path));
+            Assert.Contains("market", Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents)).Reason,
+                StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     [Fact]
     public async Task A_derivative_market_order_is_a_zero_priced_immediate_or_cancel()
     {

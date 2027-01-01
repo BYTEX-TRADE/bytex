@@ -570,6 +570,16 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.Type == OrderType.Market
+            && instrument.Info.TryGetValue(GateFuturesVenue.MarketMaxQuantityInfo, out var cap)
+            && decimal.TryParse(cap, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal maximum)
+            && maximum > 0m && order.Quantity.Value > maximum)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId,
+                $"Gate market orders for {instrument.RawSymbol} cannot exceed {cap} base units.", Clock.Timestamp);
+            return;
+        }
+
         long contracts;
         try
         {
