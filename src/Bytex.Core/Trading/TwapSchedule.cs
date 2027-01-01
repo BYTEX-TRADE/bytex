@@ -124,7 +124,7 @@ public sealed class TwapSchedule : OrderSchedule
         Send(order, slicing);
         if (slicing.Remaining > 0 && _working.ContainsKey(order.ClientOrderId))
         {
-            SetTimer(TimerFor(order.ClientOrderId), interval, callback: _ => Continue(order.ClientOrderId));
+            SetTimer(TimerFor(order.ClientOrderId), interval, callback: _ => Continue(order.ClientOrderId, slicing));
         }
         else
         {
@@ -148,9 +148,10 @@ public sealed class TwapSchedule : OrderSchedule
         }
     }
 
-    private void Continue(ClientOrderId parentId)
+    private void Continue(ClientOrderId parentId, Slicing slicing)
     {
-        if (!_working.TryGetValue(parentId, out Slicing? slicing))
+        // A timer already dispatched before reset can outlive its parent and its client ID.
+        if (!ReferenceEquals(_working.GetValueOrDefault(parentId), slicing))
         {
             return;
         }

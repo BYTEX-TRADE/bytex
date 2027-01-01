@@ -239,6 +239,40 @@ public class OrderScheduleTests
     }
 
     [Fact]
+    public void An_already_dispatched_TWAP_timer_cannot_send_a_slice_of_the_next_run()
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig
+        {
+            Horizon = TimeSpan.FromSeconds(3), Interval = TimeSpan.FromSeconds(1),
+        });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        ClientOrderId id = new("DAILY-1");
+        void Submit(OrderSide side) => strategy.DoSubmit(strategy.Factory.Market(TestIds.BtcUsdt,
+            side, Quantity.Parse("3.000"), orderScheduleId: schedule.OrderScheduleId, clientOrderId: id));
+
+        Submit(OrderSide.Buy);
+        var dispatched = h.Clock.AdvanceTime(h.Clock.Timestamp.Add(TimeSpan.FromSeconds(1)));
+        Assert.NotEmpty(dispatched);
+        h.TradingRuntime.Stop();
+        h.TradingRuntime.Reset();
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.TradingRuntime.Start();
+
+        Submit(OrderSide.Sell);
+        Assert.Equal(OrderSide.Sell, Assert.Single(h.Cache.OrdersForExecSpawn(id)).Side);
+        foreach (var timer in dispatched) { timer.Handle(); }
+        Assert.Single(h.Cache.OrdersForExecSpawn(id));
+
+        h.Clock.AdvanceAndRun(h.Clock.Timestamp.Add(TimeSpan.FromSeconds(1)));
+        Assert.Equal(2, h.Cache.OrdersForExecSpawn(id).Count);
+        h.Clock.AdvanceAndRun(h.Clock.Timestamp.Add(TimeSpan.FromSeconds(1)));
+        Assert.Equal(3, h.Cache.OrdersForExecSpawn(id).Count);
+        Assert.Empty(schedule.Working);
+    }
+
+    [Fact]
     public void Reset_discards_pending_pieces_and_their_timers()
     {
         using TradingRuntimeHarness h = new();
