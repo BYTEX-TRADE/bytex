@@ -20,6 +20,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
+| STOCHRSI | `StochasticRelativeStrengthIndex(rsiPeriod, rangePeriod)` | `Value` 0–100 |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
@@ -40,6 +41,19 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Stochastic RSI
+
+`STOCHRSI` (`StochasticRelativeStrengthIndex(rsiPeriod, rangePeriod)`) applies the stochastic
+formula to the initialized Wilder RSI readings rather than to price:
+`(RSI - lowest RSI) / (highest RSI - lowest RSI) * 100` over the last
+`rangePeriod` RSI readings. The output is unsmoothed and stays within 0–100.
+
+The first RSI reading needs `rsiPeriod + 1` prices, and the range then needs
+`rangePeriod` such readings, so `IsInitialized` turns true after
+`rsiPeriod + rangePeriod` prices; `Value` is `0` until then. A flat RSI range
+reads `50`. The factory parameters are `rsiPeriod` and `rangePeriod`, both
+defaulting to 14.
 
 ### Ichimoku: which cloud
 

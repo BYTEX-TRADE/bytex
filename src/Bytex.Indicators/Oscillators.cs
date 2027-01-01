@@ -234,6 +234,66 @@ public sealed class Stochastics : Indicator
 }
 
 /// <summary>
+/// Stochastic RSI: the stochastic oscillator applied to initialized Wilder RSI readings.
+/// </summary>
+public sealed class StochasticRelativeStrengthIndex : Indicator
+{
+    /// <summary>The RSI period this indicator is conventionally used with.</summary>
+    public const int DefaultRsiPeriod = 14;
+
+    /// <summary>The rolling range lookback this indicator is conventionally used with.</summary>
+    public const int DefaultRangePeriod = 14;
+
+    /// <summary>The value when the RSI range is flat: the current reading is neither a high nor a low, so it reads as the middle.</summary>
+    private const decimal NeutralValue = 50m;
+
+    private readonly RelativeStrengthIndex _rsi;
+    private readonly RollingWindow _range;
+
+    public StochasticRelativeStrengthIndex(int rsiPeriod = DefaultRsiPeriod, int rangePeriod = DefaultRangePeriod, PriceType priceType = PriceType.Last)
+        : base($"STOCHRSI({rsiPeriod},{rangePeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(rsiPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(rangePeriod, 1);
+        _rsi = new RelativeStrengthIndex(rsiPeriod, priceType);
+        _range = new RollingWindow(rangePeriod);
+    }
+
+    /// <summary>Unsmoothed value in the range 0–100.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _rsi.UpdateRaw(value);
+        HasInputs = true;
+        if (!_rsi.IsInitialized)
+        {
+            return;
+        }
+
+        var window = _range.Prepare(_rsi.Value);
+        bool ready = window.IsFull;
+        if (ready)
+        {
+            decimal lowest = window.Min();
+            decimal range = window.Max() - lowest;
+            Value = range == 0m ? NeutralValue : (_rsi.Value - lowest) / range * Scales.Percent;
+        }
+
+        window.Commit();
+        IsInitialized = ready;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _rsi.Reset();
+        _range.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// On-balance volume.
 /// </summary>
 public sealed class OnBalanceVolume : Indicator
