@@ -589,6 +589,55 @@ public sealed partial class SandboxExecutionClientTests
         Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>());
     }
 
+    private static CurrencyPair FinerBtcUsdt() => new(new InstrumentSpec
+    {
+        Id = new MarketKey(new Symbol("BTCUSDT"), new Venue("BINANCE")),
+        RawSymbol = new Symbol("BTCUSDT"),
+        AssetClass = AssetClass.Crypto,
+        InstrumentClass = InstrumentClass.Spot,
+        QuoteCurrency = Currencies.USDT,
+        BaseCurrency = Currencies.BTC,
+        SettlementCurrency = Currencies.USDT,
+        PricePrecision = 3,
+        SizePrecision = 6,
+        PriceIncrement = new Price(0.001m, 3),
+        SizeIncrement = new Quantity(0.000001m, 6),
+        MakerFee = 0m,
+        TakerFee = 0m,
+    });
+
+    [Fact]
+    public async Task An_order_sized_to_a_finer_lot_published_after_connecting_fills_for_exactly_its_size()
+    {
+        using Harness h = new();
+        await h.ConnectAsync();
+        h.Quote(99m, 100m, 1);
+        CurrencyPair finer = FinerBtcUsdt();
+
+        h.TradingRuntime.MarketDataService.OnInstrument(finer);
+        MarketOrder order = h.Strategy.Orders.Market(finer.Id, OrderSide.Buy, finer.MakeQuantity(0.000014m));
+        h.Strategy.Submit(order);
+
+        Assert.Equal(0.000014m, order.FilledQuantity.Value);
+        Assert.Equal(OrderStatus.Filled, order.Status);
+    }
+
+    [Fact]
+    public async Task An_order_priced_on_a_finer_tick_published_after_connecting_fills_at_that_price()
+    {
+        using Harness h = new();
+        await h.ConnectAsync();
+        h.Quote(99m, 100m, 1);
+        CurrencyPair finer = FinerBtcUsdt();
+
+        h.TradingRuntime.MarketDataService.OnInstrument(finer);
+        LimitOrder order = h.Strategy.Orders.Limit(finer.Id, OrderSide.Buy, finer.MakeQuantity(1m), finer.MakePrice(95.004m));
+        h.Strategy.Submit(order);
+        h.Quote(94m, 95m, 2);
+
+        Assert.Equal(95.004m, Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>()).LastPx.Value);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
