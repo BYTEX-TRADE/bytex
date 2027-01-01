@@ -1719,6 +1719,14 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     {
         if (!_hedges.TryGetValue(order.MarketKey, out List<VenuePosition>? legs)) { return null; }
         PositionId? assigned = order.PositionId ?? _services.Cache.PositionIdFor(order.ClientOrderId);
+        // A slice sent before the worked order had a position belongs to the one its first slice opened.
+        if (assigned is null && order.ExecSpawnId is { } root &&
+            _services.Cache.Order(root) is { } instruction && instruction.StrategyId == order.StrategyId &&
+            instruction.MarketKey == order.MarketKey)
+        {
+            assigned = _services.Cache.PositionIdFor(root);
+        }
+
         if (assigned is null && order.ParentOrderId is { } parent &&
             _services.Cache.Order(parent) is { } entry && entry.StrategyId == order.StrategyId &&
             entry.MarketKey == order.MarketKey && entry.Contingency == ContingencyType.Oto)
