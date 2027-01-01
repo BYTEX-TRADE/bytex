@@ -1,7 +1,9 @@
+using System.Buffers;
 using System.Threading.Channels;
 using System.Text;
 using System.Text.Json;
 using Bytex.Core.Messaging;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Serialization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -201,7 +203,7 @@ public sealed class RedisBusStream : IAsyncDisposable
                 topic,
                 message.GetType().FullName ?? message.GetType().Name,
                 JsonEncoding,
-                JsonSerializer.SerializeToUtf8Bytes(message, message.GetType(), BytexJson.Options));
+                Payload(message));
         }
         catch (Exception e) when (e is JsonException or NotSupportedException)
         {
@@ -217,6 +219,34 @@ public sealed class RedisBusStream : IAsyncDisposable
         {
             Interlocked.Increment(ref _dropped);
         }
+    }
+
+    private static byte[] Payload(object message)
+    {
+        if (message is not OrderBook book)
+        {
+            return JsonSerializer.SerializeToUtf8Bytes(message, message.GetType(), BytexJson.Options);
+        }
+
+        // A book gives up its levels through methods, which a serializer does not call: written as it stands it says
+        // how many levels there are and holds none of them.
+        ArrayBufferWriter<byte> buffer = new();
+        using (Utf8JsonWriter writer = new(buffer))
+        {
+            writer.WriteStartObject();
+            foreach (JsonProperty property in JsonSerializer.SerializeToElement(book, BytexJson.Options).EnumerateObject())
+            {
+                property.WriteTo(writer);
+            }
+
+            writer.WritePropertyName("bids");
+            JsonSerializer.Serialize(writer, book.Bids(), BytexJson.Options);
+            writer.WritePropertyName("asks");
+            JsonSerializer.Serialize(writer, book.Asks(), BytexJson.Options);
+            writer.WriteEndObject();
+        }
+
+        return buffer.WrittenSpan.ToArray();
     }
 
     private async Task WriteLoopAsync()

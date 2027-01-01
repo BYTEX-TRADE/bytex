@@ -2,7 +2,10 @@ using Bytex.Live.Tests.Support;
 using System.Text;
 using System.Text.Json;
 using Bytex.Core.Messaging;
+using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Primitives;
 using Bytex.Persistence.Redis;
 
 namespace Bytex.Live.Tests.Persistence;
@@ -94,6 +97,38 @@ public sealed class RedisBusStreamTests
 
         Assert.Contains(types, t => t.Contains(nameof(Priced), StringComparison.Ordinal));
         Assert.Contains(types, t => t.Contains(nameof(Noted), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_published_order_book_carries_its_levels()
+    {
+        // The data engine publishes the book object itself on the snapshot topic. Its levels are only reachable
+        // through methods, so writing the object as it is leaves a reader with the level counts and no levels.
+        MarketKey market = new(new Symbol("BTCUSDT"), new Venue("BINANCE"));
+        OrderBook book = new(market, BookType.L2);
+        book.Apply(new OrderBookDepth(
+            market,
+            [new BookLevel(Price.Parse("100.5"), Quantity.Parse("1")), new BookLevel(Price.Parse("100.4"), Quantity.Parse("2"))],
+            [new BookLevel(Price.Parse("100.6"), Quantity.Parse("3"))],
+            RecordFlags.None,
+            7,
+            new UnixNanos(1),
+            new UnixNanos(1)));
+        MemoryRedisStore store = new();
+        MessageBus bus = new(new ModuleHostId("TESTER-001"));
+        await using RedisBusStream stream = new(Config(["data.book.snapshots.BINANCE.BTCUSDT"]), bus, store);
+
+        bus.Publish("data.book.snapshots.BINANCE.BTCUSDT", book);
+
+        await EventuallyAsync(() => stream.Published, published => published == 1);
+
+        using JsonDocument payload = JsonDocument.Parse(Assert.Single(store.Streams["bytex:TESTER-001:stream:data.book.snapshots.BINANCE.BTCUSDT"])["payload"]);
+        Assert.Equal(["100.5 x 1", "100.4 x 2"], Levels(payload.RootElement, "bids"));
+        Assert.Equal(["100.6 x 3"], Levels(payload.RootElement, "asks"));
+        Assert.Equal(7UL, payload.RootElement.GetProperty("sequence").GetUInt64());
+
+        static string[] Levels(JsonElement root, string side) =>
+            [.. root.GetProperty(side).EnumerateArray().Select(l => $"{l.GetProperty("price").GetString()} x {l.GetProperty("size").GetString()}")];
     }
 
     [Fact]
