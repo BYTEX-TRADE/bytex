@@ -31,6 +31,8 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
     // id of its own; the engine goes on knowing the order by the id it gave it. These three maps hold that translation.
     private readonly Dictionary<string, ClientOrderId> _engineIds = new(StringComparer.Ordinal);
     private readonly Dictionary<ClientOrderId, string> _venueOids = new();
+    /// <summary>Stop replacements on the wire, each with the cancel that arrived meanwhile and is still to be sent.</summary>
+    private readonly Dictionary<ClientOrderId, CancelOrder?> _replacing = new();
     private readonly Dictionary<string, ClientOrderId> _stopVenueIds = new(StringComparer.Ordinal);
     private readonly HashSet<string> _retiredStops = new(StringComparer.Ordinal);
     private readonly Dictionary<ClientOrderId, int> _replacements = new();
@@ -606,6 +608,34 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         }
 
         GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+        lock (_gate)
+        {
+            _replacing[command.ClientOrderId] = null;
+        }
+
+        bool stopLeft = true;
+        try
+        {
+            stopLeft = await CancelAndPlaceStopAsync(command, order, instrument, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            CancelOrder? owed;
+            lock (_gate)
+            {
+                _replacing.Remove(command.ClientOrderId, out owed);
+            }
+
+            if (owed is not null && stopLeft)
+            {
+                await SendCancelAsync(owed, ct).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>The two requests of a stop replacement; false when they left no stop at the venue.</summary>
+    private async Task<bool> CancelAndPlaceStopAsync(ModifyOrder command, Order order, Instrument instrument, CancellationToken ct)
+    {
         List<string> oldVenueIds;
         lock (_gate)
         {
@@ -640,7 +670,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             }
 
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, "the stop order could not be cancelled to be replaced: " + Reason(e), Clock.Timestamp);
-            return;
+            return true;
         }
 
         Quantity quantity = command.Quantity ?? order.Quantity;
@@ -650,7 +680,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         {
             VenueOrderId placed = await PlaceStopAsync(order, instrument, quantity, price, trigger, ct).ConfigureAwait(false);
             GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, placed, quantity, price, trigger, Clock.Timestamp);
-            return;
+            return true;
         }
         catch (Exception refused) when (refused is not OperationCanceledException)
         {
@@ -663,8 +693,11 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             {
                 Log.LogCritical(e, "KuCoin: stop order {ClientOrderId} on {MarketKey} was cancelled to be replaced, the venue refused the replacement ({Refusal}) and the previous stop could not be placed again. THE POSITION HAS NO STOP AT THE VENUE.", command.ClientOrderId, command.MarketKey, Reason(refused));
                 GenerateOrderCanceled(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+                return false;
             }
         }
+
+        return true;
     }
 
     private async Task<VenueOrderId> PlaceStopAsync(Order order, Instrument instrument, Quantity quantity, Price? price, Price? trigger, CancellationToken ct)
@@ -705,9 +738,26 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             : client is { } id ? "/api/v1/hf/orders/client-order/" + Uri.EscapeDataString(VenueOid(id))
             : null;
 
-    public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
+    public override Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
         GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+        lock (_gate)
+        {
+            // While a stop is being replaced the id to cancel does not exist yet: the old one is gone and the new one is
+            // not named until the venue answers. The replacement sends the cancel once it has its answer. Not awaited
+            // here: cancel-all and batch cancel go order by order and the ones behind must not be held up.
+            if (_replacing.ContainsKey(command.ClientOrderId))
+            {
+                _replacing[command.ClientOrderId] = command;
+                return Task.CompletedTask;
+            }
+        }
+
+        return SendCancelAsync(command, ct);
+    }
+
+    private async Task SendCancelAsync(CancelOrder command, CancellationToken ct)
+    {
         try
         {
             Dictionary<string, string> symbol = new() { ["symbol"] = KucoinVenue.ToRawSymbol(command.MarketKey) };
