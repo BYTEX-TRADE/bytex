@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
 using Bytex.Core.Adapters;
 using Bytex.Core.Model;
@@ -690,7 +691,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, doc.RootElement.StrOpt("msg") ?? "rejected", Clock.Timestamp);
             }
         }
-        catch (VenueHttpException e) when ((int)e.StatusCode >= 500)
+        catch (VenueHttpException e) when (IsOutcomeUnknown(e))
         {
             await ResolveUncertainPlacementAsync(order, ct).ConfigureAwait(false);
         }
@@ -1419,6 +1420,29 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         "NEW_INSURANCE" or "NEW_ADL" => OrderStatus.Accepted,
         _ => OrderStatus.Accepted,
     };
+
+    // Binance documents 5XX and its -1006 and -1007 errors as "execution status unknown", and answers 408 when
+    // it timed out waiting for its own backend. None of them says the order was refused.
+    private static bool IsOutcomeUnknown(VenueHttpException e)
+    {
+        if ((int)e.StatusCode >= 500 || e.StatusCode == HttpStatusCode.RequestTimeout)
+        {
+            return true;
+        }
+
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(e.Body);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("code", out JsonElement code)
+                && code.ValueKind == JsonValueKind.Number
+                && code.GetInt32() is -1006 or -1007;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
 
     private static string ErrorMessage(VenueHttpException e)
     {
