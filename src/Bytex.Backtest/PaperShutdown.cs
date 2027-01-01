@@ -55,6 +55,17 @@ internal static class PaperShutdown
 
                 foreach (Position position in runtime.Cache.PositionsOpen(strategyId: owner))
                 {
+                    // A close-only retry can arrive before the first acknowledgement or
+                    // between fills. A cancel-and-close sweep replaces the old order.
+                    if (!cancelOrders && runtime.Cache.OrdersForPosition(position.Id).Any(order =>
+                        order is MarketOrder && order.IsReduceOnly && !order.IsQuoteQuantity && !order.IsClosed &&
+                        order.Status != OrderStatus.PendingCancel && !runtime.Cache.IsOrderPendingCancelLocal(order.ClientOrderId) &&
+                        position.IsOppositeSide(order.Side) && order.LeavesQuantity >= position.Quantity &&
+                        order.Tags.Contains("SHUTDOWN")))
+                    {
+                        continue;
+                    }
+
                     ClosePosition(runtime, factory, position, recovery);
                 }
             }
