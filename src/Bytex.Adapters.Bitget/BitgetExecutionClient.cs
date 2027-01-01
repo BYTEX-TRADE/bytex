@@ -557,7 +557,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         }
     }
 
-    private static AccountBalance? Balance(JsonElement row)
+    private AccountBalance? Balance(JsonElement row)
     {
         string code = row.Str("coin") is { Length: > 0 } coin ? coin : row.Str("marginCoin");
         if (code.Length == 0)
@@ -567,6 +567,21 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
         Currency currency = Currency.FromCode(code);
         decimal available = row.Dec("available");
+        if (IsFutures && row.Str("assetMode") != "union" && row.Str("assetsMode") != "union")
+        {
+            // Wallet assets may already back positions. The account stream gives one opening
+            // limit, while the REST snapshot distinguishes cross and isolated orders.
+            string limit = row.Str("maxOpenPosAvailable");
+            if (string.IsNullOrWhiteSpace(limit))
+            {
+                limit = row.Str(_config.MarginMode == BitgetMarginMode.Isolated ? "isolatedMaxAvailable" : "crossedMaxAvailable");
+            }
+
+            if (decimal.TryParse(limit, NumberStyles.Float, CultureInfo.InvariantCulture, out var free))
+            {
+                available = Math.Max(0m, free);
+            }
+        }
 
         // The derivative account reports equity, which already includes what is locked behind positions; the spot
         // account reports what is free and what is frozen and locked separately.

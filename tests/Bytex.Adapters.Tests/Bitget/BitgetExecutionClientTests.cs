@@ -1078,6 +1078,38 @@ public sealed partial class BitgetExecutionClientTests
         Assert.Equal(10m, balance.Locked.Amount);
     }
 
+    [Theory]
+    [InlineData(BitgetMarginMode.Crossed, 850)]
+    [InlineData(BitgetMarginMode.Isolated, 800)]
+    public async Task Futures_free_collateral_tracks_the_opening_limit_as_margin_is_used_and_released(BitgetMarginMode mode, int opening)
+    {
+        await using Rig rig = new(BitgetProductType.UsdtFutures, marginMode: mode);
+        rig.Routes.On("GET", FuturesAccounts, BitgetPayloads.Envelope("""
+            [{"marginCoin":"USDT","locked":"0","available":"1000","accountEquity":"1000","usdtEquity":"1000",
+              "assetMode":"single","crossedMaxAvailable":"850","isolatedMaxAvailable":"800",
+              "maxTransferOut":"800","unrealizedPL":"0","crossedMargin":"150","isolatedMargin":"0"}]
+            """));
+        await rig.ConnectAsync();
+        var initial = Assert.Single((await rig.Sink.NextAccountStateAsync()).Balances);
+
+        // A fill ties up more collateral. The wallet amount need not change with opening capacity.
+        static string Account(int free, long ts) => $$"""
+            {"action":"snapshot","arg":{"instType":"USDT-FUTURES","channel":"account","coin":"default"},
+             "data":[{"marginCoin":"USDT","frozen":"0.0","available":"1000","equity":"1000","usdtEquity":"1000",
+               "maxOpenPosAvailable":"{{free}}","maxTransferOut":"{{free}}","assetsMode":"single","unrealizedPL":"0"}],
+             "ts":{{ts}}}
+            """;
+        await rig.Session.SendTextAsync(Account(650, 1790358275100));
+        await rig.Session.SendTextAsync(Account(1000, 1790358276100));
+        var held = Assert.Single((await rig.Sink.NextAccountStateAsync()).Balances);
+        var released = Assert.Single((await rig.Sink.NextAccountStateAsync()).Balances);
+
+        Assert.Equal((1000m, 350m, 650m), (held.Total.Amount, held.Locked.Amount, held.Free.Amount));
+        Assert.Equal((0m, 1000m), (released.Locked.Amount, released.Free.Amount));
+        Assert.Equal(opening, initial.Free.Amount);
+        Assert.Equal(1000m - opening, initial.Locked.Amount);
+    }
+
     [Fact]
     public async Task A_derivative_balance_is_the_equity_the_venue_reports()
     {
