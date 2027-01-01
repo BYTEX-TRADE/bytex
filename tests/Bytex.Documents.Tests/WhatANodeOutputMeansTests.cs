@@ -64,6 +64,7 @@ public sealed class WhatANodeOutputMeansTests
     [InlineData("ind.macd", "histogram", PortUnit.Unbounded)]
     [InlineData("ind.obv", "value", PortUnit.Unbounded)]
     [InlineData("ind.atr", "value", PortUnit.Unbounded)]
+    [InlineData("ind.cmf", "value", PortUnit.Ratio)]
     public void An_output_declares_the_unit_it_actually_has(string type, string port, PortUnit expected)
     {
         PortSpec spec = NodeCatalog.Default.Types.Single(d => d.Type == type).Outputs.Single(p => p.Name == port);
@@ -77,6 +78,7 @@ public sealed class WhatANodeOutputMeansTests
     [InlineData("ind.stoch", "k", 0, 100)]
     [InlineData("ind.aroon", "value", -100, 100)]
     [InlineData("ind.linreg", "rSquared", 0, 1)]
+    [InlineData("ind.cmf", "value", -1, 1)]
     public void A_bounded_output_carries_its_range(string type, string port, int min, int max)
     {
         PortSpec spec = NodeCatalog.Default.Types.Single(d => d.Type == type).Outputs.Single(p => p.Name == port);

@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Numerics;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
@@ -155,6 +157,220 @@ public sealed class MoneyFlowIndex : Indicator
         _previousTypical = 0m;
         _hasPrevious = false;
         Value = 0m;
+    }
+}
+
+/// <summary>
+/// Chaikin money flow: volume-weighted closing pressure over a rolling bar window.
+///
+/// <para>
+/// Each bar contributes signed money flow volume <c>volume * (2 * close - high - low) / (high - low)</c>.
+/// A zero-range bar (<c>high == low</c>) contributes zero signed volume while its volume still enters the
+/// window denominator. Once initialized (at bar <see cref="Period"/>), a window with zero total volume
+/// reports <c>0</c>, indicating no directional volume pressure.
+/// </para>
+///
+/// <para>
+/// Rolling totals are tracked in exact scaled <see cref="BigInteger"/> arithmetic in O(1) per bar so that
+/// window evictions never retain rounding residuals and extreme prices or volumes never overflow.
+/// </para>
+/// </summary>
+public sealed class ChaikinMoneyFlow : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 20;
+
+    private static readonly BigInteger Scale28 = BigInteger.Pow(10, 28);
+    private static readonly BigInteger GuardScale = BigInteger.Pow(10, 32);
+    private static readonly BigInteger MaxDecimalMantissa = new(decimal.MaxValue);
+    private static readonly BigInteger[] PowersOfTen = BuildPowersOfTen();
+
+    private readonly BigInteger[] _signedVolumes;
+    private readonly BigInteger[] _volumes;
+    private BigInteger _signedVolumeSum;
+    private BigInteger _volumeSum;
+    private int _head;
+    private int _count;
+
+    public ChaikinMoneyFlow(int period = DefaultPeriod)
+        : base(string.Create(CultureInfo.InvariantCulture, $"CMF({period})"))
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _signedVolumes = new BigInteger[period];
+        _volumes = new BigInteger[period];
+    }
+
+    public int Period => _signedVolumes.Length;
+
+    /// <summary>Value in the range -1 to 1 for valid OHLC bars.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) =>
+        Update(bar.High.Value, bar.Low.Value, bar.Close.Value, bar.Volume.Value);
+
+    /// <summary>Updates the indicator from one bar's high, low, close, and volume.</summary>
+    public void Update(decimal high, decimal low, decimal close, decimal volume)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(volume);
+        if (high < low)
+        {
+            throw new ArgumentOutOfRangeException(nameof(high), high, "Bar high cannot be less than low.");
+        }
+
+        BigInteger volumeUnits = ToUnits(volume);
+        BigInteger signedVolume = ComputeSignedVolume(high, low, close, volumeUnits);
+
+        if (_count == Period)
+        {
+            _signedVolumeSum -= _signedVolumes[_head];
+            _volumeSum -= _volumes[_head];
+        }
+        else
+        {
+            _count++;
+        }
+
+        _signedVolumes[_head] = signedVolume;
+        _volumes[_head] = volumeUnits;
+        _signedVolumeSum += signedVolume;
+        _volumeSum += volumeUnits;
+        _head = (_head + 1) % Period;
+        HasInputs = true;
+
+        if (_count < Period)
+        {
+            return;
+        }
+
+        Value = _volumeSum.IsZero
+            ? 0m
+            : DivideToDecimal(_signedVolumeSum, _volumeSum * GuardScale);
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Chaikin money flow needs bar high, low, close and volume, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("Chaikin money flow needs bar range and volume, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("Chaikin money flow is built from bars, whose range and volume cover the whole period.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        Array.Clear(_signedVolumes);
+        Array.Clear(_volumes);
+        _signedVolumeSum = BigInteger.Zero;
+        _volumeSum = BigInteger.Zero;
+        _head = 0;
+        _count = 0;
+        Value = 0m;
+    }
+
+    private static BigInteger ComputeSignedVolume(decimal high, decimal low, decimal close, BigInteger volumeUnits)
+    {
+        if (high == low || volumeUnits.IsZero)
+        {
+            return BigInteger.Zero;
+        }
+
+        // Write (2 * close - high - low) as (close - low) - (high - close) in exact 10^-28 integer units
+        // so that large prices never overflow or lose low digits before dividing by (high - low).
+        BigInteger highUnits = ToUnits(high);
+        BigInteger lowUnits = ToUnits(low);
+        BigInteger closeUnits = ToUnits(close);
+        BigInteger range = highUnits - lowUnits;
+        BigInteger pressure = (closeUnits - lowUnits) - (highUnits - closeUnits);
+        if (pressure.IsZero)
+        {
+            return BigInteger.Zero;
+        }
+
+        return DivideRoundToEven(pressure * volumeUnits * GuardScale, range);
+    }
+
+    private static BigInteger ToUnits(decimal value)
+    {
+        decimal whole = decimal.Truncate(value);
+        return (BigInteger)whole * Scale28 + (BigInteger)((value - whole) * 1e28m);
+    }
+
+    private static BigInteger DivideRoundToEven(BigInteger numerator, BigInteger denominator)
+    {
+        bool negative = numerator.Sign < 0;
+        BigInteger absNum = BigInteger.Abs(numerator);
+        BigInteger quotient = BigInteger.DivRem(absNum, denominator, out BigInteger remainder);
+        int compareHalf = (remainder * 2).CompareTo(denominator);
+        if (compareHalf > 0 || (compareHalf == 0 && !quotient.IsEven))
+        {
+            quotient++;
+        }
+
+        return negative ? -quotient : quotient;
+    }
+
+    private static decimal DivideToDecimal(BigInteger numerator, BigInteger denominator)
+    {
+        if (numerator.IsZero)
+        {
+            return 0m;
+        }
+
+        bool negative = numerator.Sign < 0;
+        BigInteger absNum = BigInteger.Abs(numerator);
+
+        for (int scale = 28; scale >= 0; scale--)
+        {
+            BigInteger scaled = absNum * PowersOfTen[scale];
+            BigInteger quotient = BigInteger.DivRem(scaled, denominator, out BigInteger remainder);
+            int compareHalf = (remainder * 2).CompareTo(denominator);
+            if (compareHalf > 0 || (compareHalf == 0 && !quotient.IsEven))
+            {
+                quotient++;
+            }
+
+            if (quotient <= MaxDecimalMantissa)
+            {
+                int normalizedScale = scale;
+                while (normalizedScale > 0)
+                {
+                    BigInteger reduced = BigInteger.DivRem(quotient, 10, out BigInteger digit);
+                    if (!digit.IsZero)
+                    {
+                        break;
+                    }
+
+                    quotient = reduced;
+                    normalizedScale--;
+                }
+
+                if (quotient.IsZero)
+                {
+                    return 0m;
+                }
+
+                int lo = unchecked((int)(uint)(quotient & uint.MaxValue));
+                int mid = unchecked((int)(uint)((quotient >> 32) & uint.MaxValue));
+                int hi = unchecked((int)(uint)((quotient >> 64) & uint.MaxValue));
+                return new decimal(lo, mid, hi, negative, (byte)normalizedScale);
+            }
+        }
+
+        throw new OverflowException("The Chaikin money flow value cannot be represented as a decimal.");
+    }
+
+    private static BigInteger[] BuildPowersOfTen()
+    {
+        BigInteger[] powers = new BigInteger[29];
+        powers[0] = BigInteger.One;
+        for (int i = 1; i < powers.Length; i++)
+        {
+            powers[i] = powers[i - 1] * 10;
+        }
+
+        return powers;
     }
 }
 
