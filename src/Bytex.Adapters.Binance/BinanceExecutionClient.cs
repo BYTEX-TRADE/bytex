@@ -87,6 +87,21 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             .Where(i => i is CryptoPerpetual or CryptoFuture && i.IsInverse == (_config.AccountType == BinanceAccountType.CoinMFutures))
             .DistinctBy(i => i.Id)];
 
+    // The configured leverage as far as the venue acknowledged it. One refusal means the figure no longer holds for
+    // every instrument, so it is then stated per instrument, with each refused one as unlevered.
+    private readonly Dictionary<MarketKey, decimal> _grantedLeverages = new();
+    private volatile bool _leverageRefused;
+
+    private Dictionary<MarketKey, decimal>? GrantedLeverages()
+    {
+        if (!_leverageRefused)
+        {
+            return null;
+        }
+
+        lock (_accountGate) { return new Dictionary<MarketKey, decimal>(_grantedLeverages); }
+    }
+
     /// <summary>
     /// Sets the configured leverage at the venue, per symbol, before anything is traded.
     /// <para>
@@ -114,6 +129,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         // strategy written for more than it grants would run at a size it was never tested at, silently.
         IReadOnlyList<Instrument> contracts = Tradable();
         LeverageGuard.EnsureGranted(leverage, contracts, BinanceVenue.Venue.Value);
+        lock (_accountGate) { _grantedLeverages.Clear(); }
+        _leverageRefused = false;
 
         foreach (Instrument instrument in contracts)
         {
@@ -128,9 +145,13 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     },
                     1,
                     ct).ConfigureAwait(false);
+                lock (_accountGate) { _grantedLeverages[instrument.Id] = leverage; }
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
+                _leverageRefused = true;
+                // Stated as unlevered, so a figure this account was told before does not stand for a refused one.
+                lock (_accountGate) { _grantedLeverages[instrument.Id] = 1m; }
                 Log.LogError(
                     e,
                     "Binance refused {Leverage}x on {Instrument}; it will trade at whatever the account is set to",
@@ -579,7 +600,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             balances.Add(AccountBalance.Of(new Money(wallet, currency), new Money(locked, currency)));
         }
 
-        GenerateAccountState(balances, [], reported: true, root.Ms("E"), defaultLeverage: _config.Leverage);
+        GenerateAccountState(balances, [], reported: true, root.Ms("E"), leverages: GrantedLeverages(), defaultLeverage: _leverageRefused ? null : _config.Leverage);
     }
 
     private async Task PublishAccountStateAsync(CancellationToken ct)
@@ -612,7 +633,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 }
             }
 
-            GenerateAccountState(balances, [], reported: true, Clock.Timestamp, defaultLeverage: _futures ? _config.Leverage : null);
+            GenerateAccountState(balances, [], reported: true, Clock.Timestamp, leverages: GrantedLeverages(), defaultLeverage: _futures && !_leverageRefused ? _config.Leverage : null);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

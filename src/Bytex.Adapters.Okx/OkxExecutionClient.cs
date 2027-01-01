@@ -181,6 +181,21 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         _http.Dispose();
     }
 
+    // The configured leverage as far as the venue acknowledged it. One refusal means the figure no longer holds for
+    // every instrument, so it is then stated per instrument, with each refused one as unlevered.
+    private readonly Dictionary<MarketKey, decimal> _grantedLeverages = new();
+    private volatile bool _leverageRefused;
+
+    private Dictionary<MarketKey, decimal>? GrantedLeverages()
+    {
+        if (!_leverageRefused)
+        {
+            return null;
+        }
+
+        lock (_grantedLeverages) { return new Dictionary<MarketKey, decimal>(_grantedLeverages); }
+    }
+
     /// <summary>
     /// Sets the configured leverage at the venue, per instrument, before anything trades. This venue holds leverage
     /// as account state rather than taking it on an order - an order carrying one is ignored - so a strategy written
@@ -213,6 +228,8 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         // Before anything is sent. A venue asked for more leverage than it grants does not refuse - it grants
         // what it will and trades on, so the strategy would run at a size it was never tested at.
         LeverageGuard.EnsureGranted(leverage, tradable, OkxVenue.Venue.Value);
+        lock (_grantedLeverages) { _grantedLeverages.Clear(); }
+        _leverageRefused = false;
 
         foreach (Instrument instrument in tradable)
         {
@@ -227,9 +244,13 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                         lever = Json.Fmt(leverage),
                     },
                     ct).ConfigureAwait(false);
+                lock (_grantedLeverages) { _grantedLeverages[instrument.Id] = leverage; }
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
+                _leverageRefused = true;
+                // Stated as unlevered, so a figure this account was told before does not stand for a refused one.
+                lock (_grantedLeverages) { _grantedLeverages[instrument.Id] = 1m; }
                 Log.LogError(
                     e,
                     "OKX refused {Leverage}x on {Instrument}; it will trade at whatever the account is set to",
@@ -490,7 +511,8 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         if (all.Count > 0)
         {
             GenerateAccountState(all, [], reported: true, account.Long("uTime") > 0 ? account.Ms("uTime") : Clock.Timestamp,
-                defaultLeverage: IsSpot ? null : _config.Leverage);
+                leverages: GrantedLeverages(),
+                defaultLeverage: IsSpot || _leverageRefused ? null : _config.Leverage);
         }
     }
 

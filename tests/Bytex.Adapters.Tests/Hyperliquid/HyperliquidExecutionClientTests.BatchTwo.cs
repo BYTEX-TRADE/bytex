@@ -170,6 +170,34 @@ public sealed partial class HyperliquidExecutionClientTests
     }
 
     [Fact]
+    public async Task A_refused_leverage_is_not_reported_as_granted()
+    {
+        await using var rig = new Rig(leverage: 3);
+        rig.Server.Handler = request =>
+        {
+            if (request.Path != HyperliquidVenue.ExchangePath)
+            {
+                return StubResponse.Json(request.Body.Contains("clearinghouseState", StringComparison.Ordinal)
+                    ? """{"marginSummary":{"accountValue":"2000","totalMarginUsed":"0"},"assetPositions":[]}"""
+                    : HyperliquidPayloads.Meta);
+            }
+
+            using JsonDocument body = JsonDocument.Parse(request.Body);
+            return StubResponse.Json(body.RootElement.GetProperty("action").GetProperty("asset").GetInt32() == HyperliquidAsset.Of(rig.Sol).Index
+                ? """{"status":"err","response":"Cannot set leverage"}"""
+                : """{"status":"ok","response":{"type":"default"}}""");
+        };
+
+        await rig.ConnectAsync();
+        var state = await rig.Sink.NextAccountStateAsync();
+
+        Assert.Null(state.DefaultLeverage);
+        Assert.NotNull(state.Leverages);
+        Assert.Equal(3m, state.Leverages[rig.Btc.Id]);
+        Assert.Equal(1m, state.Leverages[rig.Sol.Id]);
+    }
+
+    [Fact]
     public async Task Issue4067_BatchTwo_AllOrdersIncludeClosedHistoryExactlyOnce()
     {
         await using var rig = await new Rig().ConnectAsync();

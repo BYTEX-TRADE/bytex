@@ -102,6 +102,21 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         _ws?.SendText(JsonSerializer.Serialize(new { op = "auth", args = new object[] { _apiKey, expires, signature } }));
     }
 
+    // The configured leverage as far as the venue acknowledged it. One refusal means the figure no longer holds for
+    // every instrument, so it is then stated per instrument, with each refused one as unlevered.
+    private readonly Dictionary<MarketKey, decimal> _grantedLeverages = new();
+    private volatile bool _leverageRefused;
+
+    private Dictionary<MarketKey, decimal>? GrantedLeverages()
+    {
+        if (!_leverageRefused)
+        {
+            return null;
+        }
+
+        lock (_grantedLeverages) { return new Dictionary<MarketKey, decimal>(_grantedLeverages); }
+    }
+
     /// <summary>
     /// Sets the configured leverage at the venue, per symbol, before anything is traded.
     /// <para>
@@ -146,6 +161,8 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         // Before anything is sent. This venue publishes its ceiling per symbol in the same response the instruments
         // came from, so there is never a reason to find out by having a lower one silently granted instead.
         LeverageGuard.EnsureGranted(leverage, tradable, BybitVenue.Venue.Value);
+        lock (_grantedLeverages) { _grantedLeverages.Clear(); }
+        _leverageRefused = false;
 
         foreach (Instrument instrument in tradable)
         {
@@ -164,13 +181,18 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                         sellLeverage = value,
                     },
                     ct).ConfigureAwait(false);
+                lock (_grantedLeverages) { _grantedLeverages[instrument.Id] = leverage; }
             }
             catch (BybitApiException e) when (e.Code == BybitVenue.ErrorLeverageUnchanged)
             {
                 // The venue refuses a change to the figure already in force. Nothing to do and nothing wrong.
+                lock (_grantedLeverages) { _grantedLeverages[instrument.Id] = leverage; }
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
+                _leverageRefused = true;
+                // Stated as unlevered, so a figure this account was told before does not stand for a refused one.
+                lock (_grantedLeverages) { _grantedLeverages[instrument.Id] = 1m; }
                 Log.LogError(
                     e,
                     "Bybit refused {Leverage}x on {Instrument}; it will trade at whatever the account is set to",
@@ -359,7 +381,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             balances.Add(AccountBalance.Of(new Money(total, currency), new Money(Math.Min(total, locked), currency)));
         }
 
-        GenerateAccountState(balances, [], reported: true, ts, defaultLeverage: _config.Leverage);
+        GenerateAccountState(balances, [], reported: true, ts, leverages: GrantedLeverages(), defaultLeverage: _leverageRefused ? null : _config.Leverage);
     }
 
     private async Task PublishAccountStateAsync(CancellationToken ct)

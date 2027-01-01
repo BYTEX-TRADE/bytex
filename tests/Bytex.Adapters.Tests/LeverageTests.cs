@@ -7,6 +7,7 @@ using Bytex.Adapters.Tests.Support;
 using Bytex.Core.Adapters;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
@@ -232,6 +233,39 @@ public sealed class LeverageTests
 
         Assert.True(rig.Client.IsConnected, "a refused leverage must not stop the node from starting");
         Assert.NotEmpty(rig.Server.RequestsTo(BinanceVenue.LeveragePath(BinanceAccountType.UsdMFutures)));
+    }
+
+    [Fact]
+    public async Task Binance_does_not_report_a_leverage_the_venue_refused_as_granted()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures, leverage: 10);
+        Instrument refused = BinanceExecRig.DatedFuture();
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(refused);
+        rig.Routes.On("POST", BinanceVenue.LeveragePath(BinanceAccountType.UsdMFutures), request => request.Query("symbol") == refused.RawSymbol!.Value
+            ? new StubResponse(400, """{"code":-4028,"msg":"Leverage 10 is not valid"}""")
+            : StubResponse.Json("{}"));
+
+        await rig.ConnectAsync("""[{"asset":"USDT","balance":"100","availableBalance":"100"}]""");
+        AccountState state = await rig.Sink.NextAccountStateAsync();
+
+        Assert.Null(state.DefaultLeverage);
+        Assert.NotNull(state.Leverages);
+        Assert.Equal(10m, state.Leverages[rig.Instrument.Id]);
+        Assert.Equal(1m, state.Leverages[refused.Id]);
+    }
+
+    [Fact]
+    public async Task Bybit_does_not_report_a_leverage_the_venue_refused_as_granted()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear, leverage: 10);
+        rig.Routes.On("POST", BybitVenue.LeveragePath, BybitPayloads.Error(110013, "cannot set leverage gt maxLeverage"));
+
+        await rig.ConnectAsync("""{"list":[{"accountType":"UNIFIED","coin":[{"coin":"USDT","walletBalance":"100","locked":"0"}]}]}""");
+        AccountState state = await rig.Sink.NextAccountStateAsync();
+
+        Assert.Null(state.DefaultLeverage);
+        Assert.NotNull(state.Leverages);
+        Assert.Equal(1m, state.Leverages[rig.Instrument.Id]);
     }
 
     [Fact]
