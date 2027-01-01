@@ -6,7 +6,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Strategy documents
 
-- A document whose only exit node was `act.trail`, `act.moveStop` or `flow.completeRun` validated without the `NO_EXIT` warning and could start without consent, with nothing protecting its position. The trail and move nodes now count as an exit only when the document places a reduce-only stop for them to move, and completing a run no longer counts.
+- A document whose only exit node was `act.trail`, `act.moveStop` or `flow.completeRun` validated without the `NO_EXIT` warning and could start without consent, with nothing protecting its position. The trail and move nodes now count as an exit only when the document places a reduce-only stop for them to move (one not limited to "only when flat"), and completing a run no longer counts.
 
 ## [1.0.3]
 

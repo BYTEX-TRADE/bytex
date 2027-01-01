@@ -514,18 +514,34 @@ public class ValidatorTests
     [InlineData("act.moveStop", "trigger", """{ }""", "price")]
     public void A_moved_stop_that_the_document_places_itself_is_an_exit(string type, string condition, string parameters, string price)
     {
-        StrategyDocument doc = WithNode(Sound(), type, condition, parameters, price);
-        NodeDef stop = new() { Id = "stop", Type = "act.order", Params = Json("""{ "side": "sell", "orderType": "stopMarket", "reduceOnly": true, "sizing": { "mode": "fixed", "value": "1" } }""") };
-        doc = doc with
-        {
-            Nodes = [.. doc.Nodes, stop],
-            Edges = [.. doc.Edges, new EdgeDef { From = "above:out", To = "stop:trigger" }, new EdgeDef { From = "avg:value", To = "stop:price" }],
-        };
+        StrategyDocument doc = WithStop(WithNode(Sound(), type, condition, parameters, price), onlyWhenFlat: false);
 
         ValidationReport report = Check(doc);
 
         Assert.True(report.IsValid, string.Join("; ", report.Blocks.Select(x => x.Message)));
         Assert.DoesNotContain(report.Warnings, w => w.Code == Codes.NoExit);
+    }
+
+    [Fact]
+    public void A_stop_that_is_only_placed_while_flat_gives_a_trail_nothing_to_move()
+    {
+        StrategyDocument doc = WithStop(WithNode(Sound(), "act.trail", "enable", """{ "distance": { "unit": "percent", "value": "1" } }""", "reference"), onlyWhenFlat: true);
+
+        ValidationReport report = Check(doc);
+
+        Assert.True(report.IsValid, string.Join("; ", report.Blocks.Select(x => x.Message)));
+        Assert.Contains(report.Warnings, w => w.Code == Codes.NoExit);
+    }
+
+    private static StrategyDocument WithStop(StrategyDocument doc, bool onlyWhenFlat)
+    {
+        string parameters = """{ "side": "sell", "orderType": "stopMarket", "reduceOnly": true, "onlyWhenFlat": FLAT, "sizing": { "mode": "fixed", "value": "1" } }"""
+            .Replace("FLAT", onlyWhenFlat ? "true" : "false", StringComparison.Ordinal);
+        return doc with
+        {
+            Nodes = [.. doc.Nodes, new NodeDef { Id = "stop", Type = "act.order", Params = Json(parameters) }],
+            Edges = [.. doc.Edges, new EdgeDef { From = "buy:filled", To = "stop:trigger" }, new EdgeDef { From = "avg:value", To = "stop:price" }],
+        };
     }
 
     private static StrategyDocument WithNode(StrategyDocument doc, string type, string condition, string parameters, string? price)

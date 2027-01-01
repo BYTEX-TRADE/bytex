@@ -859,8 +859,10 @@ public sealed class DocumentValidator
 
     // ----- Semantic -----
 
+    // A stop limited to "only when flat" is never placed against the position it is meant to protect.
     private static bool IsReduceOnlyStop(NodeParams order) =>
-        order.Bool("reduceOnly", false) && order.Str("orderType", "market") is "stopMarket" or "stopLimit";
+        order.Bool("reduceOnly", false) && !order.Bool("onlyWhenFlat", true)
+        && order.Str("orderType", "market") is "stopMarket" or "stopLimit";
 
     private void Semantic(StrategyDocument doc, IValidationContext context, List<Finding> f)
     {
