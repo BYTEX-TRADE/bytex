@@ -1,0 +1,481 @@
+{
+  "schemaVersion": "2.0",
+  "id": "trend-pullback-distance",
+  "name": "Trend pullback by distance",
+  "description": "Buys a measured pullback inside a slow uptrend, and only a measured one. The entry is defined by how far price sits below a faster Hull average, in percent, while a much slower Hull average is still rising. Too close to the average and there is no discount to buy. Too far below it and the move is no longer a pullback, it is the trend breaking. The band between those two is the whole idea, and a Chande momentum reading back above a shallow floor confirms the fall has stopped before the entry pays commission. It leaves when price stretches the same measured distance above the average, or when the slow trend itself turns down, with an ATR stop, a target, and a time stop underneath.",
+  "metadata": {
+    "tags": [
+      "trend",
+      "pullback",
+      "swing"
+    ],
+    "difficulty": "moderate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "slowPeriod",
+      "type": "int",
+      "label": "Slow Hull window (bars)",
+      "value": "240",
+      "min": "30",
+      "max": "1000",
+      "step": "10"
+    },
+    {
+      "name": "slopeLookback",
+      "type": "int",
+      "label": "Slow trend slope lookback (bars)",
+      "value": "60",
+      "min": "5",
+      "max": "500",
+      "step": "5"
+    },
+    {
+      "name": "fastPeriod",
+      "type": "int",
+      "label": "Fast Hull window (bars)",
+      "value": "60",
+      "min": "10",
+      "max": "500",
+      "step": "5"
+    },
+    {
+      "name": "pullbackNear",
+      "type": "decimal",
+      "label": "Closest pullback to buy (percent, negative)",
+      "value": "-0.05",
+      "min": "-2",
+      "max": "0",
+      "step": "0.01"
+    },
+    {
+      "name": "pullbackFar",
+      "type": "decimal",
+      "label": "Deepest pullback to buy (percent, negative)",
+      "value": "-0.4",
+      "min": "-5",
+      "max": "-0.05",
+      "step": "0.05"
+    },
+    {
+      "name": "cmoPeriod",
+      "type": "int",
+      "label": "CMO window (bars)",
+      "value": "14",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "cmoFloor",
+      "type": "decimal",
+      "label": "CMO floor that confirms the fall stopped",
+      "value": "-10",
+      "min": "-90",
+      "max": "50",
+      "step": "5"
+    },
+    {
+      "name": "stretchExit",
+      "type": "decimal",
+      "label": "Stretch above the average that ends the trade (percent)",
+      "value": "0.8",
+      "min": "0",
+      "max": "5",
+      "step": "0.05"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "6",
+      "step": "0.25"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "4",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "720",
+      "min": "0",
+      "max": "2000",
+      "step": "10"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a loss (bars)",
+      "value": "30",
+      "min": "1",
+      "max": "1000",
+      "step": "10"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.1",
+      "min": "0.001",
+      "max": "5",
+      "step": "0.05"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "slow",
+      "type": "ind.hma",
+      "params": {
+        "period": {
+          "$param": "slowPeriod"
+        }
+      }
+    },
+    {
+      "id": "slowSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": {
+          "$param": "slopeLookback"
+        },
+        "percent": true
+      }
+    },
+    {
+      "id": "fast",
+      "type": "ind.hma",
+      "params": {
+        "period": {
+          "$param": "fastPeriod"
+        }
+      }
+    },
+    {
+      "id": "dist",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "cmo",
+      "type": "ind.cmo",
+      "params": {
+        "period": {
+          "$param": "cmoPeriod"
+        }
+      }
+    },
+    {
+      "id": "trendUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": 0
+      }
+    },
+    {
+      "id": "deepEnough",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "pullbackNear"
+        }
+      }
+    },
+    {
+      "id": "notBroken",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "pullbackFar"
+        }
+      }
+    },
+    {
+      "id": "fallStopped",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "cmoFloor"
+        }
+      }
+    },
+    {
+      "id": "entryOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "stretched",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "stretchExit"
+        }
+      }
+    },
+    {
+      "id": "trendDown",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": 0
+      }
+    },
+    {
+      "id": "trendOver",
+      "type": "cond.any"
+    },
+    {
+      "id": "exit",
+      "type": "act.close"
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": false
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    },
+    {
+      "id": "entryCore",
+      "type": "cond.all"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "slow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "fast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "cmo:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "slow:value",
+      "to": "slowSlope:value"
+    },
+    {
+      "from": "bars:close",
+      "to": "dist:value"
+    },
+    {
+      "from": "fast:value",
+      "to": "dist:reference"
+    },
+    {
+      "from": "slowSlope:value",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "dist:value",
+      "to": "deepEnough:a"
+    },
+    {
+      "from": "dist:value",
+      "to": "notBroken:a"
+    },
+    {
+      "from": "cmo:value",
+      "to": "fallStopped:a"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "entryOk:a"
+    },
+    {
+      "from": "deepEnough:out",
+      "to": "entryOk:b"
+    },
+    {
+      "from": "notBroken:out",
+      "to": "entryOk:c"
+    },
+    {
+      "from": "entryOk:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "dist:value",
+      "to": "stretched:a"
+    },
+    {
+      "from": "slowSlope:value",
+      "to": "trendDown:a"
+    },
+    {
+      "from": "stretched:out",
+      "to": "trendOver:a"
+    },
+    {
+      "from": "trendDown:out",
+      "to": "trendOver:b"
+    },
+    {
+      "from": "trendOver:out",
+      "to": "exit:trigger"
+    },
+    {
+      "from": "fallStopped:out",
+      "to": "entryCore:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryCore:b"
+    },
+    {
+      "from": "entryCore:out",
+      "to": "entryOk:d"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Waiting for a measured pullback",
+      "nodes": [
+        "trendUp",
+        "deepEnough",
+        "notBroken",
+        "fallStopped",
+        "entryOk",
+        "cooldown",
+        "entryCore"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In a position",
+      "nodes": [
+        "stretched",
+        "trendDown",
+        "trendOver"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
