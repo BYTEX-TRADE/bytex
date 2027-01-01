@@ -1,0 +1,18 @@
+{
+  "engine": { "runId": "chop-grid-ablation-no-session", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "BINANCE", "accountType": "cash", "startingBalances": ["100000 USDT"], "barExecution": "ohlcPath", "fees": { "mode": "custom", "maker": 0.001, "taker": 0.001 } }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/15/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Chop-Bounded Session Grid with Hard Kill Switch",
+      "payload": { "documentPath": "examples/community/athmabhiram1-chop-grid-killswitch/ablations/variant-no-session.json", "strategyId": "ChopGrid-001", "parameterOverrides": {} }
+    }
+  ],
+  "outputDirectory": "./reports",
+  "closePositionsAtEnd": true
+}
