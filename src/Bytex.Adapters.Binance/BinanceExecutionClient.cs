@@ -31,6 +31,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     {
         public HashSet<(VenueOrderId Leg, TradeId Trade)> Trades { get; } = [];
         public HashSet<VenueOrderId> Terminals { get; } = [];
+        public decimal? PendingTotal { get; set; }
         public Dictionary<VenueOrderId, UnixNanos?> Replacing { get; } = [];
         public Dictionary<VenueOrderId, (decimal Filled, decimal? Average)> Previous { get; } = [];
     }
@@ -527,6 +528,19 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     lock (_replaceGate)
                     {
                         if (order.TradeIds.Contains(trade) || !history.Trades.Add((venueOrderId, trade))) { return; }
+                        if (_futures && status == "FILLED")
+                        {
+                            history.Terminals.Add(venueOrderId);
+                            // A missed AMENDMENT must not leave the fill measured against the old total.
+                            // An update already queued for the sink may not yet be reflected in the cache.
+                            if (!order.IsClosed && history.PendingTotal is { } total && total != order.Quantity.Value
+                                && o.Has("q") && o.Dec("q") == total && o.Has("z") && o.Dec("z") == total)
+                            {
+                                history.PendingTotal = null;
+                                GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, instrument.MakeQuantity(total),
+                                    o.Has("p") && o.Dec("p") > 0m ? instrument.MakePrice(o.Dec("p")) : null, null, fillTime);
+                            }
+                        }
                     }
                     GenerateOrderFilled(strategyId, marketKey, clientOrderId, venueOrderId, null, trade, side, type,
                         size, price, instrument.QuoteCurrency, commission, maker ? LiquiditySide.Maker : LiquiditySide.Taker, fillTime);
@@ -538,9 +552,15 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
                     if (instrument is not null)
                     {
-                        GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, instrument.MakeQuantity(o.Dec("q")),
-                            o.Has("p") && o.Dec("p") > 0m ? instrument.MakePrice(o.Dec("p")) : null,
-                            o.Has("sp") && o.Dec("sp") > 0m ? instrument.MakePrice(o.Dec("sp")) : null, ts);
+                        lock (_replaceGate)
+                        {
+                            if (history.Terminals.Contains(venueOrderId)) { return; }
+                            var quantity = instrument.MakeQuantity(o.Dec("q"));
+                            if (history.PendingTotal == quantity.Value) { history.PendingTotal = null; }
+                            GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, quantity,
+                                o.Has("p") && o.Dec("p") > 0m ? instrument.MakePrice(o.Dec("p")) : null,
+                                o.Has("sp") && o.Dec("sp") > 0m ? instrument.MakePrice(o.Dec("sp")) : null, ts);
+                        }
                     }
 
                     break;
@@ -911,6 +931,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         }
 
         (VenueOrderId Leg, UnixNanos Time)? canceledLeg = null;
+        StreamHistory? stream = null;
         GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, Clock.Timestamp);
         try
         {
@@ -925,8 +946,17 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     ["quantity"] = Json.Fmt(quantity.Value),
                     ["price"] = Json.Fmt(price.Value),
                 };
+                stream = _history.GetValue(order, static _ => new StreamHistory());
+                lock (_replaceGate) { stream.PendingTotal = command.Quantity?.Value; }
                 using JsonDocument doc = await _http.PutSignedAsync(OrderPath, q, 1, ct).ConfigureAwait(false);
-                GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, quantity, price, null, Clock.Timestamp);
+                // A futures edit keeps the same order. The stream may already have closed it
+                // while the older PUT acknowledgement and the cache update are still in flight.
+                lock (_replaceGate)
+                {
+                    if (order.IsClosed || stream.Terminals.Count > 0) { return; }
+                    stream.PendingTotal = null;
+                    GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, quantity, price, null, Clock.Timestamp);
+                }
             }
             else
             {
@@ -1025,6 +1055,10 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         }
         finally
         {
+            if (stream is not null)
+            {
+                lock (_replaceGate) { if (stream.PendingTotal == quantity.Value) { stream.PendingTotal = null; } }
+            }
             // A timeout alone proves nothing about cancellation. A matching stream
             // event, however, confirms that the old venue leg is no longer working.
             if (canceledLeg is { } confirmed)

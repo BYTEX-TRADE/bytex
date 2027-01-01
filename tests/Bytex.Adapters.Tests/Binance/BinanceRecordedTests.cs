@@ -403,6 +403,61 @@ public sealed partial class BinanceRecordedTests
     }
 
     [Theory]
+    [InlineData(false, true, "0.010")]
+    [InlineData(true, true, "0.010")]
+    [InlineData(true, true, "0.006")]
+    [InlineData(true, false, "0.006")]
+    public async Task A_late_futures_amend_reply_cannot_update_an_order_after_its_terminal_stream_event(
+        bool filled, bool amendment, string total)
+    {
+        using Fixture f = new(Usd);
+        var order = f.Orders.Limit(f.Key, OrderSide.Buy, f.Instrument.MakeQuantity(0.01m), f.Instrument.MakePrice(36000m),
+            clientOrderId: new ClientOrderId("maker17"));
+        TrackedOrders.Accept(order, f.Client.AccountId, "20072994037");
+        f.Runtime.TradingRuntime.Cache.AddOrder(order);
+
+        string Update(string execution, string status, long time, bool trade) => JsonSerializer.Serialize(new
+        {
+            e = "ORDER_TRADE_UPDATE", E = time + 1, T = time,
+            o = new Dictionary<string, object>(StringComparer.Ordinal)
+            {
+                ["s"] = "BTCUSDT", ["c"] = "maker17", ["S"] = "BUY", ["o"] = "LIMIT", ["f"] = "GTC", ["q"] = total,
+                ["p"] = "35900", ["ap"] = trade ? "35900" : "0", ["sp"] = "0", ["x"] = execution, ["X"] = status, ["i"] = 20072994037L,
+                ["l"] = trade ? total : "0", ["z"] = trade ? total : "0", ["L"] = trade ? "35900" : "0",
+                ["N"] = "USDT", ["n"] = trade ? "0.0718" : "0", ["T"] = time, ["t"] = trade ? 45278012 : 0,
+                ["m"] = trade, ["R"] = false, ["wt"] = "CONTRACT_PRICE", ["ot"] = "LIMIT", ["ps"] = "BOTH",
+            },
+        });
+        f.Reply = _ =>
+        {
+            // The private stream is ahead of the HTTP response and the event sink has not drained yet.
+            if (amendment) { f.Account(Update("AMENDMENT", "NEW", 1700000000100, false)).GetAwaiter().GetResult(); }
+            f.Account(Update(filled ? "TRADE" : "CANCELED", filled ? "FILLED" : "CANCELED",
+                1700000000200, filled)).GetAwaiter().GetResult();
+            return $$"""
+                {"orderId":20072994037,"symbol":"BTCUSDT","status":"NEW","clientOrderId":"maker17","price":"35900",
+                 "origQty":"{{total}}","executedQty":"0","cumQty":"0","timeInForce":"GTC","type":"LIMIT",
+                 "reduceOnly":false,"side":"BUY","positionSide":"BOTH","origType":"LIMIT","updateTime":1700000000100}
+                """;
+        };
+
+        var quantity = f.Instrument.MakeQuantity(decimal.Parse(total, System.Globalization.CultureInfo.InvariantCulture));
+        await f.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, order.StrategyId, f.Key, order.ClientOrderId,
+            order.VenueOrderId, quantity == order.Quantity ? null : quantity, f.Instrument.MakePrice(35900m), null, null, Guid.NewGuid(), _now), default);
+
+        Assert.Collection(f.Sink.AllOrderEvents,
+            e => Assert.IsType<OrderPendingUpdate>(e),
+            e => Assert.Equal(35900m, Assert.IsType<OrderUpdated>(e).Price!.Value.Value),
+            e => Assert.IsType(filled ? typeof(OrderFilled) : typeof(OrderCanceled), e));
+
+        foreach (var e in f.Sink.AllOrderEvents) { order.Apply(e); }
+        Assert.True(order.IsClosed);
+        Assert.Equal(filled ? OrderStatus.Filled : OrderStatus.Canceled, order.Status);
+        Assert.Equal(quantity, order.Quantity);
+        if (filled) { Assert.Equal(0m, order.LeavesQuantity.Value); }
+    }
+
+    [Theory]
     [InlineData("100", "0")]
     [InlineData("0", "120")]
     public async Task Empty_amendment_prices_are_not_monetary_zeroes(string price, string trigger)
