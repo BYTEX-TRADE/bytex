@@ -112,6 +112,9 @@ public static class Codes
     public const string ParamUnknown = "PARAM_UNKNOWN";
     public const string ParamOutOfRange = "PARAM_OUT_OF_RANGE";
     public const string EdgeDangling = "EDGE_DANGLING";
+
+    /// <summary>A wire between two nodes that are never active in the same phase, so nothing travels along it.</summary>
+    public const string EdgeInactive = "EDGE_INACTIVE";
     public const string PortUnknown = "PORT_UNKNOWN";
     public const string PortTypeMismatch = "PORT_TYPE_MISMATCH";
     public const string InputMultiple = "INPUT_MULTIPLE";
@@ -409,6 +412,8 @@ public sealed class DocumentValidator
         // Edges
         Dictionary<string, Dictionary<string, string>> inputs = new(StringComparer.Ordinal);
         Dictionary<string, List<string>> adjacency = new(StringComparer.Ordinal);
+        // A node listed in no phase is always active and has no entry here.
+        ILookup<string, string> phasesOf = doc.Phases.SelectMany(p => p.Nodes.Select(n => (Node: n, Phase: p.Id))).ToLookup(x => x.Node, x => x.Phase, StringComparer.Ordinal);
         foreach (EdgeDef e in doc.Edges)
         {
             (string fromNode, string fromPort) = EdgeDef.Split(e.From);
@@ -453,6 +458,12 @@ public sealed class DocumentValidator
             if (!PortSpec.Compatible(output.Kind, input.Kind))
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.PortTypeMismatch, $"Cannot wire {output.Kind} output {e.From} into {input.Kind} input {e.To}.", toNode, toPort));
+            }
+
+            // A value lasts one frame and only the current phase's nodes are walked, so both ends have to share a phase.
+            if (phasesOf[fromNode].Any() && phasesOf[toNode].Any() && !phasesOf[fromNode].Intersect(phasesOf[toNode], StringComparer.Ordinal).Any())
+            {
+                f.Add(new Finding(FindingLevel.Block, Codes.EdgeInactive, $"Edge {e.From} → {e.To} never carries a value: '{fromNode}' and '{toNode}' are never active in the same phase.", toNode, toPort, $"Add '{fromNode}' to a phase of '{toNode}', or leave one of them outside every phase."));
             }
 
             Dictionary<string, string> map = inputs.TryGetValue(toNode, out Dictionary<string, string>? existing) ? existing : inputs[toNode] = new Dictionary<string, string>(StringComparer.Ordinal);

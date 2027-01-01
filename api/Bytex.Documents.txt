@@ -811,6 +811,7 @@ class Bytex.Documents.Validation.Codes
     DataRangeInsufficient = DATA_RANGE_INSUFFICIENT : System.String
     DisconnectedNode = DISCONNECTED_NODE : System.String
     EdgeDangling = EDGE_DANGLING : System.String
+    EdgeInactive = EDGE_INACTIVE : System.String
     EvaluationOnTicks = EVALUATION_ON_TICKS : System.String
     EvaluationUnknown = EVALUATION_UNKNOWN : System.String
     FeesInvalid = FEES_INVALID : System.String
