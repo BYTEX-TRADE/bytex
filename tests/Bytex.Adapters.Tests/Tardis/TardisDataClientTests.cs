@@ -70,6 +70,39 @@ public sealed partial class TardisDataClientTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task A_snapshot_with_a_new_local_timestamp_replaces_the_one_before_it(int startSeconds)
+    {
+        // A feed that publishes only snapshots: every row is a snapshot row, and a level that has gone is never
+        // reported as removed. The vendor's rule is that a different local_timestamp is a different snapshot.
+        const string rows = """
+            exchange,symbol,timestamp,local_timestamp,is_snapshot,side,price,amount
+            x,s,1585699200000000,1585699200100000,true,bid,100,1
+            x,s,1585699200000000,1585699200100000,true,ask,101,1
+            x,s,1585699201000000,1585699201100000,true,bid,98,2
+            x,s,1585699201000000,1585699201100000,true,ask,99,2
+            """;
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(rows)));
+        var (runtime, client, _) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            var start = _dayStart.Add(TimeSpan.FromSeconds(startSeconds));
+            var data = await client.LoadBookDeltasAsync(_perpId, start, _dayStart.Add(TimeSpan.FromMinutes(1)), CancellationToken.None);
+            OrderBook book = new(_perpId, BookType.L2);
+            foreach (var delta in data.Cast<OrderBookDelta>()) { book.Apply(delta); }
+
+            Assert.Equal(98m, book.BestBidPrice!.Value.Value);
+            Assert.Equal(99m, book.BestAskPrice!.Value.Value);
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
     [Fact]
     public async Task Partial_day_rebuilds_surviving_levels_before_the_first_update()
     {
