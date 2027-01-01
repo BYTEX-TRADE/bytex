@@ -925,6 +925,12 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     ["quantity"] = Json.Fmt(quantity.Value),
                     ["price"] = Json.Fmt(price.Value),
                 };
+                // USD-M checks minimum notional again unless the amendment repeats the exit flag.
+                if (_config.AccountType == BinanceAccountType.UsdMFutures && order.IsReduceOnly)
+                {
+                    q["reduceOnly"] = "true";
+                }
+
                 using JsonDocument doc = await _http.PutSignedAsync(OrderPath, q, 1, ct).ConfigureAwait(false);
                 GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, quantity, price, null, Clock.Timestamp);
             }
