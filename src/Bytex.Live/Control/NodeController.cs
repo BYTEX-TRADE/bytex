@@ -181,7 +181,17 @@ public sealed class NodeController
     {
         Task saved = Task.CompletedTask;
         var outcome = await _node.Loop.InvokeAsync(() => Stop(id, cancelOrders, closePositions, out saved)).ConfigureAwait(false);
-        await saved.ConfigureAwait(false);
+        try
+        {
+            await saved.ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // The same failure the synchronous path reports: stopped, but its state was not saved.
+            _log.LogError(e, "Strategy {StrategyId} stopped but its state was not saved", id);
+            return ControllerOutcome.No($"{id} stopped but its state was not saved: {e.Message}", outcome.Strategies);
+        }
+
         return outcome;
     }
 
@@ -224,6 +234,8 @@ public sealed class NodeController
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             _log.LogError(e, "Strategy {StrategyId} stopped but its state was not saved", id);
+            _log.LogWarning("Strategy {StrategyId} stopped (cancelOrders={Cancel}, closePositions={Close})", id, cancelOrders, closePositions);
+            return ControllerOutcome.No($"{id} stopped but its state was not saved: {e.Message}", Statuses());
         }
 
         _log.LogWarning("Strategy {StrategyId} stopped (cancelOrders={Cancel}, closePositions={Close})", id, cancelOrders, closePositions);

@@ -207,6 +207,27 @@ public sealed class NodeControllerTests
         await Eventually(rig, () => rig.Node.TradingRuntime.Cache.OrdersOpen(strategyId: new StrategyId("Probe-001")).Count == 0);
     }
 
+    private sealed class ThrowingSaveStrategy()
+        : Strategy(new StrategyConfig { StrategyId = new StrategyId("ThrowSave-001") })
+    {
+        protected override IDictionary<string, byte[]> OnSave() =>
+            throw new InvalidOperationException("Cannot describe state.");
+    }
+
+    [Fact]
+    public async Task Stopping_a_strategy_whose_save_throws_says_the_state_was_not_saved()
+    {
+        // The strategy still stops, but the operator must not be told Ok as if its state
+        // had been saved; a restart would silently resurrect stale or no state.
+        await using Rig rig = await StartAsync(initial: new ThrowingSaveStrategy());
+
+        ControllerOutcome outcome = await rig.Controller.StopAsync(new StrategyId("ThrowSave-001")).WaitAsync(_timeout);
+
+        Assert.False(outcome.Done);
+        Assert.Contains("state was not saved", outcome.Refused, StringComparison.Ordinal);
+        Assert.Equal("Stopped", Single(outcome, "ThrowSave-001").State);
+    }
+
     [Fact]
     public async Task A_strategy_that_is_not_running_is_not_stopped_again()
     {
