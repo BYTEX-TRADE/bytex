@@ -358,6 +358,32 @@ public sealed partial class BinanceExecutionCommandTests
     }
 
     [Fact]
+    public async Task A_small_USD_M_exit_keeps_reduce_only_validation_when_resized()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        const string path = "/fapi/v1/order";
+        var order = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.002m), rig.Px(60000m),
+            reduceOnly: true);
+        TrackedOrders.Accept(order, rig.Client.AccountId, "28143857");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        rig.Routes.On("PUT", path, r => r.Query("reduceOnly") == "true"
+            ? StubResponse.Json("""
+                {"symbol":"BTCUSDT","orderId":28143857,"status":"NEW","side":"SELL","type":"LIMIT",
+                 "price":"60000","origQty":"0.001","executedQty":"0","reduceOnly":true,"updateTime":1700000001000}
+                """)
+            : StubResponse.Error(400, """{"code":-4164,"msg":"Order's notional must be no smaller than 100 (unless you choose reduce only)"}"""));
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+            order.ClientOrderId, order.VenueOrderId, rig.Qty(0.001m), null, null, null, Guid.NewGuid(),
+            TestTradingRuntime.Now), CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        var request = Assert.Single(rig.Server.RequestsTo(path));
+        BinanceExecRig.AssertParameters(request, "orderId=28143857;side=SELL;price=60000;quantity=0.001;reduceOnly=true", string.Empty);
+        BinanceExecRig.AssertSigned(request);
+        Assert.IsType<OrderUpdated>(rig.Sink.AllOrderEvents.Last());
+    }
+
+    [Fact]
     public async Task Futures_modification_is_a_put_on_the_order_endpoint()
     {
         await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
@@ -370,7 +396,7 @@ public sealed partial class BinanceExecutionCommandTests
 
         RecordedRequest request = Assert.Single(rig.Server.Requests);
         Assert.Equal("PUT", request.Method);
-        BinanceExecRig.AssertParameters(request, $"symbol=BTCUSDT;origClientOrderId={order.ClientOrderId};side=BUY;quantity=0.75;price=24900", string.Empty);
+        BinanceExecRig.AssertParameters(request, $"symbol=BTCUSDT;origClientOrderId={order.ClientOrderId};side=BUY;quantity=0.75;price=24900", "reduceOnly");
         BinanceExecRig.AssertSigned(request);
         Assert.Equal(0.75m, ((OrderUpdated)rig.Sink.AllOrderEvents[1]).Quantity.Value);
     }
