@@ -1563,9 +1563,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         Replay(timeline);
 
+        // A position another report names by id is that report's to settle, not part of an unnamed one.
+        var namedLegs = status.PositionReports.Where(r => r.VenuePositionId is not null)
+            .Select(r => (r.AccountId, r.MarketKey, r.VenuePositionId!.Value)).ToHashSet();
         foreach (PositionStatusReport report in status.PositionReports)
         {
-            ReconcilePositionReport(report);
+            ReconcilePositionReport(report, namedLegs);
         }
 
         long differences = ReconciledDifferences - differencesBefore;
@@ -1849,10 +1852,13 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         return order;
     }
 
-    private void ReconcilePositionReport(PositionStatusReport report)
+    private void ReconcilePositionReport(PositionStatusReport report,
+        IReadOnlySet<(AccountId Account, MarketKey Market, PositionId Position)> namedLegs)
     {
         Position[] positions = _cache.PositionsOpen(marketKey: report.MarketKey)
-            .Where(p => p.AccountId == report.AccountId && (report.VenuePositionId is null || p.Id == report.VenuePositionId))
+            .Where(p => p.AccountId == report.AccountId && (report.VenuePositionId is null
+                ? !namedLegs.Contains((p.AccountId, report.MarketKey, p.Id))
+                : p.Id == report.VenuePositionId))
             .ToArray();
         decimal cached = positions.Sum(p => p.SignedQuantity);
         decimal difference = report.SignedQuantity - cached;
