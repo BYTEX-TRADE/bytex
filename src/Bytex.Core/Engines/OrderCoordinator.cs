@@ -1374,6 +1374,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             {
                 if (owners is [var owner])
                 {
+                    // Before any trim to the position, so an amended entry cannot grow an exit back past it.
+                    foreach (Order exit in list.Orders.Where(o => o.ParentOrderId == root))
+                    {
+                        owner.FollowEntry(order, exit, fill.EventTime);
+                    }
+
                     if (openingSplit)
                     {
                         foreach (Order exit in list.Orders.Where(o => o.ParentOrderId == root && o.IsReduceOnly && !o.IsQuoteQuantity))

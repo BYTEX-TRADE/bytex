@@ -261,12 +261,18 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
             return;
         }
 
+        Order? entry = Services.Cache.Order(parent);
         foreach (Order order in list.OrderList.Orders)
         {
             if (order.ParentOrderId != parent || order.Status != OrderStatus.Initialized ||
                 order.StrategyId != list.StrategyId || order.MarketKey != list.MarketKey)
             {
                 continue;
+            }
+
+            if (entry is not null)
+            {
+                FollowEntry(entry, order, ts);
             }
 
             Log.LogInformation("Releasing {ClientOrderId} at {Venue}: {Parent} has filled", order.ClientOrderId, Venue, parent);
@@ -280,6 +286,29 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
             {
                 Services.MessageBus.Send(Endpoints.OrderCoordinatorExecute, submit);
             }
+        }
+    }
+
+    /// <summary>
+    /// Sizes a held exit to an entry amended since the bracket was built. It is recorded as an event, so the order
+    /// replays at the size that was sent.
+    /// </summary>
+    internal void FollowEntry(Order entry, Order exit, UnixNanos ts)
+    {
+        if (exit.SizeAfterAmending(entry) is not { } quantity)
+        {
+            return;
+        }
+
+        OrderUpdated updated = new(exit.ModuleHostId, exit.StrategyId, exit.MarketKey, exit.ClientOrderId, null, null,
+            quantity, null, null, Guid.NewGuid(), ts, Clock.Timestamp);
+        if (Services.MessageBus.IsRegistered(Endpoints.OrderCoordinatorProcess))
+        {
+            Services.MessageBus.Send(Endpoints.OrderCoordinatorProcess, updated);
+        }
+        else
+        {
+            Sink.OnOrderEvent(updated);
         }
     }
 
