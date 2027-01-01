@@ -11,6 +11,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Name | Class | Values |
 |---|---|---|
 | SMA | `SimpleMovingAverage(period)` | `Value` |
+| KAMA | `KaufmanAdaptiveMovingAverage(period=10, fast=2, slow=30, priceType=Last)` | `Value` is the running mean until seeded at N prices. From N+1 use N changes, zero efficiency on flat paths and squared smoothing. Require 1 ≤ fast < slow and N ≥ 1. Factory also accepts `lookback` for `period`. |
 | EMA | `ExponentialMovingAverage(period)` | `Value` |
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |

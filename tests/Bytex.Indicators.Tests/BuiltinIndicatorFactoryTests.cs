@@ -15,7 +15,7 @@ public class BuiltinIndicatorFactoryTests
     {
         string[] documented =
         [
-            "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
+            "SMA", "KAMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
             "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "BOOKIMB",
         ];
 
@@ -36,6 +36,7 @@ public class BuiltinIndicatorFactoryTests
 
     [Theory]
     [InlineData("SMA", typeof(SimpleMovingAverage), "SMA(20)")]
+    [InlineData("KAMA", typeof(KaufmanAdaptiveMovingAverage), "KAMA(10)")]
     [InlineData("EMA", typeof(ExponentialMovingAverage), "EMA(20)")]
     [InlineData("WMA", typeof(WeightedMovingAverage), "WMA(20)")]
     [InlineData("DEMA", typeof(DoubleExponentialMovingAverage), "DEMA(20)")]

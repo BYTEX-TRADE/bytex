@@ -12,6 +12,7 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
     private static readonly Dictionary<string, Func<IReadOnlyDictionary<string, string>, IIndicator>> Builders = new(StringComparer.OrdinalIgnoreCase)
     {
         ["SMA"] = p => new SimpleMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
+        ["KAMA"] = p => new KaufmanAdaptiveMovingAverage(Int(p, "period", Int(p, "lookback", 10)), Int(p, "fast", 2), Int(p, "slow", 30), PriceTypeOf(p)),
         ["EMA"] = p => new ExponentialMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
         ["WMA"] = p => new WeightedMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
         ["DEMA"] = p => new DoubleExponentialMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
