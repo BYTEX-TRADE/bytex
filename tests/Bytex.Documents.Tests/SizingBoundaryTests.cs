@@ -143,6 +143,25 @@ public sealed class SizingBoundaryTests
         Assert.Equal(tiered ? 999.999m : 4975m, Assert.Single(h.Orders).Quantity.Value);
     }
 
+    [Fact]
+    public void Scale_in_under_tiered_margin_projects_combined_same_side_position()
+    {
+        using NodeHarness h = new(Perp());
+        MarginAccount account = Fund(h, 1000m);
+        account.SetDefaultLeverage(20m);
+        account.MarginModel = new TieredMarginModel([new MarginTier(0m, .05m, .01m), new MarginTier(100000m, .25m, .02m)]);
+        h.Open(990m, 100m);
+
+        var order = h.Create("act.order", new { onlyWhenFlat = false, sizing = new { value = 50m } });
+        h.Eval(order, 1, new() { ["trigger"] = true });
+
+        var submitted = Assert.Single(h.Orders);
+        Assert.Equal(9.999m, submitted.Quantity.Value);
+        Money combined = account.CalculateInitialMargin(h.Market, h.Market.MakeQuantity(990m + submitted.Quantity.Value), h.Market.MakePrice(100m));
+        Money before = account.CalculateInitialMargin(h.Market, h.Market.MakeQuantity(990m), h.Market.MakePrice(100m));
+        Assert.True(combined.Amount - before.Amount <= 1000m);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
