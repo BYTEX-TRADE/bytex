@@ -1,0 +1,43 @@
+{
+    "data": [
+        {
+            "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider",
+            "catalogPath": "./catalog",
+            "dataKind": "bars"
+        }
+    ],
+    "engine": {
+        "runId": "flow-tide-reclaim",
+        "tradingRuntime": {
+            "environment": "backtest",
+            "loadState": false,
+            "moduleHostId": "BACKTESTER-001",
+            "orderCoordinator": {
+                "logEvents": false
+            },
+            "saveState": false
+        }
+    },
+    "outputDirectory": "./reports",
+    "strategies": [
+        {
+            "name": "Flow-tide reclaim (BTCUSDT 4h)",
+            "payload": {
+                "documentPath": "examples/community/CheynaX-flow-tide-reclaim/strategy.json",
+                "strategyId": "FlowTideReclaim-001"
+            },
+            "providerId": "bytex.document"
+        }
+    ],
+    "venues": [
+        {
+            "accountType": "cash",
+            "barExecution": "ohlcPath",
+            "omsType": "netting",
+            "startingBalances": [
+                "100000 USDT"
+            ],
+            "venue": "BINANCE"
+        }
+    ]
+}
