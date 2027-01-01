@@ -282,6 +282,35 @@ public sealed class BacktestBatchTests : IDisposable
     }
 
     [Fact]
+    public async Task The_table_to_read_names_each_run_by_its_whole_instrument_period_and_parameters()
+    {
+        await WriteCatalogAsync();
+        BacktestBatchConfig batch = OverInstruments(_spot.Id, _eth.Id) with
+        {
+            Periods =
+            [
+                new BacktestPeriod(null, Scripted.Ms(5000), "in-sample-2024-quarter-1"),
+                new BacktestPeriod(Scripted.Ms(5000), null, "in-sample-2024-quarter-2"),
+            ],
+            ParameterSets =
+            [
+                new() { Values = new Dictionary<string, string>(StringComparer.Ordinal) { ["parameterOverrides.fastLength"] = "8", ["tradeSize"] = "1" } },
+                new() { Values = new Dictionary<string, string>(StringComparer.Ordinal) { ["parameterOverrides.fastLength"] = "8", ["tradeSize"] = "2" } },
+            ],
+        };
+
+        BacktestBatch done = await Node().RunBatchAsync(batch);
+        string summary = done.Summary(Currencies.USDT);
+
+        Assert.All(done.Rows(Currencies.USDT), row =>
+        {
+            Assert.Contains(row.Instrument, summary, StringComparison.Ordinal);
+            Assert.Contains(row.Period, summary, StringComparison.Ordinal);
+            Assert.Contains(row.Parameters, summary, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public async Task A_run_that_cannot_be_made_is_a_line_with_its_reason_rather_than_a_hole()
     {
         // The catalog has no ETH, which is what a scan over a venue's instruments meets: the run for it cannot be
