@@ -55,7 +55,22 @@ internal static class PaperShutdown
 
                 foreach (Position position in runtime.Cache.PositionsOpen(strategyId: owner))
                 {
-                    ClosePosition(runtime, factory, position, recovery);
+                    // A pending cancel can still fill. Retry from the current position only
+                    // after its outcome is known, accounting for any other working reductions.
+                    var working = runtime.Cache.OrdersForPosition(position.Id).Where(order =>
+                        order is MarketOrder && order.IsReduceOnly && !order.IsQuoteQuantity && !order.IsClosed &&
+                        position.IsOppositeSide(order.Side) && order.Tags.Contains("SHUTDOWN")).ToList();
+                    if (working.Any(order => cancelOrders || order.Status == OrderStatus.PendingCancel ||
+                        runtime.Cache.IsOrderPendingCancelLocal(order.ClientOrderId)))
+                    {
+                        continue;
+                    }
+
+                    decimal uncovered = position.Quantity.Value - working.Sum(order => order.LeavesQuantity.Value);
+                    if (uncovered > 0m)
+                    {
+                        ClosePosition(runtime, factory, position, recovery, new Quantity(uncovered, position.Quantity.Precision));
+                    }
                 }
             }
             finally
@@ -69,9 +84,9 @@ internal static class PaperShutdown
     }
 
     internal static MarketOrder ClosePosition(TradingRuntime runtime, OrderFactory factory, Position position,
-        Action<SubmitOrder, Action>? recovery)
+        Action<SubmitOrder, Action>? recovery, Quantity? quantity = null)
     {
-        MarketOrder order = factory.Market(position.MarketKey, position.Side.ClosingSide(), position.Quantity, reduceOnly: true, tags: ["SHUTDOWN"]);
+        MarketOrder order = factory.Market(position.MarketKey, position.Side.ClosingSide(), quantity ?? position.Quantity, reduceOnly: true, tags: ["SHUTDOWN"]);
         runtime.Cache.AddOrder(order, position.Id);
         var command = new SubmitOrder(runtime.ModuleHostId, position.StrategyId, order, position.Id, null, null, Guid.NewGuid(), runtime.Clock.Timestamp);
         void Dispatch() => runtime.OrderPolicy.SubmitShutdownClose(command);
