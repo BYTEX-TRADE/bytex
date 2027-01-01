@@ -1,0 +1,300 @@
+{
+  "schemaVersion": "2.0",
+  "id": "abdullahbnour-max-volatility-gated-ema-pullback",
+  "name": "Volatility-gated EMA pullback",
+  "description": "Long-only trend pullback: fast EMA above slow EMA, price reclaims the fast EMA after a pullback, only while ATR z-score is in a moderate band. ATR stop/trailing exit, time stop, daily-loss halt.",
+  "metadata": {
+    "tags": [
+      "trend",
+      "pullback",
+      "volatility"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "fast",
+      "type": "int",
+      "label": "Fast EMA",
+      "value": "8",
+      "min": "2",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "slow",
+      "type": "int",
+      "label": "Slow EMA",
+      "value": "34",
+      "min": "3",
+      "max": "400",
+      "step": "1"
+    },
+    {
+      "name": "risk",
+      "type": "decimal",
+      "label": "Risk percent",
+      "value": "0.5",
+      "min": "0.01",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "fast",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "fast"
+        }
+      }
+    },
+    {
+      "id": "slow",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "slow"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atrZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": 100
+      }
+    },
+    {
+      "id": "trendUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "reclaim",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above"
+      }
+    },
+    {
+      "id": "dailyOk",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "3",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "risk"
+          },
+          "maxPercentOfBalance": "2"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "volLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": "-0.5"
+      }
+    },
+    {
+      "id": "volHigh",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": "1.5"
+      }
+    },
+    {
+      "id": "entry1",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "exit",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": "1.5"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "atr",
+          "value": "2.5"
+        },
+        "timeStopBars": 240
+      }
+    },
+    {
+      "id": "atr15",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "1.5"
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "fast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "slow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrZ:value"
+    },
+    {
+      "from": "fast:value",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "slow:value",
+      "to": "trendUp:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "fast:value",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "exit:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "exit:atr"
+    },
+    {
+      "from": "atrZ:value",
+      "to": "volLow:a"
+    },
+    {
+      "from": "atrZ:value",
+      "to": "volHigh:a"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "entry1:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entry1:b"
+    },
+    {
+      "from": "volLow:out",
+      "to": "entry1:c"
+    },
+    {
+      "from": "volHigh:out",
+      "to": "entry1:d"
+    },
+    {
+      "from": "entry1:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "dailyOk:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "atr15:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atr15:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
