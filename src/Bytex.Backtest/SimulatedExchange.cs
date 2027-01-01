@@ -958,8 +958,10 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 firstExit.Contingency is ContingencyType.Oco or ContingencyType.Ouo &&
                 firstExit.IsSell && secondExit.IsSell && !firstExit.IsReduceOnly && !secondExit.IsReduceOnly &&
                 !firstExit.IsQuoteQuantity && !secondExit.IsQuoteQuantity &&
-                _instruments[firstExit.MarketKey] is { BaseCurrency: { } asset } instrument &&
-                (firstExit.Quantity.Value + secondExit.Quantity.Value) * instrument.Multiplier.Value > Free(asset))
+                _instruments[firstExit.MarketKey] is { } instrument &&
+                (instrument.BaseCurrency is { } asset
+                    ? (firstExit.Quantity.Value + secondExit.Quantity.Value) * instrument.Multiplier.Value > Free(asset)
+                    : firstExit.Quantity.Value + secondExit.Quantity.Value > NetPosition(firstExit.MarketKey) - SharesPromised(firstExit)))
             {
                 OnRejected(firstExit, "insufficient balance for independently managed exits", ts);
                 OnRejected(secondExit, "insufficient balance for independently managed exits", ts);
@@ -1697,7 +1699,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         foreach ((ClientOrderId id, decimal shares) in _promisedShares)
         {
             if (id == order.ClientOrderId || id == sibling || !_orders.TryGetValue(id, out Order? other) ||
-                other.MarketKey != order.MarketKey || _pendingChildren.Contains(other))
+                other.MarketKey != order.MarketKey || AwaitsUnfilledEntry(other))
             {
                 continue;
             }
@@ -1714,6 +1716,12 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
         return promised;
     }
+
+    // A parked exit has no shares to claim before its entry fills. Once it has, the exit is next in line for them,
+    // including during the fill callbacks that run before the venue puts it to work.
+    private bool AwaitsUnfilledEntry(Order order) =>
+        _pendingChildren.Contains(order) && order.ParentOrderId is { } parentId &&
+        _orders.TryGetValue(parentId, out Order? parent) && parent.FilledQuantity.IsZero;
 
     private bool Release(Order order)
     {
