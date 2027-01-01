@@ -28,6 +28,10 @@ internal static class IndicatorNodes
         yield return Single("ind.roc", "ROC", "Rate of change, percent", "ROC {period}", p => new RateOfChange(p.Int("period", 10), PriceTypeOf(p)), i => ((RateOfChange)i).Value, P.Int("period", 10));
         yield return Single("ind.obv", "OBV", "On-balance volume", "OBV", _ => new OnBalanceVolume(), i => ((OnBalanceVolume)i).Value);
         yield return Single("ind.atr", "ATR", "Average true range", "ATR {period}", p => new AverageTrueRange(p.Int("period", 14)), i => ((AverageTrueRange)i).Value, P.Int("period", 14));
+        yield return Multi("ind.rogersSatchell", "Rogers-Satchell Volatility", "Drift-independent OHLC range-based volatility estimator", "Rogers-Satchell {period}",
+            p => new RogersSatchellVolatility(p.Int("period", 14)),
+            new (string, Func<IIndicator, decimal>)[] { ("value", i => ((RogersSatchellVolatility)i).Value), ("variance", i => ((RogersSatchellVolatility)i).Variance) },
+            P.Int("period", 14));
 
         yield return Multi("ind.macd", "MACD", "Moving average convergence/divergence", "MACD {fast}/{slow}/{signal}",
             p => new MovingAverageConvergenceDivergence(p.Int("fast", 12), p.Int("slow", 26), p.Int("signal", 9), PriceTypeOf(p)),
@@ -202,6 +206,8 @@ internal static class IndicatorNodes
         ["ind.roc:value"] = (PortUnit.Percent, null, null),
         ["ind.obv:value"] = (PortUnit.Unbounded, null, null),
         ["ind.atr:value"] = (PortUnit.Unbounded, null, null),
+        ["ind.rogersSatchell:value"] = (PortUnit.Ratio, 0m, null),
+        ["ind.rogersSatchell:variance"] = (PortUnit.Ratio, 0m, null),
         ["ind.cci:value"] = (PortUnit.Unbounded, null, null),
         ["ind.mfi:value"] = (PortUnit.Percent, 0m, 100m),
         ["ind.cmo:value"] = (PortUnit.Percent, -100m, 100m),

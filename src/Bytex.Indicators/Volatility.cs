@@ -424,3 +424,93 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Rogers–Satchell range-based volatility estimator.
+/// Unlike close-to-close standard deviation or Parkinson volatility, Rogers–Satchell
+/// accounts for non-zero drift by combining all four OHLC prices per bar:
+/// <c>rs = ln(H/C)·ln(H/O) + ln(L/C)·ln(L/O)</c>.
+/// Exposes the rolling mean <see cref="Variance"/> and per-bar volatility <see cref="Value"/> (sqrt of variance).
+/// </summary>
+public sealed class RogersSatchellVolatility : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly int _period;
+    private readonly double[] _ring;
+    private int _head;
+    private int _count;
+    private double _sum;
+
+    public RogersSatchellVolatility(int period = DefaultPeriod)
+        : base($"RSVOL({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _period = period;
+        _ring = new double[period];
+    }
+
+    public int Period => _period;
+
+    /// <summary>Rolling mean Rogers–Satchell variance over the window.</summary>
+    public decimal Variance { get; private set; }
+
+    /// <summary>Per-bar Rogers–Satchell volatility (<c>sqrt(Variance)</c>).</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) =>
+        Update(bar.Open.Value, bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Rogers–Satchell volatility is built from the open, high, low and close of a bar, so a single value cannot feed it.");
+
+    public void Update(decimal open, decimal high, decimal low, decimal close)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(open, 0m);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(high, 0m);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(low, 0m);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(close, 0m);
+
+        double o = (double)open;
+        double h = (double)high;
+        double l = (double)low;
+        double c = (double)close;
+        double term = Math.Log(h / c) * Math.Log(h / o) + Math.Log(l / c) * Math.Log(l / o);
+
+        if (_count == _period)
+        {
+            _sum -= _ring[_head];
+        }
+        else
+        {
+            _count++;
+        }
+
+        _ring[_head] = term;
+        _sum += term;
+        _head = (_head + 1) % _period;
+
+        double variance = _sum / _count;
+        if (variance < 0d)
+        {
+            variance = 0d;
+        }
+
+        Variance = (decimal)variance;
+        Value = (decimal)Math.Sqrt(variance);
+        HasInputs = true;
+        IsInitialized = _count == _period;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        Array.Clear(_ring);
+        _head = 0;
+        _count = 0;
+        _sum = 0d;
+        Variance = 0m;
+        Value = 0m;
+    }
+}
