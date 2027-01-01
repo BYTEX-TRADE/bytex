@@ -1,4 +1,5 @@
 using Bytex.Core.Engines;
+using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Events;
@@ -218,5 +219,33 @@ public class OrderPolicyCapsTests
         h.Cache.UpdateOrder(open);
         h.Submit(Buy("B", account ? TestInstruments.EthUsdt() : TestInstruments.BtcUsdt()));
         AssertDenied(h, "ORDER_CAP");
+    }
+
+    [Fact]
+    public void Another_strategys_working_entry_counts_towards_the_position_cap_of_its_instrument()
+    {
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxOpenPositionsPerInstrument = 1 } });
+        h.AddAccepted(Buy("O-RESTING", TestInstruments.BtcUsdt()));
+
+        // More of the same strategy's entry ends up in the one position the resting order opens.
+        h.Submit(Buy("O-SAME", TestInstruments.BtcUsdt()));
+        Assert.Single(h.Forwarded);
+
+        h.Submit(TestOrders.Limit("O-OTHER", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00", new StrategyId("Other-002")));
+
+        Assert.StartsWith("POSITION_CAP", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
+        Assert.Single(h.Forwarded);
+    }
+
+    [Fact]
+    public void A_hedging_strategys_working_entry_counts_towards_the_position_cap_of_its_instrument()
+    {
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxOpenPositionsPerInstrument = 1 } });
+        h.Engine.ResolveOrderOms = (_, _, _) => OmsType.Hedging;
+        h.AddAccepted(Buy("O-RESTING", TestInstruments.BtcUsdt()));
+
+        h.Submit(Buy("O-SECOND", TestInstruments.BtcUsdt()));
+
+        AssertDenied(h, "POSITION_CAP");
     }
 }
