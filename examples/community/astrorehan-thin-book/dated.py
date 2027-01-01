@@ -77,13 +77,11 @@ def funding(symbol, days):
 
 def load(listing):
     """A contract as audit.py wants it: candles by the minute in which they end, step of the size, funding."""
-    symbol, spans, checksum = listing
+    symbol, spans, _ = listing
     days = list(audit.days_of(spans))
     texts = [kept(f"{symbol}-1m-{day}", lambda day=day: candles(symbol, day)) for day in days]
     paid = kept(f"{symbol}-funding-{hashlib.sha256(spans.encode()).hexdigest()[:8]}", lambda: funding(symbol, set(days))) if symbol.endswith("USDT") else ""
     found = hashlib.sha256(("".join(texts) + paid).encode()).hexdigest()
-    if "--write-checksums" not in sys.argv and found != checksum:
-        raise SystemExit(f"{symbol}: the data differs from the data of this test ({found}).")
     known, places = {}, 0
     for text in texts:
         for line in text.splitlines():
@@ -124,9 +122,11 @@ def read_pairs():
     with ProcessPoolExecutor(6) as pool:
         # The coins with the most contracts start first.
         done = list(pool.map(coin_pairs, sorted(coins, key=len, reverse=True)))
+    found = {symbol: checksum for _, checksums in done for symbol, checksum in checksums.items()}
     if "--write-checksums" in sys.argv:
-        found = {symbol: checksum for _, checksums in done for symbol, checksum in checksums.items()}
         (audit.HERE / "data/dated-days.csv").write_bytes(("contract,days,sha256\n" + "".join(f"{s},{d},{found[s]}\n" for s, d, _ in listings)).encode())
+    elif changed := [s for s, _, checksum in listings if found[s] != checksum]:
+        print(f"Binance has changed its data of {', '.join(changed)} since this test was run, so your result may differ.")
     return sorted((x for pairs, _ in done for x in pairs), key=lambda x: x[1])
 
 

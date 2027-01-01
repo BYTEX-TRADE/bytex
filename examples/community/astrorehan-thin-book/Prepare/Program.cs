@@ -1,5 +1,6 @@
 // Builds the catalog the backtest reads: one-minute candles and funding of both contracts on the days listed in data/days.csv.
 // Binance's candles and most of its funding come from its public archive, the rest from the public market data APIs of Binance and Bybit.
+// They are checked against data/days.csv. Binance still rewrites old files (ETCUSDT on 1 January 2027), so other data is reported and does not stop the run.
 //
 //   dotnet run -c Release --project <this folder> [-- --binance-only] [-- --write-checksums]
 using System.Collections.Concurrent;
@@ -44,6 +45,7 @@ MarketArchive catalog = new(catalogPath);
 using HttpClient http = new(new SocketsHttpHandler { MaxConnectionsPerServer = 32, AutomaticDecompression = DecompressionMethods.All }) { Timeout = TimeSpan.FromSeconds(60) };
 ConcurrentDictionary<string, Pace> paces = new();
 Listing[] listings = [.. File.ReadLines($"{Entry}/data/days.csv").Skip(1).Select(Listing.Parse).Where(x => x.Venue == "BINANCE" || !binanceOnly)];
+ConcurrentBag<string> changed = [];
 int done = 0;
 int total = listings.Sum(x => x.Days.Count);
 string[] checksums = new string[listings.Length];
@@ -72,7 +74,7 @@ await Parallel.ForEachAsync(Enumerable.Range(0, listings.Length), new ParallelOp
     string found = binanceOnly ? archiveChecksums[i] : checksums[i];
     if (!writeChecksums && found != (binanceOnly ? listing.ArchiveChecksum : listing.Checksum))
     {
-        throw new InvalidDataException($"{listing.Venue} {listing.Coin}: the data differs from the data this entry was run on ({found}).");
+        changed.Add($"{listing.Venue} {listing.Coin}");
     }
 
     await Write(coin, parts[0], ct);
@@ -83,6 +85,11 @@ Console.WriteLine();
 if (writeChecksums)
 {
     File.WriteAllText($"{Entry}/data/days.csv", "venue,coin,days,sha256,archive_sha256\n" + string.Concat(listings.Select((x, i) => $"{x.Venue},{x.Coin},{x.Spans},{checksums[i]},{archiveChecksums[i]}\n")));
+}
+
+if (!changed.IsEmpty)
+{
+    Console.WriteLine($"The data of {string.Join(", ", changed.Order(StringComparer.Ordinal))} has changed since this entry was run, so your result may differ. Compare it with the figures in the README.");
 }
 
 Console.WriteLine($"Catalog ready in {catalogPath}.");

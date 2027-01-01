@@ -72,8 +72,11 @@ python examples/community/astrorehan-thin-book/audit.py
 dotnet test -c Release examples/community/astrorehan-thin-book/Tests
 ```
 
-The download takes about two minutes, the backtest two minutes (nine on a slower drive of the same computer) and the audit ten seconds. Together they need 1 GB in `artifacts/`. Prepare fails if the data of a pair does not match the SHA-256 in
+The download takes about two minutes, the backtest two minutes (nine on a slower drive of the same computer) and the audit ten seconds. Together they need 1 GB in `artifacts/`. Prepare checks each pair against the SHA-256 in
 [data/days.csv](data/days.csv).
+
+**Binance still rewrites old files now and then.** Prepare names the pairs concerned and goes on. On 1 January 2027 that was ETC: Binance replaced 20 minutes of 29 January 2025 that had been
+empty or incomplete in the dollar-margined contract. The strategy had no trade in ETC on that day, and the result with the new file is identical.
 
 | Figure to check | Value |
 | --- | ---: |
