@@ -249,7 +249,22 @@ public sealed class OkxDataClient : DataClientBase
                 }
 
             case SubscribeOrderBookDeltas d:
-                Add(d.Depth is > 0 and <= SmallBookDepth ? ChannelBooks5 : ChannelBooks, Raw(d.MarketKey));
+                lock (_gate)
+                {
+                    // Both feeds update the same engine book. A books5 snapshot would
+                    // clear all levels beyond five without breaking the books sequence.
+                    string instId = Raw(d.MarketKey);
+                    if (_publicTopics.Contains((ChannelBooks, instId))) { return; }
+                    if (d.Depth is > 0 and <= SmallBookDepth)
+                    {
+                        Add(ChannelBooks5, instId);
+                    }
+                    else
+                    {
+                        Remove(ChannelBooks5, instId);
+                        Add(ChannelBooks, instId);
+                    }
+                }
                 return;
 
             case SubscribeFundingRates f when PaysFunding(f.MarketKey):
@@ -548,7 +563,15 @@ public sealed class OkxDataClient : DataClientBase
         {
             bool snapshot = shallow || string.Equals(action, BookSnapshot, StringComparison.Ordinal);
             long current = d.Long("seqId");
-            if (!shallow)
+            if (shallow)
+            {
+                // A final shallow frame can already be queued when depth is upgraded.
+                lock (_gate)
+                {
+                    if (_publicTopics.Contains((ChannelBooks, instId))) { return; }
+                }
+            }
+            else
             {
                 lock (_gate)
                 {

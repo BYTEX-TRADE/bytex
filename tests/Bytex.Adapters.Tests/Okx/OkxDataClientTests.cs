@@ -317,6 +317,45 @@ public sealed partial class OkxDataClientTests
         Assert.All(deltas.Deltas.Skip(1), d => Assert.Equal(BookAction.Add, d.Action));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_five_level_subscription_cannot_reset_the_deep_book_between_consecutive_updates(bool shallowFirst)
+    {
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        var shallow = Commands.Book(_pair, depth: 5);
+        var deep = Commands.Book(_pair);
+        await rig.Client.SubscribeAsync(shallowFirst ? shallow : deep, default);
+        await rig.Client.SubscribeAsync(shallowFirst ? deep : shallow, default);
+        await rig.Client.SubscribeAsync(Commands.Trades(_pair), default);
+
+        // Mirror the channels that remain subscribed once both depth requests have arrived.
+        HashSet<string> channels = new(StringComparer.Ordinal);
+        while (true)
+        {
+            string command = await rig.Public.ReceiveTextAsync();
+            var (channel, _) = Subscription(command);
+            if (channel == "trades") { break; }
+            if (Op(command) == "subscribe") { channels.Add(channel); }
+            else { channels.Remove(channel); }
+        }
+
+        Assert.Contains("books", channels);
+        await rig.Public.SendTextAsync(OkxPayloads.SpotBooksSnapshot);
+        Assert.True(Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync()).IsSnapshot);
+        // OKX pushes books before books5 for the same instrument. A shallow snapshot
+        // clears all deeper levels even though the next books predecessor still matches.
+        if (channels.Contains("books5")) { await rig.Public.SendTextAsync(OkxPayloads.SpotBooks5); }
+        await rig.Public.SendTextAsync(OkxPayloads.SpotBooksUpdate);
+
+        var change = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.False(change.IsSnapshot);
+        Assert.DoesNotContain(change.Deltas, delta => delta.Action == BookAction.Clear);
+        Assert.Contains(change.Deltas, delta => delta.Action == BookAction.Delete && delta.Order.Price.Value == 83802m);
+        Assert.DoesNotContain("books5", channels);
+    }
+
     [Fact]
     public async Task A_change_to_the_deep_book_is_an_update_and_a_level_at_zero_is_a_deletion()
     {
