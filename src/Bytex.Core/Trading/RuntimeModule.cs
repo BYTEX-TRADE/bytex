@@ -882,7 +882,25 @@ public abstract class RuntimeModule : Component
     /// <summary>
     /// Marshals an action onto the tradingRuntime thread (executes inline in backtests).
     /// </summary>
-    protected void Post(Action action) => (_post ?? (a => a()))(action);
+    protected void Post(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        (_post ?? (a => a()))(() =>
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception e) when (IsRunning)
+            {
+                // A posted action is where background results reach the module, so it faults like any handler. The
+                // exception still goes on to whoever ran the action.
+                Log.LogError(e, "RuntimeModule {RuntimeModuleId} posted action threw; faulting runtimeModule", RuntimeModuleId);
+                Fault();
+                throw;
+            }
+        });
+    }
 
     public override string ToString() => $"{GetType().Name}({RuntimeModuleId}, {State})";
 }

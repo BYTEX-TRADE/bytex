@@ -470,6 +470,35 @@ public class RuntimeModuleTests
     }
 
     [Fact]
+    public void A_posted_action_that_throws_faults_the_running_module_like_any_handler()
+    {
+        Fixture f = new();
+        Action? marshalled = null;
+        ProbeRuntimeModule runtimeModule = f.Running(post: a => marshalled = a);
+        runtimeModule.DoPost(() => throw new InvalidOperationException("bad result"));
+
+        Record.Exception(marshalled!); // what the dispatcher does with it afterwards is the dispatcher's business
+
+        Assert.Equal(ComponentState.Faulted, runtimeModule.State);
+    }
+
+    [Fact]
+    public async Task A_background_error_handler_that_throws_faults_the_running_module()
+    {
+        Fixture f = new();
+        TaskCompletionSource<Action> posted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        ProbeRuntimeModule runtimeModule = f.Running(post: a => posted.TrySetResult(a));
+
+        runtimeModule.DoRunInBackground(
+            _ => throw new InvalidOperationException("io failed"),
+            _ => throw new InvalidOperationException("handler failed"));
+        Action marshalled = await posted.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        Record.Exception(marshalled);
+
+        Assert.Equal(ComponentState.Faulted, runtimeModule.State);
+    }
+
+    [Fact]
     public async Task Background_work_that_succeeds_posts_nothing()
     {
         Fixture f = new();
