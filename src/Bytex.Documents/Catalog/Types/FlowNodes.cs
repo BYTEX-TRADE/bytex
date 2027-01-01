@@ -100,6 +100,14 @@ internal static class FlowNodes
 
         public override void Evaluate(EvalContext ctx)
         {
+            // Warm-up replays history no order can be placed on: the first bar the timer counts is the first live one.
+            if (ctx.Frame.IsWarmup)
+            {
+                // No count yet either: a zero here would leave a "count <= n" condition already on at the first live bar.
+                ctx.Set("tick", false);
+                return;
+            }
+
             int every = P.Int("everyBars", 10);
             bool immediate = P.Bool("fireImmediately", false);
             bool tick = ctx.IsBarClose && (immediate ? _count : _count + 1) % every == 0;
