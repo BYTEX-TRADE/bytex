@@ -1617,8 +1617,11 @@ internal static class ActionNodes
         }
     }
 
+    // The simulated venue reports a bracket's held stop as working while its entry still waits; a live adapter has not sent it
+    // yet. There is nothing to protect until the entry fills, and a stop moved meanwhile can fire the moment it does.
     internal static IEnumerable<Order> ProtectiveStops(IStrategyServices services, MarketKey marketKey) =>
-        services.Cache.OrdersOpen(marketKey: marketKey, strategyId: services.StrategyId).Where(o => o.Type is OrderType.StopMarket or OrderType.StopLimit && o.IsReduceOnly);
+        services.Cache.OrdersOpen(marketKey: marketKey, strategyId: services.StrategyId).Where(o => o.Type is OrderType.StopMarket or OrderType.StopLimit && o.IsReduceOnly
+            && !(o.ParentOrderId is { } parent && services.Cache.Order(parent) is { FilledQuantity.IsZero: true }));
 
     // A stop-limit's resting price must move the same number of ticks as its trigger.
     internal static Price? MovedLimit(Instrument instrument, Order order, Price trigger) =>
