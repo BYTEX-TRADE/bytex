@@ -506,6 +506,9 @@ public static class HyperliquidReads
 
     internal const string UserFillsByTime = "userFillsByTime";
 
+    /// <summary>What an address is: a user, an API wallet, a vault or a subaccount.</summary>
+    internal const string UserRole = "userRole";
+
     /// <summary>What became of one order, by the venue's own id.</summary>
     public const string OrderStatus = "orderStatus";
 
@@ -842,6 +845,12 @@ public sealed class HyperliquidHttp : IDisposable
     public bool IsMainnet => _mainnet;
 
     /// <summary>
+    /// The subaccount or vault every write is made for, or null when writes are for the signer's own account. It is
+    /// part of the digest as well as of the body.
+    /// </summary>
+    internal byte[]? VaultAddress { get; set; }
+
+    /// <summary>
     /// A read. <paramref name="type"/> is the venue's own request type and <paramref name="fields"/> the rest of the
     /// body - an address, a coin, a window - as strings and numbers already formatted.
     /// </summary>
@@ -968,8 +977,9 @@ public sealed class HyperliquidHttp : IDisposable
         byte[] privateKey = credentials.PrivateKey
             ?? throw new InvalidOperationException($"This Hyperliquid client holds the account {credentials.Account} and no key, so it can read and not write.");
 
-        HyperliquidSignature signature = HyperliquidSigner.Sign(action.Packed, nonce, [], _mainnet, privateKey);
-        string body = ExchangeBody(action, nonce, signature);
+        byte[]? vaultAddress = VaultAddress;
+        HyperliquidSignature signature = HyperliquidSigner.Sign(action.Packed, nonce, vaultAddress, _mainnet, privateKey);
+        string body = ExchangeBody(action, nonce, signature, vaultAddress);
         using StringContent content = new(body, Encoding.UTF8, "application/json");
         string text;
         try
@@ -1001,7 +1011,10 @@ public sealed class HyperliquidHttp : IDisposable
     }
 
     /// <summary>The body of a write, exposed so a test can pin the three fields and their spelling.</summary>
-    public static string ExchangeBody(HyperliquidAction action, long nonce, HyperliquidSignature signature)
+    public static string ExchangeBody(HyperliquidAction action, long nonce, HyperliquidSignature signature) =>
+        ExchangeBody(action, nonce, signature, null);
+
+    private static string ExchangeBody(HyperliquidAction action, long nonce, HyperliquidSignature signature, byte[]? vaultAddress)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(signature);
@@ -1020,6 +1033,11 @@ public sealed class HyperliquidHttp : IDisposable
             writer.WriteString("s", signature.S);
             writer.WriteNumber("v", signature.V);
             writer.WriteEndObject();
+            if (vaultAddress is not null)
+            {
+                writer.WriteString("vaultAddress", Hex.Encode(vaultAddress));
+            }
+
             writer.WriteEndObject();
         }
 

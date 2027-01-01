@@ -32,15 +32,20 @@ public sealed partial class HyperliquidExecutionClientTests
 
     private sealed class Rig : IAsyncDisposable
     {
+        private readonly string? _accountAddress;
+        private readonly string? _role;
         private WsSession? _session;
 
-        public Rig(decimal? leverage = null, bool crossMargin = true)
+        public Rig(decimal? leverage = null, bool crossMargin = true, string? accountAddress = null, string? role = null)
         {
+            _accountAddress = accountAddress;
+            _role = role;
             Server = new LoopbackServer(Handle);
             TradingRuntime = new TestTradingRuntime();
             Client = new HyperliquidExecutionClient(new ClientId("HYPERLIQUID"), new HyperliquidExecutionClientConfig
             {
                 PrivateKey = ProbeKey,
+                AccountAddress = accountAddress,
                 Leverage = leverage,
                 CrossMargin = crossMargin,
                 BaseUrlHttp = Server.HttpBase,
@@ -87,6 +92,7 @@ public sealed partial class HyperliquidExecutionClientTests
             return doc.RootElement.GetProperty("type").GetString() switch
             {
                 HyperliquidReads.Meta => StubResponse.Json(HyperliquidPayloads.Meta),
+                "userRole" when _role is not null && doc.RootElement.GetProperty("user").GetString() == _accountAddress => StubResponse.Json(_role),
                 HyperliquidReads.ClearinghouseState => StubResponse.Json(HyperliquidPayloads.ClearinghouseState),
                 HyperliquidReads.FrontendOpenOrders => StubResponse.Json(HyperliquidPayloads.NoOpenOrders),
                 HyperliquidReads.UserFills => StubResponse.Json(HyperliquidPayloads.NoOpenOrders),

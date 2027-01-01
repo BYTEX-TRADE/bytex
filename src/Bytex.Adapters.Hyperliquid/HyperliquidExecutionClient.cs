@@ -113,11 +113,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         // which has no positions, no orders and no balance, and nothing fails.
         if (_credentials.Signer is { } signer && !signer.Equals(_credentials.Account, StringComparison.OrdinalIgnoreCase))
         {
-            Log.LogInformation(
-                "Hyperliquid: signing as {Signer} on behalf of the account {Account}. An API wallet can trade and "
-                + "cannot withdraw.",
-                signer,
-                _credentials.Account);
+            await NameVaultAsync(signer, ct).ConfigureAwait(false);
         }
 
         await PublishAccountStateAsync(ct).ConfigureAwait(false);
@@ -231,6 +227,41 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     }
 
     // ----- the account -----
+
+    /// <summary>
+    /// A subaccount or a vault holds no key of its own: the master signs for it and names it in <c>vaultAddress</c>.
+    /// A write without that field is applied to the signer's own account while every read here is keyed by the
+    /// configured one, so this is asked before anything is written, and an answer with no role fails the connection.
+    /// </summary>
+    private async Task NameVaultAsync(string signer, CancellationToken ct)
+    {
+        JsonElement answer = await _http.InfoAsync(
+            HyperliquidReads.UserRole,
+            new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = _credentials.Account },
+            ct).ConfigureAwait(false);
+
+        string role = answer.ValueKind == JsonValueKind.Object ? answer.Str("role") : string.Empty;
+        if (role.Length == 0)
+        {
+            throw new HyperliquidApiException(
+                $"{HyperliquidReads.UserRole}: no role for {_credentials.Account}, so it is unknown whether orders must name it",
+                (int)System.Net.HttpStatusCode.OK);
+        }
+
+        if (role is "subAccount" or "vault")
+        {
+            _http.VaultAddress = _credentials.AccountAddress;
+            Log.LogInformation(
+                "Hyperliquid: signing as {Signer} for the {Role} {Account}, which every order names.", signer, role, _credentials.Account);
+            return;
+        }
+
+        Log.LogInformation(
+            "Hyperliquid: signing as {Signer} on behalf of the account {Account}. An API wallet can trade and "
+            + "cannot withdraw.",
+            signer,
+            _credentials.Account);
+    }
 
     /// <summary>
     /// What the account holds, from a read that needs no credential. The venue reports one collateral balance and
