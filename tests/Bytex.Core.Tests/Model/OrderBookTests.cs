@@ -2,6 +2,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Serialization;
 using static Bytex.Core.Tests.Model.ModelFixtures;
 
 namespace Bytex.Core.Tests.Model;
@@ -286,6 +287,32 @@ public class OrderBookTests
         Assert.Equal(Price.Parse("100.10"), book.BestAskPrice);
         Assert.Equal(4UL, book.Sequence);
         Assert.Equal(4, book.UpdateCount);
+    }
+
+    [Theory]
+    [InlineData(BookType.L2)]
+    [InlineData(BookType.L3)]
+    public void Replaying_a_complete_snapshot_batch_removes_quotes_missing_from_the_new_image(BookType type)
+    {
+        OrderBook book = new(_btc, type);
+        book.Apply(Delta(BookAction.Add, OrderSide.Buy, "99.00", "2", 10));
+        book.Apply(Delta(BookAction.Add, OrderSide.Sell, "100.00", "1", 11));
+        var replacement = new OrderBookDeltas(_btc,
+        [
+            Delta(BookAction.Add, OrderSide.Buy, "98.00", "3", 12, 2, 2),
+            Delta(BookAction.Add, OrderSide.Sell, "102.00", "4", 13, 2, 2),
+        ], RecordFlags.Snapshot | RecordFlags.Last, 2, At(2), At(2));
+
+        var replay = BytexJson.Deserialize<OrderBookDeltas>(BytexJson.Serialize(replacement))!;
+        Assert.True(replay.IsSnapshot);
+        book.Apply(replay);
+        Assert.Empty(book.SimulateFills(OrderSide.Buy, Quantity.Parse("1"), Price.Parse("101.00")));
+        Assert.Equal(98m, book.BestBidPrice!.Value.Value);
+
+        book.Apply(new OrderBookDeltas(_btc,
+            [Delta(BookAction.Update, OrderSide.Sell, "102.00", "2", 13, 3, 3)], RecordFlags.Last, 3, At(3), At(3)));
+        Assert.Equal(3m, Assert.Single(book.Bids()).Size.Value);
+        Assert.Equal(2m, Assert.Single(book.Asks()).Size.Value);
     }
 
     [Fact]

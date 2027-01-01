@@ -107,6 +107,13 @@ public sealed class OrderBook
             return;
         }
 
+        // The batch itself can carry the snapshot marker. Discard displaced
+        // levels and L3 order IDs only after every replacement row has validated.
+        if (deltas.IsSnapshot)
+        {
+            Clear();
+        }
+
         foreach (OrderBookDelta delta in deltas.Deltas)
         {
             Apply(delta);
