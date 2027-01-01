@@ -55,6 +55,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     private readonly HashSet<(ClientOrderId Order, string Trade)> _seenTrades = new();
     private readonly object _gate = new();
     private WebSocketClient? _ws;
+    private long _lastAccountTime;
 
     public HyperliquidExecutionClient(ClientId clientId, HyperliquidExecutionClientConfig config, TradingRuntimeServices services)
         : base(
@@ -245,55 +246,65 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = _credentials.Account },
                 ct).ConfigureAwait(false);
 
-            if (!state.TryGetProperty(MarginSummary, out JsonElement summary))
-            {
-                return;
-            }
-
-            Currency currency = Currency.FromCode(HyperliquidVenue.QuoteCurrency, HyperliquidVenue.QuoteCurrencyPrecision);
-            decimal equity = summary.Dec(AccountValue);
-            decimal used = summary.Dec(TotalMarginUsed);
-            decimal maintenance = state.Dec(CrossMaintenanceMarginUsed);
-
-            // The margins go in the info rather than in the margin balances, and that is a shape mismatch rather
-            // than a shortcut. A MarginBalance is per INSTRUMENT, and this venue's cross margin is one pool for the
-            // whole account: the collateral behind a BTC position and an ETH position is the same collateral, and
-            // splitting it across instruments would either double-count it or invent a division the venue does not
-            // make. So the account carries one balance, and the two numbers the venue really publishes are recorded
-            // where they can be read without being misread as per-instrument.
-            Dictionary<MarketKey, decimal> leverages = [];
-            if (state.TryGetProperty(AssetPositions, out var positions) && positions.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var item in positions.EnumerateArray())
-                {
-                    if (item.ValueKind == JsonValueKind.Object && item.TryGetProperty(PositionField, out var position)
-                        && position.ValueKind == JsonValueKind.Object && position.TryGetProperty("leverage", out var leverage)
-                        && leverage.ValueKind == JsonValueKind.Object && leverage.Dec("value") is > 0m and var value
-                        && FindByCoin(position.Str(HyperliquidChannels.Coin)) is { } instrument)
-                    {
-                        leverages[instrument.Id] = value;
-                    }
-                }
-            }
-
-
-            GenerateAccountState(
-                [AccountBalance.Of(new Money(equity, currency), new Money(Math.Max(0m, used), currency))],
-                [],
-                reported: true,
-                state.Has(Time) ? state.Ms(Time) : Clock.Timestamp,
-                new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    [TotalMarginUsed] = Json.Trim(used),
-                    [CrossMaintenanceMarginUsed] = Json.Trim(maintenance),
-                },
-                leverages: leverages.Count == 0 ? null : leverages,
-                defaultLeverage: _config.Leverage);
+            PublishAccountState(state);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             Log.LogError(e, "Failed to load the Hyperliquid account state for {Account}", _credentials.Account);
         }
+    }
+
+    private void PublishAccountState(JsonElement state)
+    {
+        if (!state.TryGetProperty(MarginSummary, out JsonElement summary))
+        {
+            return;
+        }
+
+        // The REST refresh after a fill can overtake a queued stream snapshot.
+        long time = state.Long(Time);
+        if (time < _lastAccountTime) { return; }
+        _lastAccountTime = time;
+
+        Currency currency = Currency.FromCode(HyperliquidVenue.QuoteCurrency, HyperliquidVenue.QuoteCurrencyPrecision);
+        decimal equity = summary.Dec(AccountValue);
+        decimal used = summary.Dec(TotalMarginUsed);
+        decimal maintenance = state.Dec(CrossMaintenanceMarginUsed);
+
+        // The margins go in the info rather than in the margin balances, and that is a shape mismatch rather
+        // than a shortcut. A MarginBalance is per INSTRUMENT, and this venue's cross margin is one pool for the
+        // whole account: the collateral behind a BTC position and an ETH position is the same collateral, and
+        // splitting it across instruments would either double-count it or invent a division the venue does not
+        // make. So the account carries one balance, and the two numbers the venue really publishes are recorded
+        // where they can be read without being misread as per-instrument.
+        Dictionary<MarketKey, decimal> leverages = [];
+        if (state.TryGetProperty(AssetPositions, out var positions) && positions.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in positions.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.Object && item.TryGetProperty(PositionField, out var position)
+                    && position.ValueKind == JsonValueKind.Object && position.TryGetProperty("leverage", out var leverage)
+                    && leverage.ValueKind == JsonValueKind.Object && leverage.Dec("value") is > 0m and var value
+                    && FindByCoin(position.Str(HyperliquidChannels.Coin)) is { } instrument)
+                {
+                    leverages[instrument.Id] = value;
+                }
+            }
+        }
+
+
+        GenerateAccountState(
+            [AccountBalance.Of(new Money(equity, currency), new Money(Math.Max(0m, used), currency))],
+            [],
+            reported: true,
+            state.Has(Time) ? state.Ms(Time) : Clock.Timestamp,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [TotalMarginUsed] = Json.Trim(used),
+                [CrossMaintenanceMarginUsed] = Json.Trim(maintenance),
+            },
+            leverages: leverages.Count == 0 ? null : leverages,
+            defaultLeverage: _config.Leverage);
     }
 
     /// <summary>
@@ -383,6 +394,17 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                     }
 
                     await PublishAccountStateAsync(CancellationToken.None).ConfigureAwait(false);
+                    break;
+
+                case HyperliquidReads.ClearinghouseState:
+                    if (data.Str(HyperliquidReads.User).Equals(_credentials.Account, StringComparison.OrdinalIgnoreCase)
+                        && data.Str("dex").Length == 0
+                        && data.TryGetProperty(HyperliquidReads.ClearinghouseState, out JsonElement state)
+                        && state.ValueKind == JsonValueKind.Object)
+                    {
+                        PublishAccountState(state);
+                    }
+
                     break;
 
                 case HyperliquidChannels.Error:

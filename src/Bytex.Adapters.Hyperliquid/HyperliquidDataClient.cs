@@ -831,13 +831,13 @@ public static class HyperliquidChannels
     public const string CanceledMarker = "anceled";
 
     /// <summary>
-    /// The subscriptions a trading node needs: what became of its orders, and what filled. Both keyed by the account
-    /// address, and both readable without a key.
+    /// Orders, fills and perpetual margin snapshots, keyed by the account address.
     /// </summary>
     public static IEnumerable<string> PrivateSubscriptions(string account)
     {
         yield return User(OrderUpdates, account);
         yield return User(UserEvents, account);
+        yield return User(HyperliquidReads.ClearinghouseState, account);
     }
 
     /// <summary>A subscription that names an account rather than a coin.</summary>
@@ -851,6 +851,10 @@ public static class HyperliquidChannels
             writer.WriteStartObject("subscription");
             writer.WriteString("type", channel);
             writer.WriteString(HyperliquidReads.User, account);
+            if (channel == HyperliquidReads.ClearinghouseState)
+            {
+                writer.WriteString("dex", ""); // Main perpetuals.
+            }
             writer.WriteEndObject();
             writer.WriteEndObject();
         }
