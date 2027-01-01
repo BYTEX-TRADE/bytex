@@ -1,0 +1,407 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "hour",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 4
+    }
+  ],
+  "description": "Long-only BTCUSDT 4h: buys a close crossing above the Bollinger middle band only while the Bollinger Bands sit inside the Keltner Channel (volatility compression), Aroon-Up says the trend high is fresh, and Money Flow Index is recovering but not overbought. Stop 1.5 ATR, target 2R, breakeven after 1R, 48-bar time stop, 12-bar cooldown after a loss.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "keltner:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "aroon:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "mfi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "bb:middle",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "bb:upper",
+      "to": "squeezeUpper:a"
+    },
+    {
+      "from": "keltner:upper",
+      "to": "squeezeUpper:b"
+    },
+    {
+      "from": "bb:lower",
+      "to": "squeezeLower:a"
+    },
+    {
+      "from": "keltner:lower",
+      "to": "squeezeLower:b"
+    },
+    {
+      "from": "squeezeUpper:out",
+      "to": "squeeze:a"
+    },
+    {
+      "from": "squeezeLower:out",
+      "to": "squeeze:b"
+    },
+    {
+      "from": "aroon:up",
+      "to": "fresh:a"
+    },
+    {
+      "from": "mfi:value",
+      "to": "flowLow:a"
+    },
+    {
+      "from": "mfi:value",
+      "to": "flowHigh:a"
+    },
+    {
+      "from": "flowLow:out",
+      "to": "flowBand:a"
+    },
+    {
+      "from": "flowHigh:out",
+      "to": "flowBand:b"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "squeeze:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "fresh:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "flowBand:out",
+      "to": "setup:d"
+    },
+    {
+      "from": "setup:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bb:lower",
+      "to": "buy:stop"
+    }
+  ],
+  "id": "squeeze-freshness-mfi-reclaim",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "intermediate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "community",
+      "squeeze",
+      "aroon",
+      "mfi"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Squeeze freshness MFI reclaim",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "bb",
+      "params": {
+        "k": "2",
+        "period": 20
+      },
+      "type": "ind.bbands"
+    },
+    {
+      "id": "keltner",
+      "params": {
+        "atrPeriod": 10,
+        "k": "2",
+        "period": 20
+      },
+      "type": "ind.keltner"
+    },
+    {
+      "id": "aroon",
+      "params": {
+        "period": 25
+      },
+      "type": "ind.aroon"
+    },
+    {
+      "id": "mfi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.mfi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "reclaim",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "squeezeUpper",
+      "params": {
+        "op": "lt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "squeezeLower",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "squeeze",
+      "type": "cond.all"
+    },
+    {
+      "id": "fresh",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "aroonMin"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "flowLow",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "mfiLow"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "flowHigh",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "mfiHigh"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "flowBand",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": 12
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "20",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 48,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Minimum Aroon-Up",
+      "max": "100",
+      "min": "50",
+      "name": "aroonMin",
+      "step": "1",
+      "type": "decimal",
+      "value": "72"
+    },
+    {
+      "label": "MFI lower bound",
+      "max": "60",
+      "min": "20",
+      "name": "mfiLow",
+      "step": "1",
+      "type": "decimal",
+      "value": "45"
+    },
+    {
+      "label": "MFI upper bound",
+      "max": "90",
+      "min": "55",
+      "name": "mfiHigh",
+      "step": "1",
+      "type": "decimal",
+      "value": "68"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "4",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "1.5"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "2",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "reclaim",
+        "squeezeUpper",
+        "squeezeLower",
+        "squeeze",
+        "fresh",
+        "flowLow",
+        "flowHigh",
+        "flowBand",
+        "setup",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
