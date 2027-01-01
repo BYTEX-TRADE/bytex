@@ -362,6 +362,37 @@ internal static class Reference
         return (upValues, downValues);
     }
 
+    /// <summary>
+    /// Marc Chaikin's money flow over a rolling window of <paramref name="period"/> OHLCV bars:
+    /// sum(volume * ((close - low) - (high - close)) / (high - low)) / sum(volume), recomputed from scratch per bar.
+    /// Flat bars contribute zero signed flow while keeping their volume; zero-volume windows yield 0.
+    /// </summary>
+    public static decimal?[] ChaikinMoneyFlow(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] values = new decimal?[bars.Count];
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            decimal sumMfv = 0m;
+            decimal sumVolume = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                Ohlcv bar = bars[j];
+                decimal range = bar.High - bar.Low;
+                if (range != 0m && bar.Volume != 0m)
+                {
+                    decimal multiplier = ((bar.Close - bar.Low) - (bar.High - bar.Close)) / range;
+                    sumMfv += multiplier * bar.Volume;
+                }
+
+                sumVolume += bar.Volume;
+            }
+
+            values[i] = sumVolume == 0m ? 0m : sumMfv / sumVolume;
+        }
+
+        return values;
+    }
+
     /// <summary>Square root by interval halving; slow, but obviously correct and independent of the engine's Newton iteration.</summary>
     public static decimal SqrtByBisection(decimal value)
     {
