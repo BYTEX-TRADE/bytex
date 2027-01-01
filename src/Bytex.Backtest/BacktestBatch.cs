@@ -222,9 +222,11 @@ public sealed record BacktestBatch
     public string Summary(Currency currency)
     {
         IReadOnlyList<BacktestBatchRow> rows = Rows(currency);
+        // A completed run can still lack a result in this table's currency.
+        int failed = rows.Count(row => row.Failure.Length > 0);
         List<string> lines =
         [
-            $"Batch: {Runs.Count} run(s), {Completed} finished, {Failed} failed ({currency.Code})",
+            $"Batch: {rows.Count} run(s), {rows.Count - failed} finished, {failed} failed ({currency.Code})",
             string.Empty,
             string.Format(CultureInfo.InvariantCulture, "{0,4}  {1,-22} {2,-22} {3,-28} {4,6} {5,12} {6,9} {7,9} {8,7}",
                 "#", "Instrument", "Period", "Parameters", "Trades", "PnL", "Return %", "MaxDD %", "Sharpe"),

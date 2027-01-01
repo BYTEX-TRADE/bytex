@@ -270,6 +270,22 @@ public sealed class BacktestBatchTests : IDisposable
     }
 
     [Fact]
+    public async Task Currency_summary_counts_only_the_runs_that_can_be_compared_in_that_currency()
+    {
+        await WriteCatalogAsync();
+        BacktestBatch batch = await Node().RunBatchAsync(OverInstruments(_spot.Id, _eth.Id));
+
+        Assert.Equal(2, batch.Completed);
+        Assert.Equal(0, batch.Failed);
+        Assert.Equal(_spot.Id.Value, Assert.Single(batch.Best(Currencies.BTC, row => row.TotalPnl)).Instrument);
+        string bitcoin = batch.Summary(Currencies.BTC);
+        Assert.Contains("No result in BTC.", bitcoin, StringComparison.Ordinal);
+        Assert.StartsWith("Batch: 2 run(s), 1 finished, 1 failed (BTC)", bitcoin, StringComparison.Ordinal);
+        Assert.StartsWith("Batch: 2 run(s), 2 finished, 0 failed (USDT)", batch.Summary(Currencies.USDT), StringComparison.Ordinal);
+        Assert.StartsWith("Batch: 2 run(s), 0 finished, 2 failed (USD)", batch.Summary(Currencies.USD), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task One_strategy_over_two_instruments_is_two_runs_side_by_side()
     {
         await WriteCatalogAsync();
