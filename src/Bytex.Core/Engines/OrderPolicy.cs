@@ -401,8 +401,6 @@ public sealed class OrderPolicy : Component
         ArmPeriodBoundary();
     }
 
-    protected override void OnStop() => Clock.CancelTimer(PeriodBoundaryAlert);
-
     private const string PeriodBoundaryAlert = "OrderPolicy:loss-period";
 
     /// <summary>
