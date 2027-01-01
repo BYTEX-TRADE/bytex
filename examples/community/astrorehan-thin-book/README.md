@@ -175,7 +175,7 @@ table of real prices shows the same delay without that.
 
 ## How the rule was chosen
 
-**Four of about eighty.** This entry is one of four I kept from about eighty ideas, some tried before it and some after. Most were already rejected on older data.
+**Four of about ninety.** This entry is one of four I kept from about ninety ideas, some tried before it and some after. Most were already rejected on older data.
 Eleven, this one included, were run once on January 2025 to November 2026, and I dropped seven of those. So allow for luck: with no skill at all, the best of eleven
 would show a Sharpe ratio of about 1.1 over these 23 months. This one failed two of its ten marks there and I still kept it, so
 the tests on Bybit, on OKX and on the dated futures, each with marks written down first, say more than that period does.
