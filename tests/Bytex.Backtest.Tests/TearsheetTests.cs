@@ -66,6 +66,20 @@ public sealed class TearsheetTests
         Assert.Contains("+0.20 per unit", TearsheetWriter.ToHtml(sim.Engine.GetResult()), StringComparison.Ordinal);
     }
 
+    // One tick on one unit of four is a quarter of a tick a unit: an instrument priced in small ticks slips by this
+    // little all the time, and two decimals would call it none.
+    [Fact]
+    public void Slippage_below_a_cent_a_unit_is_not_printed_as_none()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        sim.Quote(1000, 100m, 100.1m).At(1500, s =>
+        {
+            s.Submit(s.Orders.StopMarket(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(1m), sim.Px(101.49m)));
+            s.Submit(s.Orders.StopMarket(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(3m), sim.Px(101.5m)));
+        }).Quote(2000, 101.4m, 101.5m).Run();
+        Assert.Contains("+0.0025 per unit", TearsheetWriter.ToHtml(sim.Engine.GetResult()), StringComparison.Ordinal);
+    }
+
     private static BacktestResult Result()
     {
         using SimHarness sim = StatisticsScenario.Run();

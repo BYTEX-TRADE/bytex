@@ -487,7 +487,7 @@ public static class TearsheetWriter
             {
                 decimal perUnit = group.Sum(o => o.Slippage * o.FilledQuantity.Value) / group.Sum(o => o.FilledQuantity.Value);
                 sb.Append(". Slippage for ").Append(E(group.Key.Value)).Append(" averaged ")
-                    .Append(Signed(perUnit)).Append(" per unit");
+                    .Append(SignedPerUnit(perUnit)).Append(" per unit");
             }
             sb.Append('.');
         }
@@ -761,6 +761,10 @@ public static class TearsheetWriter
 
     private static string N(decimal value, int places = 2) =>
         value.ToString("N" + places.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+
+    // A price difference is counted in ticks, which can be far below a cent.
+    private static string SignedPerUnit(decimal value) =>
+        (value > 0m ? "+" : string.Empty) + value.ToString("#,##0.00##########", CultureInfo.InvariantCulture);
 
     private static string SignedAmount(decimal value) => (value > 0m ? "+" : string.Empty) + Amount(value);
 
