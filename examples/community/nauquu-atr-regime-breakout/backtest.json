@@ -1,0 +1,33 @@
+{
+  "engine": {
+    "runId": "nauquu-atr-regime-breakout",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "ATR-Normalized Regime Breakout (nauquu)",
+      "payload": {
+        "documentPath": "./examples/community/nauquu-atr-regime-breakout/strategy.json",
+        "strategyId": "NauquuAtrRegimeBreakout-001",
+        "parameterOverrides": {
+          "emaFastPeriod": 21,
+          "emaSlowPeriod": 200,
+          "entryLookback": 24,
+          "stopLookback": 48,
+          "atrMult": 2.0,
+          "rsiMin": 45,
+          "rsiMax": 68,
+          "riskPct": 0.75
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./examples/community/nauquu-atr-regime-breakout/reports"
+}
