@@ -302,6 +302,26 @@ public sealed class CatalogAndBacktestCommandTests
         Assert.NotEmpty(Directory.EnumerateFileSystemEntries(reports, "*", SearchOption.AllDirectories));
     }
 
+    [Theory]
+    [InlineData("startingBalances")]
+    [InlineData("StartingBalances")]
+    public async Task Conflicting_starting_balances_cannot_silently_replace_the_backtest_capital(string secondName)
+    {
+        using TempDirectory temp = new();
+        string catalog = await PreparedCatalogAsync(temp);
+        string reports = temp.Combine("reports");
+        string json = BacktestConfig(catalog, "conflict", reports).Replace(
+            "\"startingBalances\":", $"\"startingBalances\":[\"1000 USDT\"],\"{secondName}\":", StringComparison.Ordinal);
+
+        CliResult result = await CliRunner.RunAsync(
+            ["--log-level", "Warning", "backtest", "-c", temp.File("conflicting.json", json)], temp.Path);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("startingBalances", result.AllOutput, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("conflicting.json", result.AllOutput, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(reports));
+    }
+
     [Fact]
     public async Task A_configuration_that_is_not_valid_json_fails_with_a_non_zero_exit_code()
     {
