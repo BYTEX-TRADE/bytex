@@ -29,6 +29,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
+| CMF | `ChaikinMoneyFlow(period)` | `Value` −1–1 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
 | Linear regression | `LinearRegression(period)` | `Value`, `Slope`, `Intercept`, `RSquared` |
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
@@ -67,6 +68,8 @@ rather than measuring nothing:
 - **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
   single value, a quote or a trade is refused.
 - **The money flow index** needs volume, which a quote does not carry.
+- **Chaikin money flow** needs both each bar's high-low range and its volume, so
+  a single value, a quote, or a trade is refused.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
 
@@ -96,9 +99,25 @@ zero.
 do and may withdraw, and the side with more of it is not the side that wins.
 
 **A strategy document cannot use it yet.** A document's indicator nodes are fed
-bars, and a document has no book input; the other seven are all available as
-nodes (`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
-`ind.psar`, `ind.ichimoku`).
+bars, and a document has no book input; the other bar-fed indicators are
+available as nodes (`ind.cci`, `ind.mfi`, `ind.cmf`, `ind.cmo`, `ind.linreg`,
+`ind.supertrend`, `ind.psar`, `ind.ichimoku`).
+
+### Chaikin money flow
+
+Factory key `"CMF"` (`period`, default `20`; document node `ind.cmf`) constructs
+`ChaikinMoneyFlow(period)` and exposes `Value` in the range `−1` to `1`.
+
+- **Warm-up:** `IsInitialized` turns true on bar `period`, once a full rolling
+  window of `period` bars is present (`Value` remains `0` beforehand).
+- **Zero-range bars (`High <= Low`):** Contribute `0` signed money-flow volume
+  while their bar volume still counts toward the window's total volume
+  denominator.
+- **Zero-volume windows:** When total volume across the active window is `0`,
+  `Value` is defined as `0` (neutral) rather than dividing by zero.
+- **Input contract:** Like `MoneyFlowIndex`, `ChaikinMoneyFlow` requires full
+  OHLCV bars and refuses `UpdateRaw`, `Update(QuoteTick)`, and
+  `Update(TradeTick)` with `NotSupportedException`.
 
 ## Using them in a strategy
 

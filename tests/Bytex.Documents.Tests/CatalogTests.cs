@@ -25,14 +25,14 @@ public class CatalogTests
         Dictionary<NodeKind, int> byKind = Catalog.Types.GroupBy(t => t.Kind).ToDictionary(g => g.Key, g => g.Count());
 
         Assert.Equal(8, byKind[NodeKind.Data]);
-        Assert.Equal(28, byKind[NodeKind.Indicator]);
+        Assert.Equal(29, byKind[NodeKind.Indicator]);
         Assert.Equal(9, byKind[NodeKind.Level]);
         Assert.Equal(14, byKind[NodeKind.Condition]);
         Assert.Equal(13, byKind[NodeKind.Action]);
         Assert.Equal(8, byKind[NodeKind.Risk]);
         Assert.Equal(6, byKind[NodeKind.Flow]);
         Assert.Equal(2, byKind[NodeKind.Event]);
-        Assert.Equal(88, Catalog.Types.Count);
+        Assert.Equal(89, Catalog.Types.Count);
 
         // A plugin's own types are the ninth kind and none are built in.
         Assert.False(byKind.ContainsKey(NodeKind.Custom));
@@ -56,6 +56,23 @@ public class CatalogTests
         Assert.Null(ema.Param("nothing"));
         Assert.Null(ema.Input("nothing"));
         Assert.Null(ema.Output("nothing"));
+    }
+
+    [Fact]
+    public void Chaikin_money_flow_is_registered_in_the_document_catalog_with_bounded_ratio_output()
+    {
+        NodeTypeDescriptor cmf = Present(Catalog.Find("ind.cmf"), "ind.cmf is missing from the catalog");
+
+        Assert.Equal(NodeKind.Indicator, cmf.Kind);
+        Assert.Equal("CMF", cmf.DisplayName);
+        Assert.Equal("period", Present(cmf.Param("period"), "CMF has no period").Name);
+        Assert.Equal("bars", Present(cmf.Input("bars"), "CMF reads no bars").Name);
+
+        PortSpec output = Present(cmf.Output("value"), "CMF publishes no value");
+        Assert.Equal(ValueKind.Series, output.Kind);
+        Assert.Equal(PortUnit.Ratio, output.Unit);
+        Assert.Equal(-1m, output.Min);
+        Assert.Equal(1m, output.Max);
     }
 
     [Fact]
