@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Market data
+
+- Start a KuCoin futures bar subscription from the candle forming at the venue. It was started flat at the previous close even when the interval had already traded, so on a quiet contract the first bar was published with no volume and the wrong prices. Spot already reads the forming candle.
+
 ## [1.0.3]
 
 ### Node control on macOS

@@ -333,6 +333,22 @@ public static class KucoinHistory
         return BarWindow.Capped(BarWindow.Closed(filled, candleSeries, start, end, now), start, take);
     }
 
+    /// <summary>The futures row of the interval forming at <paramref name="now"/>, or null while nothing has traded in it.</summary>
+    internal static async Task<JsonElement?> FuturesFormingAsync(KucoinHttp http, CandleSeries series, UnixNanos now, CancellationToken ct)
+    {
+        long openMs = OpenSeconds(series.Spec, now) * 1000;
+        JsonElement rows = await FuturesCandlesAsync(http, series, openMs, now.Value / UnixNanos.NanosPerMillisecond, ct).ConfigureAwait(false);
+        foreach (JsonElement row in rows.EnumerateArray())
+        {
+            if (row[0].LongValue() == openMs && row[5].DecValue() > 0m)
+            {
+                return row;
+            }
+        }
+
+        return null;
+    }
+
     private static Task<JsonElement> FuturesCandlesAsync(KucoinHttp http, CandleSeries candleSeries, long fromMs, long toMs, CancellationToken ct) =>
         http.GetPublicAsync("/api/v1/kline/query", new Dictionary<string, string>
         {

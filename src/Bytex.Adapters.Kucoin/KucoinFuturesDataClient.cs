@@ -560,8 +560,8 @@ public sealed class KucoinFuturesDataClient : DataClientBase
     }
 
     /// <summary>
-    /// Without a trade the stream stays silent, so after subscribing the client would know no price to build a flat
-    /// bar from. The last closed bar over REST gives it one.
+    /// Seed from the venue's candle when the forming interval has already traded: without another trade the stream
+    /// stays silent about it. Otherwise start flat at the last closed bar's close.
     /// </summary>
     private async Task SeedAsync(CandleSeries candleSeries, CancellationToken ct)
     {
@@ -576,22 +576,33 @@ public sealed class KucoinFuturesDataClient : DataClientBase
                 return;
             }
 
-            IReadOnlyList<Bar> last = await KucoinHistory
-                .FetchBarsAsync(_http, instrument, candleSeries, null, null, 1, Clock.Timestamp, ct)
-                .ConfigureAwait(false);
-
-            if (last.Count == 0)
+            UnixNanos sample = Clock.Timestamp;
+            long forming = KucoinHistory.OpenSeconds(candleSeries.Spec, sample);
+            Candle seed;
+            if (await KucoinHistory.FuturesFormingAsync(_http, candleSeries, sample, ct).ConfigureAwait(false) is { } row)
             {
-                return;
+                seed = new Candle(forming, row[1].DecValue(), row[2].DecValue(), row[3].DecValue(), row[4].DecValue(), row[5].DecValue());
+            }
+            else
+            {
+                IReadOnlyList<Bar> last = await KucoinHistory
+                    .FetchBarsAsync(_http, instrument, candleSeries, null, null, 1, sample, ct)
+                    .ConfigureAwait(false);
+
+                if (last.Count == 0)
+                {
+                    return;
+                }
+
+                decimal close = last[^1].Close.Value;
+                seed = new Candle(forming, close, close, close, close, 0m);
             }
 
-            long forming = KucoinHistory.OpenSeconds(candleSeries.Spec, Clock.Timestamp);
-            decimal close = last[^1].Close.Value;
             lock (_gate)
             {
                 if (session == _streamVersion && _candleTopics.ContainsValue(candleSeries) && !_forming.ContainsKey(candleSeries))
                 {
-                    _forming[candleSeries] = new Candle(forming, close, close, close, close, 0m);
+                    _forming[candleSeries] = seed;
                 }
             }
         }

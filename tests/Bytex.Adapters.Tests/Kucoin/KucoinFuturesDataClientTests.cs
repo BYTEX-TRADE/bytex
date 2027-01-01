@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Bytex.Adapters.Kucoin;
 using Bytex.Adapters.Tests.Fixtures;
@@ -374,6 +375,44 @@ public sealed partial class KucoinFuturesDataClientTests
         Assert.Equal(new Quantity(0.05m, 3), closed.Volume);
         Assert.Equal(new UnixNanos(1700000040L * 1_000_000_000L), closed.EventTime);
         Assert.False(closed.IsRevision);
+    }
+
+    [Theory]
+    [InlineData(true, "100", "106", "98", "103", "0.04")]
+    [InlineData(false, "101", "101", "101", "101", "0")]
+    public async Task A_subscription_starts_the_forming_interval_from_what_the_venue_has_traded_in_it(bool traded, string open, string high, string low, string close, string volume)
+    {
+        // REST rows are [start in ms, open, high, low, close, volume in contracts, turnover]. The second one is the
+        // interval forming at 1,700,000,000 s, which the venue lists as soon as it has traded.
+        const long closedMs = 1_699_999_920_000;
+        const long formingMs = 1_699_999_980_000;
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Server.Handler = request =>
+        {
+            long from = long.Parse(request.Query("from")!, CultureInfo.InvariantCulture);
+            long to = long.Parse(request.Query("to")!, CultureInfo.InvariantCulture);
+            List<string> rows = [];
+            if (from <= closedMs && closedMs <= to) { rows.Add($"[{closedMs},99,102,97,101,7,700]"); }
+            if (traded && from <= formingMs && formingMs <= to) { rows.Add($"[{formingMs},100,106,98,103,40,4000]"); }
+            return StubResponse.Json(KucoinPayloads.Envelope($"[{string.Join(',', rows)}]"));
+        };
+
+        await rig.Client.SubscribeAsync(Commands.Bars(_candleSeries), CancellationToken.None);
+        // The seed reads the clock before it asks the venue, so once it has asked, the interval can end without
+        // another trade.
+        using CancellationTokenSource limit = new(Wait.Timeout);
+        while (rig.Server.RequestsTo("/api/v1/kline/query").Count == 0)
+        {
+            await Task.Delay(10, limit.Token);
+        }
+
+        rig.TradingRuntime.Clock.SetTime(new UnixNanos(1_700_000_043L * 1_000_000_000L));
+
+        Bar bar = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        decimal Number(string text) => decimal.Parse(text, CultureInfo.InvariantCulture);
+        Assert.Equal(1_700_000_040L * 1_000_000_000L, bar.EventTime.Value);
+        Assert.Equal((Number(open), Number(high), Number(low), Number(close), Number(volume)),
+            (bar.Open.Value, bar.High.Value, bar.Low.Value, bar.Close.Value, bar.Volume.Value));
     }
 
     // ----- what a perpetual is priced against -----

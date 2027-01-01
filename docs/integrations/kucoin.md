@@ -161,8 +161,9 @@ markets.
   marks one closed, and sends nothing for an interval without a trade. A bar is
   published when the next candle starts or two seconds after its interval ends,
   and a quiet interval becomes a flat bar at the previous close. After
-  subscribing, the last closed bar is read over REST so the flat bars have a
-  price to start from.
+  subscribing, the forming candle is read over REST, so trades made in the
+  interval before the subscription are in its bar; if it has none yet, the last
+  closed bar gives the flat bars a price to start from.
 
 ### Execution
 
