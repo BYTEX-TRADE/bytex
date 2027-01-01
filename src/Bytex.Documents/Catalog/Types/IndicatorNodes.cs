@@ -29,6 +29,9 @@ internal static class IndicatorNodes
         yield return Single("ind.obv", "OBV", "On-balance volume", "OBV", _ => new OnBalanceVolume(), i => ((OnBalanceVolume)i).Value);
         yield return Single("ind.atr", "ATR", "Average true range", "ATR {period}", p => new AverageTrueRange(p.Int("period", 14)), i => ((AverageTrueRange)i).Value, P.Int("period", 14));
 
+        yield return Single("ind.chop", "Choppiness Index", "How much price went back and forth rather than one way: near 0 it travelled, near 100 it did not. A gap into the window can read above 100", "CHOP {period}",
+            p => new ChoppinessIndex(p.Int("period", 14)), i => ((ChoppinessIndex)i).Value, P.Int("period", 14, 2));
+
         yield return Multi("ind.macd", "MACD", "Moving average convergence/divergence", "MACD {fast}/{slow}/{signal}",
             p => new MovingAverageConvergenceDivergence(p.Int("fast", 12), p.Int("slow", 26), p.Int("signal", 9), PriceTypeOf(p)),
             new (string, Func<IIndicator, decimal>)[] { ("value", i => ((MovingAverageConvergenceDivergence)i).Value), ("signal", i => ((MovingAverageConvergenceDivergence)i).Signal), ("histogram", i => ((MovingAverageConvergenceDivergence)i).Histogram) },
@@ -203,6 +206,8 @@ internal static class IndicatorNodes
         ["ind.obv:value"] = (PortUnit.Unbounded, null, null),
         ["ind.atr:value"] = (PortUnit.Unbounded, null, null),
         ["ind.cci:value"] = (PortUnit.Unbounded, null, null),
+        // No ceiling: the oldest true range can reach a close outside the window, which takes the value past 100.
+        ["ind.chop:value"] = (PortUnit.Percent, 0m, null),
         ["ind.mfi:value"] = (PortUnit.Percent, 0m, 100m),
         ["ind.cmo:value"] = (PortUnit.Percent, -100m, 100m),
         ["ind.macd:value"] = (PortUnit.Unbounded, null, null),

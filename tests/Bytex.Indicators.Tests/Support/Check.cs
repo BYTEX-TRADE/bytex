@@ -39,6 +39,7 @@ internal static class Check
         Supertrend supertrend => [supertrend.Value, supertrend.Direction, supertrend.Upper, supertrend.Lower],
         ParabolicSar psar => [psar.Value, psar.Direction],
         CommodityChannelIndex cci => [cci.Value],
+        ChoppinessIndex chop => [chop.Value],
         MoneyFlowIndex mfi => [mfi.Value],
         ChandeMomentumOscillator cmo => [cmo.Value],
         LinearRegression linreg => [linreg.Slope, linreg.Intercept, linreg.Value, linreg.RSquared],
