@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Bitget
+
+- Confirm a spot amend with the base quantity. On the spot orders channel a buy states `size` in quote coin, so an amended limit buy took its notional as its quantity. The quantity is now read from `newSize`.
+
 ## [1.0.3]
 
 ### Node control on macOS
