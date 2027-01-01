@@ -204,6 +204,11 @@ The tightest published public budget is 10 requests per second, which agrees wit
 `x-mbx-used-remain-limit` header counting down from 10. Per-key private limits are
 unverified.
 
+The public socket takes 50 subscribe messages in five seconds and answers the
+rest 30006 "request too many", so the data client sends at most 45 in any five.
+A large set of subscriptions therefore takes a while to be asked for after the
+start.
+
 ## Not verified without an API key
 
 Everything below is Bitget's published interface, tested only against a recorded stub, so

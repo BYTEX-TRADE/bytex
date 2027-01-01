@@ -91,6 +91,7 @@ public sealed class BitgetDataClient : DataClientBase
                 Url = new Uri(BitgetVenue.WsPublic(_config)),
                 PingMessage = BitgetVenue.PingMessage,
                 PingInterval = BitgetVenue.PingInterval,
+                SendWindow = BitgetVenue.SendWindow,
             },
             Log)
         {

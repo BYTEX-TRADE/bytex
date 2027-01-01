@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Bitget subscriptions in bursts
+
+- The Bitget data client now sends at most 45 control messages in any 5 seconds. The venue takes about 50 at once and refuses the rest with 30006 "request too many", which was only logged, so those instruments never delivered data.
+
 ## [1.0.3]
 
 ### Node control on macOS
