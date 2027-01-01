@@ -225,6 +225,23 @@ public sealed class TearsheetTests
     }
 
     [Fact]
+    public void An_open_trades_return_is_of_the_same_profit_as_its_row_shows()
+    {
+        BacktestResult result = Result();
+        PositionReportRow open = result.Positions.Single(p => p.TsClosed is null);
+        decimal pnl = open.RealizedPnl.Amount + open.UnrealizedPnl!.Value.Amount;
+        decimal expected = pnl / (open.PeakQuantity.Value * open.AvgPxOpen) * 100m;
+
+        XElement row = Parse(TearsheetWriter.ToHtml(result)).Descendants("div")
+            .Single(d => (string?)d.Attribute("data-field") == "Positions").Descendants("tr")
+            .Single(r => r.Elements("td").LastOrDefault()?.Value == "open");
+
+        List<string> cells = [.. row.Elements("td").Select(c => c.Value)];
+        Assert.StartsWith("+2.00", cells[7], StringComparison.Ordinal);
+        Assert.Equal(expected.ToString("+0.00;-0.00", CultureInfo.InvariantCulture) + "%", cells[8]);
+    }
+
+    [Fact]
     public void A_run_that_finished_says_so_and_a_run_that_stopped_says_so_first()
     {
         Assert.Contains("No strategy faulted", TearsheetWriter.ToHtml(Result()), StringComparison.Ordinal);

@@ -575,7 +575,7 @@ public static class TearsheetWriter
                 sb.Append("<td>").Append(p.AvgPxClose is { } exit ? Amount(exit) : "open").Append("</td>");
                 sb.Append("<td>").Append(E(p.ExitReason ?? string.Empty)).Append("</td>");
                 sb.Append("<td>").Append(SignedAmount(pnl)).Append(' ').Append(E(p.RealizedPnl.Currency.Code)).Append("</td>");
-                sb.Append("<td>").Append(Signed(p.RealizedReturn * Scales.Percent)).Append("%</td>");
+                sb.Append("<td>").Append(Signed((p.TotalReturn ?? p.RealizedReturn) * Scales.Percent)).Append("%</td>");
                 sb.Append("<td>").Append(p.Duration is { } held ? E(held.ToString(null, CultureInfo.InvariantCulture)) : "open").Append("</td></tr>\n");
             }
 

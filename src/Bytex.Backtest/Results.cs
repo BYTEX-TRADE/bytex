@@ -690,6 +690,12 @@ public sealed record PositionReportRow(
     /// <summary>Closing order reason, including shutdown for a requested Paper close. Null while open.</summary>
     public string? ExitReason { get; init; }
 
+    /// <summary>
+    /// Realized and unrealized return together as a fraction of the entry notional, or null when there is no price
+    /// to value an open position at.
+    /// </summary>
+    public decimal? TotalReturn { get; init; }
+
     public static PositionReportRow From(Position p, Cache cache)
     {
         Money? unrealized = null;
@@ -705,6 +711,7 @@ public sealed record PositionReportRow(
         return new PositionReportRow(p.Id, p.StrategyId, p.MarketKey, p.EntrySide, p.Side, p.Quantity, p.PeakQuantity, p.AvgPxOpen, p.AvgPxClose, p.RealizedPnl, unrealized, p.RealizedReturn, p.TsOpened, p.TsClosed, p.Duration)
         {
             ExitReason = p.IsClosed && p.ClosingOrderId is { } id && cache.Order(id) is { } order ? ExitReasonOf(order) : null,
+            TotalReturn = p.IsClosed ? p.RealizedReturn : unrealized is { } open ? p.ReturnOf(p.RealizedPnl.Amount + open.Amount) : null,
         };
     }
 

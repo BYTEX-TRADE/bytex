@@ -749,6 +749,7 @@ class Bytex.Backtest.PositionReportRow : System.IEquatable<Bytex.Backtest.Positi
     Side : Bytex.Core.Model.PositionSide { get; init; }
     StrategyId : Bytex.Core.Model.Identifiers.StrategyId { get; init; }
     ToString() -> System.String
+    TotalReturn : System.Nullable<System.Decimal> { get; init; }
     TsClosed : System.Nullable<Bytex.Core.Model.Primitives.UnixNanos> { get; init; }
     TsOpened : Bytex.Core.Model.Primitives.UnixNanos { get; init; }
     UnrealizedPnl : System.Nullable<Bytex.Core.Model.Primitives.Money> { get; init; }
