@@ -628,6 +628,27 @@ public class OrderCoordinatorReconciliationTests
     }
 
     [Fact]
+    public void A_delayed_sell_without_trades_or_average_uses_the_report_limit_for_the_missing_fill()
+    {
+        ExecHarness h = new();
+        var order = h.SubmitAndAccept(TestOrders.Limit("A", TestIds.BtcUsdt, OrderSide.Sell, "1.000", "50000.00"));
+        var delayed = Report("V-A", OrderStatus.PartiallyFilled, "1.000", "0.200", "A",
+            side: OrderSide.Sell, price: "50000.00", avgPx: null) with { CreatedTime = At(13) };
+        h.Engine.Process(new OrderUpdated(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            order.VenueOrderId, order.AccountId, order.Quantity, Price.Parse("49000.00"), null,
+            Guid.NewGuid(), At(12), At(12)));
+
+        h.Engine.ReconcileOrderReport(delayed, []);
+        h.Engine.ReconcileOrderReport(delayed, []);
+
+        Assert.Equal(50000m, Assert.Single(order.Events.OfType<OrderFilled>()).LastPx.Value);
+        Assert.Equal(50000m, order.AvgPx);
+        Assert.Equal(Price.Parse("49000.00"), order.Price);
+        Assert.Equal(0.800m, order.LeavesQuantity.Value);
+        Assert.Single(order.Events.OfType<OrderUpdated>());
+    }
+
+    [Fact]
     public void Report_that_matches_the_cached_order_generates_no_events()
     {
         ExecHarness h = new();

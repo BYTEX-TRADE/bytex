@@ -1745,9 +1745,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
             // The missing slice models a weighted average over possibly many
             // executions and may fall between legal single-order price ticks.
+            // Without an average, use the contemporaneous limit before any later amendment.
             Price fillPx = missingPrice is { } pxMissing
                 ? new Price(pxMissing, Math.Max(Price.InferPrecision(pxMissing), order.Price?.Precision ?? _cache.Instrument(order.MarketKey)?.PricePrecision ?? (byte)8))
-                : order.Price ?? report.Price ?? Price.Zero(0);
+                : report.Price ?? order.Price ?? Price.Zero(0);
             Instrument? instrument = _cache.Instrument(order.MarketKey);
             Currency currency = instrument?.QuoteCurrency ?? Currencies.USD;
             decimal before = order.FilledQuantity.Value;
