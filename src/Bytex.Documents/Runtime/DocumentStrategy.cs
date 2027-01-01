@@ -331,6 +331,11 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
     protected override void OnStart()
     {
+        // A stopped strategy can start again without a reset. Its new plan must never
+        // publish the previous plan's values while indicators are being primed.
+        _warmupValues.Clear();
+        _frame.Clear();
+        _lastFrame = null;
         _lastBar = null;
         _stopAfterFrame = false;
         _leverageChecked = false;
