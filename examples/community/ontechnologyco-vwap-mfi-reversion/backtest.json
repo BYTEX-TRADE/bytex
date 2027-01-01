@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "ontechnologyco-vwap-mfi-reversion",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "omsType": "netting",
+      "barExecution": "ohlcPath",
+      "startingBalances": ["1000000 USDT", "10 BTC"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "VWAP Band & MFI Exhaustion Mean Reversion",
+      "payload": {
+        "documentPath": "examples/community/ontechnologyco-vwap-mfi-reversion/strategy.json",
+        "strategyId": "VwapMfiReversion-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
