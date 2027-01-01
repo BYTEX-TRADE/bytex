@@ -1,0 +1,75 @@
+{
+  "engine": {
+    "runId": "khanglvm-kalman-beta-pairs-eth-btc-4h",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "margin",
+      "baseCurrency": "USDT",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "defaultLeverage": 2,
+      "barExecution": "ohlcPath",
+      "probSlippage": 0.0,
+      "fillModelSeed": 42,
+      "feeModel": {
+        "kind": "percent",
+        "rate": 0.0007
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-kalman",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/ETHUSDT-PERP/hour/4/last/provider",
+      "start": 1764561600000000000,
+      "end": 1796097600000000000
+    },
+    {
+      "catalogPath": "./catalog-kalman",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT-PERP/hour/4/last/provider",
+      "start": 1764561600000000000,
+      "end": 1796097600000000000
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Khanglvm.KalmanBetaPairs.KalmanBetaPairs",
+      "payload": {
+        "strategyId": "KalmanBetaPairs-001",
+        "dependentMarket": "bx-market:v2/SIM/ETHUSDT-PERP",
+        "hedgeMarket": "bx-market:v2/SIM/BTCUSDT-PERP",
+        "dependentSeries": "bx-candle:v2/SIM/ETHUSDT-PERP/hour/4/last/provider",
+        "hedgeSeries": "bx-candle:v2/SIM/BTCUSDT-PERP/hour/4/last/provider",
+        "warmupBars": 60,
+        "processNoiseAlpha": 0.0000005,
+        "processNoiseBeta": 0.000000005,
+        "measurementNoise": 0.0001,
+        "initialBeta": 1.0,
+        "entryZ": 2.0,
+        "minTurnZ": 0.25,
+        "exitZ": 0.0,
+        "stopZ": 4.0,
+        "maxHoldBars": 60,
+        "cooldownBars": 3,
+        "riskPerTradePct": 0.01,
+        "maxGrossNotionalPct": 0.80,
+        "hardTradeStopPct": 0.025,
+        "maxDrawdownPct": 0.12,
+        "minBeta": 0.35,
+        "maxBeta": 2.25,
+        "orderCollarBps": 10
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
