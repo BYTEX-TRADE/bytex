@@ -73,7 +73,7 @@ python examples/community/astrorehan-thin-book/audit.py
 dotnet test -c Release examples/community/astrorehan-thin-book/Tests
 ```
 
-The download takes about two minutes, the backtest two minutes and the audit ten seconds. Together they need 1 GB in `artifacts/`. Prepare fails if the data of a pair does not match the SHA-256 in
+The download takes about two minutes, the backtest two minutes (nine on a slower drive of the same computer) and the audit ten seconds. Together they need 1 GB in `artifacts/`. Prepare fails if the data of a pair does not match the SHA-256 in
 [data/days.csv](data/days.csv).
 
 | Figure to check | Value |
@@ -123,6 +123,37 @@ several gigabytes in about twelve minutes.
 The Engine fills an ordinary market order from the minute that has just ended, usually halfway between its close and its worst price. In such minutes that is far from what people paid. That is why the
 orders ask for the next opening price and pay the measured slippage as a cost. As a harsher test, `audit.py --stress` also books every fill halfway between the next minute's opening and worst price. Then the same trades lose 21%
 (-44% without the two days).
+
+## A third exchange
+
+After this entry was finished I tried the same rule on OKX, where I had never looked at these contracts. I wrote six marks down first, then opened the data once:
+
+1. at least 40 trades on at least 15 days,
+2. more than 0.5% a trade after fees, with a t-statistic above 2 (trades of one day counted as one cluster),
+3. a profit with a minute's delay, and with 0.1% more cost a fill,
+4. a profit without the best day, and without the best coin,
+5. a profit without 10 and 11 October 2025,
+6. a profit in at least eight of ten neighbouring settings.
+
+**All six passed.** No setting was changed for OKX. `okx.py` repeats the first five with the signal and order code of `audit.py`. The sixth (ten of ten) is from my notes.
+
+| October 2021 to November 2026, trades really made on OKX, fee included | All days | Without 10 and 11 October 2025 |
+| --- | ---: | ---: |
+| 1 second after the signal | +11.8% | +3.1% |
+| **10 seconds** | **+10.6%** | **+3.1%** |
+| 60 seconds | +12.5% | +3.1% |
+| 10 seconds, 0.1% more cost a fill | +8.4% | +1.7% |
+| Sharpe ratio, 10 seconds | 0.61 | 0.86 |
+| Largest drawdown, 10 seconds | 2.6% | 1.6% |
+
+It made 110 trades on 22 days, won 78% of them, and earned 1.9% of a leg each time. 16 of 21 coins made money. The t-statistic is 3.0.
+
+**It supports the idea, but not that this still happens often.** The last three months of 2021 brought +1.7% and 2022 +1.6%. 2023 and 2024 lost 0.1% together, in 16 trades. In 2025 only 10 October had signals, and in 2026 no day
+had one. Counted by days and not by trades, one evening outweighs all others, and the t-statistic of the 22 daily totals is only 1.4. That is why OKX is not part of the strategy. The result of the strategy above does not contain it.
+
+Limits of this check: funding is left out. 3 of the 531 fills found no trade on their side within ten minutes and keep the candle's opening price. OKX's files begin in October 2021, and for contracts it has delisted the candles begin in September 2023, so these are missing before. I searched
+all 35 pairs with files in every minute, but the script only reads the days I found. OKX's oldest files list every trade for the buyer and the seller, and there I took a rising price for a buyer. The marks were judged
+with my research code, which does not split large orders. It gave +10.1% where this script gives +10.6%. From an empty folder the script takes four minutes.
 
 ## Year by year
 
@@ -174,7 +205,9 @@ table of real prices shows the same delay without that.
 4. **After seeing the 27% I halved the legs to 5%.** I chose that value before the Bybit test and tried no other. The switched-off days, the 1,200 minutes and completing a part-filled leg were added when I built
    this version, before its first result.
 
-**December 2026** came last, after everything was fixed: **-0.2%** to the 30th, 14 trades. This comes from the Python calculation on daily files and API data. It is not in `result.json`, and you cannot repeat it with the files here, because Binance had not published the monthly files yet. Neither
+5. On 1 January 2027, with the entry published and nothing in it changed, I ran the third test, on [OKX](#a-third-exchange).
+
+**December 2026** I opened after the rule and the code were fixed: **-0.2%** to the 30th, 14 trades. This comes from the Python calculation on daily files and API data. It is not in `result.json`, and you cannot repeat it with the files here, because Binance had not published the monthly files yet. Neither
 can you repeat the research above. I report it from my notes.
 
 ## When it fails
