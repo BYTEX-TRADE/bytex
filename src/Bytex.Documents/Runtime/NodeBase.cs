@@ -381,15 +381,35 @@ internal static class Sizing
 
         // Tier thresholds can change the charge on the entire opening quantity. Test whole lots
         // against the account's own model, keeping the closing portion out of the charge.
+        decimal held = 0m;
+        decimal basis = 0m;
+        if (margin.MarginModel is TieredMarginModel && side is { } orderSide)
+        {
+            foreach (Position position in services.Cache.PositionsOpen(marketKey: instrument.Id)
+                .Where(p => p.AccountId == margin.Id && !p.IsOppositeSide(orderSide)))
+            {
+                held += position.Quantity.Value;
+                basis += position.Quantity.Value * (instrument.IsInverse ? 1m / position.AvgPxOpen : position.AvgPxOpen);
+            }
+        }
+
         decimal step = instrument.SizeIncrement.Value;
         Price entry = instrument.MakePrice(price);
+        decimal entryValue = entry.Value > 0m ? entry.Value : price;
+        Money Requirement(decimal quantity, decimal value) => margin.CalculateInitialMargin(instrument,
+            new Quantity(quantity, Math.Max(instrument.SizePrecision, instrument.SizeIncrement.Precision)),
+            Price.FromDecimal(instrument.IsInverse ? quantity / value : value / quantity));
+        decimal heldCost = held > 0m ? Requirement(held, basis).Amount : 0m;
         decimal low = 0m;
         decimal high = decimal.Floor((requested - closing) / step);
         while (low < high)
         {
             decimal lots = low + decimal.Ceiling((high - low) / 2m);
-            Money cost = margin.CalculateInitialMargin(instrument, instrument.MakeQuantity(lots * step), entry);
-            if (cost.Amount <= budget)
+            Quantity qty = instrument.MakeQuantity(lots * step);
+            decimal cost = held > 0m
+                ? Requirement(held + qty.Value, basis + qty.Value * (instrument.IsInverse ? 1m / entryValue : entryValue)).Amount - heldCost
+                : margin.CalculateInitialMargin(instrument, qty, entry).Amount;
+            if (cost <= budget)
             {
                 low = lots;
             }
