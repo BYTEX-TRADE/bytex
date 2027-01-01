@@ -16,9 +16,6 @@ the two prices to meet. It makes no forecast and has no position most of the tim
 **Read this first.** One evening, 10 October 2025, made more than half of the profit. It was, by most accounts, the largest wave of liquidations so far, and how much a backtest earns in it
 depends on which trades happened to find a free place. I therefore show every result with and without that day and the next. I would plan with the second column.
 
-**The largest check came last.** The unchanged rule also works on contracts it was not written for, Binance's [futures with a settlement date](#futures-with-a-settlement-date): 1,230 trades on 374 days, a profit in
-every year, and hardly any of it from that evening. That is at the prices really paid there. At the cost per fill I use for the strategy it would have lost. They are not part of the strategy or of any other number here.
-
 **It is a backtest, not a trading bot.** It orders the opening price of the next minute, and the Engine's live adapters do not accept such orders. It also does not restore open trades after a restart.
 
 | 1 September 2020 to 30 November 2026, 20,000 USDT | All days | Without 10 and 11 October 2025 |
@@ -37,6 +34,8 @@ starting balance, because the size of a trade never grows. The Engine prints the
 
 There were 734 trades on 191 days. 68% of them won, and 46 of 53 coins made money. Both legs of ten trades add up to the starting balance.
 
+This page has what you need to understand, run and judge the strategy. [evidence.md](evidence.md) has every further test in full.
+
 ## Rules
 
 | | |
@@ -53,10 +52,7 @@ There were 734 trades on 191 days. 68% of them won, and 46 of 53 coins made mone
 
 There is no stop on a single trade: a wider gap is a better price, not a reason to leave. The limits are the small size, the ten places and the 24 hours.
 
-Two days on Binance are switched off in `skipDays`. **19 May 2021** would have been the second best day by far (+19.5 points). Many users could not reach Binance then, and its archive lacks
-the trades of many coins for those hours, so I could not check these prices. On **4 September 2024** trading in Binance's MATIC contracts ended, and a trade opened
-in the last minutes could not be closed again. The trade itself is worth nearly nothing, but it would keep one
-of the ten places for good. With it the return is the same and the drawdown 8.7%.
+Two days on Binance are switched off in `skipDays` ([why](evidence.md#the-two-days-that-are-switched-off)). One of them, 19 May 2021, would have added 19.5 points, but its prices could not be checked.
 
 It is written in C# because a JSON document cannot rank 77 pairs on two exchanges against each other, nor keep the state of ten two-legged trades.
 
@@ -94,21 +90,16 @@ only Binance's public archive. The run ends with 31,563.96517381 USDT (+57.8%). 
 contract, at the same price and size, and the same ending balance**. The tables here come from it: `audit.py` and `audit.py --stress`. On Linux (GitHub Actions) the Binance-only run and its audit gave the same result to the last digit.
 The full run was not possible there, because the APIs refuse that network.
 
-**The data** is one-minute candles and funding of 77 pairs on 1,812 coin-days: the days with a signal, the day before for the median, and the day after. Reading all
-days would take six gigabytes. `scan.py` does that. It took 23 minutes and found 627 days with a signal, all of them listed. Binance's files are from [Binance Vision](https://data.binance.vision/) under
-[CC BY-NC-SA 4.0 and its dataset terms](https://github.com/binance/binance-public-data/blob/master/TERMS_AND_CONDITIONS.md), which do not allow commercial use. Old funding rates and all
-of Bybit's data come from the public APIs. That is why the data is downloaded and not part of this entry. Neither exchange has a part in this work.
-
-**Both contracts are booked in dollars.** A coin-margined contract over N dollars pays N x (1/entry - 1/exit) coins, which is N x (exit/entry - 1) dollars when it is exchanged on closing. That is
-the same as a dollar-margined one of the same size. The collateral itself is another matter, see [below](#when-it-fails).
-
 Run on Engine commit `3019939` (1.0.3), Windows 11, SDK 10.0.405. `result.json` is the Engine's report with the long tables emptied and one equity point a day.
+
+**The data** is one-minute candles and funding of 77 pairs on 1,812 coin-days. Binance's files are from [Binance Vision](https://data.binance.vision/) under
+[CC BY-NC-SA 4.0 and its dataset terms](https://github.com/binance/binance-public-data/blob/master/TERMS_AND_CONDITIONS.md), which do not allow commercial use. That is why the data is
+downloaded and not part of this entry ([more](evidence.md#the-data)).
 
 ## Are these prices real?
 
-This is the weak point of any backtest like this one. In a crash the opening price of a minute may be gone a second later. So I did not trust the candles, and compared every
-fill with the exchanges' public record of trades. `prices.py` takes each of the 3,904 orders, waits some seconds, and lets it pay what the next buyers (or sellers) paid until
-1,000 dollars are done. Only the fee is added.
+This is the weak point of any backtest like this one: in a crash the opening price of a minute may be gone a second later. So I compared every fill with the exchanges' public record of trades.
+`prices.py` takes each of the 3,904 orders, waits some seconds, and lets it pay what the next buyers (or sellers) paid until 1,000 dollars are done.
 
 | Order arrives after the minute's end | Return | Without 10 and 11 October 2025 | Sharpe without them |
 | --- | ---: | ---: | ---: |
@@ -119,85 +110,30 @@ fill with the exchanges' public record of trades. `prices.py` takes each of the 
 | 60 seconds | +75.1% | +33.6% | 2.14 |
 | Engine, candles with the costs above | +71.1% | +31.6% | 1.19 |
 
-At ten seconds a fill is on average 0.22% worse than the candle's open on Binance and 0.23% on Bybit. The costs in the Engine come from the same comparison on my research trades, where it was 0.26%
-and 0.64%. I left them at the higher values. For 62 fills no trade followed within ten minutes, and they keep the Engine's price and costs. The comparison reads
-several gigabytes in about twelve minutes.
+The costs in the Engine are higher than the ones measured this way. With every fill halfway between the next minute's opening and worst price, and only the fee added,
+the same trades lose 21% (44% without 10 and 11 October 2025, [details](evidence.md#how-the-prices-were-checked)).
 
-The Engine fills an ordinary market order from the minute that has just ended, usually halfway between its close and its worst price. In such minutes that is far from what people paid. That is why the
-orders ask for the next opening price and pay the measured slippage as a cost. As a harsher test, `audit.py --stress` also books every fill halfway between the next minute's opening and worst price. Then the same trades lose 21%
-(-44% without the two days).
+## The same rule on other contracts
 
-## A third exchange
+After publishing the entry I ran the unchanged rule twice on contracts I had never looked at, at prices really paid 10 seconds after the signal. I wrote six marks down before each. **All six passed both times.** The dated futures needed
+one more rule, no new trade in the last 25 hours of a contract. The scripts repeat five of the six marks, the sixth is from my notes. Neither test is part of the strategy or of any other number here.
 
-After this entry was finished I tried the same rule on OKX, where I had never looked at these contracts. I wrote six marks down first, then opened the data once:
+| | Return | Without 10 and 11 October 2025 | Trades |
+| --- | ---: | ---: | ---: |
+| [OKX](evidence.md#a-third-exchange), October 2021 to November 2026 | +10.6% | +3.1% | 110 on 22 days |
+| [Binance futures with a settlement date](evidence.md#futures-with-a-settlement-date), September 2020 to November 2026 | +41.9% | +39.8% | 1,230 on 374 days |
 
-1. at least 40 trades on at least 15 days,
-2. more than 0.5% a trade after fees, with a t-statistic above 2 (trades of one day counted as one cluster),
-3. a profit with a minute's delay, and with 0.1% more cost a fill,
-4. a profit without the best day, and without the best coin,
-5. a profit without 10 and 11 October 2025,
-6. a profit in at least eight of ten neighbouring settings.
+**They support the idea, but not that much is left.** On OKX 2023 and 2024 lost 0.1% together, 2025 had signals on 10 October only, and 2026 had none. The dated futures made money in every year, but only 14 trades in 2026, and at 0.3% cost a fill, about
+what the strategy is charged on Binance, they lose 7.3%.
 
-**All six passed.** No setting was changed for OKX. `okx.py` repeats the first five with the signal and order code of `audit.py`. The sixth (ten of ten) is from my notes.
-
-| October 2021 to November 2026, trades really made on OKX, fee included | All days | Without 10 and 11 October 2025 |
-| --- | ---: | ---: |
-| 1 second after the signal | +11.8% | +3.1% |
-| **10 seconds** | **+10.6%** | **+3.1%** |
-| 60 seconds | +12.5% | +3.1% |
-| 10 seconds, 0.1% more cost a fill | +8.4% | +1.7% |
-| Sharpe ratio, 10 seconds | 0.61 | 0.86 |
-| Largest drawdown, 10 seconds | 2.6% | 1.6% |
-
-It made 110 trades on 22 days, won 78% of them, and earned 1.9% of a leg each time. 16 of 21 coins made money. The t-statistic is 3.0.
-
-**It supports the idea, but not that this still happens often.** The last three months of 2021 brought +1.7% and 2022 +1.6%. 2023 and 2024 lost 0.1% together, in 16 trades. In 2025 only 10 October had signals, and in 2026 no day
-had one. Counted by days and not by trades, one evening outweighs all others, and the t-statistic of the 22 daily totals is only 1.4. That is why OKX is not part of the strategy. The result of the strategy above does not contain it.
-
-Limits of this check: funding is left out. 3 of the 531 fills found no trade on their side within ten minutes and keep the candle's opening price. OKX's files begin in October 2021, and for contracts it has delisted the candles begin in September 2023, so these are missing before. I searched
-all 35 pairs with files in every minute, but the script only reads the days I found. OKX's oldest files list every trade for the buyer and the seller, and there I took a rising price for a buyer. The marks were judged
-with my research code, which does not split large orders. It gave +10.1% where this script gives +10.6%. From an empty folder the script takes four minutes.
-
-## Futures with a settlement date
-
-Binance also lists coin-margined futures that end on a fixed Friday. They share the collateral and the liquidations of the perpetuals above, and their books are emptier still. But their distance to the perpetual has a
-reason, the market's view of the next months, and it does not have to come back. So this was a real question, and I had not looked at their prices. On 1 January 2027, with this entry published, I wrote the same six marks down
-(the best coin and the ten neighbours included) and opened all years at once. The dated contract takes the place of the coin-margined perpetual. One thing was added: no trade opens in the last 25 hours of a contract.
-
-**All six passed.** `dated.py` repeats the first five. The sixth (ten of ten) is from my notes, and was counted at opening prices with the fee alone.
-
-| September 2020 to November 2026, prices really paid, fee included | Return | Without 10 and 11 October 2025 | Sharpe without them | Drawdown |
-| --- | ---: | ---: | ---: | ---: |
-| 1 second after the signal | +47.8% | +45.2% | 3.65 | 4.0% |
-| **10 seconds** | **+41.9%** | **+39.8%** | **3.43** | **4.0%** |
-| 60 seconds | +33.9% | +32.5% | 3.38 | 4.3% |
-| 10 seconds, 0.1% more cost a fill | +17.4% | +15.7% | 1.69 | 4.5% |
-| Candles, 0.1% a fill for fee and slippage | +41.8% | +39.2% | 3.09 | 4.0% |
-| Candles, 0.2% a fill | +17.2% | +15.0% | 1.44 | 4.9% |
-| Candles, 0.3% a fill | -7.3% | -9.2% | -0.96 | 16.8% |
-
-It made 1,230 trades on 374 days, won 73% of them, and earned 0.68% of a leg each time. The t-statistic, trades of one day counted as one cluster, is 11.1. 12 of 14 coins made money, and without the best one (BNB) the return is +31.0%.
-
-| At 10 seconds | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Return | +2.4% | +17.5% | +1.5% | +3.3% | +11.5% | +5.2% | +0.4% |
-| Trades | 111 | 707 | 53 | 61 | 198 | 86 | 14 |
-
-**How separate is this evidence?** Not fully. The exchange and the coins are the same, and 604 of the trades fell on one of 97 days on which the strategy traded too. The other 626, on 277 days on which it did nothing, made +14.7% with the
-candles at 0.1% a fill, against +27.1% for the first group. The rule was also chosen on the same years. It is a test on other contracts, not on later ones.
-
-**It does not show that much is left.** An average trade earns 1.1% before costs, so at 0.3% a fill there is no profit, and the strategy above is charged 0.32% on Binance, where it trades in crashes. In 2026 there were 14 trades. Since September 2025 Binance has such futures on
-five coins only. December 2026 made +0.4% to the 30th, with 6 trades on one day (from my notes, not in the script).
+**They are not independent either.** On OKX one evening outweighs all other days, the t-statistic of the daily totals is only 1.4, and funding is left out. The dated futures share the exchange, the coins and the years with the
+strategy, and 604 of their trades fell on days on which it traded too.
 
 ```sh
-python examples/community/astrorehan-thin-book/dated.py             # candles, about three minutes with the download
-python examples/community/astrorehan-thin-book/dated.py --trades    # prices really paid, about half an hour and several gigabytes
+python examples/community/astrorehan-thin-book/okx.py      # four minutes
+
+python examples/community/astrorehan-thin-book/dated.py    # three minutes, with --trades half an hour for the prices really paid
 ```
-
-The count of days shared with the strategy needs the files of `Prepare`.
-
-Limits: 551 of 10,722 fills found no trade on their side within ten minutes and keep the candle's opening price. If they pay 0.5% more, the return is +41.5%. 19 May 2021 is left out as above. I searched all days of all 227 contracts in the archive, but the script only reads
-the 190 contracts with a signal, on the days around it, and checks the candles against SHA-256 checksums. The marks were judged with my research code, which began on 20 August 2020 and counted 1,233 trades and +42.2%.
 
 ## Year by year
 
@@ -215,7 +151,7 @@ No year lost money, but quiet years bring little.
 
 ## Stress
 
-Every line is a full recalculation by `audit.py --stress`.
+Every line is a full recalculation by `audit.py --stress`. [The full table](evidence.md#stress-in-full) is in evidence.md.
 
 | | Return | Without 10 and 11 Oct. 2025 | Sharpe without them | Since 2025, without them |
 | --- | ---: | ---: | ---: | ---: |
@@ -224,12 +160,7 @@ Every line is a full recalculation by `audit.py --stress`.
 | Fee and slippage 1.5 times | +40.8% | +4.6% | 0.27 | -0.9% |
 | Fee and slippage doubled | +10.5% | -22.3% | -1.76 | -3.9% |
 | Every order a full minute later, with the same slippage on top | +23.4% | -2.3% | -0.25 | -1.0% |
-| Entry at 1.2% / 1.8% | +65.3% / +77.8% | +24.0% / +39.0% | 0.88 / 1.40 | -0.4% / +3.5% |
 | Seven other settings: median of 19 hours, earlier and later closing, 12 and 48 hours, 16,000 and 24,000 dollars | +60.6% to +72.8% | +30.5% to +34.7% | 1.09 to 1.36 | +1.6% to +3.6% |
-| 5 / 20 places | +58.3% / +78.4% | +31.9% / +35.5% | 1.19 / 1.29 | +2.1% / +5.1% |
-| Binance only / Bybit only | +58.0% / +15.3% | +29.0% / +4.6% | 1.62 / 0.36 | +1.6% / +2.7% |
-| Account of 100,000 USDT, legs of 5,000 | +47.5% | +27.5% | 1.17 | +1.1% |
-| With 19 May 2021 | +90.6% | +51.0% | 0.91 | +2.1% |
 | Every fill halfway between the opening and the worst price of its minute, fee only | -21.0% | -44.3% | -0.94 | -0.9% |
 | Control: the trade reversed | -192.3% | -139.3% | -1.96 | -13.9% |
 
@@ -254,10 +185,9 @@ the tests on Bybit, on OKX and on the dated futures, each with marks written dow
 4. **After seeing the 27% I halved the legs to 5%.** I chose that value before the Bybit test and tried no other. The switched-off days, the 1,200 minutes and completing a part-filled leg were added when I built
    this version, before its first result.
 
-5. On 1 January 2027, with the entry published and nothing in it changed, I ran the third test, on [OKX](#a-third-exchange), and the fourth, on [futures with a settlement date](#futures-with-a-settlement-date).
+5. On 1 January 2027, with the entry published and nothing in it changed, I ran the third test, on [OKX](evidence.md#a-third-exchange), and the fourth, on [futures with a settlement date](evidence.md#futures-with-a-settlement-date).
 
-**December 2026** I opened after the rule and the code were fixed: **-0.2%** to the 30th, 14 trades. This comes from the Python calculation on daily files and API data. It is not in `result.json`, and you cannot repeat it with the files here, because Binance had not published the monthly files yet. Neither
-can you repeat the research above. I report it from my notes.
+**December 2026** I opened after the rule and the code were fixed: **-0.2%** to the 30th, 14 trades. It is not in `result.json`, and you cannot repeat it, or the research above, with the files here. I report both from my notes.
 
 ## When it fails
 
