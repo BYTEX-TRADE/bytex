@@ -3,7 +3,7 @@
     python examples/community/astrorehan-dominance-gamma/audit.py            compares your run with the submitted one and
                                                                              with a second calculation of every trade
     python examples/community/astrorehan-dominance-gamma/audit.py --stress   costs, delays, other settings, controls
-    python examples/community/astrorehan-dominance-gamma/audit.py --facts    the README's other figures
+    python examples/community/astrorehan-dominance-gamma/audit.py --facts    the other figures in README.md and evidence.md
     python examples/community/astrorehan-dominance-gamma/audit.py --write    first replaces the submitted result.json by yours
 
 Python 3.9 or later, no packages. Needs the files Prepare downloaded, and the comparison needs the backtest's report."""
