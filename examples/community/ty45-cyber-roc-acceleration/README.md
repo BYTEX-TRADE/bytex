@@ -83,12 +83,31 @@ on a random walk, exactly what synthetic noise should give, and the taker fee on
 1-minute bars is what turns it negative. On a venue/fee tier where round-trip
 costs were materially lower, that arithmetic would flip; on this sample’s 0.1%
 taker assumption it does not. The point of the entry is the acceleration trigger
-plus the risk rules (every loss here is a stop, trail, target or time exit —
-no position is ever left unprotected), not a profit claim on noise.
+plus the risk rules, and the exits bear that out in `result.json`: of the 133 closed
+positions, **117 exited on their stop** (39 of them profitable — the ATR trail had
+moved the stop up — net −26,786.17 USDT) and **16 hit the 2R target** (all profitable,
++6,478.69 USDT). No position closed any other way and none needed the time stop:
+every position was protected from its fill. That is a risk-plumbing result, not a
+profit claim on noise.
 
 Determinism: the backtest was run twice; `result.json` is identical except for
 `runStarted`/`runFinished`/`elapsedSeconds` wall-clock fields. All orders, fills,
 positions and account figures match exactly.
+
+### Sensitivity (same data, one parameter changed at a time)
+
+Run by copying `backtest.json` and adding `parameterOverrides` to the strategy payload:
+
+| Variant | Orders | Closed | End USDT | P&L | Fees | Max DD | PF |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Baseline (`rocMin` 0.2, `rocPeriod` 10) | 399 | 133 | 979,692.52 | −2.03% | 26,362.28 | 2.07% | 0.34 |
+| `rocMin` 0.5 | 9 | 3 | 998,518.94 | −0.15% | 598.93 | 0.15% | 0.00 |
+| `rocPeriod` 20 | 465 | 155 | 975,072.55 | −2.49% | 30,637.93 | 2.53% | 0.34 |
+
+The stricter floor mostly switches the strategy off on 1-minute noise (3 trades),
+and the longer ROC period lands on the same profit factor — there is no parameter
+here that turns synthetic random-walk bars profitable, which is the expected result
+and why the baseline defaults were kept rather than tuned to this sample.
 
 ## Failure regimes (expected)
 
