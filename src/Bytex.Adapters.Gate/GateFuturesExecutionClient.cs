@@ -748,6 +748,13 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
+        // Gate stops accepting the custom text ID a minute after the order closes.
+        if (venueOrderId is null && clientOrderId is { } client && Services.Cache.Order(client) is { } cached
+            && cached.MarketKey == marketKey && cached.AccountId == AccountId)
+        {
+            venueOrderId = cached.VenueOrderId;
+        }
+
         try
         {
             JsonElement o = await _http

@@ -763,6 +763,43 @@ public sealed partial class GateExecutionClientTests
         Assert.Empty(await rig.Client.GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData(GateProductType.Spot, "170000001")]
+    [InlineData(GateProductType.Futures, "900000001")]
+    public async Task A_client_id_query_uses_the_cached_Gate_id_when_the_order_finished_during_an_outage(GateProductType product, string id)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        var order = rig.Orders.Limit(rig.Traded.Id, OrderSide.Buy, rig.Qty(0.05m), rig.Px(35000m),
+            clientOrderId: new ClientOrderId("bid42"));
+        TrackedOrders.Accept(order, rig.Client.AccountId, id);
+        rig.Track(order);
+
+        // After a partial execution and cancellation, the text lookup no longer works
+        // on spot, or on futures once the one-minute grace period has elapsed.
+        rig.TradingRuntime.Clock.SetTime(UnixNanos.FromMilliseconds(1700000120000));
+        string prefix = rig.Prefix + "/orders/";
+        rig.Routes.On("GET", prefix + "t-bid42", _ => new StubResponse(404, GatePayloads.Error("ORDER_NOT_FOUND", "Order not found")))
+            .On("GET", prefix + id, product == GateProductType.Spot ? """
+                {"id":"170000001","currency_pair":"BTC_USDT","text":"t-bid42","type":"limit","side":"buy",
+                 "amount":"0.05","left":"0.03","filled_amount":"0.02","filled_total":"700","price":"35000",
+                 "status":"cancelled","finish_as":"cancelled","time_in_force":"gtc",
+                 "create_time_ms":"1700000000000","update_time_ms":"1700000010000"}
+                """ : """
+                {"id":900000001,"contract":"BTC_USDT","text":"t-bid42","size":500,"left":300,
+                 "price":"35000","fill_price":"35000","tif":"gtc","status":"finished","finish_as":"cancelled",
+                 "create_time":1700000000,"finish_time":1700000010}
+                """);
+
+        var report = await rig.Client.GenerateOrderStatusReportAsync(order.MarketKey, order.ClientOrderId, null, default);
+
+        Assert.NotNull(report);
+        Assert.Equal(order.VenueOrderId, report.VenueOrderId);
+        Assert.Equal(OrderStatus.Canceled, report.OrderStatus);
+        Assert.Equal(0.02m, report.FilledQuantity.Value);
+        Assert.Single(rig.Server.RequestsTo(prefix + id));
+        Assert.Empty(rig.Server.RequestsTo(prefix + "t-bid42"));
+    }
+
     [Fact]
     public async Task A_spot_order_report_reads_the_client_id_back_out_of_the_text_field()
     {
