@@ -1,7 +1,9 @@
 // Builds the catalog the backtest reads. Prices, funding and the two long/short ratios come from Binance's public archive
-// and are checked against data/symbols.csv.
+// and are checked against data/symbols.csv. Other prices or funding stop the run. Binance still rewrites old ratios of a few
+// coins (LITUSDT on 1 January 2027), so other ratios are only reported.
 //
 //   dotnet run -c Release --project <this folder> [-- --write-checksums]
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO.Compression;
 using System.Net;
@@ -43,7 +45,8 @@ using HttpClient http = new(new SocketsHttpHandler { MaxConnectionsPerServer = 3
 };
 using SemaphoreSlim downloads = new(256);
 Coin[] coins = [.. File.ReadLines($"{Entry}/data/symbols.csv").Skip(1).Select(Coin.Parse)];
-string[] checksums = new string[coins.Length];
+(string Prices, string Ratios)[] checksums = new (string, string)[coins.Length];
+ConcurrentBag<string> rewritten = [];
 int done = 0;
 
 await Parallel.ForEachAsync(Enumerable.Range(0, coins.Length), new ParallelOptions { MaxDegreeOfParallelism = 8 }, async (i, ct) =>
@@ -53,10 +56,15 @@ await Parallel.ForEachAsync(Enumerable.Range(0, coins.Length), new ParallelOptio
     candleFiles = [.. candleFiles, .. await MissingDays(coin, candleFiles, ct)];
     string[] fundingFiles = await Task.WhenAll(coin.Months().Select(m => Fetch($"monthly/fundingRate/{coin.Symbol}/{coin.Symbol}-fundingRate-{m}", ct)));
     string ratios = await Ratios(coin, ct);
-    checksums[i] = Checksum([.. candleFiles, .. fundingFiles, ratios]);
-    if (!writeChecksums && checksums[i] != coin.Checksum)
+    checksums[i] = (Checksum([.. candleFiles, .. fundingFiles]), Checksum([ratios]));
+    if (!writeChecksums && checksums[i].Prices != coin.PricesChecksum)
     {
-        throw new InvalidDataException($"{coin.Symbol}: Binance's files differ from the ones this entry was run on ({checksums[i]}).");
+        throw new InvalidDataException($"{coin.Symbol}: Binance's prices or funding differ from the ones this entry was run on ({checksums[i].Prices}).");
+    }
+
+    if (!writeChecksums && checksums[i].Ratios != coin.RatiosChecksum)
+    {
+        rewritten.Add(coin.Symbol);
     }
 
     await WriteCoin(coin.Symbol, Rows(candleFiles), Rows(fundingFiles), ratios, ct);
@@ -66,7 +74,12 @@ Console.WriteLine();
 
 if (writeChecksums)
 {
-    File.WriteAllText($"{Entry}/data/symbols.csv", "symbol,first,last,first_ratio,last_ratio,sha256\n" + string.Concat(coins.Select((c, i) => $"{c.Symbol},{c.First},{c.Last},{c.FirstRatio:yyyy-MM-dd},{c.LastRatio:yyyy-MM-dd},{checksums[i]}\n")));
+    File.WriteAllText($"{Entry}/data/symbols.csv", "symbol,first,last,first_ratio,last_ratio,sha256_prices,sha256_ratios\n" + string.Concat(coins.Select((c, i) => $"{c.Symbol},{c.First},{c.Last},{c.FirstRatio:yyyy-MM-dd},{c.LastRatio:yyyy-MM-dd},{checksums[i].Prices},{checksums[i].Ratios}\n")));
+}
+
+if (!rewritten.IsEmpty)
+{
+    Console.WriteLine($"Binance has changed its ratios of {string.Join(", ", rewritten.Order(StringComparer.Ordinal))} since this entry was run, so your result may differ. audit.py compares the two.");
 }
 
 Console.WriteLine($"Catalog ready in {catalogPath}");
@@ -252,12 +265,12 @@ static decimal Step(int decimals)
     return step;
 }
 
-internal sealed record Coin(string Symbol, string First, string Last, DateOnly FirstRatio, DateOnly LastRatio, string Checksum)
+internal sealed record Coin(string Symbol, string First, string Last, DateOnly FirstRatio, DateOnly LastRatio, string PricesChecksum, string RatiosChecksum)
 {
     public static Coin Parse(string line)
     {
         string[] parts = line.Split(',');
-        return new Coin(parts[0], parts[1], parts[2], DateOnly.Parse(parts[3], CultureInfo.InvariantCulture), DateOnly.Parse(parts[4], CultureInfo.InvariantCulture), parts.Length > 5 ? parts[5] : string.Empty);
+        return new Coin(parts[0], parts[1], parts[2], DateOnly.Parse(parts[3], CultureInfo.InvariantCulture), DateOnly.Parse(parts[4], CultureInfo.InvariantCulture), parts.ElementAtOrDefault(5) ?? string.Empty, parts.ElementAtOrDefault(6) ?? string.Empty);
     }
 
     public IEnumerable<string> Months()

@@ -526,6 +526,9 @@ def compare(report, run):
     submitted = json.loads((HERE / "result.json").read_text())
     different = [k for k, v in thin(report).items() if k not in TIMING and submitted.get(k) != v]
     print("Your run and the submitted result.json:", f"DIFFERENT in {different}" if different else "identical")
+    if different:
+        yours, mine = (float(x["currencies"][0]["endingBalance"]) for x in (report, submitted))
+        print(f"  Ending balance {yours:,.2f} in yours, {mine:,.2f} in the submitted one ({(yours / mine - 1) * 100:+.2f}%)")
 
     engine = defaultdict(list)
     for x in report["fills"]:

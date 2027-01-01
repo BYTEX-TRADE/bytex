@@ -133,8 +133,8 @@ With the stocks removed, December to the 30th is **-1.1%**, while BTC fell 16%. 
 
 **The first command took two minutes here**, and will take longer on a slow line. Binance keeps the ratios in one small file per
 coin and day, so it asks for about 161,000 files. It keeps about 420 MB in `artifacts/`, 570 MB after the backtest, and
-continues where it stopped if you interrupt it. It fails if a coin's data does not match the SHA-256 in
-[data/symbols.csv](data/symbols.csv). The backtest took two minutes,
+continues where it stopped if you interrupt it. It fails if a coin's prices or funding do not match the SHA-256
+in [data/symbols.csv](data/symbols.csv), and names the coins whose ratios do not. The backtest took two minutes,
 the audit 40 seconds. The audit tells you whether your run equals [result.json](result.json).
 
 **The data** is [Binance Vision](https://data.binance.vision/)'s: hourly candles, funding and ratios of USDT perpetuals, from March
