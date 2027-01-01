@@ -680,6 +680,11 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 _exchange.ProcessFundingRate(funding);
                 break;
             case QuoteTick quote:
+                // The data service has already applied this quote to L1 without an OnBook callback.
+                if (Services.Cache.OrderBook(quote.MarketKey) is { BookType: BookType.L1 } book && book.TsLast == quote.EventTime)
+                {
+                    _seenBookUpdates[quote.MarketKey] = (book, book.UpdateCount);
+                }
                 _exchange.ProcessQuoteTick(quote);
                 _cleanupTouches[quote.MarketKey] = ("quote", quote.EventTime.Value);
                 break;

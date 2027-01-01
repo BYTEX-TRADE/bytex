@@ -328,13 +328,18 @@ public sealed partial class SandboxExecutionClientTests
     }
 
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    public async Task Reconnecting_cannot_fill_a_resting_remainder_from_the_same_consumed_offer(bool depth, bool resumed)
+    [InlineData(true, false, BookType.L2)]
+    [InlineData(true, true, BookType.L2)]
+    [InlineData(false, false, BookType.L2)]
+    [InlineData(false, true, BookType.L2)]
+    [InlineData(false, false, BookType.L1)]
+    [InlineData(false, true, BookType.L1)]
+    public async Task Reconnecting_cannot_fill_a_resting_remainder_from_the_same_consumed_offer(bool depth, bool resumed, BookType bookType)
     {
-        using Harness h = new();
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", StartingBalances = ["100000 USDT", "1 BTC"], BookType = bookType,
+        });
         await h.ConnectAsync();
         if (resumed) { h.Client.RequireFreshMarket(); }
         var market = h.Instrument;
@@ -350,6 +355,13 @@ public sealed partial class SandboxExecutionClientTests
         }
 
         Offer(1);
+        if (bookType == BookType.L1)
+        {
+            var book = h.TradingRuntime.Cache.OrderBook(market.Id);
+            Assert.NotNull(book);
+            Assert.Equal(BookType.L1, book.BookType);
+            Assert.True(book.UpdateCount > 0);
+        }
         var order = h.Strategy.Orders.Limit(market.Id, OrderSide.Buy, market.MakeQuantity(0.500m), market.MakePrice(30000m));
         h.Strategy.Submit(order);
         Assert.Equal(0.250m, order.FilledQuantity.Value);
