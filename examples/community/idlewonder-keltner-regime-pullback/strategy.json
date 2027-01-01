@@ -1,0 +1,400 @@
+{
+  "schemaVersion": "2.0",
+  "id": "idlewonder-keltner-regime-pullback",
+  "name": "Keltner Regime-Filtered Pullback",
+  "description": "Buys BTC/USDT 1h pullbacks reclaiming the lower Keltner band (k=1.2) during active macro uptrends (Close > EMA100, ADX > 18, RSI < 60), with ATR-based risk sizing, 2.5R target, 1R breakeven trail, 72-bar time stop, cooldown, and daily loss cap.",
+  "metadata": {
+    "tags": [
+      "pullback",
+      "keltner",
+      "adx",
+      "regime",
+      "btc",
+      "1h"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "emaPeriod",
+      "type": "int",
+      "label": "Macro EMA period",
+      "value": "100",
+      "min": "50",
+      "max": "300",
+      "step": "10"
+    },
+    {
+      "name": "adxMin",
+      "type": "decimal",
+      "label": "Minimum ADX for active regime",
+      "value": "18",
+      "min": "10",
+      "max": "40",
+      "step": "1"
+    },
+    {
+      "name": "keltnerMult",
+      "type": "decimal",
+      "label": "Keltner ATR multiplier",
+      "value": "1.2",
+      "min": "0.5",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "rsiCap",
+      "type": "decimal",
+      "label": "Maximum RSI on reclaim",
+      "value": "60",
+      "min": "40",
+      "max": "75",
+      "step": "1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1",
+      "min": "0.25",
+      "max": "3",
+      "step": "0.25"
+    },
+    {
+      "name": "stopAtrMult",
+      "type": "decimal",
+      "label": "Stop offset below Keltner lower (ATR)",
+      "value": "1.25",
+      "min": "0.5",
+      "max": "3",
+      "step": "0.25"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "emaMacro",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "keltner",
+      "type": "ind.keltner",
+      "params": {
+        "period": 20,
+        "k": {
+          "$param": "keltnerMult"
+        },
+        "atrPeriod": 14
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "aboveEma",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "adxStrong",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxMin"
+        }
+      }
+    },
+    {
+      "id": "reclaimKeltner",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "rsiOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 6,
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": 2,
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "regimeOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "riskOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2.5"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 72
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "emaMacro:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "keltner:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveEma:a"
+    },
+    {
+      "from": "emaMacro:value",
+      "to": "aboveEma:b"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxStrong:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaimKeltner:value"
+    },
+    {
+      "from": "keltner:lower",
+      "to": "reclaimKeltner:reference"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiOk:a"
+    },
+    {
+      "from": "aboveEma:out",
+      "to": "regimeOk:a"
+    },
+    {
+      "from": "adxStrong:out",
+      "to": "regimeOk:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "riskOk:a"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "riskOk:b"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "riskOk:c"
+    },
+    {
+      "from": "regimeOk:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "reclaimKeltner:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "rsiOk:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "riskOk:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "keltner:lower",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "keltner:lower",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "aboveEma",
+        "adxStrong",
+        "reclaimKeltner",
+        "rsiOk",
+        "regimeOk",
+        "riskOk",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
