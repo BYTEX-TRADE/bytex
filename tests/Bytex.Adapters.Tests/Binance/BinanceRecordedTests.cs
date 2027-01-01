@@ -363,6 +363,49 @@ public sealed partial class BinanceRecordedTests
         return (await f.Client.GenerateOrderStatusReportAsync(f.Key, null, new VenueOrderId("28"), default))!;
     }
 
+    [Theory]
+    [InlineData(Spot, 1000)]
+    [InlineData(Usd, 1000)]
+    [InlineData(Coin, 100)]
+    public async Task Dense_order_history_resumes_by_id_when_two_orders_share_the_page_boundary_millisecond(
+        BinanceAccountType type, int pageSize)
+    {
+        using Fixture f = new(type);
+        const long firstId = 20072994037;
+        const long from = 1699997800000;
+        // A market maker replaces a quote every two seconds. Two orders share the
+        // last millisecond on page one. Advancing by time would miss the second.
+        string quantity = type == Coin ? "1" : "0.010";
+        var orders = Enumerable.Range(0, pageSize + 1).Select(i => new
+        {
+            symbol = f.Instrument.RawSymbol.Value, clientOrderId = FormattableString.Invariant($"bid-{i}"), orderId = firstId + i,
+            side = "BUY", status = i == pageSize ? "FILLED" : "CANCELED", type = "LIMIT", timeInForce = "GTC",
+            price = "35000.00", origQty = quantity, executedQty = i == pageSize ? quantity : "0",
+            time = from + (Math.Min(i, pageSize - 1) * 2000), updateTime = from + (Math.Min(i, pageSize - 1) * 2000) + 500,
+        }).ToArray();
+        f.Reply = uri =>
+        {
+            var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+            long id = long.Parse(query["orderId"] ?? "0", System.Globalization.CultureInfo.InvariantCulture);
+            int limit = int.Parse(query["limit"] ?? "50", System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Equal(pageSize, limit);
+            return JsonSerializer.Serialize(id > 0 ? orders.Where(o => o.orderId >= id).Take(limit) : orders.TakeLast(limit));
+        };
+
+        var reports = await f.Client.GenerateOrderStatusReportsAsync(f.Key, UnixNanos.FromMilliseconds(from),
+            UnixNanos.FromMilliseconds(from + 2000000), openOnly: false, default);
+
+        Assert.Equal(pageSize + 1, reports.Count);
+        Assert.Equal(pageSize + 1, reports.Select(r => r.VenueOrderId).Distinct().Count());
+        Assert.Equal("20072994037", reports[0].VenueOrderId.Value);
+        Assert.Equal(OrderStatus.Filled, reports.Last().OrderStatus);
+        Assert.Equal(type == Coin ? 1m : 0.01m, reports.Last().FilledQuantity.Value);
+        Assert.Equal(2, f.Calls.Count);
+        Assert.Equal("1", System.Web.HttpUtility.ParseQueryString(f.Calls[0].Query)["orderId"]);
+        Assert.Equal((firstId + pageSize).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            System.Web.HttpUtility.ParseQueryString(f.Calls[1].Query)["orderId"]);
+    }
+
     [Fact]
     public async Task A_maker_report_preserves_post_only()
     {
