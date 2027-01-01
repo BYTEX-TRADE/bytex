@@ -133,6 +133,19 @@ public sealed class ShippedExampleTests
             return;
         }
 
+        // Community entries include the engine's report beside the runnable input. Check the
+        // report's counts against its tables before falling back to the strategy document reader.
+        if (relative.StartsWith("community/", StringComparison.Ordinal) && Path.GetFileName(relative) == "result.json")
+        {
+            Assert.False(string.IsNullOrWhiteSpace(root.GetProperty("runId").GetString()));
+            Assert.Empty(root.GetProperty("faultedStrategies").EnumerateArray());
+            Assert.Equal(root.GetProperty("totalOrders").GetInt32(), root.GetProperty("orders").GetArrayLength());
+            Assert.Equal(root.GetProperty("totalPositions").GetInt32(), root.GetProperty("positions").GetArrayLength());
+            Assert.Equal(JsonValueKind.Array, root.GetProperty("fills").ValueKind);
+            Assert.NotEmpty(root.GetProperty("currencies").EnumerateArray());
+            return;
+        }
+
         Documents.Schema.StrategyDocument document = Documents.Schema.DocumentJson.Deserialize(json);
         Assert.False(string.IsNullOrWhiteSpace(document.Name), $"{relative} is a document with no name");
     }
