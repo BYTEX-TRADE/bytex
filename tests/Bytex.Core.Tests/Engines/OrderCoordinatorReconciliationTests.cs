@@ -601,6 +601,33 @@ public class OrderCoordinatorReconciliationTests
     }
 
     [Fact]
+    public void A_delayed_status_replays_the_missing_trade_without_undoing_a_newer_limit_amendment()
+    {
+        ExecHarness h = new();
+        var order = h.SubmitAndAccept(TestOrders.Limit("A", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        var delayed = Report("V-A", OrderStatus.PartiallyFilled, "1.000", "0.200", "A", avgPx: 50000m)
+            with { CreatedTime = At(13) };
+        var trade = Fill("V-A", "T1", "0.200", "50000.00", 7);
+        h.Engine.Process(new OrderUpdated(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            order.VenueOrderId, order.AccountId, Quantity.Parse("0.800"), Price.Parse("49000.00"), null,
+            Guid.NewGuid(), At(12), At(12)));
+
+        // The REST response arrives after the amendment, but describes the order at second 9.
+        h.Engine.ReconcileOrderReport(delayed, [trade]);
+        h.Engine.ReconcileOrderReport(delayed, [trade]);
+
+        Assert.Equal(0.200m, order.FilledQuantity.Value);
+        Assert.Equal(0.600m, order.LeavesQuantity.Value);
+        Assert.Equal(Price.Parse("49000.00"), order.Price);
+        Assert.Single(order.Events.OfType<OrderUpdated>());
+        Assert.Single(order.Events.OfType<OrderFilled>());
+
+        h.Engine.ReconcileOrderReport(delayed with { TsLast = At(14), CreatedTime = At(15) }, [trade]);
+        Assert.Equal(0.800m, order.LeavesQuantity.Value);
+        Assert.Equal(Price.Parse("50000.00"), order.Price);
+    }
+
+    [Fact]
     public void Report_that_matches_the_cached_order_generates_no_events()
     {
         ExecHarness h = new();
