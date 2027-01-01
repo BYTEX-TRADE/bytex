@@ -94,10 +94,20 @@ def candidates(turnover):
     return {FIRST + dt.timedelta(days=i): [s for _, s in sorted(x)[:CANDIDATES]] for i, x in enumerate(ranked)}
 
 
+def other_contracts():
+    """Contracts that are not perpetuals on a coin: data/not-coins.txt, and what Binance lists now if it answers in this country."""
+    known = set((DATA / "not-coins.txt").read_text().split())
+    try:
+        with urllib.request.urlopen("https://fapi.binance.com/fapi/v1/exchangeInfo", timeout=60) as response:
+            return known | {x["symbol"] for x in json.load(response)["symbols"] if x["underlyingType"] != "COIN" or x["contractType"] != "PERPETUAL"}
+    except OSError as error:
+        print(f"Binance's list of contracts does not answer here ({error}). data/not-coins.txt, its copy of 1 January 2027, is enough.", flush=True)
+        return known
+
+
 def load():
     """Turnover by contract and day, for every USDT contract on a single coin except BTC."""
-    with urllib.request.urlopen("https://fapi.binance.com/fapi/v1/exchangeInfo", timeout=60) as response:
-        other = {x["symbol"] for x in json.load(response)["symbols"] if x["underlyingType"] != "COIN" or x["contractType"] != "PERPETUAL"}
+    other = other_contracts()
     symbols = [s for s in listing("data/futures/um/monthly/klines/") if s.endswith("USDT") and s not in other and s != "BTCUSDT"]
     with ThreadPoolExecutor(32) as pool:
         names = pool.map(lambda s: listing(f"data/futures/um/monthly/klines/{s}/1d/"), symbols)
