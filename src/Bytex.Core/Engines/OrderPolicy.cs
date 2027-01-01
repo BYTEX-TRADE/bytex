@@ -433,6 +433,11 @@ public sealed class OrderPolicy : Component
 
     private void OnPeriodBoundary()
     {
+        if (State != ComponentState.Running)
+        {
+            return;
+        }
+
         _observedPeriod = PeriodOf(Clock.Timestamp);
         foreach (Venue venue in WatchedVenues())
         {
@@ -1634,7 +1639,9 @@ public sealed class OrderPolicy : Component
             period,
             openedFlat ? EmptyMoney : _portfolio.RealizedPnls(venue),
             openedFlat ? EmptyMoney : _portfolio.UnrealizedPnls(venue));
-        if (restored)
+        // A position carried into the period may not have been priced yet. What it was already down is not this
+        // period's loss, so it joins the mark at its first price.
+        if (!openedFlat)
         {
             foreach (Position held in _cache.PositionsOpen(venue))
             {

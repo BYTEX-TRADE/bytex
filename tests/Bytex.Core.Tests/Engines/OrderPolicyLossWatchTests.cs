@@ -358,6 +358,20 @@ public class OrderPolicyLossWatchTests
     }
 
     [Fact]
+    public void A_carried_position_not_yet_priced_at_the_boundary_does_not_spend_the_new_period()
+    {
+        RiskHarness h = Harness(new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(Thousand), LossPeriod = TimeSpan.FromDays(1) });
+        OpenLong(h);
+        h.Engine.Start();
+
+        // No price has been seen when the next day opens; the position turns out to have been 6,000 down already.
+        AdvanceTo(h, TestOrders.T0 + TimeSpan.FromDays(1));
+        PriceIs(h, "44000.00");
+
+        Assert.Equal(TradingState.Active, h.Engine.TradingState);
+    }
+
+    [Fact]
     public void A_percentage_limit_of_a_new_period_is_taken_of_the_equity_it_opened_with()
     {
         RiskHarness h = Harness(new RiskLimits { MaxLossPerPeriod = RiskLimit.PercentOfEquity(1.05m), LossPeriod = TimeSpan.FromDays(1) }, equity: 100_000m);
