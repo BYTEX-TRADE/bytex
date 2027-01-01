@@ -1,0 +1,37 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+      "catalogPath": "./catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "fib-golden-zone",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Fibonacci golden-zone pullback",
+      "payload": {
+        "documentPath": "examples/community/pangeran144-fib-golden-zone/strategy.json",
+        "parameterOverrides": {},
+        "strategyId": "FibGoldenZone-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "10 BTC"
+      ],
+      "venue": "SIM"
+    }
+  ]
+}
