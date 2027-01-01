@@ -1,0 +1,423 @@
+{
+  "schemaVersion": "2.0",
+  "id": "vasco1709274-keltner-adx-pullback",
+  "name": "Keltner-ADX Trend Regime Pullback",
+  "description": "Enters long when an ADX-confirmed bullish trend pulls back and reclaims the Keltner midline without volume exhaustion (MFI cap), guarded by a post-exit cooldown and a 3% daily loss circuit breaker. Sized at 1% risk per trade with a Keltner-lower ATR stop, 2.5R target, breakeven trail at 1R, and 120-bar time stop.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "trend-pullback",
+      "keltner",
+      "adx",
+      "mfi",
+      "risk-managed",
+      "community"
+    ],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "adxPeriod",
+      "type": "int",
+      "label": "ADX period",
+      "value": "14",
+      "min": "7",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "adxMin",
+      "type": "decimal",
+      "label": "Minimum ADX for trending regime",
+      "value": "20",
+      "min": "10",
+      "max": "45",
+      "step": "1"
+    },
+    {
+      "name": "keltnerPeriod",
+      "type": "int",
+      "label": "Keltner EMA period",
+      "value": "20",
+      "min": "10",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "keltnerMult",
+      "type": "decimal",
+      "label": "Keltner ATR multiplier",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "4",
+      "step": "0.25"
+    },
+    {
+      "name": "mfiCap",
+      "type": "decimal",
+      "label": "Maximum MFI (exhaustion guard)",
+      "value": "70",
+      "min": "50",
+      "max": "90",
+      "step": "1"
+    },
+    {
+      "name": "stopAtrBuffer",
+      "type": "decimal",
+      "label": "Stop buffer below Keltner lower (ATR)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Profit target (R multiple)",
+      "value": "2.5",
+      "min": "1",
+      "max": "6",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1",
+      "min": "0.1",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown bars after exit",
+      "value": "15",
+      "min": "0",
+      "max": "120",
+      "step": "1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "120",
+      "min": "10",
+      "max": "1000",
+      "step": "10"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": {
+          "$param": "adxPeriod"
+        }
+      }
+    },
+    {
+      "id": "keltner",
+      "type": "ind.keltner",
+      "params": {
+        "period": {
+          "$param": "keltnerPeriod"
+        },
+        "k": {
+          "$param": "keltnerMult"
+        },
+        "atrPeriod": 14
+      }
+    },
+    {
+      "id": "mfi",
+      "type": "ind.mfi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "adxStrong",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "adxMin"
+        }
+      }
+    },
+    {
+      "id": "diBullish",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "mfiOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "mfiCap"
+        }
+      }
+    },
+    {
+      "id": "reclaimMid",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "3",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "regimeOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "riskOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtrBuffer"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "keltner:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "mfi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxStrong:a"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "diBullish:a"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "diBullish:b"
+    },
+    {
+      "from": "mfi:value",
+      "to": "mfiOk:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaimMid:value"
+    },
+    {
+      "from": "keltner:middle",
+      "to": "reclaimMid:reference"
+    },
+    {
+      "from": "adxStrong:out",
+      "to": "regimeOk:a"
+    },
+    {
+      "from": "diBullish:out",
+      "to": "regimeOk:b"
+    },
+    {
+      "from": "mfiOk:out",
+      "to": "regimeOk:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "riskOk:a"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "riskOk:b"
+    },
+    {
+      "from": "regimeOk:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "reclaimMid:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "riskOk:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "keltner:lower",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "keltner:lower",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "adxStrong",
+        "diBullish",
+        "mfiOk",
+        "reclaimMid",
+        "regimeOk",
+        "riskOk",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}

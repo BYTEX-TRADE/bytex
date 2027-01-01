@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "vasco1709274-keltner-adx-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Keltner-ADX Trend Regime Pullback",
+      "payload": {
+        "documentPath": "./examples/community/vasco1709274-keltner-adx-pullback/strategy.json",
+        "strategyId": "KeltnerAdxPullback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
