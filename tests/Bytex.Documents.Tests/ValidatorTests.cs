@@ -493,6 +493,65 @@ public class ValidatorTests
         Assert.Contains(Check(doc).Warnings, w => w.Code == Codes.NoExit);
     }
 
+    // Trailing and moving amend a stop that already rests, and completing a run stops the strategy without
+    // closing anything, so none of them is an exit for the position this document opens.
+    [Theory]
+    [InlineData("act.trail", "enable", """{ "distance": { "unit": "percent", "value": "1" } }""", "reference")]
+    [InlineData("act.moveStop", "trigger", """{ }""", "price")]
+    [InlineData("flow.completeRun", "trigger", """{ }""", null)]
+    public void A_node_that_places_no_exit_of_its_own_does_not_silence_the_missing_exit_warning(string type, string condition, string parameters, string? price)
+    {
+        StrategyDocument doc = WithNode(Sound(), type, condition, parameters, price);
+
+        ValidationReport report = Check(doc);
+
+        Assert.True(report.IsValid, string.Join("; ", report.Blocks.Select(x => x.Message)));
+        Assert.Contains(report.Warnings, w => w.Code == Codes.NoExit);
+    }
+
+    [Theory]
+    [InlineData("act.trail", "enable", """{ "distance": { "unit": "percent", "value": "1" } }""", "reference")]
+    [InlineData("act.moveStop", "trigger", """{ }""", "price")]
+    public void A_moved_stop_that_the_document_places_itself_is_an_exit(string type, string condition, string parameters, string price)
+    {
+        StrategyDocument doc = WithStop(WithNode(Sound(), type, condition, parameters, price), onlyWhenFlat: false);
+
+        ValidationReport report = Check(doc);
+
+        Assert.True(report.IsValid, string.Join("; ", report.Blocks.Select(x => x.Message)));
+        Assert.DoesNotContain(report.Warnings, w => w.Code == Codes.NoExit);
+    }
+
+    [Fact]
+    public void A_stop_that_is_only_placed_while_flat_gives_a_trail_nothing_to_move()
+    {
+        StrategyDocument doc = WithStop(WithNode(Sound(), "act.trail", "enable", """{ "distance": { "unit": "percent", "value": "1" } }""", "reference"), onlyWhenFlat: true);
+
+        ValidationReport report = Check(doc);
+
+        Assert.True(report.IsValid, string.Join("; ", report.Blocks.Select(x => x.Message)));
+        Assert.Contains(report.Warnings, w => w.Code == Codes.NoExit);
+    }
+
+    private static StrategyDocument WithStop(StrategyDocument doc, bool onlyWhenFlat)
+    {
+        string parameters = """{ "side": "sell", "orderType": "stopMarket", "reduceOnly": true, "onlyWhenFlat": FLAT, "sizing": { "mode": "fixed", "value": "1" } }"""
+            .Replace("FLAT", onlyWhenFlat ? "true" : "false", StringComparison.Ordinal);
+        return doc with
+        {
+            Nodes = [.. doc.Nodes, new NodeDef { Id = "stop", Type = "act.order", Params = Json(parameters) }],
+            Edges = [.. doc.Edges, new EdgeDef { From = "buy:filled", To = "stop:trigger" }, new EdgeDef { From = "avg:value", To = "stop:price" }],
+        };
+    }
+
+    private static StrategyDocument WithNode(StrategyDocument doc, string type, string condition, string parameters, string? price)
+    {
+        List<EdgeDef> edges = [.. doc.Edges, new EdgeDef { From = "above:out", To = "added:" + condition }];
+        if (price is not null) { edges.Add(new EdgeDef { From = "avg:value", To = "added:" + price }); }
+
+        return doc with { Nodes = [.. doc.Nodes, new NodeDef { Id = "added", Type = type, Params = Json(parameters) }], Edges = edges };
+    }
+
     [Fact]
     public void Sizing_by_risk_needs_a_stop_to_measure_the_risk_against()
     {
