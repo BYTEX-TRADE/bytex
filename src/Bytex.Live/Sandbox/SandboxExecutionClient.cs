@@ -172,7 +172,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         _freshBars.Clear();
         _cleanupBars.Clear();
         _cleanupTouches.Clear();
-        _recoveryBarTimes.Clear();
+        _recoveryBarVersions.Clear();
         _recoveryReduction = null;
         _providerCloses.Clear();
         _lastTicks.Clear();
@@ -626,7 +626,10 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             if (final.IsRevision) { return; }
             if (stream.IsProvider)
             {
-                if (_providerCloses.TryGetValue(stream, out var latest) && final.EventTime <= latest) { return; }
+                // Only a time interval has a unique close stamp. A single large
+                // print can complete multiple provider volume or value bars.
+                if (_providerCloses.TryGetValue(stream, out var latest) &&
+                    (final.EventTime < latest || (final.EventTime == latest && stream.Spec.IsTimeAggregated))) { return; }
                 _providerCloses[stream] = final.EventTime;
             }
             // Matching has already consumed ticks inside this interval. A completed OHLC path
@@ -637,9 +640,11 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         if (data is Bar close && close.CandleSeries.IsProvider)
         {
             MarketKey market = close.CandleSeries.MarketKey;
-            if (!_cleanupBars.TryGetValue(market, out var previous) || close.EventTime > previous.EventTime)
+            if (!_cleanupBars.TryGetValue(market, out var previous) || close.EventTime > previous.Close.EventTime
+                || (close.EventTime == previous.Close.EventTime && !close.CandleSeries.Spec.IsTimeAggregated))
             {
-                _cleanupBars[market] = close;
+                // Sibling closes may have identical timestamps, prices and volume.
+                _cleanupBars[market] = (close, previous.Version + 1);
                 if (RecoveryCloseOnly && _recoveryReduction is { IsOpen: true } reduction &&
                     reduction.MarketKey == market && Services.Cache.OrdersOpen(Venue).All(o => ReferenceEquals(o, reduction)))
                 {

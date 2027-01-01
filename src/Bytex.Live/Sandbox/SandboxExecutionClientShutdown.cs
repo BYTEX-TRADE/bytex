@@ -12,8 +12,8 @@ namespace Bytex.Live.Sandbox;
 public sealed partial class SandboxExecutionClient
 {
     private readonly Dictionary<MarketKey, (string Source, long Revision)> _cleanupTouches = new();
-    private readonly Dictionary<MarketKey, Bar> _cleanupBars = new();
-    private readonly Dictionary<MarketKey, long> _recoveryBarTimes = new();
+    private readonly Dictionary<MarketKey, (Bar Close, long Version)> _cleanupBars = new();
+    private readonly Dictionary<MarketKey, long> _recoveryBarVersions = new();
     private Order? _recoveryReduction;
 
     internal (string Source, long Revision)? CleanupLiquidityVersion(MarketKey id)
@@ -25,7 +25,7 @@ public sealed partial class SandboxExecutionClient
         }
         if (!RecoveryCloseOnly && _cleanupTouches.TryGetValue(id, out var touch)) { return touch; }
         if (CurrentQuote(id) is { } quote) { return ("quote", quote.EventTime.Value); }
-        return _cleanupBars.TryGetValue(id, out var bar) ? ("bar", bar.EventTime.Value) : null;
+        return _cleanupBars.TryGetValue(id, out var bar) ? ("bar", bar.Version) : null;
     }
 
     // Recovery must not match retained orders. Only a scoped reduction, after cancellation,
@@ -34,12 +34,12 @@ public sealed partial class SandboxExecutionClient
     {
         if (!_cleanupBars.TryGetValue(id, out var bar) || CurrentQuote(id) is not null ||
             _config.MatchAgainstBook && CurrentBook(id) is { UpdateCount: > 0 } ||
-            _recoveryBarTimes.TryGetValue(id, out var previous) && bar.EventTime.Value <= previous)
+            _recoveryBarVersions.TryGetValue(id, out var previous) && bar.Version == previous)
         {
             return;
         }
-        _recoveryBarTimes[id] = bar.EventTime.Value;
-        _exchange.ProcessBar(bar);
+        _recoveryBarVersions[id] = bar.Version;
+        _exchange.ProcessBar(bar.Close);
     }
 
     internal MarketOrder CloseSandboxPosition(TradingRuntime runtime, Position position)
