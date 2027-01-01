@@ -28,3 +28,9 @@ TestData.RandomWalkBars uses seed 7 and initial price 50,000. Synthetic UTC wind
 ## Two-run check
 
 Both runs matched on all fields except runStarted, runFinished and elapsedSeconds. 58 orders produced 77 fills and 29 closed positions (10 profitable). Final account 99,294.82710892 USDT. Maximum drawdown 792.31332306 USDT (0.7923%). Gross gain of 343.17607417 USDT was smaller than commissions of 1,048.34896525 USDT, leaving a loss of 705.17289108 USDT. The random walk tests execution and fee sensitivity. It provides no evidence of a profitable market edge.
+
+## Independent checks on the saved replay
+
+Before comparing with the committed result, `check.py` rebuilds USDT cash and BTC inventory from all 77 fills, including split executions. It checks each order quantity, requires nonnegative balances after every fill and verifies zero final BTC. It also scans 12,000 equity samples for the largest peak-to-trough decline. Run Python without optimization so assertions stay active.
+
+On a fresh replay, the ledger recovered 99,294.82710892 USDT and the equity scan recovered 792.31332306 USDT of drawdown. As a negative control, replacing the first commission with zero in a temporary copy failed the fee check. These checks validate accounting and execution consistency on the synthetic input. They do not estimate future returns.
