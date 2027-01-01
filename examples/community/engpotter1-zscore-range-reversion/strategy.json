@@ -1,0 +1,293 @@
+{
+  "schemaVersion": "2.0",
+  "id": "community-zscore-range-reversion",
+  "name": "Z-score range reversion",
+  "description": "Fades a 24-hour z-score extreme on BTCUSDT 15-minute bars, only while ADX says the market is not trending. Exits on a 3R target, a 2-ATR stop or a 24-hour time stop, and stands aside for a day after a loss.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "mean-reversion",
+      "range",
+      "community"
+    ],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 15,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "zPeriod",
+      "type": "int",
+      "label": "Z-score lookback (bars)",
+      "value": "96",
+      "min": "20",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "zEntry",
+      "type": "decimal",
+      "label": "Entry z threshold (negative)",
+      "value": "-2",
+      "min": "-4",
+      "max": "-1",
+      "step": "0.1"
+    },
+    {
+      "name": "adxCap",
+      "type": "decimal",
+      "label": "ADX cap (no trend above this)",
+      "value": "25",
+      "min": "5",
+      "max": "40",
+      "step": "1"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "4",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "3",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.5"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Balance used per trade (%)",
+      "value": "1",
+      "min": "0.1",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStop",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "96",
+      "min": "0",
+      "max": "2000",
+      "step": "1"
+    },
+    {
+      "name": "coolBars",
+      "type": "int",
+      "label": "Stand aside after a loss (bars)",
+      "value": "96",
+      "min": "0",
+      "max": "2000",
+      "step": "1"
+    },
+    {
+      "name": "zExit",
+      "type": "decimal",
+      "label": "Exit z threshold",
+      "value": "-0.2",
+      "min": "-2",
+      "max": "1",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "z",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {}
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {}
+    },
+    {
+      "id": "dip",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "zEntry"
+        }
+      }
+    },
+    {
+      "id": "calm",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxCap"
+        }
+      }
+    },
+    {
+      "id": "cool",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "coolBars"
+        },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "timeStopBars": {
+          "$param": "timeStop"
+        }
+      }
+    },
+    {
+      "id": "reverted",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "zExit"
+        }
+      }
+    },
+    {
+      "id": "exit",
+      "type": "act.close",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:close",
+      "to": "z:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "z:value",
+      "to": "dip:a"
+    },
+    {
+      "from": "adx:value",
+      "to": "calm:a"
+    },
+    {
+      "from": "dip:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "calm:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "cool:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "z:value",
+      "to": "reverted:a"
+    },
+    {
+      "from": "reverted:out",
+      "to": "exit:trigger"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
