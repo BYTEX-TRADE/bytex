@@ -55,6 +55,115 @@ public sealed class CashAccountTests
         Assert.Equal(accepted ? 0m : 0.01m, sim.Balance(Currencies.BTC));
     }
 
+    // A share has no base currency, so the venue cannot see it in a balance: what can be delivered is what was bought.
+    [Theory]
+    [InlineData(0, 1, false)]
+    [InlineData(10, 10, true)]
+    [InlineData(10, 11, false)]
+    public void An_equity_sale_cannot_deliver_more_shares_than_are_held(int bought, int sold, bool accepted)
+    {
+        using SimHarness sim = EquityVenue();
+        MarketOrder? sale = null;
+        sim.Quote(1000, 100m, 100m, size: 100m);
+        if (bought > 0)
+        {
+            sim.At(1100, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(bought))));
+        }
+
+        sim.At(1200, s => sale = s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(sold))))
+            .Quote(2000, 100m, 100m, size: 100m).Run();
+
+        Assert.Equal(accepted ? OrderStatus.Filled : OrderStatus.Rejected, sale!.Status);
+        if (!accepted)
+        {
+            Assert.Equal("insufficient balance", Assert.IsType<OrderRejected>(sale.LastEvent).Reason);
+        }
+
+        Assert.Equal(accepted ? 1000m : 1000m - bought * 100m, sim.Balance(Currencies.USD));
+    }
+
+    [Fact]
+    public void Working_equity_sales_cannot_promise_the_same_shares_twice()
+    {
+        using SimHarness sim = EquityVenue();
+        LimitOrder? first = null;
+        LimitOrder? second = null;
+        LimitOrder? third = null;
+        sim.Quote(1000, 100m, 100m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(10m))))
+            .At(1200, s => first = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(6m), sim.Px(110m))))
+            .At(1300, s => second = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(5m), sim.Px(111m))))
+            .At(1400, s => s.Cancel(first!))
+            .At(1500, s => third = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(10m), sim.Px(112m))))
+            .Quote(2000, 100m, 100m).Run();
+
+        Assert.Equal(OrderStatus.Rejected, second!.Status);
+        Assert.Equal(OrderStatus.Accepted, third!.Status);
+    }
+
+    [Fact]
+    public void Shares_claimed_by_a_parked_exit_cannot_be_sold_when_its_entry_fills()
+    {
+        using SimHarness sim = EquityVenue();
+        LimitOrder? entry = null;
+        MarketOrder? extra = null;
+        sim.Quote(1000, 101m, 101m)
+            .At(1100, s =>
+            {
+                ClientOrderId entryId = s.Orders.GenerateClientOrderId();
+                ClientOrderId exitId = s.Orders.GenerateClientOrderId();
+                OrderListId listId = s.Orders.GenerateOrderListId();
+                OrderParams Params(ClientOrderId id, OrderSide side) => new()
+                {
+                    ModuleHostId = s.ModuleHostId, StrategyId = s.StrategyId, MarketKey = sim.Id, ClientOrderId = id,
+                    Side = side, Quantity = sim.Qty(5m), OrderListId = listId, InitId = Guid.NewGuid(), CreatedTime = s.Now,
+                };
+                entry = LimitOrder.Create(Params(entryId, OrderSide.Buy) with { Contingency = ContingencyType.Oto, LinkedOrderIds = [exitId] }, sim.Px(100m));
+                LimitOrder exit = LimitOrder.Create(Params(exitId, OrderSide.Sell) with { ParentOrderId = entryId }, sim.Px(110m));
+                s.SubmitList(new OrderList(listId, [entry, exit]));
+            })
+            .Quote(2000, 99m, 99m);
+        sim.Engine.TradingRuntime.MessageBus.Subscribe("events.*", message =>
+        {
+            if (extra is null && message is OrderFilled filled && filled.ClientOrderId == entry!.ClientOrderId)
+            {
+                extra = sim.Strategy.Submit(sim.Strategy.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(5m)));
+            }
+        });
+        sim.Run();
+
+        Assert.Equal(OrderStatus.Rejected, extra!.Status);
+        Assert.Equal(5m, sim.Exchange.NetPosition(sim.Id));
+    }
+
+    [Fact]
+    public void Independently_managed_equity_exits_are_refused_together_like_a_currency_pair()
+    {
+        using SimHarness sim = EquityVenue(supportContingentOrders: false);
+        OrderList? pair = null;
+        sim.Quote(1000, 100m, 100m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(10m))))
+            .At(1200, s => pair = s.SubmitList(Contingent.SellExitPair(s, sim.Id, sim.Qty(10m), sim.Px(110m), sim.Px(90m))))
+            .Quote(2000, 100m, 100m).Run();
+
+        Assert.All(pair!.Orders, order => Assert.Equal(OrderStatus.Rejected, order.Status));
+    }
+
+    private static SimHarness EquityVenue(bool supportContingentOrders = true)
+    {
+        Equity equity = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("ACME"), TestInstruments.Sim),
+            AssetClass = AssetClass.Equity, InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USD, PricePrecision = 2, SizePrecision = 0,
+            PriceIncrement = new Price(0.01m, 2), SizeIncrement = new Quantity(1m, 0),
+        });
+        return SimHarness.For(equity, new SimOptions
+        {
+            StartingBalances = [new Money(1000m, Currencies.USD)], BypassRisk = true, SupportContingentOrders = supportContingentOrders,
+        });
+    }
+
     [Fact]
     public void Stop_buys_are_held_at_the_trigger_including_taker_fees()
     {

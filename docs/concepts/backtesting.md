@@ -248,7 +248,9 @@ wrote it, it was dropped, and they passed on the venue's default.
   account so `Locked` and `Free` say what is still available. On a cash account
   that is the quote currency a buy will spend plus its commission, or the base
   currency a sell will deliver, and a second order the free balance cannot cover
-  is rejected with `insufficient balance`. On a margin account it is the initial
+  is rejected with `insufficient balance`. An equity has no base currency, so a
+  sell of one must be covered by the shares the venue holds and has not already
+  promised to another working sell. On a margin account it is the initial
   margin the order would have to post, and one it cannot carry is rejected with
   `insufficient margin`, saying what it needed, at what leverage, against what
   was free. What the venue calls free is free of both those holds and the margin
