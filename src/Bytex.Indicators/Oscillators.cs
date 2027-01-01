@@ -166,6 +166,75 @@ public sealed class RateOfChange : Indicator
 }
 
 /// <summary>
+/// TRIX: the percentage change, from one input to the next, of an EMA of an EMA of an EMA.
+/// </summary>
+public sealed class Trix : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 15;
+
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+
+    public Trix(int period, PriceType priceType = PriceType.Last)
+        : base($"TRIX({period})", priceType)
+    {
+        _ema1 = new ExponentialMovingAverage(period);
+        _ema2 = new ExponentialMovingAverage(period);
+        _ema3 = new ExponentialMovingAverage(period);
+    }
+
+    public int Period => _ema3.Period;
+
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        decimal first = _ema1.Preview(value);
+        decimal second = _ema2.Preview(first);
+        decimal third = _ema3.Preview(second);
+
+        // The previous third average has to have seen a full period too, so the first change is on input N + 1.
+        decimal? change = _ema3.IsInitialized ? PercentChange(_ema3.Value, third) : null;
+        _ema1.Commit(first);
+        _ema2.Commit(second);
+        _ema3.Commit(third);
+        Value = change ?? 0m;
+        HasInputs = true;
+        IsInitialized = change.HasValue;
+    }
+
+    // Null when there is nothing to report: a zero reference, or a change no decimal can hold. Throwing on the second
+    // would leave the averages where they were, and a reference that is almost zero would then refuse every later price.
+    private static decimal? PercentChange(decimal from, decimal to)
+    {
+        if (from == 0m)
+        {
+            return null;
+        }
+
+        try
+        {
+            return (to - from) / from * Scales.Percent;
+        }
+        catch (OverflowException)
+        {
+            return null;
+        }
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset();
+        _ema2.Reset();
+        _ema3.Reset();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Stochastic oscillator (%K and %D).
 /// </summary>
 public sealed class Stochastics : Indicator

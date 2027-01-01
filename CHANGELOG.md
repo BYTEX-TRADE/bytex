@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the TRIX indicator (`Trix`, factory key `TRIX`, document node `ind.trix`). The guide shows how often its first readings have the wrong sign and how much history avoids that.
+
 ## [1.0.3]
 
 ### Node control on macOS
