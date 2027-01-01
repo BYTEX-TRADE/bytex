@@ -536,6 +536,17 @@ internal static class RiskNodes
             }
 
             _managed = position.Id;
+            // The venue may already be finishing the stop saved in the checkpoint.
+            var reduction = Services.Cache.OrdersForPosition(position.Id).FirstOrDefault(o =>
+                (o.IsOpen || o.Status == OrderStatus.Submitted) && o.Type == OrderType.Market && o.IsReduceOnly &&
+                o.MarketKey == position.MarketKey && o.StrategyId == position.StrategyId && o.AccountId == position.AccountId &&
+                position.IsOppositeSide(o.Side) && o.Tags.Contains("exit:stop", StringComparer.Ordinal) &&
+                o.Tags.Contains("node:" + NodeId, StringComparer.Ordinal));
+            if (reduction is not null)
+            {
+                _stopOrder = reduction.ClientOrderId;
+                return;
+            }
             if (HasCanceledStopRemainder(position)) { return; }
             if (_entry <= 0m)
             {
@@ -787,6 +798,10 @@ internal static class RiskNodes
 
         private void Manage(EvalContext ctx, Instrument instrument, Position position)
         {
+            // A market reduction is already closing this leg. Do not trail it or send a second time stop.
+            if (_stopOrder is { } id && Services.Cache.Order(id) is { Type: OrderType.Market } reduction &&
+                (reduction.IsOpen || reduction.Status == OrderStatus.Submitted)) { return; }
+
             // The terminal cancel can arrive after the partial fill's position change.
             if (HasCanceledStopRemainder(position))
             {

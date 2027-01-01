@@ -102,15 +102,7 @@ public sealed class Batch1ExitTests
         var services = new Batch1NodeServices(h);
         var position = h.Open(3m, 100m);
         var exit = services.Create("risk.exit", new { target = new { unit = "none" } });
-        Attach(h, exit, position);
-        var stop = Assert.Single(h.Orders);
-        var fill = h.Fill(-1m, 98m, position.Id, order: stop);
-        stop.Apply(fill);
-        h.Store.UpdateOrder(stop);
-        ((IOrderEventObserver)exit).OnOrderEvent(fill);
-        h.Change(position, -1m, 98m, exit);
-        Assert.Single(h.Orders);
-        h.Cancel(exit, stop);
+        var stop = CancelPartialStop(h, exit, position);
 
         if (restart)
         {
@@ -127,6 +119,56 @@ public sealed class Batch1ExitTests
         Assert.True(residual.Order.IsReduceOnly);
         Assert.Equal(OrderSide.Sell, residual.Order.Side);
         Assert.Equal(2m, residual.Order.Quantity.Value);
+    }
+
+    private static Order CancelPartialStop(NodeHarness h, INodeEvaluator exit, Position position)
+    {
+        Attach(h, exit, position);
+        var stop = Assert.Single(h.Orders);
+        var fill = h.Fill(-1m, 98m, position.Id, order: stop);
+        stop.Apply(fill);
+        h.Store.UpdateOrder(stop);
+        ((IOrderEventObserver)exit).OnOrderEvent(fill);
+        h.Change(position, -1m, 98m, exit);
+        Assert.Single(h.Orders);
+        h.Cancel(exit, stop);
+        return stop;
+    }
+
+    [Theory]
+    [InlineData(OrderStatus.Submitted, true)]
+    [InlineData(OrderStatus.Accepted, true)]
+    [InlineData(OrderStatus.Submitted, false)]
+    [InlineData(OrderStatus.Accepted, false)]
+    public void Resume_adopts_a_working_stop_reduction_only_on_the_remaining_leg(OrderStatus status, bool sameLeg)
+    {
+        using NodeHarness h = Venue();
+        var services = new Batch1NodeServices(h);
+        var position = h.Open(3m, 100m);
+        var settings = new { target = new { unit = "none" }, timeStopBars = 2 };
+        var exit = services.Create("risk.exit", settings);
+        CancelPartialStop(h, exit, position);
+        var state = ((IStatefulNode)exit).SaveState();
+
+        var reduction = h.OrderFactory.Market(h.Market.Id, OrderSide.Sell, position.Quantity,
+            reduceOnly: true, tags: ["exit:stop", "node:probe"]);
+        h.Store.AddOrder(reduction, sameLeg ? position.Id : h.Open(2m, 101m).Id);
+        reduction.Apply(new OrderSubmitted(reduction.ModuleHostId, reduction.StrategyId, reduction.MarketKey,
+            reduction.ClientOrderId, position.AccountId, Guid.Empty, default, default));
+        h.Store.UpdateOrder(reduction);
+        if (status == OrderStatus.Accepted) { Batch1NodeServices.Accept(h, reduction); }
+
+        var restored = services.Create("risk.exit", settings);
+        ((IStatefulNode)restored).LoadState(state);
+        h.Eval(restored, 2, bar: h.Candle(2, 97m));
+        h.Eval(restored, 3, bar: h.Candle(3, 96m));
+
+        Assert.Equal(sameLeg ? 1 : 2, services.Routed.Count);
+        var expected = sameLeg ? reduction : services.Routed[^1].Order;
+        Assert.Equal(expected.ClientOrderId.Value, ((IStatefulNode)restored).SaveState().GetProperty("stopOrder").GetString());
+        Assert.Equal(position.Id, services.Routed[^1].Position);
+        Assert.Empty(h.Canceled);
+        Assert.Equal(0, h.CloseRequests);
     }
 
     [Fact]
