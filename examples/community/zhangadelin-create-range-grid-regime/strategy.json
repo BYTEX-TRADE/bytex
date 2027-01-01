@@ -1,0 +1,267 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "prev:bars"
+    },
+    {
+      "from": "adx:value",
+      "to": "quiet:a"
+    },
+    {
+      "from": "prev:close",
+      "to": "inside:value"
+    },
+    {
+      "from": "range:low",
+      "to": "inside:lower"
+    },
+    {
+      "from": "range:high",
+      "to": "inside:upper"
+    },
+    {
+      "from": "quiet:out",
+      "to": "gate1:a"
+    },
+    {
+      "from": "inside:out",
+      "to": "gate1:b"
+    },
+    {
+      "from": "daily:ok",
+      "to": "gate1:c"
+    },
+    {
+      "from": "range:ready",
+      "to": "gate1:d"
+    },
+    {
+      "from": "gate1:out",
+      "to": "enable:a"
+    },
+    {
+      "from": "expo:ok",
+      "to": "enable:b"
+    },
+    {
+      "from": "enable:out",
+      "to": "grid:enable"
+    },
+    {
+      "from": "range:low",
+      "to": "grid:from"
+    },
+    {
+      "from": "range:high",
+      "to": "grid:to"
+    },
+    {
+      "from": "adx:value",
+      "to": "trend:a"
+    },
+    {
+      "from": "trend:out",
+      "to": "flatten:trigger"
+    },
+    {
+      "from": "trend:out",
+      "to": "cancelAll:trigger"
+    }
+  ],
+  "id": "range-grid-regime",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "name": "Range grid with a regime gate",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "range",
+      "params": {
+        "excludeCurrent": true,
+        "lookback": {
+          "$param": "rangeBars"
+        }
+      },
+      "type": "level.range"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "prev",
+      "params": {
+        "back": 1
+      },
+      "type": "level.prevBar"
+    },
+    {
+      "id": "quiet",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxMax"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "inside",
+      "params": {
+        "inclusive": true
+      },
+      "type": "cond.inBand"
+    },
+    {
+      "id": "daily",
+      "params": {
+        "limit": 2,
+        "unit": "percentOfBalance"
+      },
+      "type": "risk.dailyLoss"
+    },
+    {
+      "id": "expo",
+      "params": {
+        "maxNotional": {
+          "$param": "maxExposure"
+        }
+      },
+      "type": "risk.exposure"
+    },
+    {
+      "id": "gate1",
+      "params": {},
+      "type": "cond.all"
+    },
+    {
+      "id": "enable",
+      "params": {},
+      "type": "cond.all"
+    },
+    {
+      "id": "grid",
+      "params": {
+        "levels": {
+          "$param": "gridLevels"
+        },
+        "postOnly": true,
+        "profitPerGrid": {
+          "$param": "profitPct"
+        },
+        "side": "buy",
+        "sizePerLevel": {
+          "$param": "sizePerLevel"
+        },
+        "tif": "gtc"
+      },
+      "type": "act.grid"
+    },
+    {
+      "id": "trend",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "adxBreakout"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "flatten",
+      "params": {},
+      "type": "act.close"
+    },
+    {
+      "id": "cancelAll",
+      "params": {
+        "scope": "all"
+      },
+      "type": "act.cancel"
+    }
+  ],
+  "parameters": [
+    {
+      "max": "1000",
+      "min": "20",
+      "name": "rangeBars",
+      "type": "int",
+      "value": "120"
+    },
+    {
+      "max": "60",
+      "min": "5",
+      "name": "adxMax",
+      "type": "int",
+      "value": "25"
+    },
+    {
+      "max": "80",
+      "min": "10",
+      "name": "adxBreakout",
+      "type": "int",
+      "value": "30"
+    },
+    {
+      "max": "100",
+      "min": "2",
+      "name": "gridLevels",
+      "type": "int",
+      "value": "8"
+    },
+    {
+      "max": "5",
+      "min": "0.1",
+      "name": "profitPct",
+      "type": "decimal",
+      "value": "0.6"
+    },
+    {
+      "max": "1",
+      "min": "0.0001",
+      "name": "sizePerLevel",
+      "type": "decimal",
+      "value": "0.01"
+    },
+    {
+      "max": "10000000",
+      "min": "1000",
+      "name": "maxExposure",
+      "type": "decimal",
+      "value": "300000"
+    }
+  ],
+  "schemaVersion": "2.0"
+}
