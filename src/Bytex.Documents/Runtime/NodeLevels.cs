@@ -274,12 +274,12 @@ public sealed class TrackedOrder
 
         if (e.ClientOrderId != id)
         {
-            if (!IsWorked || cache?.Order(e.ClientOrderId) is not { ExecSpawnId: { } spawn } || spawn != id)
+            if (!IsWorked || cache?.Order(e.ClientOrderId) is not { ExecSpawnId: { } spawn } piece || spawn != id)
             {
                 return;
             }
 
-            OnPieceEvent(e);
+            OnPieceEvent(e, piece, cache);
             return;
         }
 
@@ -328,21 +328,58 @@ public sealed class TrackedOrder
     /// refused, or cancelled unfilled, does not end it, because the algorithm goes on sending and the deadline is what
     /// decides that nothing more is coming.
     /// </summary>
-    private void OnPieceEvent(OrderEvent e)
+    private void OnPieceEvent(OrderEvent e, Order piece, ICache cache)
     {
         if (e is not OrderFilled f)
         {
             return;
         }
 
+        if (Equals(piece.LastEvent, f) || piece.Events.Contains(f))
+        {
+            ReadPieces(cache);
+        }
+        else
+        {
+            AddPieceFill(f);
+            CompleteWhenAllIn();
+        }
+    }
+
+    // Reconciliation brings the cache up to date before state is restored, so a piece that filled in between reaches
+    // the node through no event. The pieces' own fills are the record of what the instruction has got.
+    private void ReadPieces(ICache cache)
+    {
+        OrderFilled[] fills = cache.OrdersForExecSpawn(Id!.Value).SelectMany(p => p.Events).OfType<OrderFilled>().ToArray();
+        if (fills.Sum(f => f.LastQty.Value) <= FilledQuantity)
+        {
+            return;
+        }
+
+        FilledQuantity = 0m;
+        FilledValue = 0m;
+        foreach (OrderFilled f in fills)
+        {
+            AddPieceFill(f);
+        }
+
+        CompleteWhenAllIn();
+    }
+
+    private void AddPieceFill(OrderFilled f)
+    {
         FilledQuantity += f.LastQty.Value;
         FilledValue += f.LastQty.Value * f.LastPx.Value;
         FillPrice = FilledValue / FilledQuantity;
         PositionId = f.PositionId ?? PositionId;
+    }
+
+    // The whole size is in. Filled means filled in full for a worked order: a pace that is still going is not
+    // a fill, and a node told otherwise would go on to the next thing with half a position.
+    private void CompleteWhenAllIn()
+    {
         if (FilledQuantity >= WorkedQuantity)
         {
-            // The whole size is in. Filled means filled in full for a worked order: a pace that is still going is not
-            // a fill, and a node told otherwise would go on to the next thing with half a position.
             PendingFilled = true;
             IsWorking = false;
         }
@@ -380,6 +417,11 @@ public sealed class TrackedOrder
                     IsWorking = false;
                 }
             }
+        }
+
+        if (IsWorked && IsWorking)
+        {
+            ReadPieces(services.Cache);
         }
 
         if (IsWorked && IsWorking && WorkedUntil is { } until && services.Clock.Timestamp >= until)

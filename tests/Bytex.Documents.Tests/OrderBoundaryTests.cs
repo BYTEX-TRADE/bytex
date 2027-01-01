@@ -100,6 +100,61 @@ public class OrderBoundaryTests
         Assert.Equal(103m, h.Eval(node, 2)["fillPrice"]);
     }
 
+    // Pieces fill while the strategy is down: the cache is reconciled before state is restored, so no event
+    // for them ever reaches the node.
+    [Theory]
+    [InlineData(1, 1, 0)]
+    [InlineData(0, 2, 0)]
+    [InlineData(0, 1, 1)]
+    public void Worked_order_counts_pieces_filled_while_the_strategy_was_down(int heard, int missed, int after)
+    {
+        using NodeHarness h = new();
+        object settings = new { work = new { algorithm = "twap", horizonMinutes = "5", intervalMinutes = "1" } };
+        var node = h.Create("act.order", settings);
+        h.Eval(node, 1, new() { ["trigger"] = true, ["quantity"] = 2m });
+        Order parent = Assert.Single(h.Orders);
+
+        int pieces = 0;
+        Order Piece()
+        {
+            Order piece = MarketOrder.Create(new OrderParams
+            {
+                ModuleHostId = parent.ModuleHostId, StrategyId = parent.StrategyId, MarketKey = parent.MarketKey,
+                ClientOrderId = new ClientOrderId($"{parent.ClientOrderId.Value}-E{++pieces}"), Side = parent.Side,
+                Quantity = h.Market.MakeQuantity(1m), TimeInForce = TimeInForce.Gtc, OrderScheduleId = parent.OrderScheduleId,
+                ExecSpawnId = parent.ClientOrderId, InitId = Guid.NewGuid(), CreatedTime = h.Clock.Timestamp,
+            });
+            h.Store.AddOrder(piece);
+            return piece;
+        }
+
+        decimal Price() => pieces == 1 ? 100m : 104m;
+
+        for (int i = 0; i < heard; i++)
+        {
+            h.Execute(node, Piece(), 1m, Price());
+        }
+
+        node = h.Restart(node, "act.order", settings);
+        for (int i = 0; i < missed; i++)
+        {
+            Order piece = Piece();
+            piece.Apply(h.Fill(1m, Price(), new PositionId("filled"), order: piece));
+            h.Store.UpdateOrder(piece);
+        }
+
+        for (int i = 0; i < after; i++)
+        {
+            h.Execute(node, Piece(), 1m, Price());
+        }
+
+        var values = h.Eval(node, 2);
+        Assert.Equal(true, values["filled"]);
+        Assert.Equal(false, values["working"]);
+        Assert.Equal(102m, values["fillPrice"]);
+        Assert.Equal(false, h.Eval(node, 3)["filled"]);
+    }
+
     [Fact]
     public void Mixed_keys_and_aliases_have_one_total_order()
     {
