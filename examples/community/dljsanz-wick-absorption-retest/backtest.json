@@ -1,0 +1,55 @@
+{
+  "engine": {
+    "runId": "dljsanz-wick-absorption-retest-btcusdt-15m",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/15/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Dljsanz.WickAbsorption.WickAbsorptionRetestStrategy",
+      "payload": {
+        "strategyId": "WickAbsorptionRetest-001",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/15/last/provider",
+        "emaPeriod": 25,
+        "bollingerPeriod": 20,
+        "bollingerWidth": 2.0,
+        "atrPeriod": 14,
+        "rsiPeriod": 14,
+        "volumePeriod": 20,
+        "minLowerWickRatio": 0.50,
+        "minVolumeRatio": 1.35,
+        "minRangeAtr": 0.65,
+        "maxSignalRsi": 65,
+        "retestFraction": 0.45,
+        "maxRetestBars": 2,
+        "stopAtrBuffer": 0.35,
+        "targetRMultiple": 2.2,
+        "breakevenRMultiple": 1.0,
+        "minFeeCoverageMultiple": 2.5,
+        "riskPerTradePct": 0.01,
+        "maxNotionalPct": 0.35,
+        "maxHoldBars": 32,
+        "dailyLossLimitPct": 0.025,
+        "cooldownBarsAfterLoss": 4
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
