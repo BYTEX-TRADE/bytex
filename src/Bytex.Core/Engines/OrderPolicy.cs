@@ -1741,12 +1741,42 @@ public sealed class OrderPolicy : Component
             return $"MAX_POSITION: position {held} is already at the cap of {cap} {instrument.BaseCurrency?.Code ?? "base"}";
         }
 
+        decimal working = WorkingAdds(instrument, order, clientId);
+        room -= working;
         if ((reversal?.TotalOpening ?? order.Quantity.Value) <= room)
         {
             return null;
         }
 
-        return $"MAX_POSITION: order {order.Quantity.Value} would exceed the cap of {cap} {instrument.BaseCurrency?.Code ?? "base"} with room {room}";
+        string waiting = working > 0m ? $" after {working} already working" : string.Empty;
+        return $"MAX_POSITION: order {order.Quantity.Value} would exceed the cap of {cap} {instrument.BaseCurrency?.Code ?? "base"} with room {room}{waiting}";
+    }
+
+    /// <summary>What the account's other orders on this side of the market would still add to the position if they filled.</summary>
+    private decimal WorkingAdds(Instrument instrument, Order order, ClientId? clientId)
+    {
+        AccountId? account = AccountFor(instrument.Id.Venue, clientId)?.Id;
+        decimal adds = 0m;
+        foreach (Order other in WorkingOrders())
+        {
+            if (other.ClientOrderId == order.ClientOrderId || other.MarketKey != order.MarketKey || other.Side != order.Side
+                || (other.AccountId is { } owner && account is { } judged && owner != judged)
+                || other.IsReduceOnly || WouldReduce(other, clientId))
+            {
+                continue;
+            }
+
+            decimal left = other.LeavesQuantity.Value;
+            if (!other.QuantityInBase)
+            {
+                decimal quotePerUnit = instrument.Multiplier.Value * (instrument.IsInverse ? 1m : ReferencePrice(other)?.Value ?? 0m);
+                left = quotePerUnit > 0m ? left / quotePerUnit : 0m;
+            }
+
+            adds += left;
+        }
+
+        return adds;
     }
 
     /// <summary>
