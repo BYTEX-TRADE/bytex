@@ -329,6 +329,32 @@ public sealed partial class KrakenDataClientTests
     }
 
     [Fact]
+    public async Task A_snapshot_of_a_quiet_pair_publishes_nothing_that_ended_before_the_subscription()
+    {
+        // Measured on 2027-01-01 on ADX/EUR and ANKR/BTC: the venue leaves an interval with no trade out of the
+        // snapshot, so its newest row can be days old. The clock here reads 2023-11-14T22:13:20Z.
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+
+        await rig.Client.SubscribeAsync(Commands.Bars(_spotBars), CancellationToken.None);
+        await rig.NextRequestAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"channel":"ohlc","type":"snapshot","data":[{"symbol":"BTC/USD","open":83700.0,"high":83700.0,"low":83700.0,"close":83700.0,"trades":1,"volume":2.5,"vwap":83700.0,"interval_begin":"2023-11-12T16:41:00.000000000Z","interval":1,"timestamp":"2023-11-12T16:42:00.000000Z"}]}
+            """);
+        await rig.Session.SendTextAsync(KrakenPayloads.Ticker);
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+
+        // Past the close of the interval that is current now, 22:14:00, and past the grace after it.
+        rig.TradingRuntime.Clock.SetTime(UnixNanos.FromSeconds(1_700_000_043));
+
+        Bar bar = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.Equal(UnixNanos.FromSeconds(1_700_000_040), bar.EventTime);
+        Assert.Equal(83700.0m, bar.Open.Value);
+        Assert.Equal(83700.0m, bar.Close.Value);
+        Assert.Equal(0m, bar.Volume.Value);
+    }
+
+    [Fact]
     public async Task A_bar_length_the_platform_does_not_keep_is_refused_before_anything_is_sent()
     {
         await using SpotRig rig = await new SpotRig().ConnectAsync();

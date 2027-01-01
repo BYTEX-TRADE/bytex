@@ -394,9 +394,15 @@ public sealed class KrakenDataClient : DataClientBase
                     break;
 
                 case KrakenStream.OhlcChannel:
+                    if (snapshot)
+                    {
+                        SeedCandles(data);
+                        break;
+                    }
+
                     foreach (JsonElement row in data.EnumerateArray())
                     {
-                        HandleCandle(row, snapshot);
+                        HandleCandle(row, snapshot: false);
                     }
 
                     break;
@@ -552,6 +558,42 @@ public sealed class KrakenDataClient : DataClientBase
 
         // Levels displaced outside the requested depth receive no explicit delete.
         while (side.Count > KrakenStream.BookDepth) { side.Remove(side.Last().Key); }
+    }
+
+    /// <summary>
+    /// The candles a subscription opens with. The venue leaves an interval with no trade out of them, so the newest
+    /// row of a quiet pair can be days old. What ended before this is history: the interval that is current now is
+    /// held instead, flat at that row's close, and no bar is published for the ones in between.
+    /// </summary>
+    private void SeedCandles(JsonElement data)
+    {
+        // One step, so the closing loop never sees a row that is still to be passed over.
+        lock (_gate)
+        {
+            foreach (JsonElement row in data.EnumerateArray())
+            {
+                HandleCandle(row, snapshot: true);
+            }
+
+            long now = Clock.Timestamp.Value;
+            long grace = _closeGrace.Ticks * UnixNanos.NanosPerTick;
+            foreach ((CandleSeries candleSeries, Candle candle) in _forming.ToList())
+            {
+                if (now < candle.CloseNanos + grace)
+                {
+                    continue;
+                }
+
+                if (!data.EnumerateArray().Any(row => _candleBars.GetValueOrDefault(CandleKey(row.Str("symbol"), (int)row.Long("interval"))) == candleSeries))
+                {
+                    continue;
+                }
+
+                long interval = candleSeries.Spec.IntervalNanos;
+                long close = candle.CloseNanos + ((((now - candle.CloseNanos) / interval) + 1) * interval);
+                _forming[candleSeries] = new Candle(close, candle.Close, candle.Close, candle.Close, candle.Close, 0m);
+            }
+        }
     }
 
     /// <summary>
