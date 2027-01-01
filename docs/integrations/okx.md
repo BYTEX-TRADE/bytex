@@ -32,9 +32,39 @@ was first written expecting `BTC-USDT-250926`. All 244 dated contracts were chec
 linear ones settle in USD and are spelled `BTC-USD_UM-261030`; 216 of them are five-year
 `*_UM_XPERP` products, including tokenised equities such as `AAPL-USD_UM_XPERP`.
 
+## Public spot sandbox
+
+The [BTC-USDT example](../../examples/configs/sandbox-okx-ema-cross.json) runs
+the existing EMA crossover strategy on one-minute bars computed from public
+OKX spot trades. Its `SANDBOX` execution client uses the OKX book when
+available and can fall back to quotes or bars. The example needs .NET 10 and
+public OKX connectivity. It uses a simulated cash account and requires no API keys.
+
+From the repository root:
+
+```sh
+dotnet build examples/Bytex.Examples
+mkdir -p plugins
+cp examples/Bytex.Examples/bin/Debug/net10.0/Bytex.Examples.dll plugins/
+dotnet run --project src/Bytex.Cli -- --plugins ./plugins run \
+  --config examples/configs/sandbox-okx-ema-cross.json --duration 00:05:00
+```
+
+Look for `OKX-SANDBOX` and increasing data counts in the console heartbeat. To
+observe best bid and ask, add `--control okx-example` and read the optional
+`prices` field over the [local control channel](../design/0009-node-control-protocol.md).
+The display subscription also makes quotes available for simulated matching,
+which the node reports at startup.
+
+Five minutes is enough to check connectivity. Use `--duration 00:35:00` to
+observe the strategy after its 13-bar warm-up. Fills depend on market conditions.
+The strategy can close its simulated position on shutdown.
+The [reference run](../../examples/configs/sandbox-okx-ema-cross-run.txt)
+records the node lifecycle and market data for one session.
+
 ## Configuration
 
-Three key parts, all required:
+Authenticated OKX execution requires all three key parts:
 
 | Variable | What it is |
 |---|---|
