@@ -797,6 +797,44 @@ public class MarketDataServiceTests
         Assert.Equal(Price.Parse("49990.00"), Assert.IsType<OrderBook>(snapshots.Messages[0]).BestBidPrice);
     }
 
+    [Theory]
+    [InlineData(60, 1)]
+    [InlineData(1, 60)]
+    public void Book_snapshots_run_at_the_shortest_interval_asked_for(int first, int second)
+    {
+        Harness h = new();
+        BusRecorder snapshots = h.Record(Topics.BookSnapshots(TestIds.BtcUsdt));
+        h.Execute(new SubscribeOrderBookSnapshots(TestIds.BtcUsdt, BookType.L2, 10, TimeSpan.FromSeconds(first), null, Guid.NewGuid(), TestOrders.T0));
+        h.Execute(new SubscribeOrderBookSnapshots(TestIds.BtcUsdt, BookType.L2, 10, TimeSpan.FromSeconds(second), null, Guid.NewGuid(), TestOrders.T0));
+
+        h.Clock.AdvanceAndRun(At(0, 5));
+
+        Assert.Equal(5, snapshots.Messages.Count);
+        Assert.IsType<SubscribeOrderBookDeltas>(Assert.Single(h.Client.Subscriptions));
+
+        h.Execute(new UnsubscribeOrderBookSnapshots(TestIds.BtcUsdt, null, Guid.NewGuid(), TestOrders.T0));
+        h.Execute(new UnsubscribeOrderBookSnapshots(TestIds.BtcUsdt, null, Guid.NewGuid(), TestOrders.T0));
+
+        Assert.Equal(0, h.Clock.TimerCount);
+    }
+
+    [Fact]
+    public void A_restart_keeps_the_shortest_book_snapshot_interval()
+    {
+        Harness h = new();
+        h.Engine.Start();
+        BusRecorder snapshots = h.Record(Topics.BookSnapshots(TestIds.BtcUsdt));
+        h.Execute(new SubscribeOrderBookSnapshots(TestIds.BtcUsdt, BookType.L2, 10, TimeSpan.FromSeconds(60), null, Guid.NewGuid(), TestOrders.T0));
+        h.Execute(new SubscribeOrderBookSnapshots(TestIds.BtcUsdt, BookType.L2, 10, TimeSpan.FromSeconds(1), null, Guid.NewGuid(), TestOrders.T0));
+
+        h.Engine.Stop();
+        Assert.Equal(0, h.Clock.TimerCount);
+        h.Engine.Start();
+        h.Clock.AdvanceAndRun(At(0, 5));
+
+        Assert.Equal(5, snapshots.Messages.Count);
+    }
+
     [Fact]
     public void Unsubscribing_snapshots_stops_the_timer_and_the_delta_feed()
     {

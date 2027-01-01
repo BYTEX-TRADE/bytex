@@ -272,6 +272,10 @@ public sealed class MarketDataService : Component, IDataClientSink
         _subscriptionCounts[key] = _subscriptionCounts.GetValueOrDefault(key) + 1;
         if (_subscriptionCounts[key] > 1)
         {
+            if (command is SubscribeOrderBookSnapshots another)
+            {
+                SpeedUpSnapshots(key, another);
+            }
             return;
         }
 
@@ -506,6 +510,27 @@ public sealed class MarketDataService : Component, IDataClientSink
             }
         });
         _snapshotTimers[command.MarketKey] = name;
+    }
+
+    /// <summary>
+    /// The snapshots of an instrument share one topic and one timer, so the timer runs at the shortest interval any
+    /// subscriber asked for. The first subscription is otherwise kept: it holds the client the feed was opened on.
+    /// </summary>
+    private void SpeedUpSnapshots(string key, SubscribeOrderBookSnapshots another)
+    {
+        if (another.Interval <= TimeSpan.Zero
+            || _subscriptions.GetValueOrDefault(key) is not SubscribeOrderBookSnapshots current
+            || another.Interval >= current.Interval)
+        {
+            return;
+        }
+
+        SubscribeOrderBookSnapshots faster = current with { Interval = another.Interval };
+        _subscriptions[key] = faster;
+        if (_snapshotTimers.ContainsKey(faster.MarketKey))
+        {
+            StartSnapshotTimer(faster);
+        }
     }
 
     private void StopSnapshotTimer(MarketKey marketKey)
