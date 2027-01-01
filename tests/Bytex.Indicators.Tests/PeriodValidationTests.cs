@@ -76,4 +76,13 @@ public class PeriodValidationTests
         Assert.Equal("dPeriod", Assert.Throws<ArgumentOutOfRangeException>(() => new Stochastics(14, 0)).ParamName);
         Assert.Equal("dPeriod", Assert.Throws<ArgumentOutOfRangeException>(() => new Stochastics(14, -3)).ParamName);
     }
+
+    [Fact]
+    public void StochasticRelativeStrengthIndex_names_the_period_that_was_wrong()
+    {
+        Assert.Equal("rsiPeriod", Assert.Throws<ArgumentOutOfRangeException>(() => new StochasticRelativeStrengthIndex(0, 14)).ParamName);
+        Assert.Equal("rsiPeriod", Assert.Throws<ArgumentOutOfRangeException>(() => new StochasticRelativeStrengthIndex(-5, 14)).ParamName);
+        Assert.Equal("stochasticPeriod", Assert.Throws<ArgumentOutOfRangeException>(() => new StochasticRelativeStrengthIndex(14, 0)).ParamName);
+        Assert.Equal("stochasticPeriod", Assert.Throws<ArgumentOutOfRangeException>(() => new StochasticRelativeStrengthIndex(14, -3)).ParamName);
+    }
 }

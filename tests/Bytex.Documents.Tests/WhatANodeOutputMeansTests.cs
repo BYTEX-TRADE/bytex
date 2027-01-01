@@ -60,6 +60,7 @@ public sealed class WhatANodeOutputMeansTests
     [InlineData("ind.vwap", "value", PortUnit.Price)]
     [InlineData("ind.bbands", "upper", PortUnit.Price)]
     [InlineData("ind.rsi", "value", PortUnit.Percent)]
+    [InlineData("ind.stochrsi", "value", PortUnit.Percent)]
     [InlineData("ind.adx", "value", PortUnit.Percent)]
     [InlineData("ind.macd", "histogram", PortUnit.Unbounded)]
     [InlineData("ind.obv", "value", PortUnit.Unbounded)]
@@ -74,6 +75,7 @@ public sealed class WhatANodeOutputMeansTests
     /// <summary>A bounded oscillator carries its bounds, so a pane is drawn without inferring them from the data.</summary>
     [Theory]
     [InlineData("ind.rsi", "value", 0, 100)]
+    [InlineData("ind.stochrsi", "value", 0, 100)]
     [InlineData("ind.stoch", "k", 0, 100)]
     [InlineData("ind.aroon", "value", -100, 100)]
     [InlineData("ind.linreg", "rSquared", 0, 1)]

@@ -19,6 +19,8 @@ public class IndicatorContractTests
     private static Dictionary<string, string> Small() => new(StringComparer.Ordinal)
     {
         ["period"] = "6",
+        ["rsiPeriod"] = "5",
+        ["stochasticPeriod"] = "5",
         ["fast"] = "3",
         ["slow"] = "6",
         ["signal"] = "4",
@@ -156,6 +158,9 @@ public class IndicatorContractTests
     [InlineData("KC", "period=3;atr=5", 5)]
     // %D with a period of 1 is %K itself, so nothing beyond the %K window is needed.
     [InlineData("STOCH", "k=5;d=1", 5)]
+    // Stochastic RSI needs rsiPeriod + 1 bars for the first initialized RSI, plus stochasticPeriod - 1 more readings.
+    [InlineData("STOCHRSI", "rsiPeriod=2;stochasticPeriod=3", 5)]
+    [InlineData("STOCHRSI", "rsiPeriod=5;stochasticPeriod=4", 9)]
     public void IsInitialized_flips_on_exactly_the_expected_bar(string name, string parameters, int expectedBars)
     {
         IIndicator indicator = Factory.Create(name, Parse(parameters));
