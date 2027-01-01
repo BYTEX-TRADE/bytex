@@ -244,6 +244,42 @@ public sealed partial class SandboxExecutionClientTests
         Assert.Equal(100m, Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>()).LastPx.Value);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Matching_reports_bars_only_after_a_tradeable_close_reaches_the_paper_venue(bool resumed)
+    {
+        using Harness h = new();
+        await h.ConnectAsync();
+        var market = h.Instrument;
+        void Publish(int minute, PriceType type)
+        {
+            UnixNanos time = _t0.Add(TimeSpan.FromMinutes(minute));
+            h.Clock.SetTime(time);
+            CandleSeries series = new(market.Id, new SamplingRule(1, SamplingMethod.Minute, type));
+            Price price = market.MakePrice(100m + minute);
+            h.TradingRuntime.MarketDataService.OnData(new Bar(series, price, price, price, price,
+                market.MakeQuantity(3m), time, time));
+        }
+
+        if (resumed)
+        {
+            Publish(1, PriceType.Last);
+            Assert.Equal(MatchingAgainst.Bars, Assert.Single(h.Client.Matching()).Against);
+            h.Client.RequireFreshMarket();
+        }
+
+        Publish(2, PriceType.Mark);
+        h.Strategy.Submit(h.Strategy.Orders.Market(market.Id, OrderSide.Buy, market.MakeQuantity(.1m)));
+        Assert.Empty(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        Assert.Equal(MatchingAgainst.Nothing, Assert.Single(h.Client.Matching()).Against);
+
+        Publish(3, PriceType.Last);
+        Assert.Equal(MatchingAgainst.Bars, Assert.Single(h.Client.Matching()).Against);
+        h.Strategy.Submit(h.Strategy.Orders.Market(market.Id, OrderSide.Buy, market.MakeQuantity(.1m)));
+        Assert.Equal(103m, Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>()).LastPx.Value);
+    }
+
     [Fact]
     public async Task Native_provider_candles_fill_only_on_the_exact_sandbox_venue()
     {
