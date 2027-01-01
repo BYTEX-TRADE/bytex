@@ -222,3 +222,5 @@ passphrase or parameter refusal can be provoked without a real one.
 9. **Position mode.** This client sends no `posSide` and therefore assumes net mode. An
    account in long/short mode will have its orders refused, and `bytex verify-keys`
    warns when it reads that configuration.
+
+Use the sandbox execution client with the OKX data client for paper trading on public BTC/USDT spot prices: `examples/configs/sandbox-okx-ema-cross.json` is that node, ready to run with `bytex --plugins ./plugins run --config`.
