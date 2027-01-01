@@ -40,6 +40,36 @@ public sealed class QueuePositionTests
         Assert.Equal(1, sim.Exchange.QueuePosition(order!));
     }
 
+    [Theory]
+    [InlineData(false, OrderSide.Buy)]
+    [InlineData(false, OrderSide.Sell)]
+    [InlineData(true, OrderSide.Buy)]
+    [InlineData(true, OrderSide.Sell)]
+    public void A_quote_newer_than_the_depth_does_not_put_a_new_order_in_front_of_what_is_resting(bool liveBook, OrderSide side)
+    {
+        // The quote shows four at the touch where the depth showed five. It says nothing about the price behind.
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LiveBook = liveBook });
+        bool buy = side == OrderSide.Buy;
+        decimal touchPrice = buy ? 99.99m : 100.00m;
+        decimal behindPrice = buy ? 99.98m : 100.01m;
+        LimitOrder? touch = null;
+        LimitOrder? behind = null;
+        sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .Quote(1500, bid: 99.99m, ask: 100.00m, size: 4m)
+            .At(1600, s =>
+            {
+                touch = s.Submit(s.Orders.Limit(sim.Id, side, sim.Qty(1m), sim.Px(touchPrice)));
+                behind = s.Submit(s.Orders.Limit(sim.Id, side, sim.Qty(1m), sim.Px(behindPrice)));
+            })
+            .BookDepth(2000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .Trade(3000, touchPrice, size: 1m, aggressor: buy ? AggressorSide.Seller : AggressorSide.Buyer)
+            .Run();
+
+        Assert.Empty(sim.Fills(touch!));
+        Assert.Equal(3m, sim.Exchange.SizeAhead(touch!));
+        Assert.Equal(5m, sim.Exchange.SizeAhead(behind!));
+    }
+
     [Fact]
     public void A_price_nobody_is_quoting_has_nothing_ahead_of_it()
     {

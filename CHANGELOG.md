@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Backtest queue position
+
+- When a quote had changed the price or size at the touch since the last depth update, a limit order joining the book could be queued with nothing ahead of it, so a print at its price filled it early. It now stands behind the quoted size at the touch, and behind the last depth heard at prices further back. Runs that mix quotes with depth can report fewer or later maker fills, so a result saved from an earlier version is not comparable with a new one.
+
 ## [1.0.3]
 
 ### Node control on macOS
