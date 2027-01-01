@@ -112,6 +112,45 @@ public sealed class BatchTwoLifecycleTests
         Assert.Equal(retry.Orders.Skip(1), released);
     }
 
+    // The hold on a bracket's exits is memory only: after a restart the cache has the list and no client has the hold.
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("expire")]
+    [InlineData("reject")]
+    public void A_bracket_restored_without_its_hold_cancels_the_exits_with_an_unfilled_entry(string end)
+    {
+        var h = new ExecHarness();
+        OrderList bracket = new OrderFactory(TestIds.ModuleHost, TestIds.Strategy, h.Clock).BracketOrder(TestIds.BtcUsdt,
+            OrderSide.Buy, Quantity.Parse("1.000"), new Price(80m, 2), Price.Parse("120.00"), entryPrice: Price.Parse("99.00"));
+        foreach (Order order in bracket.Orders)
+        {
+            h.Cache.AddOrder(order);
+        }
+
+        h.Cache.AddOrderList(bracket);
+        Order entry = bracket.First;
+        h.Engine.Process(TestEvents.Submitted(entry));
+        if (end != "reject")
+        {
+            h.Engine.Process(TestEvents.Accepted(entry, "V-1"));
+        }
+
+        switch (end)
+        {
+            case "cancel":
+                h.Client.EmitCanceled(entry);
+                break;
+            case "expire":
+                h.Client.EmitExpired(entry);
+                break;
+            default:
+                h.Client.EmitRejected(entry, "refused");
+                break;
+        }
+
+        Assert.All(bracket.Orders.Skip(1), exit => Assert.Equal(OrderStatus.Canceled, exit.Status));
+    }
+
     private sealed class OwnedClock : IClock, IDisposable
     {
         private readonly TestClock _clock = new(TestOrders.T0);

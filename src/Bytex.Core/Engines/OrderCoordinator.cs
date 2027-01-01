@@ -1184,6 +1184,14 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             children.AddRange(scheduled.OrderList.Orders.Where(o => o.ParentOrderId == entry.ClientOrderId));
         }
 
+        // The hold is memory only, so after a restart the cached list is what still names the exits. A denied list
+        // is left to the denial, which ends each of its orders itself.
+        if (children.Count == 0 && entry.OrderScheduleId is null && entry.Status != OrderStatus.Denied &&
+            entry.OrderListId is { } listId && _cache.OrderList(listId) is { } list)
+        {
+            children.AddRange(list.Orders.Where(o => o.ParentOrderId == entry.ClientOrderId && !_routed.Contains(o.ClientOrderId)));
+        }
+
         foreach (Order child in children.Where(o => o.Status == OrderStatus.Initialized))
         {
             Process(new OrderCanceled(child.ModuleHostId, child.StrategyId, child.MarketKey, child.ClientOrderId,
