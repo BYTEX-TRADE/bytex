@@ -640,6 +640,34 @@ public sealed partial class KrakenExecutionClientTests
         Assert.Equal(0.2m, report.FilledQuantity.Value);
     }
 
+    // Resting, the venue carries a trailing stop's OFFSET where other orders carry a price, the level trailed to in
+    // stopprice and the price being trailed in limitprice. Once triggered, price and price2 are levels.
+    [Theory]
+    [InlineData("trailing-stop", "+500.0", "0", "49500.0", "50000.0", OrderType.TrailingStopMarket, 500, TrailingOffsetType.Price, 49500.0, null)]
+    [InlineData("trailing-stop", "+2.5000%", "0", "49500.0", "50769.2", OrderType.TrailingStopMarket, 250, TrailingOffsetType.BasisPoints, 49500.0, null)]
+    [InlineData("trailing-stop-limit", "+500.0", "-10.0", "49500.0", "50000.0", OrderType.TrailingStopLimit, 500, TrailingOffsetType.Price, 49500.0, 49490.0)]
+    [InlineData("trailing-stop-limit", "+2.5000%", "-1.0000%", "49500.0", "50769.2", OrderType.TrailingStopLimit, 250, TrailingOffsetType.BasisPoints, 49500.0, 49005.0)]
+    [InlineData("trailing-stop-limit", "62520.8", "62620.8", "62522.9", "62470.8", OrderType.TrailingStopLimit, null, TrailingOffsetType.Price, 62520.8, 62620.8)]
+    public async Task A_trailing_stop_is_reported_as_one_and_not_as_a_limit_order_priced_at_its_offset(
+        string kind, string price, string price2, string stopPrice, string limitPrice,
+        OrderType type, int? offset, TrailingOffsetType offsetType, double trigger, double? limit)
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        rig.Routes.On("POST", "/0/private/OpenOrders", KrakenPayloads.Envelope(
+            "{\"open\":{\"OQCLML-BW3P3-BUCMWZ\":{\"status\":\"open\",\"opentm\":1790359841.1,\"descr\":{\"pair\":\"BTC/USD\",\"type\":\"sell\","
+            + $"\"ordertype\":\"{kind}\",\"price\":\"{price}\",\"price2\":\"{price2}\"}},"
+            + $"\"vol\":\"0.5\",\"vol_exec\":\"0\",\"price\":\"0\",\"stopprice\":\"{stopPrice}\",\"limitprice\":\"{limitPrice}\"}}}}}}"));
+
+        OrderStatusReport report = Assert.Single(
+            await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None));
+
+        Assert.Equal(type, report.OrderType);
+        Assert.Equal((decimal?)offset, report.TrailingOffset);
+        Assert.Equal(offsetType, report.TrailingOffsetType);
+        Assert.Equal((decimal)trigger, report.TriggerPrice!.Value.Value);
+        Assert.Equal((decimal?)limit, report.Price?.Value);
+    }
+
     [Fact]
     public async Task A_cash_account_reports_no_positions_rather_than_an_empty_answer_nobody_asked_for()
     {
