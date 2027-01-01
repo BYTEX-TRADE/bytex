@@ -87,6 +87,27 @@ public class PortfolioTests
     }
 
     [Fact]
+    public void Quote_budgets_converted_to_base_lock_notional_on_buy_and_base_on_sell()
+    {
+        Fixture f = new();
+        f.Portfolio.UpdateAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 5000m, 0m), (Currencies.BTC, 20m, 0m)));
+        CurrencyPair pair = new(Model.ModelFixtures.BtcUsdtSpec() with { Multiplier = new Quantity(5m, 0) });
+        f.Cache.AddInstrument(pair);
+
+        LimitOrder buy = f.OpenOrder(TestOrders.Limit("QC-B", pair.Id, OrderSide.Buy, "1000", "100", quoteQuantity: true));
+        buy.Apply(TestEvents.Updated(buy, "2.000") with { QuantityInBase = true });
+        f.Cache.UpdateOrder(buy);
+
+        LimitOrder sell = f.OpenOrder(TestOrders.Limit("QC-S", pair.Id, OrderSide.Sell, "500", "100", quoteQuantity: true));
+        sell.Apply(TestEvents.Updated(sell, "1.000") with { QuantityInBase = true });
+        f.Cache.UpdateOrder(sell);
+
+        IReadOnlyDictionary<Currency, Money> locks = f.Portfolio.BalancesLocked(TestIds.Binance);
+        Assert.Equal(Money.Parse("1000 USDT"), locks[Currencies.USDT]);
+        Assert.Equal(Money.Parse("5 BTC"), locks[Currencies.BTC]);
+    }
+
+    [Fact]
     public void First_account_state_creates_a_cash_or_margin_account_by_type()
     {
         Fixture f = new();
