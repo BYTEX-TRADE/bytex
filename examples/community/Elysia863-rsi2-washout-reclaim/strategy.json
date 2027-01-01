@@ -1,0 +1,319 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "day",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Buys a two-day RSI washout only while BTC closes above its 200-day EMA, exits when RSI(2) reclaims 60, with a 25% catastrophic stop, a 10-bar time stop, a post-loss cooldown and a daily loss cap. Long only, one position at a time, 20% of balance per trade.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "rsi2:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "rsi2:value",
+      "to": "washedOut:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "inUptrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "inUptrend:b"
+    },
+    {
+      "from": "washedOut:out",
+      "to": "entryGate:a"
+    },
+    {
+      "from": "inUptrend:out",
+      "to": "entryGate:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryGate:c"
+    },
+    {
+      "from": "dailyCap:ok",
+      "to": "entryGate:d"
+    },
+    {
+      "from": "entryGate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "rsi2:value",
+      "to": "reclaimed:value"
+    },
+    {
+      "from": "reclaimLevel:price",
+      "to": "reclaimed:reference"
+    },
+    {
+      "from": "reclaimed:out",
+      "to": "exitNow:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bars:close",
+      "to": "buy:price"
+    },
+    {
+      "from": "bars:close",
+      "to": "exitNow:price"
+    }
+  ],
+  "id": "rsi2-washout-reclaim",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "uptrend pullback",
+    "tags": [
+      "mean-reversion",
+      "rsi",
+      "daily",
+      "trend-filter"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "RSI(2) washout reclaim (daily, trend-filtered)",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "rsi2",
+      "params": {
+        "period": 2
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "trend",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "washedOut",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "washout"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "inUptrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": 5
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "dailyCap",
+      "params": {
+        "limit": "2",
+        "unit": "percentOfBalance"
+      },
+      "type": "risk.dailyLoss"
+    },
+    {
+      "id": "entryGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "limit",
+        "side": "buy",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "allocPct"
+          }
+        },
+        "cancelAfterBars": 3
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "reclaimed",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "reclaimLevel",
+      "params": {
+        "price": "60"
+      },
+      "type": "level.pinned"
+    },
+    {
+      "id": "exitNow",
+      "type": "act.order",
+      "params": {
+        "side": "sell",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": "100"
+        },
+        "onlyWhenFlat": false,
+        "reduceOnly": true,
+        "cancelAfterBars": 3
+      }
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "percent",
+          "offset": {
+            "unit": "percent",
+            "value": "25"
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "timeStopBars": 10,
+        "trail": {
+          "afterR": "1",
+          "enabled": false,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "RSI(2) washout level",
+      "max": "30",
+      "min": "2",
+      "name": "washout",
+      "step": "1",
+      "type": "decimal",
+      "value": "15"
+    },
+    {
+      "label": "Trend EMA period (days)",
+      "max": "400",
+      "min": "50",
+      "name": "trendPeriod",
+      "step": "10",
+      "type": "int",
+      "value": "200"
+    },
+    {
+      "label": "Balance per trade (%)",
+      "max": "100",
+      "min": "1",
+      "name": "allocPct",
+      "step": "1",
+      "type": "decimal",
+      "value": "20"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Flat, waiting for washout",
+      "nodes": [
+        "washedOut",
+        "inUptrend",
+        "entryGate"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": [
+        "reclaimed",
+        "exitNow"
+      ]
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    },
+    {
+      "from": "manage",
+      "on": "exitNow:filled",
+      "to": "entry"
+    }
+  ]
+}
