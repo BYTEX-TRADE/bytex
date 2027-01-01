@@ -8,6 +8,7 @@ using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Tests.Support;
+using Bytex.Core.Timing;
 
 namespace Bytex.Core.Tests.Engines;
 
@@ -121,6 +122,15 @@ public class OrderPolicyLossWatchTests
     /// <summary>A long position of one bitcoin opened at 50,000, which is what the price is then moved against.</summary>
     private static void OpenLong(RiskHarness h) =>
         h.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Buy, "1.000", "50000.00", positionId: "P-OPEN");
+
+    /// <summary>Moves the clock the way a run does: what came due on the way runs before anything else happens.</summary>
+    private static void AdvanceTo(RiskHarness h, UnixNanos time)
+    {
+        foreach (TimeEventHandler due in h.Clock.AdvanceTime(time))
+        {
+            due.Handle();
+        }
+    }
 
     /// <summary>Publishes a price, the way a venue does: the engine's watch is driven by exactly this.</summary>
     private static void PriceIs(RiskHarness h, string price)
@@ -330,6 +340,37 @@ public class OrderPolicyLossWatchTests
 
         Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
         Assert.Equal(2, h.Engine.LossLimitStoppedCount);
+    }
+
+    [Fact]
+    public void A_loss_made_by_the_first_price_of_a_period_counts_against_that_period()
+    {
+        RiskHarness h = Harness(new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(Thousand), LossPeriod = TimeSpan.FromDays(1) });
+        h.Engine.Start();
+        OpenLong(h);
+        PriceIs(h, "50000.00");
+
+        // One price a day, as daily bars give. The day opened at 50,000 and the whole fall is the new day's.
+        AdvanceTo(h, TestOrders.T0 + TimeSpan.FromDays(1));
+        PriceIs(h, "44000.00");
+
+        Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
+    }
+
+    [Fact]
+    public void A_percentage_limit_of_a_new_period_is_taken_of_the_equity_it_opened_with()
+    {
+        RiskHarness h = Harness(new RiskLimits { MaxLossPerPeriod = RiskLimit.PercentOfEquity(1.05m), LossPeriod = TimeSpan.FromDays(1) }, equity: 100_000m);
+        h.Engine.Start();
+        OpenLong(h);
+        PriceIs(h, "50000.00");
+
+        // The account opens the day worth 600,000: 100,000 of cash and ten coins at 50,000. 1.05% of that is 6,300, more than the 6,000 lost,
+        // where 1.05% of what it is worth after the fall, 540,000, would be less than it.
+        AdvanceTo(h, TestOrders.T0 + TimeSpan.FromDays(1));
+        PriceIs(h, "44000.00");
+
+        Assert.Equal(TradingState.Active, h.Engine.TradingState);
     }
 
     [Fact]

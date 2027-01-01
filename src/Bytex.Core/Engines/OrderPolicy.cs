@@ -336,6 +336,11 @@ public sealed class OrderPolicy : Component
     {
         ArgumentNullException.ThrowIfNull(limits);
         _limits = limits;
+        if (_startedPeriod is not null)
+        {
+            ArmPeriodBoundary();
+        }
+
         Log.LogWarning("Risk limits set: loss {Loss} per {Period}, exposure {Exposure}, positions {PositionsPerInstrument}/{Positions}, orders {OrdersPerInstrument}/{Orders}",
             limits.MaxLossPerPeriod, limits.LossPeriod, limits.MaxExposure, limits.MaxOpenPositionsPerInstrument, limits.MaxOpenPositions,
             limits.MaxWorkingOrdersPerInstrument, limits.MaxWorkingOrders);
@@ -382,6 +387,7 @@ public sealed class OrderPolicy : Component
     {
         if (_startedPeriod is not null)
         {
+            ArmPeriodBoundary();
             return;
         }
 
@@ -391,6 +397,49 @@ public sealed class OrderPolicy : Component
         {
             MarkFor(venue, restored: true);
         }
+
+        ArmPeriodBoundary();
+    }
+
+    protected override void OnStop() => Clock.CancelTimer(PeriodBoundaryAlert);
+
+    private const string PeriodBoundaryAlert = "OrderPolicy:loss-period";
+
+    /// <summary>
+    /// Asks the clock for the moment the next loss period opens, so that it is marked where the account stands then.
+    /// Marking at the period's first price instead would leave out what that price does to the account, which on
+    /// daily bars is the whole of the day.
+    /// </summary>
+    private void ArmPeriodBoundary()
+    {
+        if (_config.Bypass || (_limits.MaxLossPerPeriod is null && _limits.MaxDrawdown is null))
+        {
+            Clock.CancelTimer(PeriodBoundaryAlert);
+            return;
+        }
+
+        Int128 span = (Int128)_limits.LossPeriod.Ticks * UnixNanos.NanosPerTick;
+        if (span <= 0)
+        {
+            return;
+        }
+
+        Int128 next = ((PeriodOf(Clock.Timestamp) + (Int128)1) * span) + ((Int128)Math.Max(0L, _limits.LossReset.Ticks) * UnixNanos.NanosPerTick % span);
+        if (next <= long.MaxValue)
+        {
+            Clock.SetTimeAlert(PeriodBoundaryAlert, new UnixNanos((long)next), _ => OnPeriodBoundary());
+        }
+    }
+
+    private void OnPeriodBoundary()
+    {
+        _observedPeriod = PeriodOf(Clock.Timestamp);
+        foreach (Venue venue in WatchedVenues())
+        {
+            MarkFor(venue);
+        }
+
+        ArmPeriodBoundary();
     }
 
     protected override void OnReset()

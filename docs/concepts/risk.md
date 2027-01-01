@@ -232,6 +232,9 @@ counted only what was closed would report the loss rather than stop it. Periods
 are counted off the epoch, so `TimeSpan.FromDays(1)` is a UTC day, and the mark
 - realised and open both - is taken again whenever the period rolls, so a
 position that is still under water from yesterday does not spend today's limit.
+The mark is taken at the boundary itself, before that period's first price, so
+what the price does to a position is part of the period: on daily bars that is
+the whole day.
 What the account realised before the engine started belongs to no period the
 engine measures.
 

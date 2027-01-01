@@ -43,6 +43,27 @@ public sealed class LossLimitWatchTests
     }
 
     [Fact]
+    public void A_daily_limit_stops_a_run_on_daily_bars()
+    {
+        const long Day = 86_400_000;
+        SimHarness built = SimHarness.Perp(new SimOptions
+        {
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+            Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(new Money(5_000m, Currencies.USDT)) },
+        });
+        using SimHarness sim = built;
+
+        // One price a day: each day's whole move arrives with the first and only price of it.
+        sim.Bar(1000, 50_000m, 50_000m, 50_000m, 50_000m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Bar(Day + 1000, 50_000m, 50_000m, 44_000m, 44_000m)
+            .Bar((2 * Day) + 1000, 44_000m, 44_000m, 44_000m, 44_000m)
+            .Run();
+
+        Assert.Equal(TradingState.Reducing, sim.Engine.TradingRuntime.OrderPolicy.TradingState);
+    }
+
+    [Fact]
     public void A_run_inside_its_limit_is_left_alone()
     {
         using SimHarness sim = BuyAndHoldThroughAFall(new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(new Money(50_000m, Currencies.USDT)) });

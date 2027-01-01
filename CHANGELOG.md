@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Count what the first price of a loss period does to the account against that period. The period is now marked at its boundary; it was marked after that price, so the price's move and any stop-out on it belonged to no period, and with one bar a day `MaxLossPerPeriod` was never reached.
+
 ## [1.0.3]
 
 ### Node control on macOS
