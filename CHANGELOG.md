@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Kraken futures leverage
+
+- Count a leverage preference change at its published cost, and set a configured leverage on at most 50 contracts: when more are loaded, only the ones named in `instrumentProvider.loadIds`, and startup is refused when none or more than 50 are named (including `loadAll` with no `loadIds`). Previously the adapter sent changes twice as fast as the venue accepts them, and the refused contracts kept their old leverage and margin mode.
+
 ## [1.0.3]
 
 ### Node control on macOS

@@ -198,6 +198,29 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         // nothing stopped. Refusing is the same knowledge acted on.
         Instrument[] contracts = Services.Cache.Instruments(Venue).Where(IsContract).Concat(_instruments.GetAll())
             .DistinctBy(i => i.Id).ToArray();
+
+        // A cache filled by a data client that loads everything can hold far more than one window takes. The
+        // contracts this client names are then the ones it was configured to trade.
+        if (contracts.Length > KrakenFuturesVenue.MaxLeverageContracts && _config.InstrumentProvider.LoadIds.Count > 0)
+        {
+            Instrument[] named = contracts.Where(i => _config.InstrumentProvider.LoadIds.Contains(i.Id)).ToArray();
+            Log.LogWarning(
+                "Kraken futures setting the configured leverage on the {Named} contracts named in "
+                + "instrumentProvider.loadIds only; the other {Others} loaded contracts keep what the account has",
+                named.Length,
+                contracts.Length - named.Length);
+            contracts = named;
+        }
+
+        if (contracts.Length > KrakenFuturesVenue.MaxLeverageContracts)
+        {
+            throw new InvalidOperationException(
+                $"A leverage of {Json.Fmt(leverage)} is configured and this client loaded {contracts.Length} contracts, "
+                + $"which is more than Kraken accepts changes for in one window ({KrakenFuturesVenue.MaxLeverageContracts}): "
+                + "setting it on all of them would be refused part-way through and leave positions sized and margined "
+                + "two different ways. Name the instruments to trade under instrumentProvider.loadIds.");
+        }
+
         LeverageGuard.EnsureGranted(leverage, contracts, KrakenVenue.Venue.Value);
 
         foreach (Instrument instrument in contracts)

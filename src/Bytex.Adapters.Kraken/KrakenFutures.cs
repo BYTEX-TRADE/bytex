@@ -79,6 +79,16 @@ public static class KrakenFuturesVenue
     public static readonly TimeSpan RequestWindow = TimeSpan.FromSeconds(10);
 
     /// <summary>
+    /// What a leverage preference change counts as against <see cref="RequestsPerWindow"/>. The venue charges it 10
+    /// of the 500 it allows the derivatives endpoints every ten seconds, which is 2 of the 100 here, so only 50
+    /// changes fit in one window.
+    /// </summary>
+    internal const int LeveragePreferenceWeight = 2;
+
+    /// <summary>The most contracts a configured leverage can be set on without outspending one window.</summary>
+    internal const int MaxLeverageContracts = RequestsPerWindow / LeveragePreferenceWeight;
+
+    /// <summary>
     /// The contract type the venue gives its USD-quoted, multi-collateral contracts - what it calls flexible
     /// futures, and the only type this adapter offers.
     /// </summary>

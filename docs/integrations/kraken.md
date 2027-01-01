@@ -288,6 +288,11 @@ without the other. So:
 
 - With no `leverage` configured, nothing is set and the account keeps whatever
   mode and limit it already had.
+- A change costs 10 of the 500 the derivatives endpoints allow every ten
+  seconds, so 50 fit in one window. A configured leverage over more than 50
+  loaded contracts is set on the ones named in `instrumentProvider.loadIds`
+  only. With none named, or more than 50 named, it is refused before anything is
+  sent rather than half-applied - which includes `loadAll` with no `loadIds`.
 - With one configured, it is set per instrument before anything trades, and the
   client logs that the symbol has gone into isolated margin - a strategy sized
   for cross margin behaves differently under isolated and nothing else would say

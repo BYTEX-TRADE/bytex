@@ -130,7 +130,7 @@ public sealed partial class KrakenExecutionClientTests
     {
         private WsSession? _session;
 
-        public FuturesRig(string? brokerId = null, decimal? leverage = null)
+        public FuturesRig(string? brokerId = null, decimal? leverage = null, InstrumentProviderConfig? provider = null)
         {
             Routes = new Routes()
                 .On("GET", "/derivatives/api/v3/instruments", KrakenPayloads.Instruments)
@@ -153,7 +153,7 @@ public sealed partial class KrakenExecutionClientTests
                 Leverage = leverage,
                 BaseUrlHttp = Server.HttpBase,
                 BaseUrlWs = Server.WsBase,
-                InstrumentProvider = new InstrumentProviderConfig { LoadIds = [_perp] },
+                InstrumentProvider = provider ?? new InstrumentProviderConfig { LoadIds = [_perp] },
             }, TradingRuntime.Services);
 
             Client.AttachSink(Sink);
