@@ -442,6 +442,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             }
         }
 
+        if (NeedsToBeHeld(order))
+        {
+            Deny(order, WatchesElsewhere);
+            return;
+        }
+
         if (command.OrderScheduleId is { } algId && order.ExecSpawnId is null)
         {
             if (_orderSchedules.TryGetValue(algId, out Action<object>? handler))
@@ -501,6 +507,16 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             foreach (Order order in command.OrderList.Orders)
             {
                 Deny(order, "EMULATION_IN_LIST: an order list is sent to the venue as a list; an order triggered here is submitted on its own");
+            }
+
+            return;
+        }
+
+        if (command.OrderList.Orders.Any(NeedsToBeHeld))
+        {
+            foreach (Order order in command.OrderList.Orders)
+            {
+                Deny(order, WatchesElsewhere);
             }
 
             return;
@@ -694,6 +710,18 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     /// to the venue.
     /// </summary>
     private static bool AsksForEmulation(Order order) => order.EmulationTrigger != TriggerType.Default;
+
+    private const string WatchesElsewhere =
+        "EMULATION_REQUIRED: a venue triggers an order on the instrument it trades; one watching another instrument has to name an emulationTrigger";
+
+    /// <summary>
+    /// A triggered order that watches another instrument and leaves the trigger to the venue. No venue is told which
+    /// instrument to watch, so it would work against the traded instrument's price instead.
+    /// </summary>
+    private static bool NeedsToBeHeld(Order order) =>
+        !AsksForEmulation(order) && order.TriggerMarketKey is { } watched && watched != order.MarketKey &&
+        order.Type is OrderType.StopMarket or OrderType.StopLimit or OrderType.MarketIfTouched or OrderType.LimitIfTouched
+            or OrderType.TrailingStopMarket or OrderType.TrailingStopLimit;
 
     /// <summary>
     /// Holds an order here instead of sending it. The venue is told nothing until the trigger is reached, and what it
