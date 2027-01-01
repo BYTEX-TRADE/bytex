@@ -247,7 +247,10 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             return MatchingAgainst.Quotes;
         }
 
-        bool bars = _marketAfter is null ? Services.Cache.CandleSeriesDefinitions().Any(b => b.MarketKey == marketKey) : _freshBars.Contains(marketKey);
+        // Mark candles update trigger references without supplying an executable price.
+        bool bars = _marketAfter is null
+            ? Services.Cache.CandleSeriesDefinitions().Any(b => b.MarketKey == marketKey && b.Spec.PriceType != PriceType.Mark)
+            : _freshBars.Contains(marketKey);
         return bars ? MatchingAgainst.Bars : MatchingAgainst.Nothing;
     }
 
@@ -617,7 +620,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 {
                     return;
                 }
-                _freshBars.Add(series.MarketKey);
+                if (series.Spec.PriceType != PriceType.Mark) { _freshBars.Add(series.MarketKey); }
             }
         }
         if (data is Bar final)
