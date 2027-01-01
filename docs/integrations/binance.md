@@ -143,6 +143,9 @@ is sent exactly as it was before the field existed.
   measured, not assumed: three runs of twenty-five seconds on 2026-09-25, all
   six stream kinds subscribed at once, every one of them delivering on every
   run.
+- One connection carries at most 1024 streams. A subscription that would need
+  another is refused through `OnSubscriptionFailed` and never sent, because the
+  venue answers it by closing the connection and every stream on it stops.
 - Historical: `RequestBars` (paginated klines) and `RequestTradeTicks`
   (aggregated trades by default).
 - Supported bar intervals: 1s, 1m, 3m, 5m, 15m, 30m, 1h, 2h, 4h, 6h, 8h, 12h,
