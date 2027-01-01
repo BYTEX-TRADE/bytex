@@ -495,8 +495,12 @@ internal static class ConditionNodes
                 }
             }
 
-            _price.Add(p);
-            _osc.Add(o);
+            if (ctx.IsBarClose)
+            {
+                _price.Add(p);
+                _osc.Add(o);
+            }
+
             ctx.Set("out", result);
         }
     }
