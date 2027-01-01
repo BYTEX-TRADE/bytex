@@ -22,7 +22,8 @@ all four-hour candles, and on average 1.6% of the ten slots were in use.
 
 **Read this first.** I chose the rules on data up to 2024 and opened January 2025 to November 2026 once ([details](#how-the-rules-were-chosen)). That period was
 profitable, but it is short: its t-statistic is 1.5, so luck is not excluded. The profit has also shrunk, and December 2026 lost 2.4%. **On the 23 months before the
-backtest, July 2018 to May 2020, the same rules lost 2.2%** ([details](#before-june-2020)), so this has not worked at all times. On the worst days most or all of the bids fill together. And the result depends on selling near the close of a candle, which I checked on [one-minute prices](#can-it-really-sell-at-the-close).
+backtest, July 2018 to May 2020, the same rules lost 2.2%** ([details](#before-june-2020)), so this has not worked at all times. On the other hand, they also made money
+on the candles of [three other exchanges](#other-exchanges), so the result is not a peculiarity of Binance's prices. On the worst days most or all of the bids fill together. And the result depends on selling near the close of a candle, which I checked on [one-minute prices](#can-it-really-sell-at-the-close).
 
 ## Rules
 
@@ -125,6 +126,44 @@ The coins are again the ten largest USDT markets of the month before, June 2018:
 more than any day in the backtest. Of eight neighbouring settings two made money, the distances of 3.3 and 3.6 ATR. I did not change the rules because of it.
 I do not know why it started to work in 2020, and so cannot say what would make it stop. `audit.py --before` repeats this in 15 seconds.
 
+### Other exchanges
+
+Is the profit only a feature of Binance's candles? After publishing the entry I ran the same rules, with the same costs, on Coinbase, OKX and Bitfinex. None of their prices had been
+used for this idea. Each exchange got its own ten coins, chosen as in the entry: the largest markets of May 2020 by traded value, without stablecoins. I named Coinbase as the main
+test beforehand, because its spot market has another currency and other customers, and wrote down nine marks for it, much like the ones [below](#how-the-rules-were-chosen).
+**Coinbase passed all nine.** Like all such notes here, they were private.
+
+| | Coinbase (USD) | OKX (USDT) | Bitfinex (USD) |
+| --- | ---: | ---: | ---: |
+| **Profit, June 2020 to November 2026** | **+118.3%** | **+144.6%** | **+98.5%** |
+| Sharpe | 2.07 | 2.28 | 1.74 |
+| Deepest fall | 7.5% | 7.8% | 6.2% |
+| Trades | 957 | 1,159 | 1,001 |
+| Mean trade | +1.54% | +1.56% | +1.23% |
+| **From 2025** | **+16.3%** | **+19.1%** | **+18.5%** |
+| Sharpe from 2025 | 1.53 | 1.40 | 1.67 |
+| Fees and slippage tripled | +79.6% | +97.8% | +58.1% |
+| Filled only if the price goes 0.5% below the bid | +81.4% | +91.5% | +63.2% |
+| Bids set from a candle that is four hours old | +87.8% | +115.8% | +85.7% |
+| Without the best coin | +101.6% | +123.0% | +78.9% |
+| Control: the same candles, bought at their close | +10.8% | +29.8% | +16.2% |
+| Only trades of at most 1% of the value traded in that candle | +117.9% | +141.9% | +81.0% |
+| Only the coins that are not in the entry | +43.7% | +62.9% | +37.9% |
+| Only trades the entry did not make in the same coin and candle | +54.4% | +70.1% | +51.5% |
+| Only days on which the entry bought nothing | +13.2% | +23.1% | +19.8% |
+
+All 24 neighbouring settings (the distances and ATR lengths of the [stress table](#stress), three exchanges) made money. With Coinbase's own fees for a small account, 0.40% and 0.60%, its profit is +56.3%, with a Sharpe ratio of 1.03.
+
+**These are not three independent confirmations.** The same coins fall at the same moment everywhere, and 57% to 62% of the trades are in a coin and candle in which the entry bought too. The last two lines
+are the cleaner evidence, and the last one rests on only 64 to 110 trades. It is the same six years as well, so this says nothing about other times.
+
+Bitfinex's history also reaches further back. From September 2017, the first month in which ten of its coins had a full month of data behind them, to June 2018 the same rules made 72.0%, with a Sharpe ratio of 3.49 and 195 trades.
+Yet the deepest fall was 15.4%, just over the 15% I had set as the limit, and without the ten best days 14.1% is left. So the rules worked in the bubble of 2017, failed in the two
+years after it, and worked again from 2020.
+
+`venues.py` downloads the candles from the exchanges' public interfaces and prints every line. It takes five to ten minutes, because they limit the pace. Some details: OKX no longer serves the delisted
+EOS and BSV, so they could not be ranked there. Coinbase had suspended XRP from January 2021 to July 2023. Bitfinex's BAB is Bitcoin Cash, up to November 2020.
+
 ## Stress
 
 Every line is a full recalculation by `audit.py --stress`.
@@ -169,7 +208,7 @@ candle late, but at the poor price of the Engine's market order, and the profit 
 **Four of about eighty.** This entry is one of four I kept from about eighty ideas, some tried before it and some after. Most were already rejected on older data.
 Eleven, this one included, were run once on January 2025 to November 2026, and I dropped seven of those. So allow for luck: with no skill at all, the best of eleven
 would show a Sharpe ratio of about 1.1 over these 23 months. This one shows 1.12, so that period alone proves nothing, and the
-[test on 2018 to 2020](#before-june-2020) went against it.
+[test on 2018 to 2020](#before-june-2020) went against it. The [other exchanges](#other-exchanges) support it, but over the same years.
 
 1. On data up to 2024 I first tried hourly bids on perpetuals (38 versions) and on spot (75), then four-hour bids on spot (63). Buying below the market made money
    in all of them, selling above the market lost. I took round numbers from the middle of the four-hour table, not the best cell.
@@ -183,7 +222,7 @@ I knew one thing about the unopened period: on 10 October 2025 many coins fell b
 whole test (-5.8%). I did not use it to choose anything, but I cannot claim I had never heard of it.
 
 **December 2026** came after that: **-2.4%** to the 30th, 13 trades, 3 of them winners. It is not in `result.json`, because the monthly files are not published
-yet. The [test on 2018 to 2020](#before-june-2020) came last of all. `audit.py --more` downloads the daily files and prints this figure, the twenty coins and LUNA below.
+yet. The [test on 2018 to 2020](#before-june-2020) and then the [other exchanges](#other-exchanges) came last of all. `audit.py --more` downloads the daily files and prints this figure, the twenty coins and LUNA below.
 
 ## When it fails
 
