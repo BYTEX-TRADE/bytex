@@ -1301,6 +1301,9 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
         else
         {
+            // A hedging lot keeps its id, so one already closed can take another fill: whoever was told it closed is told
+            // it opened again.
+            bool reopening = position.IsClosed;
             position.Apply(fill);
             _cache.UpdatePosition(position);
             if (position.IsClosed)
@@ -1312,6 +1315,13 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                     position.OpeningOrderId, position.ClosingOrderId, position.EntrySide, position.PeakQuantity, fill.LastQty, fill.LastPx,
                     position.SettlementCurrency, position.AvgPxOpen, position.AvgPxClose, position.RealizedPnl, position.TsOpened,
                     position.TsClosed, position.Duration, Guid.NewGuid(), fill.EventTime, Clock.Timestamp);
+            }
+            else if (reopening)
+            {
+                positionEvent = new PositionOpened(position.ModuleHostId, position.StrategyId, position.MarketKey, position.Id, position.AccountId,
+                    position.OpeningOrderId, position.EntrySide, position.Side, new Quantity(Math.Abs(position.SignedQuantity), position.Quantity.Precision), position.Quantity,
+                    position.PeakQuantity, fill.LastQty, fill.LastPx, position.SettlementCurrency, position.AvgPxOpen, position.RealizedPnl,
+                    position.UnrealizedPnl(fill.LastPx), position.TsOpened, Guid.NewGuid(), fill.EventTime, Clock.Timestamp);
             }
             else
             {
