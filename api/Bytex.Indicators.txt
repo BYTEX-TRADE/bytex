@@ -226,6 +226,20 @@ class Bytex.Indicators.SimpleMovingAverage : Bytex.Indicators.MovingAverage, Byt
     .ctor(System.Int32 period, Bytex.Core.Model.PriceType priceType = 4)
     Reset() -> System.Void
     UpdateRaw(System.Decimal value) -> System.Void
+class Bytex.Indicators.StochasticRelativeStrengthIndex : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
+    .ctor(System.Int32 rsiPeriod = 14, System.Int32 stochasticPeriod = 14, System.Int32 kSmoothing = 3, System.Int32 dSmoothing = 3, Bytex.Core.Model.PriceType priceType = 4)
+    DSmoothing : System.Int32 { get; }
+    DefaultDSmoothing = 3 : System.Int32
+    DefaultKSmoothing = 3 : System.Int32
+    DefaultRsiPeriod = 14 : System.Int32
+    DefaultStochasticPeriod = 14 : System.Int32
+    KSmoothing : System.Int32 { get; }
+    Reset() -> System.Void
+    RsiPeriod : System.Int32 { get; }
+    StochasticPeriod : System.Int32 { get; }
+    UpdateRaw(System.Decimal value) -> System.Void
+    ValueD : System.Decimal { get; }
+    ValueK : System.Decimal { get; }
 class Bytex.Indicators.Stochastics : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
     .ctor(System.Int32 kPeriod = 14, System.Int32 dPeriod = 3)
     DefaultDPeriod = 3 : System.Int32

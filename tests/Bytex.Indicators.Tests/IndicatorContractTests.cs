@@ -156,6 +156,8 @@ public class IndicatorContractTests
     [InlineData("KC", "period=3;atr=5", 5)]
     // %D with a period of 1 is %K itself, so nothing beyond the %K window is needed.
     [InlineData("STOCH", "k=5;d=1", 5)]
+    // RSI(5) first reads on bar 6, five RSI values fill the stochastic window on bar 10, unit smoothing adds nothing.
+    [InlineData("STOCHRSI", "period=5;stoch=5;k=1;d=1", 10)]
     public void IsInitialized_flips_on_exactly_the_expected_bar(string name, string parameters, int expectedBars)
     {
         IIndicator indicator = Factory.Create(name, Parse(parameters));
