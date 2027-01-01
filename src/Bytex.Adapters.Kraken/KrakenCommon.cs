@@ -505,7 +505,8 @@ public sealed class KrakenHttp : IDisposable
 
         // A POST or a PUT carries the same data as a form body, which is what the signature was taken over.
         using StringContent content = new(data, Encoding.UTF8, "application/x-www-form-urlencoded");
-        return await _http.SendAsync(method, path, null, content, headers, 1, ct).ConfigureAwait(false);
+        int weight = path == KrakenFuturesVenue.LeveragePreferencesPath ? KrakenFuturesVenue.LeveragePreferenceWeight : 1;
+        return await _http.SendAsync(method, path, null, content, headers, weight, ct).ConfigureAwait(false);
     }
 
     /// <summary>The spot signature, exposed so a test can check it against the venue's own worked example.</summary>
