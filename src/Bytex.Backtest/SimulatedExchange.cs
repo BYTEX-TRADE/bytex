@@ -948,11 +948,30 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         Release(order);
 
         ApplyFillToAccount(instrument, order, lastQty, lastPx, commission);
-        _orders.Remove(order.ClientOrderId);
+
+        // A partial fill is not the end of the order: what is left is still working in the matching engine, so it
+        // stays registered here - a cancel or a modify of the remainder has to find it - and it takes its hold
+        // again for what is left, or the balance it will spend reads as free and a second order can spend it too.
+        // Contingencies wait for the same reason: an OTO parent that has only partly filled has not filled, and an
+        // OCO leg is not done because part of it traded. The order itself has not been told about this fill yet,
+        // so what is left is its leaves quantity less what just traded.
+        decimal remaining = order.LeavesQuantity.Value - lastQty.Value;
+        if (remaining > 0m)
+        {
+            Reserve(order, new Quantity(remaining, order.Quantity.Precision));
+        }
+        else
+        {
+            _orders.Remove(order.ClientOrderId);
+        }
+
         Client.RaiseFilled(order, tradeId, lastQty, lastPx, commission, liquiditySide, ts);
         Client.RaiseAccountState(BuildBalances(), _config.AccountType == AccountType.Margin ? BuildMargins() : [], reported: true, ts);
 
-        HandleContingencyOnFill(order, ts);
+        if (remaining <= 0m)
+        {
+            HandleContingencyOnFill(order, ts);
+        }
     }
 
     // ----- Contingencies -----

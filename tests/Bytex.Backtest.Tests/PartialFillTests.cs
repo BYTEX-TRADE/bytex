@@ -2,6 +2,7 @@ using Bytex.Backtest;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 using Bytex.Backtest.Tests.Support;
 
 namespace Bytex.Backtest.Tests;
@@ -359,5 +360,65 @@ public sealed class PartialFillTests
             .Run();
 
         Assert.Equal(sim.Qty(2m), Assert.Single(sim.Positions).Quantity);
+    }
+
+    [Fact]
+    public void A_partially_filled_remainder_stays_working_and_can_be_cancelled()
+    {
+        // Three on the ask against a buy of ten: seven are still working, and the venue has to know it. The
+        // remainder keeps its hold on the balance it will spend - 700 of the 1,000 is locked, none of it free -
+        // and a cancel of the remainder finds the order instead of being told it is not there while it goes on
+        // filling anyway.
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(1_000m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        LimitOrder? order = null;
+        Money? locked = null;
+        Money? free = null;
+        sim.Quote(1000, 99.90m, 100.00m, size: 3m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(10m), sim.Px(100.00m))))
+            .At(2000, s =>
+            {
+                locked = sim.Account.BalanceLocked(Currencies.USDT);
+                free = sim.Account.BalanceFree(Currencies.USDT);
+                s.Cancel(order!);
+            })
+            .Quote(3000, 99.90m, 100.00m, size: 20m)
+            .Run();
+
+        Assert.Equal(new Money(700m, Currencies.USDT), locked);
+        Assert.Equal(Money.Zero(Currencies.USDT), free);
+        Assert.Equal(sim.Qty(3m), order!.FilledQuantity);
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+        Assert.Equal(700m, sim.Balance(Currencies.USDT));
+    }
+
+    [Fact]
+    public void A_partially_filled_remainder_does_not_free_its_balance_for_a_second_order()
+    {
+        // The same partial fill, and then a second buy for exactly what the remainder will spend. One balance
+        // cannot back both: the second order is refused, the first fills its seven when size arrives, and the
+        // account ends at zero rather than seven hundred below it.
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(1_000m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        LimitOrder? first = null;
+        LimitOrder? second = null;
+        sim.Quote(1000, 99.90m, 100.00m, size: 3m)
+            .At(1500, s => first = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(10m), sim.Px(100.00m))))
+            .At(2000, s => second = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(7m), sim.Px(100.00m))))
+            .Quote(3000, 99.90m, 100.00m, size: 20m)
+            .Run();
+
+        Assert.Equal(sim.Qty(10m), first!.FilledQuantity);
+        Assert.Equal(OrderStatus.Filled, first.Status);
+        Assert.Equal(sim.Qty(0m), second!.FilledQuantity);
+        Assert.True(second.IsClosed);
+        Assert.Equal(0m, sim.Balance(Currencies.USDT));
+        Assert.Equal(10m, sim.Balance(Currencies.BTC));
     }
 }
