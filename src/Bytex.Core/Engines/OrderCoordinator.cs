@@ -444,6 +444,13 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         if (command.OrderScheduleId is { } algId && order.ExecSpawnId is null)
         {
+            // A slice goes out without the trigger its instruction asked for, so one that cannot be held stops here.
+            if (AsksForEmulation(order) && !CanBeHeld(order))
+            {
+                DenyEmulation(order);
+                return;
+            }
+
             if (_orderSchedules.TryGetValue(algId, out Action<object>? handler))
             {
                 handler(command);
@@ -695,6 +702,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     /// </summary>
     private static bool AsksForEmulation(Order order) => order.EmulationTrigger != TriggerType.Default;
 
+    private static bool CanBeHeld(Order order) =>
+        order.Type is OrderType.StopMarket or OrderType.StopLimit or OrderType.MarketIfTouched or OrderType.LimitIfTouched;
+
+    private void DenyEmulation(Order order) =>
+        Deny(order, $"EMULATION_UNSUPPORTED: a {order.Type} order cannot be triggered here; stop-market, stop-limit, market-if-touched and limit-if-touched can");
+
     /// <summary>
     /// Holds an order here instead of sending it. The venue is told nothing until the trigger is reached, and what it
     /// is told then is a market or a limit order, which every venue can hold - that is what emulation is for: a stop
@@ -704,9 +717,9 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     private bool Hold(SubmitOrder command)
     {
         Order order = command.Order;
-        if (order.Type is not (OrderType.StopMarket or OrderType.StopLimit or OrderType.MarketIfTouched or OrderType.LimitIfTouched))
+        if (!CanBeHeld(order))
         {
-            Deny(order, $"EMULATION_UNSUPPORTED: a {order.Type} order cannot be triggered here; stop-market, stop-limit, market-if-touched and limit-if-touched can");
+            DenyEmulation(order);
             return false;
         }
 
