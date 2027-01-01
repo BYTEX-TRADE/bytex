@@ -196,6 +196,11 @@ table of real prices shows the same delay without that.
 
 ## How the rule was chosen
 
+**Four of about eighty.** This entry is one of four I kept from about eighty ideas, some tried before it and some after. Most were already rejected on older data.
+Eleven, this one included, were run once on January 2025 to November 2026, and I dropped seven of those. So allow for luck: with no skill at all, the best of eleven
+would show a Sharpe ratio of about 1.1 over these 23 months. This one failed two of its ten marks there and I still kept it, so
+the tests on Bybit and OKX, each with marks written down first, say more than that period does.
+
 1. I looked at 67 variants on Binance up to 2024: resting limit orders (they lost: they were filled mostly when the real price was falling through them), and market orders with different gaps, medians and exits.
    All 24 in the last group made money. I kept the first value I had tried for each setting, which was not the best one.
 2. I wrote the rule and ten marks down, then opened January 2025 to November 2026 on Binance once. **Eight passed, two failed.** The signals fell on only 10 days, not the 15 I wanted, and the drawdown was 27%
