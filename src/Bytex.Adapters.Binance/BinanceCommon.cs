@@ -411,6 +411,17 @@ public static class BinanceVenue
         public const int AllOrders = 10;
 
         public const int OrderQuery = 10;
+
+        /// <summary>
+        /// One klines request. Spot charges the same whatever the page; both futures families charge by the rows
+        /// asked for, up to five times <see cref="Klines"/> for a full page.
+        /// </summary>
+        internal static int KlinesRequest(BinanceAccountType type, int limit) =>
+            !IsFutures(type) ? Klines : limit switch { < 100 => 1, < 500 => 2, <= 1000 => 5, _ => 10 };
+
+        /// <summary>One trades or aggTrades request, which the venue charges far more for than for a klines page on spot.</summary>
+        internal static int TradesRequest(BinanceAccountType type, bool aggregated) =>
+            IsFutures(type) ? (aggregated ? 20 : 5) : (aggregated ? 4 : 25);
     }
 
     /// <summary>

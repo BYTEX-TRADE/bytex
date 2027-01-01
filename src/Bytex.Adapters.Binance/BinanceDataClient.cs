@@ -827,7 +827,7 @@ public sealed class BinanceDataClient : DataClientBase
             }
         }
 
-        using JsonDocument doc = await _http.GetPublicAsync(path, query, BinanceVenue.Weights.Trades, ct).ConfigureAwait(false);
+        using JsonDocument doc = await _http.GetPublicAsync(path, query, BinanceVenue.Weights.TradesRequest(_config.AccountType, _config.UseAggTrades), ct).ConfigureAwait(false);
         List<IData> trades = new();
         foreach (JsonElement t in doc.RootElement.EnumerateArray())
         {

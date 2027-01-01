@@ -94,7 +94,7 @@ public static class BinanceHistory
                     ["endTime"] = to.ToString(CultureInfo.InvariantCulture),
                 };
 
-                using JsonDocument forwardDoc = await http.GetPublicAsync(http.Prefix + "/klines", forward, BinanceVenue.Weights.Klines, ct).ConfigureAwait(false);
+                using JsonDocument forwardDoc = await http.GetPublicAsync(http.Prefix + "/klines", forward, BinanceVenue.Weights.KlinesRequest(http.AccountType, want), ct).ConfigureAwait(false);
                 int read = 0;
                 long lastOpen = long.MinValue;
                 foreach (JsonElement k in forwardDoc.RootElement.EnumerateArray())
@@ -131,7 +131,7 @@ public static class BinanceHistory
                 ["endTime"] = to.ToString(CultureInfo.InvariantCulture),
             };
 
-            using JsonDocument doc = await http.GetPublicAsync(http.Prefix + "/klines", query, BinanceVenue.Weights.Klines, ct).ConfigureAwait(false);
+            using JsonDocument doc = await http.GetPublicAsync(http.Prefix + "/klines", query, BinanceVenue.Weights.KlinesRequest(http.AccountType, asked), ct).ConfigureAwait(false);
             List<Bar> pageBars = new();
             foreach (JsonElement k in doc.RootElement.EnumerateArray())
             {
