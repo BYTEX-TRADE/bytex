@@ -29,6 +29,32 @@ bytex catalog check --path ./catalog
 bytex catalog consolidate --path ./catalog --kind quotes --key bx-market:v2/BINANCE/BTCUSDT
 ```
 
+A minimal `btcusdt.json` for the `add-instrument` command above, for BTC/USDT
+spot on Binance, looks like this. `priceIncrement` and `sizeIncrement` are
+the venue tick and step sizes, as strings; the fees are fractions, so `0.001`
+is 0.1%. This is the shape `fetch-instruments` would have stored, written by
+hand for regions where the venue API is unreachable:
+
+```json
+{
+  "kind": "CurrencyPair",
+  "id": "bx-market:v2/BINANCE/BTCUSDT",
+  "rawSymbol": "BTCUSDT",
+  "assetClass": "crypto",
+  "instrumentClass": "spot",
+  "quoteCurrency": "USDT",
+  "baseCurrency": "BTC",
+  "pricePrecision": 2,
+  "sizePrecision": 5,
+  "priceIncrement": "0.01",
+  "sizeIncrement": "0.00001",
+  "makerFee": 0.001,
+  "takerFee": 0.001,
+  "eventTime": 0,
+  "createdTime": 0
+}
+```
+
 `info` counts rows by reading each file's parquet footer, so it costs one read
 per file - cheap on a disk, a request per file against a bucket. `check` exits
 non-zero when it finds something, so a job notices; `consolidate` writes the new
