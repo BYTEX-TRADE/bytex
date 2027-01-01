@@ -715,6 +715,8 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         if (command.Quantity is { } quantity)
         {
             form["size"] = Json.Fmt(quantity.Value);
+            // The engine's quantity is the order total; the venue's default reads size as the open remainder.
+            form["qtyMode"] = "ABSOLUTE";
         }
 
         if (command.Price is { } price)
@@ -734,8 +736,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             string outcome = data.TryGetProperty("editStatus", out JsonElement status) ? status.Str("status") : string.Empty;
             if (outcome == "filled")
             {
-                // The venue applied the edit and it filled the order, which drops off the open orders feed without
-                // publishing the new terms, so they are published from here. The fills feed closes the order.
+                // The venue applied the edit and it filled the order: publish the new terms. The fills feed closes it.
                 if (Services.Cache.Order(command.ClientOrderId) is { IsClosed: false } amended)
                 {
                     GenerateOrderUpdated(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
