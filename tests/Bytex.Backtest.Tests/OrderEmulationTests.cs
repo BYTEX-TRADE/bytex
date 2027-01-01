@@ -91,6 +91,31 @@ public sealed class OrderEmulationTests
         Assert.Equal(-1_100m, position.RealizedPnl.Amount); // out at 48,900 from 50,000
     }
 
+    // A bar is stamped at its close and holds what traded before it. A Day order's last bar is stamped at the following
+    // midnight, and on daily bars it is the only one the order has.
+    [Theory]
+    [InlineData(51_500, false, OrderStatus.Filled)]
+    [InlineData(50_800, false, OrderStatus.Expired)]
+    // Other data of the same instant delivered ahead of the bar does not close the day before the bar is seen.
+    [InlineData(51_500, true, OrderStatus.Filled)]
+    public void A_day_stop_held_here_is_judged_on_the_bar_that_closes_its_day(int high, bool quoteFirst, OrderStatus expected)
+    {
+        const long day = 86_400_000;
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), NoStopsAtTheVenue);
+        sim.Bar(day, 50_000m, 50_100m, 49_900m, 50_000m)
+            .At(day + 1000, s => s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(51_000m),
+                timeInForce: TimeInForce.Day, emulationTrigger: TriggerType.LastPrice)));
+        if (quoteFirst)
+        {
+            sim.Quote(2 * day, 50_000m, 50_000m);
+        }
+
+        sim.Bar(2 * day, 50_000m, high, 49_900m, 50_500m)
+            .Run();
+
+        Assert.Equal(expected, Assert.Single(sim.Engine.TradingRuntime.Cache.Orders()).Status);
+    }
+
     [Fact]
     public void A_backtest_that_holds_an_order_does_the_same_thing_twice()
     {
