@@ -381,7 +381,10 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             }
         }
 
-        foreach (CandleSeries candleSeries in _plan.CandleSeriesDefinitions.Values.Distinct())
+        // In a backtest, computed series that close together are built by timers and tick handlers that run in the order
+        // they were first subscribed, so the primary goes last: its frame then sees the other bars of the same moment.
+        foreach (CandleSeries candleSeries in _plan.CandleSeriesDefinitions.Values.Distinct()
+            .OrderBy(series => series == _plan.PrimaryCandleSeries ? 1 : 0))
         {
             SubscribeBars(candleSeries);
         }
