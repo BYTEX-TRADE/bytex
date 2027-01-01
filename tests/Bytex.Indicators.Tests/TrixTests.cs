@@ -96,6 +96,22 @@ public class TrixTests
         }
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(15)]
+    [InlineData(50)]
+    public void Rounding_does_not_build_up_over_a_long_run(int period)
+    {
+        decimal[] closes = [.. Enumerable.Repeat(Series.Closes, 125).SelectMany(c => c)];
+        decimal[] got = Readings(period, closes);
+
+        for (int i = closes.Length - 40; i < closes.Length; i++)
+        {
+            decimal from = Reference.ThirdEma(closes, period, i - 1);
+            Check.Close((Reference.ThirdEma(closes, period, i) - from) / from * 100m, got[i - period], because: $"input {i + 1} of 5000");
+        }
+    }
+
     [Fact]
     public void The_table_in_the_guide_is_what_this_class_does()
     {
