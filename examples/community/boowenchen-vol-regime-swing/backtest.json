@@ -1,0 +1,39 @@
+{
+  "engine": { "runId": "vol-regime-2025", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "start": "2025-01-01T00:00:00Z",
+  "end": "2026-01-01T00:00:00Z",
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "fees": { "mode": "custom", "maker": 0.001, "taker": 0.001 },
+      "barExecution": "ohlcPath",
+      "fillSizing": "availableSize",
+      "barVolumeShare": 0.1,
+      "probFillOnLimit": 1,
+      "probSlippage": 1,
+      "fillModelSeed": 42,
+      "latency": "00:00:00"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/vol-regime-2025/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "BTC volatility regime swing",
+      "payload": {
+        "documentPath": "./examples/community/boowenchen-vol-regime-swing/strategy.json",
+        "strategyId": "VolRegime-001",
+        "parameterOverrides": {}
+      }
+    }
+  ],
+  "outputDirectory": "./data/vol-regime-2025/reports"
+}

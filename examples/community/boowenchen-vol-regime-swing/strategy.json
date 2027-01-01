@@ -1,0 +1,111 @@
+{
+  "schemaVersion": "2.0",
+  "id": "boowenchen-vol-regime-swing",
+  "name": "BTC volatility regime swing",
+  "description": "After a quiet day relative to weekly volatility, buy a two-day high on moderate range expansion above the trend EMA. Size to an ATR stop with a cash cap. Trail profitable trades, take a fixed R target or exit on time, then cool down.",
+  "metadata": { "author": "boowenchen", "tags": ["spot", "volatility", "breakout"], "difficulty": "advanced" },
+  "instruments": [
+    { "ref": "btc", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "fourHour", "instrument": "btc", "step": 4, "aggregation": "hour", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "quietRatio", "type": "decimal", "label": "Compression ceiling", "value": "0.85", "min": "0.60", "max": "0.90", "step": "0.05" },
+    { "name": "releaseRatio", "type": "decimal", "label": "Expansion floor", "value": "0.95", "min": "0.95", "max": "1.20", "step": "0.05" },
+    { "name": "shockRatio", "type": "decimal", "label": "Shock threshold", "value": "1.50", "min": "1.25", "max": "2.00", "step": "0.05" },
+    { "name": "setupBars", "type": "int", "label": "Setup lifetime in bars", "value": "12", "min": "3", "max": "24", "step": "1" },
+    { "name": "trendBars", "type": "int", "label": "Trend EMA in bars", "value": "120", "min": "60", "max": "240", "step": "6" },
+    { "name": "rangeBars", "type": "int", "label": "Breakout lookback in bars", "value": "12", "min": "6", "max": "36", "step": "1" },
+    { "name": "riskPct", "type": "decimal", "label": "Stop risk (% of free cash)", "value": "0.5", "min": "0.1", "max": "1", "step": "0.1" },
+    { "name": "capPct", "type": "decimal", "label": "Notional cap (% of free cash)", "value": "25", "min": "5", "max": "50", "step": "5" },
+    { "name": "stopAtr", "type": "decimal", "label": "Initial stop in ATR", "value": "2", "min": "1", "max": "4", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Target in R", "value": "3", "min": "1.5", "max": "5", "step": "0.25" },
+    { "name": "holdBars", "type": "int", "label": "Time stop in bars", "value": "42", "min": "12", "max": "84", "step": "6" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "fourHour" } },
+    { "id": "day", "type": "ind.atr", "params": { "period": 6 } },
+    { "id": "week", "type": "ind.atr", "params": { "period": 42 } },
+    { "id": "ratio", "type": "ind.math", "params": { "op": "divide" } },
+    { "id": "trend", "type": "ind.ema", "params": { "period": { "$param": "trendBars" } } },
+    { "id": "range", "type": "level.range", "params": { "lookback": { "$param": "rangeBars" }, "excludeCurrent": true } },
+
+    { "id": "quiet", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "quietRatio" } } },
+    { "id": "persist", "type": "cond.holdFor", "params": { "bars": 2 } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": 6, "afterAnyClose": true } },
+    { "id": "arm", "type": "cond.all" },
+
+    { "id": "age", "type": "flow.timer" },
+    { "id": "expired", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "setupBars" } } },
+    { "id": "expanding", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "releaseRatio" } } },
+    { "id": "shock", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "shockRatio" } } },
+    { "id": "orderly", "type": "cond.not" },
+    { "id": "uptrend", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "breakout", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "enter", "type": "cond.all" },
+
+    { "id": "distance", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtr" } } },
+    { "id": "stop", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "buy", "type": "act.order", "params": {
+      "side": "buy", "orderType": "market", "onlyWhenFlat": true,
+      "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": { "$param": "capPct" } }
+    } },
+    { "id": "protect", "type": "risk.exit", "params": {
+      "stop": { "anchor": "level", "offset": { "unit": "price", "value": "0" } },
+      "target": { "unit": "r", "value": { "$param": "targetR" } },
+      "trail": { "enabled": true, "afterR": "1", "to": "atr", "value": "2" },
+      "timeStopBars": { "$param": "holdBars" }
+    } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "day:bars" },
+    { "from": "bars:bars", "to": "week:bars" },
+    { "from": "bars:bars", "to": "trend:bars" },
+    { "from": "bars:bars", "to": "range:bars" },
+    { "from": "day:value", "to": "ratio:a" },
+    { "from": "week:value", "to": "ratio:b" },
+
+    { "from": "ratio:value", "to": "quiet:a" },
+    { "from": "quiet:out", "to": "persist:in" },
+    { "from": "persist:out", "to": "arm:a" },
+    { "from": "trend:ready", "to": "arm:b" },
+    { "from": "cooldown:ok", "to": "arm:c" },
+
+    { "from": "age:count", "to": "expired:a" },
+    { "from": "ratio:value", "to": "expanding:a" },
+    { "from": "ratio:value", "to": "shock:a" },
+    { "from": "shock:out", "to": "orderly:in" },
+    { "from": "bars:close", "to": "uptrend:a" },
+    { "from": "trend:value", "to": "uptrend:b" },
+    { "from": "bars:close", "to": "breakout:a" },
+    { "from": "range:high", "to": "breakout:b" },
+    { "from": "expanding:out", "to": "enter:a" },
+    { "from": "orderly:out", "to": "enter:b" },
+    { "from": "uptrend:out", "to": "enter:c" },
+    { "from": "breakout:out", "to": "enter:d" },
+
+    { "from": "day:value", "to": "distance:a" },
+    { "from": "bars:close", "to": "stop:a" },
+    { "from": "distance:value", "to": "stop:b" },
+    { "from": "enter:out", "to": "buy:trigger" },
+    { "from": "stop:value", "to": "buy:stop" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "stop:value", "to": "protect:stopLevel" },
+    { "from": "day:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "scan", "name": "Wait for compression", "nodes": ["arm"], "initial": true },
+    { "id": "armed", "name": "Watch for expansion", "nodes": ["age", "expired", "expanding", "shock", "orderly", "uptrend", "breakout", "enter"] },
+    { "id": "manage", "name": "Await exit", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "scan", "to": "armed", "on": "arm:out" },
+    { "from": "armed", "to": "manage", "on": "buy:submitted" },
+    { "from": "armed", "to": "scan", "on": "shock:out" },
+    { "from": "armed", "to": "scan", "on": "expired:out" },
+    { "from": "manage", "to": "scan", "on": "buy:rejected" },
+    { "from": "manage", "to": "scan", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
