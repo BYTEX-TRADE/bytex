@@ -260,6 +260,36 @@ public sealed class BinanceExecutionStreamTests
         Assert.Equal(1_564_745_798_939_000_000L, state.EventTime.Value);
     }
 
+    private const string AccountPush =
+        """{"e":"ACCOUNT_UPDATE","E":1564745798939,"T":1564745798938,"a":{"m":"ORDER","B":[{"a":"USDT","wb":"1000","cw":"1000","bc":"0"}],"P":[]}}""";
+
+    private const string OrderPush =
+        """{"e":"ORDER_TRADE_UPDATE","E":1568879465651,"T":1568879465650,"o":{"s":"BTCUSDT","c":"external","S":"BUY","o":"LIMIT","f":"GTC","q":"0.250","p":"26000.0","ap":"0","sp":"0","x":"CANCELED","X":"CANCELED","i":8886775,"l":"0","z":"0","L":"0","T":1568879465650,"t":0,"R":false,"ot":"LIMIT","ps":"BOTH"}}""";
+
+    [Theory]
+    // Flat at connect, then a position takes the margin.
+    [InlineData("1000", "100", AccountPush, 900)]
+    // A position held at connect is closed and gives it back.
+    [InlineData("100", "1000", AccountPush, 0)]
+    // A canceled order gives back its margin without any ACCOUNT_UPDATE.
+    [InlineData("100", "1000", OrderPush, 0)]
+    public async Task The_margin_in_use_follows_the_account_after_connect(string atConnect, string later, string push, int locked)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        static string Balance(string available) => $$"""[{"asset":"USDT","balance":"1000","availableBalance":"{{available}}"}]""";
+        WsSession session = await rig.ConnectAsync(Balance(atConnect));
+        await rig.Sink.NextAccountStateAsync(); // REST snapshot
+        rig.Routes.On("GET", "/fapi/v2/balance", Balance(later));
+
+        await session.SendTextAsync(push);
+
+        AccountState state = await rig.Sink.NextAccountStateAsync();
+        while (Assert.Single(state.Balances).Locked.Amount != locked)
+        {
+            state = await rig.Sink.NextAccountStateAsync();
+        }
+    }
+
     [Fact]
     public async Task An_expired_futures_listen_key_is_replaced_and_the_stream_is_reopened_on_the_new_key()
     {

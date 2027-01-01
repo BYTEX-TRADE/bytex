@@ -37,6 +37,10 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Order, StreamHistory> _history = new();
     private readonly object _rotationGate = new();
     private CancellationTokenSource? _rotationLifetime;
+    // Guarded by _rotationGate, like the lifetime the read belongs to.
+    private Task? _balanceRefresh;
+    private bool _balanceStale;
+    private static readonly TimeSpan BalanceRefreshInterval = TimeSpan.FromSeconds(2);
     private Task? _rotation;
     private WebSocketClient? _userStream;
     private string? _listenKey;
@@ -184,18 +188,63 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         NotifyDisconnected("disconnect requested");
     }
 
+    // No futures push states the available balance, and orders and positions both move it. Only the balance read
+    // says how much margin is held, so it is asked for again: at once, then at most once an interval while pushes
+    // keep arriving.
+    private void RefreshBalance()
+    {
+        lock (_rotationGate)
+        {
+            if (_rotationLifetime is not { } lifetime) { return; }
+            _balanceStale = true;
+            if (_balanceRefresh is { IsCompleted: false }) { return; }
+            _balanceRefresh = RefreshBalanceAsync(lifetime.Token);
+        }
+    }
+
+    private async Task RefreshBalanceAsync(CancellationToken ct)
+    {
+        await Task.Yield();
+        try
+        {
+            while (true)
+            {
+                lock (_rotationGate)
+                {
+                    if (!_balanceStale)
+                    {
+                        _balanceRefresh = null;
+                        return;
+                    }
+
+                    _balanceStale = false;
+                }
+
+                await PublishAccountStateAsync(ct).ConfigureAwait(false);
+                await Task.Delay(BalanceRefreshInterval, ct).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Disconnecting, or a read that timed out: the next push asks again.
+        }
+    }
+
     private async Task StopRotationAsync()
     {
         Task? pending;
+        Task? refresh;
         CancellationTokenSource? lifetime;
         lock (_rotationGate)
         {
             lifetime = _rotationLifetime;
             _rotationLifetime = null;
             pending = _rotation;
+            refresh = _balanceRefresh;
         }
         lifetime?.Cancel();
         if (pending is not null) { await pending.ConfigureAwait(false); }
+        if (refresh is not null) { await refresh.ConfigureAwait(false); }
         lifetime?.Dispose();
     }
 
@@ -408,12 +457,14 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     break;
                 case "ORDER_TRADE_UPDATE":
                     HandleExecutionReport(root.GetProperty("o"), root.Ms("E"));
+                    RefreshBalance();
                     break;
                 case "outboundAccountPosition":
                     HandleSpotBalances(root);
                     break;
                 case "ACCOUNT_UPDATE":
                     HandleFuturesAccount(root);
+                    RefreshBalance();
                     break;
                 case "eventStreamTerminated" when !_futures:
                     _spotSubscription = null;
