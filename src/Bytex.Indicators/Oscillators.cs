@@ -298,3 +298,69 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Triple Exponential Average (TRIX): one-bar percentage rate of change of a triple-smoothed EMA.
+/// Filters out short-term price noise while highlighting momentum shifts around the zero line.
+/// </summary>
+public sealed class Trix : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 15;
+
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+    private decimal _prevEma3;
+    private bool _hasPrevEma3;
+
+    public Trix(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base($"TRIX({period})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _ema1 = new ExponentialMovingAverage(period, priceType);
+        _ema2 = new ExponentialMovingAverage(period, priceType);
+        _ema3 = new ExponentialMovingAverage(period, priceType);
+    }
+
+    public int Period { get; }
+
+    /// <summary>TRIX value expressed as a percentage change from the prior bar's triple-smoothed EMA.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        decimal e1 = _ema1.Preview(value);
+        decimal e2 = _ema2.Preview(e1);
+        decimal e3 = _ema3.Preview(e2);
+
+        decimal nextValue = 0m;
+        bool ready = false;
+        if (_hasPrevEma3 && _prevEma3 != 0m)
+        {
+            nextValue = (e3 - _prevEma3) / _prevEma3 * Scales.Percent;
+            ready = _ema3.Count + 1 >= Period;
+        }
+
+        _ema1.Commit(e1);
+        _ema2.Commit(e2);
+        _ema3.Commit(e3);
+        _prevEma3 = e3;
+        _hasPrevEma3 = true;
+        Value = nextValue;
+        HasInputs = true;
+        IsInitialized = ready;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset();
+        _ema2.Reset();
+        _ema3.Reset();
+        _prevEma3 = 0m;
+        _hasPrevEma3 = false;
+        Value = 0m;
+    }
+}
