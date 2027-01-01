@@ -24,6 +24,23 @@ public sealed partial class VerifyKeysCommandTests
             Assert.Equal(0, run.Cli.ExitCode);
         }
 
+        [Fact]
+        public async Task Gate_missing_allow_list_is_unknown_not_unrestricted()
+        {
+            var run = await VerifyAsync("GATE", GateFile, r => r.Path.EndsWith("/account/detail", StringComparison.Ordinal)
+                ? StubResponse.Json("""{"user_id":1234}""") : StubResponse.Json("{}"));
+            Assert.Null(Fact(run.Json, "ipRestricted"));
+        }
+
+        [Fact]
+        public async Task Bitget_missing_allow_list_is_unknown_not_unrestricted()
+        {
+            var run = await VerifyAsync("BITGET", BitgetFile, r => StubResponse.Json(r.Path == "/api/v2/spot/account/info"
+                ? """{"code":"00000","msg":"success","data":{"userId":"1234","authorities":["trade"]}}"""
+                : """{"code":"00000","msg":"success","data":[]}"""));
+            Assert.Null(Fact(run.Json, "ipRestricted"));
+        }
+
         [Theory]
         [InlineData("KUCOIN")]
         [InlineData("OKX")]
