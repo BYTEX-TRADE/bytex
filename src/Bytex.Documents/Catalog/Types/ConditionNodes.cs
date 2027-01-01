@@ -564,7 +564,9 @@ internal static class ConditionNodes
                 ? ctx.IsBarClose
                     ? sinceStart.Ticks > 0 && sinceStart.Ticks * 100L <= bars * (decimal)barNanos
                     : sinceStart.Ticks * 100L < bars * (decimal)barNanos
-                : _barsSinceStart <= bars;
+                // The Nth close belongs to the opening window. Subsequent ticks
+                // already belong to the next bar, however long it takes to close.
+                : ctx.IsBarClose ? _barsSinceStart <= bars : _barsSinceStart < bars;
             bool closing = inside && barNanos > 0 && toEnd.Ticks * 100L < bars * (decimal)barNanos;
             ctx.Set("out", P.Str("phase", "inside") switch
             {

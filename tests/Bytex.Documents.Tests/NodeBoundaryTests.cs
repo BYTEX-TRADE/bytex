@@ -136,6 +136,26 @@ public class NodeBoundaryTests
         Assert.Equal(false, h.Eval(node, 961)["out"]);
     }
 
+    [Theory]
+    [InlineData(SamplingMethod.Tick, 5)]
+    [InlineData(SamplingMethod.Volume, 5)]
+    [InlineData(SamplingMethod.Value, 500)]
+    public void A_trade_after_the_last_opening_bar_is_outside_the_non_time_entry_window(SamplingMethod method, int step)
+    {
+        using NodeHarness h = new();
+        var session = h.Create("cond.time.session", new { start = "08:00", end = "16:00", bars = 2, phase = "open" });
+        var series = new CandleSeries(h.Market.Id, new SamplingRule(step, method, PriceType.Last), CandleOrigin.Computed);
+        Bar Close(int minute) => h.Candle(minute, 100m, 5m) with { CandleSeries = series };
+        TradeTick Print(int minute) => Trade(h, minute) with { Price = h.Market.MakePrice(100m), TradeId = new TradeId($"T-{minute}") };
+
+        Assert.Equal(true, h.Eval(session, 0, bar: Close(481))["out"]);
+        Assert.Equal(true, h.Eval(session, 0, bar: Close(481), trade: Print(482))["out"]);
+        Assert.Equal(true, h.Eval(session, 1, bar: Close(485))["out"]);
+        Assert.Equal(false, h.Eval(session, 1, bar: Close(485), trade: Print(486))["out"]);
+        Assert.Equal(false, h.Eval(session, 2, bar: Close(490))["out"]);
+        Assert.Equal(true, h.Eval(session, 3, bar: Close(481 + 1440))["out"]);
+    }
+
     [Fact]
     public void Open_window_is_measured_from_session_start_even_when_inactive()
     {
