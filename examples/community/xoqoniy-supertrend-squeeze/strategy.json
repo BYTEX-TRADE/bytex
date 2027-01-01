@@ -1,0 +1,143 @@
+{
+  "schemaVersion": "2.0",
+  "id": "xoqoniy-supertrend-squeeze",
+  "name": "Supertrend volatility-filtered Donchian breakout",
+  "description": "Enters long on a 4h Donchian breakout when Supertrend is bullish, Bollinger band width stays below a volatility cap, and Money Flow Index confirms healthy buying pressure. Sizes by risk percent with a balance ceiling and protects positions with an ATR-buffered Supertrend stop, 2.5R target, ATR trail after 1R, and time stop.",
+  "metadata": {
+    "tags": ["breakout", "supertrend", "donchian", "mfi", "volatility-filter"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "donchianPeriod", "type": "int", "label": "Donchian breakout lookback (bars)", "value": "20", "min": "10", "max": "100", "step": "1" },
+    { "name": "supertrendPeriod", "type": "int", "label": "Supertrend ATR period", "value": "10", "min": "5", "max": "30", "step": "1" },
+    { "name": "supertrendMult", "type": "decimal", "label": "Supertrend ATR multiplier", "value": "3", "min": "1.5", "max": "5", "step": "0.25" },
+    { "name": "maxBandWidth", "type": "decimal", "label": "Max Bollinger width for entry", "value": "0.18", "min": "0.05", "max": "0.5", "step": "0.01" },
+    { "name": "mfiMin", "type": "decimal", "label": "Minimum MFI", "value": "52", "min": "40", "max": "70", "step": "1" },
+    { "name": "mfiMax", "type": "decimal", "label": "Maximum MFI", "value": "82", "min": "65", "max": "95", "step": "1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1", "min": "0.2", "max": "3", "step": "0.1" },
+    { "name": "stopBufferAtr", "type": "decimal", "label": "Stop buffer below Supertrend (ATR)", "value": "0.5", "min": "0", "max": "2", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R)", "value": "3.5", "min": "1.5", "max": "5", "step": "0.25" },
+    { "name": "trailAtr", "type": "decimal", "label": "Trailing stop distance (ATR)", "value": "2.0", "min": "0.5", "max": "4", "step": "0.25" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "120", "min": "12", "max": "240", "step": "4" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after loss (bars)", "value": "6", "min": "1", "max": "48", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "dc", "type": "ind.donchian", "params": { "period": { "$param": "donchianPeriod" }, "excludeCurrent": true } },
+    { "id": "st", "type": "ind.supertrend", "params": { "period": { "$param": "supertrendPeriod" }, "multiplier": { "$param": "supertrendMult" } } },
+    { "id": "bb", "type": "ind.bbands", "params": { "period": 20, "k": 2 } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": 14 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+
+    { "id": "breakout", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "regimeUp", "type": "cond.compare", "params": { "op": "eq", "value": "1", "tolerance": "0" } },
+    { "id": "mfiAbove", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "mfiMin" } } },
+    { "id": "mfiBelow", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "mfiMax" } } },
+    { "id": "bbCalm", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "maxBandWidth" } } },
+
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": "2", "unit": "percentOfBalance" } },
+    { "id": "maxPos", "type": "risk.maxPositions", "params": { "max": 1, "thisInstrumentOnly": true } },
+
+    { "id": "signalOk", "type": "cond.all" },
+    { "id": "guardsOk", "type": "cond.all" },
+    { "id": "entryOk", "type": "cond.all" },
+
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": "25"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": { "unit": "atr", "value": { "$param": "stopBufferAtr" } }
+        },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1", "to": "atr", "value": { "$param": "trailAtr" } },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "dc:bars" },
+    { "from": "bars:bars", "to": "st:bars" },
+    { "from": "bars:bars", "to": "bb:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+
+    { "from": "bars:close", "to": "breakout:value" },
+    { "from": "dc:upper", "to": "breakout:reference" },
+    { "from": "st:direction", "to": "regimeUp:a" },
+    { "from": "mfi:value", "to": "mfiAbove:a" },
+    { "from": "mfi:value", "to": "mfiBelow:a" },
+    { "from": "bb:width", "to": "bbCalm:a" },
+
+    { "from": "breakout:out", "to": "signalOk:a" },
+    { "from": "regimeUp:out", "to": "signalOk:b" },
+    { "from": "mfiAbove:out", "to": "signalOk:c" },
+    { "from": "mfiBelow:out", "to": "signalOk:d" },
+
+    { "from": "bbCalm:out", "to": "guardsOk:a" },
+    { "from": "cooldown:ok", "to": "guardsOk:b" },
+    { "from": "dailyLoss:ok", "to": "guardsOk:c" },
+    { "from": "maxPos:ok", "to": "guardsOk:d" },
+
+    { "from": "signalOk:out", "to": "entryOk:a" },
+    { "from": "guardsOk:out", "to": "entryOk:b" },
+
+    { "from": "entryOk:out", "to": "buy:trigger" },
+    { "from": "st:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "st:value", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": ["breakout", "regimeUp", "mfiAbove", "mfiBelow", "bbCalm", "signalOk", "guardsOk", "entryOk"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}

@@ -1,0 +1,31 @@
+{
+  "engine": {
+    "runId": "xoqoniy-supertrend-squeeze-btc4h-2024-2025",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-btc4h-2024-2025",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Supertrend volatility-filtered Donchian breakout",
+      "payload": {
+        "documentPath": "examples/community/xoqoniy-supertrend-squeeze/strategy.json",
+        "strategyId": "XoqoniySupertrendSqueeze-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
