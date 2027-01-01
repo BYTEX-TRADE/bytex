@@ -208,7 +208,7 @@ document that asks for either combination
 
 ### Sizing
 
-The Engine computes the quantity when the signal fires. For a market order it uses the signal price. A limit order uses its configured price, a bracket uses its entry reference, and a ladder sizes its total at the midpoint. `maxNotional` limits the estimated value at that price. `maxPercentOfBalance` limits the estimate to a share of the free quote balance. The smaller positive ceiling applies. Zero disables a ceiling.
+The Engine computes the quantity when the signal fires. For a market order it uses the signal price. A limit order uses its configured price, a bracket uses its entry reference, and a ladder sizes its total at the midpoint. The instrument's largest order, by quantity or notional, applies to each ladder level at that level's price, not to the ladder total. `maxNotional` limits the estimated value at that price. `maxPercentOfBalance` limits the estimate to a share of the free quote balance. The smaller positive ceiling applies. Zero disables a ceiling.
 
 For example, the zero-fee BTC/USDT regression sizes a buy with a ceiling of 2,500 USDT. The simulated fills cost **2,501.03341312 USDT**. Slippage, price movement and partial fills can change the executed value. On a spot buy, add commissions paid in the quote currency to the executed value for the amount spent in that currency. Fees in other currencies appear separately in the fills report.
 

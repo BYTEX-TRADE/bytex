@@ -1389,11 +1389,10 @@ internal static class ActionNodes
                     }
                     else
                     {
-                        _orders.Clear();
-                        _filled = 0;
                         decimal step = instrument.SizeIncrement.Value;
                         decimal residual = total.Value.Value - each.Value * levels;
-                        ctx.Emit("order", $"{side} ladder of {levels} from {F(from)} to {F(to)}, {F(total.Value.Value)} total");
+                        List<(Quantity Size, Price Price)> rungs = new(levels);
+                        decimal cut = 0m;
                         for (int i = 0; i < levels; i++)
                         {
                             Quantity size = each;
@@ -1409,7 +1408,9 @@ internal static class ActionNodes
                             if (!ctx.IsConnected("quantity"))
                             {
                                 if (Sizing.OrderLimit(instrument, price.Value, size.Value) is not { } limited) { continue; }
-                                size = instrument.MakeQuantity(limited);
+                                Quantity allowed = instrument.MakeQuantity(limited);
+                                cut += size.Value - allowed.Value;
+                                size = allowed;
                                 if (size.Value <= 0m || (instrument.MinQuantity is { } lot && size.Value < lot.Value)) { continue; }
                             }
 
@@ -1418,21 +1419,43 @@ internal static class ActionNodes
                                 Money value = instrument.NotionalValue(size, price, useQuoteForInverse: floor.Currency.Equals(instrument.QuoteCurrency));
                                 if (!value.Currency.Equals(floor.Currency) || value.Amount < floor.Amount) { continue; }
                             }
-                            LimitOrder order = Services.OrderFactory.Limit(instrument.Id, side, size, price, Tif(P.Str("tif", "gtc")), postOnly: P.Bool("postOnly", true), tags: ["node:" + NodeId]);
-                            if (ctx.SizingPrice((from + to) / 2m) is > 0m and { } sizingPrice)
-                            {
-                                order.SetSizingReferencePrice(sizingPrice);
-                            }
 
-                            TrackedOrder tracked = new();
-                            tracked.Track(order, ctx.Index);
-                            _orders.Add(tracked);
-                            Services.SubmitOrder(order);
-                            tracked.Refresh(Services);
-                            if (Completed(tracked, Services)) { _filled++; }
+                            rungs.Add((size, price));
                         }
 
-                        _pendingSubmitted = _orders.Count != 0;
+                        if (rungs.Count == 0)
+                        {
+                            ctx.Emit("skip", "trigger ignored: no level can take an order of its share");
+                        }
+                        else
+                        {
+                            _orders.Clear();
+                            _filled = 0;
+                            decimal sent = rungs.Sum(rung => rung.Size.Value);
+                            if (cut > 0m)
+                            {
+                                ctx.Emit("sizing", $"sizing capped: the ladder asked for {F(total.Value.Value)}, the largest order per level allows {F(sent)}");
+                            }
+
+                            ctx.Emit("order", $"{side} ladder of {levels} from {F(from)} to {F(to)}, {F(sent)} total");
+                            foreach ((Quantity size, Price price) in rungs)
+                            {
+                                LimitOrder order = Services.OrderFactory.Limit(instrument.Id, side, size, price, Tif(P.Str("tif", "gtc")), postOnly: P.Bool("postOnly", true), tags: ["node:" + NodeId]);
+                                if (ctx.SizingPrice((from + to) / 2m) is > 0m and { } sizingPrice)
+                                {
+                                    order.SetSizingReferencePrice(sizingPrice);
+                                }
+
+                                TrackedOrder tracked = new();
+                                tracked.Track(order, ctx.Index);
+                                _orders.Add(tracked);
+                                Services.SubmitOrder(order);
+                                tracked.Refresh(Services);
+                                if (Completed(tracked, Services)) { _filled++; }
+                            }
+
+                            _pendingSubmitted = true;
+                        }
                     }
                 }
             }
