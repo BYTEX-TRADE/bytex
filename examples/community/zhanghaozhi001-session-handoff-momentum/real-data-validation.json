@@ -1,0 +1,320 @@
+{
+ "source": "Binance public data-api.binance.vision BTCUSDT 15m klines",
+ "bars": 70081,
+ "period": [
+  "2025-01-01T00:00:00+00:00",
+  "2027-01-01T00:00:00+00:00"
+ ],
+ "buy_hold_return_pct": -47.21,
+ "base_real": {
+  "trades": 479,
+  "win_rate_pct": 37.4,
+  "net_pnl_usdt": -162138.26,
+  "return_pct": -16.214,
+  "fees_usdt": 218820.19,
+  "fees_over_abs_net_pnl": 1.35,
+  "max_drawdown_usdt": 168369.02,
+  "profit_factor": 0.63,
+  "expectancy_usdt": -338.49
+ },
+ "real_first_half": {
+  "trades": 231,
+  "win_rate_pct": 35.9,
+  "net_pnl_usdt": -99131.89,
+  "return_pct": -9.913,
+  "fees_usdt": 110278.25,
+  "fees_over_abs_net_pnl": 1.112,
+  "max_drawdown_usdt": 101942.07,
+  "profit_factor": 0.577,
+  "expectancy_usdt": -429.14
+ },
+ "real_second_half": {
+  "trades": 247,
+  "win_rate_pct": 38.5,
+  "net_pnl_usdt": -71562.3,
+  "return_pct": -7.156,
+  "fees_usdt": 119774.35,
+  "fees_over_abs_net_pnl": 1.674,
+  "max_drawdown_usdt": 87130.76,
+  "profit_factor": 0.683,
+  "expectancy_usdt": -289.73
+ },
+ "placebo_boundaries": {
+  "01:00UTC": {
+   "trades": 500,
+   "win_rate_pct": 37.2,
+   "net_pnl_usdt": -187858.4,
+   "return_pct": -18.786,
+   "fees_usdt": 227078.79,
+   "fees_over_abs_net_pnl": 1.209,
+   "max_drawdown_usdt": 189656.34,
+   "profit_factor": 0.573,
+   "expectancy_usdt": -375.72
+  },
+  "07:00UTC": {
+   "trades": 479,
+   "win_rate_pct": 37.4,
+   "net_pnl_usdt": -162138.26,
+   "return_pct": -16.214,
+   "fees_usdt": 218820.19,
+   "fees_over_abs_net_pnl": 1.35,
+   "max_drawdown_usdt": 168369.02,
+   "profit_factor": 0.63,
+   "expectancy_usdt": -338.49
+  },
+  "13:00UTC": {
+   "trades": 812,
+   "win_rate_pct": 33.3,
+   "net_pnl_usdt": -345927.16,
+   "return_pct": -34.593,
+   "fees_usdt": 332438.48,
+   "fees_over_abs_net_pnl": 0.961,
+   "max_drawdown_usdt": 347352.92,
+   "profit_factor": 0.516,
+   "expectancy_usdt": -426.02
+  },
+  "19:00UTC": {
+   "trades": 551,
+   "win_rate_pct": 30.7,
+   "net_pnl_usdt": -269779.28,
+   "return_pct": -26.978,
+   "fees_usdt": 238887.74,
+   "fees_over_abs_net_pnl": 0.885,
+   "max_drawdown_usdt": 272497.84,
+   "profit_factor": 0.461,
+   "expectancy_usdt": -489.62
+  }
+ },
+ "all_day_no_gate": {
+  "trades": 3057,
+  "win_rate_pct": 33.3,
+  "net_pnl_usdt": -799798.95,
+  "return_pct": -79.98,
+  "fees_usdt": 800373.46,
+  "fees_over_abs_net_pnl": 1.001,
+  "max_drawdown_usdt": 799844.79,
+  "profit_factor": 0.523,
+  "expectancy_usdt": -261.63
+ },
+ "synthetic_drift_0.48": {
+  "seeds_net_pnl": [
+   57658.63,
+   33874.86,
+   66346.21,
+   53989.02,
+   48722.08
+  ],
+  "mean_net_pnl": 52118.16,
+  "mean_trades": 63.6
+ },
+ "synthetic_nodrift_0.50": {
+  "seeds_net_pnl": [
+   -19357.2,
+   -16885.34,
+   -29247.75,
+   -16187.45,
+   -12140.62
+  ],
+  "mean_net_pnl": -18763.67,
+  "mean_trades": 30
+ },
+ "synthetic_antidrift_0.52": {
+  "seeds_net_pnl": [
+   -1253.74,
+   0.0,
+   -7970.07,
+   -3993.01,
+   -3993.01
+  ],
+  "mean_net_pnl": -3441.97,
+  "mean_trades": 2.4
+ },
+ "fee_variants_real": {
+  "fee_0.001": {
+   "trades": 479,
+   "win_rate_pct": 37.4,
+   "net_pnl_usdt": -162138.26,
+   "return_pct": -16.214,
+   "fees_usdt": 218820.19,
+   "fees_over_abs_net_pnl": 1.35,
+   "max_drawdown_usdt": 168369.02,
+   "profit_factor": 0.63,
+   "expectancy_usdt": -338.49
+  },
+  "fee_0.0005": {
+   "trades": 479,
+   "win_rate_pct": 38.0,
+   "net_pnl_usdt": -55492.59,
+   "return_pct": -5.549,
+   "fees_usdt": 116014.19,
+   "fees_over_abs_net_pnl": 2.091,
+   "max_drawdown_usdt": 65725.86,
+   "profit_factor": 0.858,
+   "expectancy_usdt": -115.85
+  },
+  "fee_0.0002": {
+   "trades": 479,
+   "win_rate_pct": 38.4,
+   "net_pnl_usdt": 14889.9,
+   "return_pct": 1.489,
+   "fees_usdt": 48093.87,
+   "fees_over_abs_net_pnl": 3.23,
+   "max_drawdown_usdt": 30159.74,
+   "profit_factor": 1.041,
+   "expectancy_usdt": 31.09
+  },
+  "fee_0.0": {
+   "trades": 479,
+   "win_rate_pct": 38.6,
+   "net_pnl_usdt": 64695.38,
+   "return_pct": 6.47,
+   "fees_usdt": 0.0,
+   "fees_over_abs_net_pnl": 0.0,
+   "max_drawdown_usdt": 26699.28,
+   "profit_factor": 1.191,
+   "expectancy_usdt": 135.06
+  }
+ },
+ "selectivity_real": {
+  "roc_0.6": {
+   "trades": 327,
+   "win_rate_pct": 35.2,
+   "net_pnl_usdt": -132359.65,
+   "return_pct": -13.236,
+   "fees_usdt": 153410.47,
+   "fees_over_abs_net_pnl": 1.159,
+   "max_drawdown_usdt": 139308.14,
+   "profit_factor": 0.588,
+   "expectancy_usdt": -404.77
+  },
+  "roc_1.0": {
+   "trades": 171,
+   "win_rate_pct": 36.3,
+   "net_pnl_usdt": -58758.41,
+   "return_pct": -5.876,
+   "fees_usdt": 82431.2,
+   "fees_over_abs_net_pnl": 1.403,
+   "max_drawdown_usdt": 64604.58,
+   "profit_factor": 0.639,
+   "expectancy_usdt": -343.62
+  },
+  "window_120m": {
+   "trades": 377,
+   "win_rate_pct": 40.6,
+   "net_pnl_usdt": -89486.56,
+   "return_pct": -8.949,
+   "fees_usdt": 180288.0,
+   "fees_over_abs_net_pnl": 2.015,
+   "max_drawdown_usdt": 93329.9,
+   "profit_factor": 0.733,
+   "expectancy_usdt": -237.36
+  },
+  "window_120m_roc_0.6": {
+   "trades": 242,
+   "win_rate_pct": 38.0,
+   "net_pnl_usdt": -72263.2,
+   "return_pct": -7.226,
+   "fees_usdt": 117782.98,
+   "fees_over_abs_net_pnl": 1.63,
+   "max_drawdown_usdt": 77835.64,
+   "profit_factor": 0.685,
+   "expectancy_usdt": -298.61
+  },
+  "target_2R": {
+   "trades": 452,
+   "win_rate_pct": 28.8,
+   "net_pnl_usdt": -164021.39,
+   "return_pct": -16.402,
+   "fees_usdt": 204918.28,
+   "fees_over_abs_net_pnl": 1.249,
+   "max_drawdown_usdt": 167758.95,
+   "profit_factor": 0.617,
+   "expectancy_usdt": -362.88
+  },
+  "stop_0.8_target_1.5R": {
+   "trades": 424,
+   "win_rate_pct": 37.0,
+   "net_pnl_usdt": -144187.8,
+   "return_pct": -14.419,
+   "fees_usdt": 193660.33,
+   "fees_over_abs_net_pnl": 1.343,
+   "max_drawdown_usdt": 155027.83,
+   "profit_factor": 0.683,
+   "expectancy_usdt": -340.07
+  }
+ },
+ "sensitivity_roc_x_window": {
+  "roc0.0_win120m": {
+   "trades": 513,
+   "net": -174830.58,
+   "fees": 230983.91,
+   "pf": 0.603
+  },
+  "roc0.0_win180m": {
+   "trades": 634,
+   "net": -248163.44,
+   "fees": 271682.46,
+   "pf": 0.544
+  },
+  "roc0.0_win240m": {
+   "trades": 718,
+   "net": -275921.29,
+   "fees": 300796.96,
+   "pf": 0.545
+  },
+  "roc0.3_win120m": {
+   "trades": 377,
+   "net": -89486.56,
+   "fees": 180288.0,
+   "pf": 0.733
+  },
+  "roc0.3_win180m": {
+   "trades": 479,
+   "net": -162138.26,
+   "fees": 218820.19,
+   "pf": 0.63
+  },
+  "roc0.3_win240m": {
+   "trades": 562,
+   "net": -214038.6,
+   "fees": 248510.73,
+   "pf": 0.582
+  },
+  "roc0.6_win120m": {
+   "trades": 242,
+   "net": -72263.2,
+   "fees": 117782.98,
+   "pf": 0.685
+  },
+  "roc0.6_win180m": {
+   "trades": 327,
+   "net": -132359.65,
+   "fees": 153410.47,
+   "pf": 0.588
+  },
+  "roc0.6_win240m": {
+   "trades": 388,
+   "net": -151522.19,
+   "fees": 179166.42,
+   "pf": 0.594
+  },
+  "roc1.0_win120m": {
+   "trades": 113,
+   "net": -36539.65,
+   "fees": 55188.85,
+   "pf": 0.662
+  },
+  "roc1.0_win180m": {
+   "trades": 171,
+   "net": -58758.41,
+   "fees": 82431.2,
+   "pf": 0.639
+  },
+  "roc1.0_win240m": {
+   "trades": 206,
+   "net": -67354.88,
+   "fees": 98820.38,
+   "pf": 0.654
+  }
+ }
+}
