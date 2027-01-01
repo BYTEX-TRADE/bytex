@@ -29,6 +29,9 @@ public sealed class Ichimoku : Indicator
     private readonly RollingWindow _closes;
     private readonly Queue<(decimal A, decimal B)> _ahead = new();
     private readonly Queue<decimal> _pastCloses = new();
+    private readonly RangeTracker _conversionRange;
+    private readonly RangeTracker _baseRange;
+    private readonly RangeTracker _spanBRange;
 
     public Ichimoku(
         int conversionPeriod = DefaultConversionPeriod,
@@ -51,6 +54,9 @@ public sealed class Ichimoku : Indicator
         _highs = new RollingWindow(Math.Max(spanBPeriod, Math.Max(conversionPeriod, basePeriod)));
         _lows = new RollingWindow(_highs.Capacity);
         _closes = new RollingWindow(_highs.Capacity);
+        _conversionRange = new RangeTracker(conversionPeriod);
+        _baseRange = new RangeTracker(basePeriod);
+        _spanBRange = new RangeTracker(spanBPeriod);
     }
 
     /// <summary>Tenkan-sen: the midpoint of the conversion period's range.</summary>
@@ -90,12 +96,17 @@ public sealed class Ichimoku : Indicator
         highs.Commit();
         lows.Commit();
         closes.Commit();
+        decimal high = bar.High.Value;
+        decimal low = bar.Low.Value;
+        _conversionRange.Add(high, low);
+        _baseRange.Add(high, low);
+        _spanBRange.Add(high, low);
         HasInputs = true;
 
-        ConversionLine = Midpoint(_conversion);
-        BaseLine = Midpoint(_base);
+        ConversionLine = _conversionRange.Midpoint;
+        BaseLine = _baseRange.Midpoint;
         SpanAAhead = DecimalMath.Midpoint(ConversionLine, BaseLine);
-        SpanBAhead = Midpoint(_spanB);
+        SpanBAhead = _spanBRange.Midpoint;
 
         // What is plotted forward is kept until the bar it belongs to arrives, which is the whole of the displacement.
         if (_highs.IsFull)
@@ -134,6 +145,9 @@ public sealed class Ichimoku : Indicator
         _closes.Clear();
         _ahead.Clear();
         _pastCloses.Clear();
+        _conversionRange.Clear();
+        _baseRange.Clear();
+        _spanBRange.Clear();
         ConversionLine = 0m;
         BaseLine = 0m;
         SpanAAhead = 0m;
@@ -144,18 +158,107 @@ public sealed class Ichimoku : Indicator
         CloudIsBullish = false;
     }
 
-    private decimal Midpoint(int period)
+    // Rolling maximum and minimum kept as monotonic queues: every bar is pushed and
+    // evicted at most once, so the midpoint is amortized O(1) instead of a window scan.
+    private sealed class RangeTracker
     {
-        int count = Math.Min(period, _highs.Count);
-        decimal high = decimal.MinValue;
-        decimal low = decimal.MaxValue;
-        for (int i = _highs.Count - count; i < _highs.Count; i++)
+        private readonly int _period;
+        private readonly int _mask;
+        private readonly int[] _highTicks;
+        private readonly decimal[] _highValues;
+        private readonly int[] _lowTicks;
+        private readonly decimal[] _lowValues;
+        private int _highHead;
+        private int _highCount;
+        private int _lowHead;
+        private int _lowCount;
+        private int _tick;
+
+        public RangeTracker(int period)
         {
-            high = Math.Max(high, _highs[i]);
-            low = Math.Min(low, _lows[i]);
+            _period = period;
+            int capacity = 1;
+            while (capacity < period + 1)
+            {
+                capacity <<= 1;
+            }
+
+            _mask = capacity - 1;
+            _highTicks = new int[capacity];
+            _highValues = new decimal[capacity];
+            _lowTicks = new int[capacity];
+            _lowValues = new decimal[capacity];
         }
 
-        return count == 0 ? 0m : DecimalMath.Midpoint(high, low);
+        public decimal Midpoint => DecimalMath.Midpoint(_highValues[_highHead], _lowValues[_lowHead]);
+
+        public void Add(decimal high, decimal low)
+        {
+            int tick = _tick++;
+            int mask = _mask;
+            int period = _period;
+
+            int hHead = _highHead;
+            int hCount = _highCount;
+            if (hCount > 0 && tick - _highTicks[hHead] >= period)
+            {
+                hHead = (hHead + 1) & mask;
+                hCount--;
+            }
+
+            decimal[] highValues = _highValues;
+            while (hCount > 0)
+            {
+                int last = (hHead + hCount - 1) & mask;
+                if (highValues[last] >= high)
+                {
+                    break;
+                }
+
+                hCount--;
+            }
+
+            int hSlot = (hHead + hCount) & mask;
+            _highTicks[hSlot] = tick;
+            highValues[hSlot] = high;
+            _highHead = hHead;
+            _highCount = hCount + 1;
+
+            int lHead = _lowHead;
+            int lCount = _lowCount;
+            if (lCount > 0 && tick - _lowTicks[lHead] >= period)
+            {
+                lHead = (lHead + 1) & mask;
+                lCount--;
+            }
+
+            decimal[] lowValues = _lowValues;
+            while (lCount > 0)
+            {
+                int last = (lHead + lCount - 1) & mask;
+                if (lowValues[last] <= low)
+                {
+                    break;
+                }
+
+                lCount--;
+            }
+
+            int lSlot = (lHead + lCount) & mask;
+            _lowTicks[lSlot] = tick;
+            lowValues[lSlot] = low;
+            _lowHead = lHead;
+            _lowCount = lCount + 1;
+        }
+
+        public void Clear()
+        {
+            _highHead = 0;
+            _highCount = 0;
+            _lowHead = 0;
+            _lowCount = 0;
+            _tick = 0;
+        }
     }
 }
 
@@ -421,16 +524,44 @@ public sealed class LinearRegression : Indicator
 {
     public const int DefaultPeriod = 20;
 
-    private readonly RollingWindow _window;
+    // Ring buffer plus precomputed x offsets; the residual sum of squares is expanded
+    // from the normal equations instead of re-evaluating each error.
+    private readonly decimal[] _values;
+    private readonly decimal[] _yValues;
+    private readonly decimal[] _xOffsets;
+    private readonly decimal _meanX;
+    private readonly decimal _xx;
+    private readonly int _mask;
+    private int _count;
+    private int _next;
 
     public LinearRegression(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
         : base($"LINREG({period})", priceType)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
-        _window = new RollingWindow(period);
+        int capacity = 1;
+        while (capacity < period)
+        {
+            capacity <<= 1;
+        }
+
+        _mask = capacity - 1;
+        _values = new decimal[capacity];
+        _yValues = new decimal[period];
+        _xOffsets = new decimal[period];
+        _meanX = (period - 1) / 2m;
+        decimal xx = 0m;
+        for (int i = 0; i < period; i++)
+        {
+            decimal x = i - _meanX;
+            _xOffsets[i] = x;
+            xx += x * x;
+        }
+
+        _xx = xx;
     }
 
-    public int Period => _window.Capacity;
+    public int Period => _yValues.Length;
 
     /// <summary>Change per step of the fitted line.</summary>
     public decimal Slope { get; private set; }
@@ -446,50 +577,91 @@ public sealed class LinearRegression : Indicator
 
     public override void UpdateRaw(decimal value)
     {
-        _window.Add(value);
+        decimal[] values = _values;
+        int mask = _mask;
+        int next = _next;
+        values[next] = value;
+        next = (next + 1) & mask;
+        _next = next;
+        if (_count < _yValues.Length)
+        {
+            _count++;
+        }
+
         HasInputs = true;
-        if (!_window.IsFull)
+        int n = _yValues.Length;
+        if (_count < n)
         {
             return;
         }
 
-        int n = _window.Count;
-        // Center before multiplying. Measure variation in units of the window's range so
-        // squaring neither erases small price steps nor overflows on large prices.
-        decimal origin = _window.Min();
-        decimal scale = _window.Max() - origin;
-        decimal meanX = (n - 1) / 2m;
-        decimal sumY = 0m;
-        decimal xx = 0m;
-        decimal xy = 0m;
-        for (int i = 0; i < n; i++)
+        int baseIdx = (next - n) & mask;
+        decimal origin = values[baseIdx];
+        decimal max = origin;
+        for (int i = 1; i < n; i++)
         {
-            decimal x = i - meanX;
-            decimal y = _window[i] - origin;
-            sumY += y;
-            xx += x * x;
-            xy += x * y;
+            decimal v = values[(baseIdx + i) & mask];
+            if (v < origin)
+            {
+                origin = v;
+            }
+
+            if (v > max)
+            {
+                max = v;
+            }
         }
 
-        Slope = xy / xx;
+        // Center before multiplying. Measure variation in units of the window's range so
+        // squaring neither erases small price steps nor overflows on large prices.
+        decimal scale = max - origin;
+        decimal sumY = 0m;
+        decimal xy = 0m;
+        decimal[] yValues = _yValues;
+        decimal[] xOffsets = _xOffsets;
+        for (int i = 0; i < n; i++)
+        {
+            decimal y = values[(baseIdx + i) & mask] - origin;
+            yValues[i] = y;
+            sumY += y;
+            xy += xOffsets[i] * y;
+        }
+
+        Slope = xy / _xx;
         decimal meanY = sumY / n;
-        Intercept = origin + (meanY - Slope * meanX);
-        Value = origin + (meanY + Slope * meanX);
+        Intercept = origin + (meanY - Slope * _meanX);
+        Value = origin + (meanY + Slope * _meanX);
         RSquared = 1m;
         if (scale > 0m)
         {
             decimal variation = 0m;
-            decimal residual = 0m;
-            for (int i = 0; i < n; i++)
+            if (scale >= 1m && scale <= 10000000000m)
             {
-                decimal centered = _window[i] - origin - meanY;
-                decimal deviation = centered / scale;
-                decimal error = (centered - Slope * (i - meanX)) / scale;
-                variation += deviation * deviation;
-                residual += error * error;
-            }
+                for (int i = 0; i < n; i++)
+                {
+                    decimal centered = yValues[i] - meanY;
+                    variation += centered * centered;
+                }
 
-            RSquared = Math.Clamp(1m - residual / variation, 0m, 1m);
+                decimal residual = variation - 2m * Slope * xy + Slope * Slope * _xx;
+                RSquared = Math.Clamp(1m - residual / variation, 0m, 1m);
+            }
+            else
+            {
+                decimal invScale = 1m / scale;
+                decimal scaledSlope = Slope * invScale;
+                decimal residual = 0m;
+                for (int i = 0; i < n; i++)
+                {
+                    decimal centered = yValues[i] - meanY;
+                    decimal deviation = centered * invScale;
+                    decimal error = deviation - scaledSlope * xOffsets[i];
+                    variation += deviation * deviation;
+                    residual += error * error;
+                }
+
+                RSquared = Math.Clamp(1m - residual / variation, 0m, 1m);
+            }
         }
 
         IsInitialized = true;
@@ -498,7 +670,8 @@ public sealed class LinearRegression : Indicator
     public override void Reset()
     {
         base.Reset();
-        _window.Clear();
+        _count = 0;
+        _next = 0;
         Slope = 0m;
         Intercept = 0m;
         Value = 0m;
