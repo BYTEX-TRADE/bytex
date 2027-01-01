@@ -72,6 +72,53 @@ public sealed class WarmupValuesTests
         return strategy;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Restarting_a_document_replaces_the_previous_warmup_chart_and_live_frame(bool loadCheckpoint)
+    {
+        Instrument instrument = Fixtures.BtcUsdt();
+        var bars = Fixtures.RandomWalkBars(instrument, Fixtures.MinuteBars(instrument), 32);
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "warmup-restart" });
+        engine.AddInstrument(instrument);
+        DocumentStrategy strategy = new(new DocumentStrategyConfig
+        {
+            Document = DocumentJson.Deserialize(EmaCross),
+            StrategyId = new StrategyId("Doc-001"),
+            WarmupHistory = [.. bars.Take(30)],
+        });
+        engine.AddStrategy(strategy);
+        var clock = Assert.IsType<Bytex.Core.Timing.TestClock>(engine.TradingRuntime.Clock);
+        clock.SetTime(bars[30].EventTime);
+        strategy.Start();
+        strategy.HandleBar(bars[30]);
+        Assert.Equal(30, strategy.WarmupValues.Count);
+        Assert.Equal(bars[30].EventTime, strategy.LastFrame!.BarTs);
+        var saved = strategy.Save();
+        strategy.Stop();
+        if (loadCheckpoint)
+        {
+            engine.Cache.SaveRuntimeModuleState(strategy.RuntimeModuleId, saved);
+            strategy.Load();
+        }
+        strategy.Start();
+
+        var monitor = Assert.IsType<DocumentMonitorView>(strategy.MonitorView());
+        if (loadCheckpoint)
+        {
+            // A restored plan primes the indicators without evaluating historical frames.
+            Assert.Null(monitor.Frame);
+            Assert.Empty(strategy.LastValues);
+        }
+        Assert.Equal(bars.Take(30).Select(b => b.EventTime.Value), monitor.WarmupSeries.Select(p => p.BarTs));
+        Assert.Equal(Assert.Single(strategy.Warmup).FromHistory, strategy.WarmupValues.Count);
+
+        clock.SetTime(bars[31].EventTime);
+        strategy.HandleBar(bars[31]);
+        Assert.Equal(bars[31].EventTime, strategy.LastFrame!.BarTs);
+        Assert.Equal(30, strategy.WarmupValues.Count);
+    }
+
     /// <summary><b>The warm-up hands over a value for each bar it was computed on.</b></summary>
     [Fact]
     public void Every_warmup_bar_carries_what_the_nodes_produced_on_it()
