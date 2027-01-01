@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Tardis
+
+- Start a new book when a snapshot with another `local_timestamp` follows a snapshot. Periods in which a feed recorded only snapshots (Hyperliquid before 2026-12-14, and older Gate, Bitget and Bybit spot data) were merged into one book that never lost a level.
+
 ## [1.0.3]
 
 ### Node control on macOS

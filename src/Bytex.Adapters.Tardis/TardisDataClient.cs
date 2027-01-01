@@ -412,6 +412,7 @@ public sealed class TardisDataClient : DataClientBase
         Dictionary<(OrderSide Side, Price Price), Quantity> previous = [];
         bool initialized = false;
         bool inSnapshot = false;
+        string snapshotStamp = string.Empty;
         bool resetPending = false;
         bool seedFirstUpdate = false;
         bool firstWindowFile = true;
@@ -439,10 +440,13 @@ public sealed class TardisDataClient : DataClientBase
             Quantity size = QuantityOf(instrument, amount);
             if (price.Value <= 0m || (amount > 0m && size.Value == 0m)) { continue; }
 
-            if (snapshot && !inSnapshot)
+            // Snapshot rows with another local_timestamp are another snapshot, and it replaces the one before. A feed
+            // that publishes only snapshots has nothing between them and never reports a level as removed.
+            if (snapshot && (!inSnapshot || row[3] != snapshotStamp))
             {
                 resetPending = true;
                 initialized = true;
+                snapshotStamp = row[3];
             }
 
             inSnapshot = snapshot;
