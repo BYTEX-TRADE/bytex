@@ -1,0 +1,78 @@
+{
+  "engine": {"runId": "01-baseline-segregated-cvar", "stopOnRuntimeModuleFault": true},
+  "venues": [
+    {
+      "venue": "BINANCESPOT",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": ["60000.00 USDT"],
+      "latency": "00:00:01",
+      "barVolumeShare": null,
+      "modules": [{"name": "transfer", "parameters": {"channel": "01-baseline-segregated-cvar"}}],
+      "fees": {"mode": "custom", "maker": 0.0012, "taker": 0.0012}
+    },
+    {
+      "venue": "BINANCEPERP",
+      "accountType": "margin",
+      "omsType": "netting",
+      "startingBalances": ["40000.00 USDT"],
+      "latency": "00:00:01",
+      "barVolumeShare": null,
+      "modules": [{"name": "transfer", "parameters": {"channel": "01-baseline-segregated-cvar"}}],
+      "defaultLeverage": 20,
+      "liquidate": true,
+      "marginModel": {"kind": "rate"},
+      "fees": {"mode": "custom", "maker": 0.0007, "taker": 0.0007}
+    },
+    {
+      "venue": "BRIDGE",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": ["0 USDT"],
+      "latency": "00:00:01",
+      "barVolumeShare": null,
+      "modules": [{"name": "transfer", "parameters": {"channel": "01-baseline-segregated-cvar"}}]
+    }
+  ],
+  "data": [
+    {"catalogPath": "data/carry/catalog_oos_warm", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCESPOT/BTCUSDT/hour/1/last/provider"},
+    {"catalogPath": "data/carry/catalog_oos_warm", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCEPERP/BTCUSDT/hour/1/last/provider"},
+    {"catalogPath": "data/carry/catalog_oos_warm", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCESPOT/ETHUSDT/hour/1/last/provider"},
+    {"catalogPath": "data/carry/catalog_oos_warm", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCEPERP/ETHUSDT/hour/1/last/provider"},
+    {"catalogPath": "data/carry/catalog_oos_warm", "dataKind": "funding", "marketKey": "bx-market:v2/BINANCEPERP/BTCUSDT"},
+    {"catalogPath": "data/carry/catalog_oos_warm", "dataKind": "funding", "marketKey": "bx-market:v2/BINANCESPOT/BTCUSDT"},
+    {"catalogPath": "data/carry/catalog_oos_warm", "dataKind": "funding", "marketKey": "bx-market:v2/BINANCEPERP/ETHUSDT"},
+    {"catalogPath": "data/carry/catalog_oos_warm", "dataKind": "funding", "marketKey": "bx-market:v2/BINANCESPOT/ETHUSDT"}
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "SegregatedCarry.SegregatedCarryStrategy",
+      "payload": {
+        "strategyId": "SegregatedCarry-001",
+        "assets": [
+          {"name": "BTC", "spot": "bx-market:v2/BINANCESPOT/BTCUSDT", "perp": "bx-market:v2/BINANCEPERP/BTCUSDT", "signal": "bx-market:v2/BINANCESPOT/BTCUSDT"},
+          {"name": "ETH", "spot": "bx-market:v2/BINANCESPOT/ETHUSDT", "perp": "bx-market:v2/BINANCEPERP/ETHUSDT", "signal": "bx-market:v2/BINANCESPOT/ETHUSDT"}
+        ],
+        "channel": "01-baseline-segregated-cvar",
+        "alpha": 0.60,
+        "kappa": 1.5,
+        "lookbackDays": 14,
+        "horizonDays": 30,
+        "entryMultiple": 1,
+        "deadband": 0.10,
+        "weights": "carryOverCvar",
+        "lar": true,
+        "basisRisk": true,
+        "gz": true,
+        "unified": false,
+        "spotTakerFee": 0.0012,
+        "perpTakerFee": 0.0007,
+        "tradingStart": "2024-01-01T00:00:00Z",
+        "flattenAt": "2026-12-28T21:00:00Z",
+        "riskLogPath": "out/gianni04-segregated-carry-cvar/oos/01-baseline-segregated-cvar/risk_log.csv",
+        "eventLogPath": "out/gianni04-segregated-carry-cvar/oos/01-baseline-segregated-cvar/event_log.csv"
+      }
+    }
+  ]
+}
