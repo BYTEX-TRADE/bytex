@@ -110,6 +110,9 @@ internal sealed class OrderMatchingEngine
     /// waiting for them.
     /// </summary>
     private OrderBook? _book;
+    // The latest depth, and the quote that has since superseded its touch, if one has.
+    private OrderBook? _depth;
+    private QuoteTick? _newerTouch;
     private bool _bookFromQuote;
     private decimal? _sweptAskBelow;
     private decimal? _sweptBidAbove;
@@ -191,7 +194,8 @@ internal sealed class OrderMatchingEngine
         _quoted = _fromBar = _continuousMove = _bookFromQuote = false;
         _barInterior = null;
         _finestBar = null;
-        _book = null;
+        _book = _depth = null;
+        _newerTouch = null;
         _closingBar = null;
         NewTouch();
     }
@@ -231,6 +235,11 @@ internal sealed class OrderMatchingEngine
         {
             // Depth behind a superseded touch is no longer executable.
             _book = null;
+            _newerTouch = quote;
+        }
+        else if (_newerTouch is not null)
+        {
+            _newerTouch = quote;
         }
 
         if (_liveBook && (_book is null || _bookFromQuote))
@@ -468,7 +477,8 @@ internal sealed class OrderMatchingEngine
         LatestPrice = _bid ?? _ask;
         _bidSize = book.BestBidSize?.Value;
         _askSize = book.BestAskSize?.Value;
-        _book = book;
+        _book = _depth = book;
+        _newerTouch = null;
         _bookFromQuote = false;
         _barBudget = null;
         _fromBar = false;
@@ -947,9 +957,28 @@ internal sealed class OrderMatchingEngine
             _orders.Add(order);
             _queue.Left(order.ClientOrderId);
             _displayLeft.Remove(order.ClientOrderId);
-            if (amendedPrice is { } price) { _queue.Joined(order, price, _book, _now); }
+            if (amendedPrice is { } price) { Enqueue(order, price); }
             else { ReconcileQueue(); }
         }
+    }
+
+    /// <summary>
+    /// Puts an order at the back of the queue at its price. A quote that has superseded the depth says what is quoted
+    /// at the touch now and nothing about the prices behind it, where the last depth heard is still what is known.
+    /// </summary>
+    private void Enqueue(Order order, decimal price)
+    {
+        if (_newerTouch is not { } quote || _depth is null)
+        {
+            _queue.Joined(order, price, _book, _now);
+            return;
+        }
+
+        decimal touch = (order.IsBuy ? quote.Bid : quote.Ask).Value;
+        decimal ahead = price == touch ? (order.IsBuy ? quote.BidSize : quote.AskSize).Value
+            : (order.IsBuy ? price < touch : price > touch) ? _depth.SizeAt(order.Side, price)
+            : 0m;
+        _queue.Joined(order, price, ahead, _now);
     }
 
     /// <summary>
@@ -976,7 +1005,7 @@ internal sealed class OrderMatchingEngine
             resting.Add(order.ClientOrderId);
             if (_queue.PriceOf(order.ClientOrderId) != price)
             {
-                _queue.Joined(order, price, _book, _now);
+                Enqueue(order, price);
             }
         }
 

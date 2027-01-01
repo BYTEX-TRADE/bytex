@@ -60,9 +60,12 @@ public sealed class OwnOrderBook
     /// nothing ahead of it. Called again for the same order - a modify that moved its price - it joins the back of the
     /// queue at the new price, which is what a venue does with a repriced order.
     /// </summary>
-    public void Joined(Order order, decimal price, OrderBook? book, UnixNanos now)
+    public void Joined(Order order, decimal price, OrderBook? book, UnixNanos now) =>
+        Joined(order, price, book?.SizeAt(order.Side, price) ?? 0m, now);
+
+    /// <summary>The same, for a caller whose knowledge of the price is not all in one book.</summary>
+    internal void Joined(Order order, decimal price, decimal ahead, UnixNanos now)
     {
-        decimal ahead = book?.SizeAt(order.Side, price) ?? 0m;
         _entries[order.ClientOrderId] = new Entry
         {
             MarketKey = order.MarketKey,
