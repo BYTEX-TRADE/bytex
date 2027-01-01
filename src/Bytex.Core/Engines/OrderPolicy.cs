@@ -582,6 +582,11 @@ public sealed class OrderPolicy : Component
                 (pending.Reversal is not null || !WouldReduce(order, command.ClientId)))
             {
                 pending.Add(instrument.Id, ExposureChange(instrument, order, pending), _cache.PositionsOpenCount(marketKey: instrument.Id) == 0);
+                if (command.PositionId is null && order.ParentOrderId is null &&
+                    ResolveOrderOms?.Invoke(order.StrategyId, command.ClientId, instrument.Id.Venue) == OmsType.Hedging)
+                {
+                    pending.HedgedEntries.Add(order);
+                }
             }
 
             if (reason is not null)
@@ -1076,6 +1081,13 @@ public sealed class OrderPolicy : Component
             return $"POSITION_CAP: {here} open on {instrument.Id} reaches the cap of {perInstrument}";
         }
 
+        int listed = pending?.PositionsBefore(order) ?? 0;
+        if (_limits.MaxOpenPositionsPerInstrument is { } positionsHere && listed > 0 && here + listed >= positionsHere)
+        {
+            CapDeniedCount++;
+            return $"POSITION_CAP: {here} open and {listed} in the same list on {instrument.Id} reaches the cap of {positionsHere}";
+        }
+
         // Adding to a position the account already holds opens nothing new, so only an instrument it is flat on can
         // take the total past its cap.
         var workingOrders = WorkingOrders().ToList();
@@ -1143,6 +1155,10 @@ public sealed class OrderPolicy : Component
 
         public int Count { get; private set; }
         public HashSet<MarketKey> NewMarkets { get; } = new();
+
+        /// <summary>The entries judged so far that each open a position of their own, because the strategy hedges.</summary>
+        public List<Order> HedgedEntries { get; } = new();
+
         public Dictionary<(MarketKey, OrderSide), (decimal Quantity, decimal Basis)> MarginBasis { get; } = new();
 
         public Money Reserve(Venue venue, Money required)
@@ -1156,6 +1172,14 @@ public sealed class OrderPolicy : Component
         public decimal Exposure(Currency currency) => _exposure.GetValueOrDefault(currency);
 
         public int Orders(MarketKey marketKey) => _orders.GetValueOrDefault(marketKey);
+
+        /// <summary>
+        /// The positions the list opens on the order's instrument before the order does. An exit belongs to its
+        /// parent's position, and of two entries that cancel each other only one opens anything.
+        /// </summary>
+        public int PositionsBefore(Order order) => order.ParentOrderId is not null ? 0
+            : HedgedEntries.Count(entry => entry.MarketKey == order.MarketKey
+                && !(order.Contingency == ContingencyType.Oco && order.LinkedOrderIds.Contains(entry.ClientOrderId)));
 
         public void Add(MarketKey marketKey, Money? notional, bool newMarket)
         {
