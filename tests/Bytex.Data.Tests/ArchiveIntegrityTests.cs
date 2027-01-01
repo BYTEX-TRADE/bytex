@@ -59,31 +59,50 @@ public sealed class ArchiveIntegrityTests
         Assert.Throws<InvalidDataException>(() => archive.Instruments());
     }
 
-    [Fact]
-    public async Task Empty_full_depth_update_removes_previously_executable_quotes_on_replay()
+    [Theory]
+    [InlineData(BookType.L1, true)]
+    [InlineData(BookType.L2, true)]
+    [InlineData(BookType.L3, true)]
+    [InlineData(BookType.L1, false)]
+    [InlineData(BookType.L2, false)]
+    [InlineData(BookType.L3, false)]
+    public async Task Empty_book_batches_have_the_same_effect_live_and_on_replay(BookType type, bool snapshot)
     {
         MarketArchive archive = new(new MemoryObjectStore());
         var bid = Sample.Delta(10, 1);
-        var empty = new OrderBookDeltas(Sample.Btc, [], RecordFlags.Snapshot | RecordFlags.Last,
-            2, Sample.At(15), Sample.At(20));
-        var live = new OrderBook(Sample.Btc, BookType.L1);
+        var ask = Sample.Delta(11, 2, side: OrderSide.Sell, orderId: 2);
+        var empty = new OrderBookDeltas(Sample.Btc, [], snapshot ? RecordFlags.Snapshot | RecordFlags.Last : RecordFlags.None,
+            3, Sample.At(15), Sample.At(20));
+        var live = new OrderBook(Sample.Btc, type);
         live.Apply(bid);
+        live.Apply(ask);
         live.Apply(empty);
-        Assert.Null(live.BestBidPrice);
+        Assert.Equal(snapshot ? 0 : 1, live.BidLevelCount);
+        Assert.Equal(snapshot ? 0 : 1, live.AskLevelCount);
 
-        await archive.WriteAsync([bid, empty, empty with { Flags = RecordFlags.None, Sequence = 3 }]);
-        var replay = new OrderBook(Sample.Btc, BookType.L1);
+        await archive.WriteAsync([bid, ask, empty]);
+        var replay = new OrderBook(Sample.Btc, type);
         await foreach (var row in archive.StreamOrderBookDeltasAsync(Sample.Btc))
         {
             replay.Apply(row);
         }
 
-        Assert.Equal(live.BestBidPrice, replay.BestBidPrice);
+        Assert.Equal(live.Bids(), replay.Bids());
+        Assert.Equal(live.Asks(), replay.Asks());
         Assert.Equal(live.Sequence, replay.Sequence);
         Assert.Equal(live.TsLast, replay.TsLast);
-        var reset = Assert.Single(await archive.OrderBookDeltasAsync(Sample.Btc, start: empty.CreatedTime));
-        Assert.Equal(BookAction.Clear, reset.Action);
-        Assert.Equal(empty.Flags, reset.Flags);
+        Assert.Equal(live.UpdateCount, replay.UpdateCount);
+        var rows = await archive.OrderBookDeltasAsync(Sample.Btc, start: empty.CreatedTime);
+        if (snapshot)
+        {
+            var reset = Assert.Single(rows);
+            Assert.Equal(BookAction.Clear, reset.Action);
+            Assert.Equal(empty.Flags, reset.Flags);
+        }
+        else
+        {
+            Assert.Empty(rows);
+        }
     }
 
     [Fact]
