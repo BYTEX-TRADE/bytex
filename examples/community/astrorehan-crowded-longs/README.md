@@ -9,7 +9,9 @@ indicator decides what to trade.
 
 **Read this first.** I chose the rule on data up to 2024 and then opened 2025 and 2026 once. It failed one of the seven marks I
 had written down, the drawdown, and I changed two things afterwards. The column "From 2025" includes both changes, so it is
-**not a clean test on unseen data**. [The details](#how-the-rule-was-chosen) are below.
+**not a clean test on unseen data**. [The details](#how-the-rule-was-chosen) are below. Later I ran the unchanged rule on the
+traders of another exchange, OKX, and there [it lost money](#the-same-rule-on-okxs-traders-it-failed): the accounts ratio worked
+again, the top trader ratio did not.
 
 | 1 March 2022 to 30 November 2026, after fees, slippage and funding | All | To 2024 | From 2025 |
 | --- | ---: | ---: | ---: |
@@ -163,6 +165,39 @@ it does not make 2025 and 2026 unseen data. The last row shows again that the to
 strategy has not changed. `python examples/community/astrorehan-crowded-longs/audit.py --bybit` repeats this. It downloads 245 of
 the 248 coins from Bybit's public API (three were never there) and took about two minutes here.
 
+## The same rule on OKX's traders: it failed
+
+OKX publishes both ratios, so the whole rule can be tested there. Again every setting, coin, price and cost stays, and only the
+ratios are OKX's. Its top trader ratio starts on 22 March 2024 and a coin needs 60 days of its own, so this covers June 2024 to
+November 2026. Before opening it I wrote down seven marks: a Sharpe ratio above 0.5 with a profit, a profit from 2025, a profit at
+0.45% a trade, a drawdown below 20%, a Sharpe ratio above 95% of 200 random rankings, a profit without the best coin, and a profit
+in at least 8 of the 10 other settings above. **Only the drawdown passed.**
+
+| June 2024 to November 2026 | Return | Sharpe | Drawdown | Return from 2025 | Sharpe from 2025 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Both ratios, OKX: the submitted rule** | **-11.9%** | **-0.42** | 16.7% | **-10.7%** | **-0.49** |
+| The same with 0.45% a trade | -25.0% | -1.02 | 25.6% | -21.0% | -1.08 |
+| The same without ETH, its best coin | -15.0% | -0.56 | 17.4% | -11.4% | -0.53 |
+| 10 other settings, lowest to highest | -13.5% to -4.3% | -0.47 to -0.13 | 11.2% to 18.8% | -13.0% to -3.8% | -0.62 to -0.14 |
+| Accounts ratio only, OKX | +47.0% | 1.21 | 15.9% | +26.9% | 1.00 |
+| Top trader ratio only, OKX | -43.4% | -1.47 | 49.9% | -36.7% | -1.62 |
+| Both ratios, Binance, same coins | +63.0% | 1.43 | 15.5% | +28.2% | 0.97 |
+| Accounts ratio only, Binance, same coins | +45.7% | 1.11 | 17.4% | +28.0% | 0.96 |
+| Top trader ratio only, Binance, same coins | +41.6% | 1.13 | 14.1% | +18.2% | 0.73 |
+
+Of the 200 random rankings, 101 did as well as the rule or better.
+
+- **The accounts ratio held up on a third exchange.** The two exchanges rank the coins alike, but not equally: the average rank
+  correlation is 0.54. It was not one of the seven marks, so read it as support, not as a pass.
+- **The top trader ratio did not.** OKX's hardly agrees with Binance's (-0.14), and following it lost 43%. I do not know why. So
+  nothing outside Binance supports half of this rule.
+
+I did not drop the top trader ratio or turn it around, because that would be choosing after seeing the result. The submitted
+strategy is unchanged. OKX no longer answers for delisted contracts, so some coins have no rank: a median of 26 of the 30 had one, and never fewer
+than 23. Coins whose OKX price differs from Binance's by more than 5% are left out as another coin with the same ticker.
+`python examples/community/astrorehan-crowded-longs/audit.py --okx` repeats this. The download took six minutes here
+and the 218 runs about four.
+
 ## How the rule was chosen
 
 **Four of about eighty.** This entry is one of four I kept from about eighty ideas, some tried before it and some after. Most were already rejected on older data.
@@ -205,7 +240,8 @@ With the stocks removed, December to the 30th is **-1.1%**, while BTC fell 16%. 
 - **2025 made 2%,** and timing matters. With a single slice, two of the 14 starting days lost up to 3% after 2024 while the best
   made 69%. Using 14 slices averages these starting days.
 - **Shorts can explode.** Several coins doubled in days during these years, and the stock fund above shows what one can cost.
-- **The top trader ratio has hurt since 2025:** +30.7% with it, +47.6% without. It is also missing for most of 2022. I kept it.
+- **The top trader ratio has hurt since 2025:** +30.7% with it, +47.6% without. It is also missing for most of 2022, and on
+  [OKX's traders](#the-same-rule-on-okxs-traders-it-failed) it lost money. I kept it.
   I also kept the volatility weights, although equal weights earned more. Changing either now would be choosing after seeing the
   result.
 - **It overlaps with funding.** Ranking by funding did about as well after 2024, with a larger drawdown.

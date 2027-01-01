@@ -4,17 +4,20 @@
                                                                            with a second calculation of every trade
     python examples/community/astrorehan-crowded-longs/audit.py --stress   costs, delays, other settings, controls
     python examples/community/astrorehan-crowded-longs/audit.py --bybit    the same rule on the account ratios of another exchange
+    python examples/community/astrorehan-crowded-longs/audit.py --okx      the same rule on both ratios of a third exchange
     python examples/community/astrorehan-crowded-longs/audit.py --write    first replaces the submitted result.json by yours
 
-Python 3.9 or later, no packages. Needs the files Prepare downloaded, and all but --stress and --bybit need the backtest's report."""
+Python 3.9 or later, no packages. Needs the files Prepare downloaded, and all but --stress, --bybit and --okx need the backtest's report."""
 import copy
 import csv
 import datetime as dt
 import json
 import math
 import random
+import re
 import statistics
 import sys
+import threading
 import time
 import urllib.request
 from collections import defaultdict
@@ -284,8 +287,25 @@ BYBIT_FILE = Path("artifacts/crowded-longs/bybit-ratios.json")
 # The same coins under Bybit's names.
 BYBIT_NAMES = {"1000SHIBUSDT": "SHIB1000USDT", "1000SATSUSDT": "10000SATSUSDT", "1MBABYDOGEUSDT": "1000000BABYDOGEUSDT",
                "TURBOUSDT": "1000TURBOUSDT", "NEIROUSDT": "1000NEIROCTOUSDT", "PUMPUSDT": "PUMPFUNUSDT"}
+# OKX has its accounts ratio from February and its top trader ratio from 22 March 2024, and a coin needs 60 days of its own.
+OKX_START = "2024-06-01"
+OKX_NEIGHBOURS = ("24 coins ranked", "36 coins ranked", "5 coins a side", "7 coins a side", "Recent average 5 days",
+                  "Recent average 9 days", "Own average 290 days", "Own average 440 days", "Held 11 days", "Held 17 days")
+OKX = {
+    "Both ratios, OKX": (True, {}),
+    "  the same, 0.45% a trade": (True, dict(cost=0.0045)),
+    **{f"  {name}": (True, STRESS[name]) for name in OKX_NEIGHBOURS},
+    "Accounts ratio only, OKX": (True, dict(ratios=(0,))),
+    "Top trader ratio only, OKX": (True, dict(ratios=(1,))),
+    "Both ratios, Binance, only coins OKX has": (False, {}),
+    "Accounts ratio only, Binance, same coins": (False, dict(ratios=(0,))),
+    "Top trader ratio only, Binance, same coins": (False, dict(ratios=(1,))),
+}
+OKX_FILE = Path("artifacts/crowded-longs/okx-ratios.json")
+OKX_API = "https://www.okx.com/api/v5/"
+OKX_PLACEBOS = 200
 PLACEBOS = 30
-_market = None
+_market = _okx = None
 
 
 def prepare_worker():
@@ -347,6 +367,116 @@ def bybit_table():
         for name, equity in pool.map(bybit, BYBIT):
             print(f"  {name:<44}" + "   ".join(f"{x[0]:>8.1f}%{x[1]:>7.2f}{x[2]:>8.1f}%"
                                               for x in (figures(equity), figures(equity, *HELD_BACK))), flush=True)
+
+
+_okx_lock, _okx_next = threading.Lock(), [0.0]
+
+
+def okx_get(path):
+    """One answer of OKX's public API, at most nine requests a second. None if the contract does not exist (any more)."""
+    for attempt in range(8):
+        with _okx_lock:
+            at = _okx_next[0] = max(_okx_next[0] + 0.11, time.time())
+        time.sleep(max(0.0, at - time.time()))
+        try:
+            request = urllib.request.Request(OKX_API + path, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(request, timeout=30) as response:
+                answer = json.load(response)
+        except OSError:
+            answer = {}
+        if answer.get("code") in ("0", "51001"):
+            return answer["data"] if answer["code"] == "0" else None
+        time.sleep(1 + 2 ** attempt / 2)
+    raise SystemExit(f"OKX did not answer {path}")
+
+
+def okx_coin(row):
+    """Every daily reading of both ratios, and 300 daily closes up to the coin's last month in this entry, which show whether
+    the ticker is the same coin."""
+    symbol, (year, month) = row["symbol"], map(int, row["last"].split("-"))
+    name = re.sub("^(1000|1M)", "", symbol[:-4]).replace("LUNA2", "LUNA") + "-USDT-SWAP"
+    ratios, start, end = [{}, {}], day_of("2024-02-01"), day_of("2026-12-01")
+    if symbol == "LUNAUSDT":  # the coin that collapsed in 2022; OKX's LUNA is LUNA2
+        return ratios, {}
+    for i, kind in enumerate(("long-short-account-ratio-contract", "long-short-position-ratio-contract-top-trader")):
+        before = end
+        while before > start:
+            page = okx_get(f"rubik/stat/contracts/{kind}?instId={name}&period=1Dutc&limit=100&end={before * DAY}")
+            if page is None:
+                return ratios, {}
+            days = {int(at) // DAY: float(ratio) for at, ratio in page}
+            ratios[i].update((d, ratio) for d, ratio in days.items() if d < end and ratio > 0)
+            if not days or min(days) >= before:
+                break
+            before = min(days)
+    until = min(end, day_of(f"{year + month // 12}-{month % 12 + 1:02}-01"))
+    closes = okx_get(f"market/history-candles?instId={name}&bar=1Dutc&limit=300&after={until * DAY}") or ()
+    return ratios, {int(x[0]) // DAY: float(x[4]) for x in closes}
+
+
+def okx_markets():
+    """Binance's prices with OKX's ratios, Binance's own ratios for the same coins, and the coins OKX does not have."""
+    lo, hi = day_of("2020-12-01"), day_of("2026-12-01")
+    theirs, ours = copy.copy(_market), copy.copy(_market)
+    theirs.ratio, ours.ratio, missing = {}, {}, []
+    for s, (ratios, closes) in json.loads(OKX_FILE.read_text()).items():
+        unit = 1_000_000 if s.startswith("1M") else 1000 if s.startswith("1000") else 1
+        days = _market.coins[s][0]
+        gaps = [days[int(d)][0] / close / unit for d, close in closes.items() if int(d) in days]
+        same = bool(ratios[0] and gaps) and abs(statistics.median(gaps) - 1) <= 0.05
+        theirs.ratio[s] = [Running({int(d): math.log(x) for d, x in r.items()}, lo, hi) for r in ratios] if same else [Running({}, lo, hi)] * 2
+        ours.ratio[s] = _market.ratio[s] if same else [Running({}, lo, hi)] * 2
+        if not same:
+            missing.append(s)
+    return theirs, ours, tuple(missing)
+
+
+def okx_worker():
+    global _okx
+    prepare_worker()
+    _okx = okx_markets()
+
+
+def okx(name):
+    other, changes = OKX[name]
+    run = simulate(_okx[0 if other else 1], first=OKX_START, **changes)
+    return name, run["equity"], run["profit"]
+
+
+def okx_without(coin):
+    return simulate(_okx[0], first=OKX_START, drop=(coin,))["equity"]
+
+
+def okx_placebo(seed):
+    return figures(simulate(_okx[0], first=OKX_START, drop=_okx[2], rank_by=f"random {seed} ")["equity"])
+
+
+def okx_table():
+    if not OKX_FILE.exists():
+        with open(HERE / "data" / "symbols.csv") as f:
+            coins = list(csv.DictReader(f))
+        with ThreadPoolExecutor(12) as pool:
+            OKX_FILE.write_text(json.dumps(dict(zip((r["symbol"] for r in coins), pool.map(okx_coin, coins)))))
+    found = json.loads(OKX_FILE.read_text())
+    print(f"  OKX still has ratios for {sum(bool(r[0]) for r, _ in found.values())} of {len(found)} coins,"
+          f" {sum(len(x) for r, _ in found.values() for x in r):,} readings")
+
+    def line(name, equity):
+        print(f"  {name:<44}" + "   ".join(f"{x[0]:>8.1f}%{x[1]:>7.2f}{x[2]:>8.1f}%"
+                                          for x in (figures(equity), figures(equity, *HELD_BACK))), flush=True)
+    print(f"  {'':<44}{'June 2024 to Nov 2026':>25}   {'from 2025':>25}")
+    with ProcessPoolExecutor(6, initializer=okx_worker) as pool:
+        main_run = None
+        for name, equity, profit in pool.map(okx, OKX):
+            line(name, equity)
+            if main_run is None:
+                main_run, best = figures(equity), max(profit, key=profit.get)
+        line(f"Both ratios, OKX, without {best}", next(iter(pool.map(okx_without, [best]))))
+        luck = list(pool.map(okx_placebo, range(OKX_PLACEBOS), chunksize=5))
+    sharpes = sorted(x[1] for x in luck)
+    print(f"  {OKX_PLACEBOS} random rankings of the same coins: median return {statistics.median(x[0] for x in luck):.1f}%,"
+          f" median Sharpe {statistics.median(sharpes):.2f}, 95th percentile {sharpes[int(OKX_PLACEBOS * 0.95) - 1]:.2f}, best {sharpes[-1]:.2f};"
+          f" {sum(x >= main_run[1] for x in sharpes)} reach {main_run[1]:.2f}")
 
 
 def thin(report):
@@ -455,4 +585,4 @@ def stress_tables():
 
 
 if __name__ == "__main__":
-    stress_tables() if "--stress" in sys.argv else bybit_table() if "--bybit" in sys.argv else main()
+    stress_tables() if "--stress" in sys.argv else bybit_table() if "--bybit" in sys.argv else okx_table() if "--okx" in sys.argv else main()
