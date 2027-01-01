@@ -107,7 +107,7 @@ internal static class WarmupPlan
         {
             NodeParams p = new(node.Node.Params, plan.Parameters, plan.TextParameters);
             CandleSeries candleSeries = node.SourceCandleSeries ?? plan.PrimaryCandleSeries;
-            int lookback = Lookback(node.Descriptor, p);
+            int lookback = Math.Max(Lookback(node.Descriptor, p), DayBars(node.Descriptor, candleSeries));
             needed[candleSeries] = Math.Max(needed.GetValueOrDefault(candleSeries), lookback);
 
             // A sampled node consumes a source close only at the next primary evaluation.
@@ -126,6 +126,20 @@ internal static class WarmupPlan
         }
 
         return needed;
+    }
+
+    // A day-anchored node needs the day so far, whatever its parameters say: a node started at any time of day is given
+    // a whole day of bars, which reaches back past its last boundary. Below one minute a day is tens of thousands of bars,
+    // a request that can outlast the warm-up timeout and take the other nodes' history with it, so those are left alone.
+    private static int DayBars(NodeTypeDescriptor descriptor, CandleSeries candleSeries)
+    {
+        if (descriptor.Type is not ("level.session" or "level.vwapBands" or "ind.vwap") || !candleSeries.Spec.IsTimeAggregated)
+        {
+            return 0;
+        }
+
+        long interval = candleSeries.Spec.IntervalNanos;
+        return interval >= UnixNanos.NanosPerMinute ? (int)((UnixNanos.NanosPerDay + interval - 1) / interval) : 0;
     }
 
     public static int RequestSize(int needed) => needed > MaxRequest ? needed : Math.Min(MaxRequest, needed * ConvergenceFactor);
