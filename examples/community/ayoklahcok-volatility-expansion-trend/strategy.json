@@ -1,0 +1,400 @@
+{
+    "candleSeriesDefinitions": [
+        {
+            "aggregation": "minute",
+            "instrument": "primary",
+            "priceType": "last",
+            "ref": "main",
+            "source": "provider",
+            "step": 1
+        }
+    ],
+    "description": "Long-only trend following that only enters when short-term ATR has expanded well above long-term ATR, the fast EMA is above the slow EMA, price crosses back above the fast EMA, and RSI is not overheated. Risk is capped per trade and by balance share; exits use a range-low stop buffered by ATR, a 2.5R target, breakeven trailing after 1R, and a 240-bar time stop.",
+    "edges": [
+        {
+            "from": "bars:bars",
+            "to": "emaFast:bars"
+        },
+        {
+            "from": "bars:bars",
+            "to": "emaSlow:bars"
+        },
+        {
+            "from": "bars:bars",
+            "to": "atrFast:bars"
+        },
+        {
+            "from": "bars:bars",
+            "to": "atrSlow:bars"
+        },
+        {
+            "from": "bars:bars",
+            "to": "atr:bars"
+        },
+        {
+            "from": "bars:bars",
+            "to": "rsi:bars"
+        },
+        {
+            "from": "bars:bars",
+            "to": "range:bars"
+        },
+        {
+            "from": "atrFast:value",
+            "to": "atrExpansion:value"
+        },
+        {
+            "from": "atrSlow:value",
+            "to": "atrExpansion:reference"
+        },
+        {
+            "from": "emaFast:value",
+            "to": "trendUp:a"
+        },
+        {
+            "from": "emaSlow:value",
+            "to": "trendUp:b"
+        },
+        {
+            "from": "atrExpansion:value",
+            "to": "volExpanding:a"
+        },
+        {
+            "from": "rsi:value",
+            "to": "rsiOk:a"
+        },
+        {
+            "from": "bars:close",
+            "to": "reclaim:value"
+        },
+        {
+            "from": "emaFast:value",
+            "to": "reclaim:reference"
+        },
+        {
+            "from": "trendUp:out",
+            "to": "trendAndVol:a"
+        },
+        {
+            "from": "volExpanding:out",
+            "to": "trendAndVol:b"
+        },
+        {
+            "from": "trendAndVol:out",
+            "to": "trendVolRsi:a"
+        },
+        {
+            "from": "rsiOk:out",
+            "to": "trendVolRsi:b"
+        },
+        {
+            "from": "trendVolRsi:out",
+            "to": "entry:a"
+        },
+        {
+            "from": "reclaim:out",
+            "to": "entry:b"
+        },
+        {
+            "from": "entry:out",
+            "to": "buy:trigger"
+        },
+        {
+            "from": "range:low",
+            "to": "buy:stop"
+        },
+        {
+            "from": "atr:value",
+            "to": "buy:atr"
+        },
+        {
+            "from": "buy:position",
+            "to": "protect:position"
+        },
+        {
+            "from": "range:low",
+            "to": "protect:stopLevel"
+        },
+        {
+            "from": "atr:value",
+            "to": "protect:atr"
+        }
+    ],
+    "id": "ayoklahcok-volatility-expansion-trend",
+    "instruments": [
+        {
+            "marketKey": "bx-market:v2/SIM/BTCUSDT",
+            "ref": "primary"
+        }
+    ],
+    "metadata": {
+        "difficulty": "simple",
+        "marketRegime": "trending",
+        "runMode": "constant",
+        "tags": [
+            "trend",
+            "volatility",
+            "atr",
+            "community"
+        ],
+        "template": false
+    },
+    "modes": {
+        "live": {
+            "allowAiAnnotationConditions": false
+        }
+    },
+    "name": "Volatility expansion trend rider",
+    "nodes": [
+        {
+            "id": "bars",
+            "params": {
+                "candleSeries": "main"
+            },
+            "type": "data.bars"
+        },
+        {
+            "id": "emaFast",
+            "params": {
+                "period": {
+                    "$param": "fastEma"
+                }
+            },
+            "type": "ind.ema"
+        },
+        {
+            "id": "emaSlow",
+            "params": {
+                "period": {
+                    "$param": "slowEma"
+                }
+            },
+            "type": "ind.ema"
+        },
+        {
+            "id": "atrFast",
+            "params": {
+                "period": 7
+            },
+            "type": "ind.atr"
+        },
+        {
+            "id": "atrSlow",
+            "params": {
+                "period": 28
+            },
+            "type": "ind.atr"
+        },
+        {
+            "id": "atr",
+            "params": {
+                "period": 14
+            },
+            "type": "ind.atr"
+        },
+        {
+            "id": "rsi",
+            "params": {
+                "period": 14
+            },
+            "type": "ind.rsi"
+        },
+        {
+            "id": "range",
+            "params": {
+                "excludeCurrent": true,
+                "lookback": 20
+            },
+            "type": "level.range"
+        },
+        {
+            "id": "atrExpansion",
+            "params": {
+                "unit": "percent"
+            },
+            "type": "ind.distance"
+        },
+        {
+            "id": "trendUp",
+            "params": {
+                "op": "gt"
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "volExpanding",
+            "params": {
+                "op": "gt",
+                "value": {
+                    "$param": "volExpandPct"
+                }
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "rsiOk",
+            "params": {
+                "op": "lt",
+                "value": {
+                    "$param": "rsiCap"
+                }
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "reclaim",
+            "params": {
+                "confirm": "barClose",
+                "direction": "above"
+            },
+            "type": "cond.cross"
+        },
+        {
+            "id": "trendAndVol",
+            "type": "cond.all"
+        },
+        {
+            "id": "trendVolRsi",
+            "type": "cond.all"
+        },
+        {
+            "id": "entry",
+            "type": "cond.all"
+        },
+        {
+            "id": "buy",
+            "params": {
+                "onlyWhenFlat": true,
+                "orderType": "market",
+                "side": "buy",
+                "sizing": {
+                    "maxPercentOfBalance": "10",
+                    "mode": "riskPercent",
+                    "value": {
+                        "$param": "riskPct"
+                    }
+                }
+            },
+            "type": "act.order"
+        },
+        {
+            "id": "protect",
+            "params": {
+                "stop": {
+                    "anchor": "level",
+                    "offset": {
+                        "unit": "atr",
+                        "value": {
+                            "$param": "stopBufferAtr"
+                        }
+                    }
+                },
+                "target": {
+                    "unit": "r",
+                    "value": "2.5"
+                },
+                "timeStopBars": 240,
+                "trail": {
+                    "afterR": "1",
+                    "enabled": true,
+                    "to": "breakeven",
+                    "value": "0"
+                }
+            },
+            "type": "risk.exit"
+        }
+    ],
+    "parameters": [
+        {
+            "label": "Fast EMA (bars)",
+            "max": "100",
+            "min": "5",
+            "name": "fastEma",
+            "step": "1",
+            "type": "int",
+            "value": "21"
+        },
+        {
+            "label": "Slow EMA (bars)",
+            "max": "300",
+            "min": "20",
+            "name": "slowEma",
+            "step": "1",
+            "type": "int",
+            "value": "55"
+        },
+        {
+            "label": "ATR expansion vs long ATR (%)",
+            "max": "100",
+            "min": "0",
+            "name": "volExpandPct",
+            "step": "1",
+            "type": "decimal",
+            "value": "15"
+        },
+        {
+            "label": "RSI cap",
+            "max": "95",
+            "min": "50",
+            "name": "rsiCap",
+            "step": "1",
+            "type": "decimal",
+            "value": "75"
+        },
+        {
+            "label": "Risk per trade (% of balance)",
+            "max": "2",
+            "min": "0.1",
+            "name": "riskPct",
+            "step": "0.1",
+            "type": "decimal",
+            "value": "0.5"
+        },
+        {
+            "label": "Stop buffer below range low (ATR)",
+            "max": "3",
+            "min": "0.1",
+            "name": "stopBufferAtr",
+            "step": "0.1",
+            "type": "decimal",
+            "value": "0.5"
+        }
+    ],
+    "phases": [
+        {
+            "id": "entry",
+            "initial": true,
+            "name": "Entry",
+            "nodes": [
+                "trendUp",
+                "volExpanding",
+                "rsiOk",
+                "reclaim",
+                "trendAndVol",
+                "trendVolRsi",
+                "entry"
+            ]
+        },
+        {
+            "id": "manage",
+            "name": "In position",
+            "nodes": []
+        }
+    ],
+    "repeat": {
+        "enabled": true
+    },
+    "schemaVersion": "2.0",
+    "transitions": [
+        {
+            "from": "entry",
+            "on": "buy:filled",
+            "to": "manage"
+        },
+        {
+            "from": "manage",
+            "on": "protect:closed",
+            "to": "entry"
+        }
+    ]
+}
