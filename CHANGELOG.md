@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Databento
+
+- Return trades and quotes that happened inside a requested window and that the vendor captured up to a second outside it. The vendor selects rows by `ts_recv` and the request by `ts_event`, so ticks at the edges of a window were in neither that window nor its neighbour.
+
 ## [1.0.3]
 
 ### Node control on macOS

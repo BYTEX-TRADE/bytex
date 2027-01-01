@@ -67,6 +67,9 @@ public sealed class DatabentoDataClient : DataClientBase
     private readonly DatabentoDataClientConfig _config;
     private readonly string _apiKey;
 
+    /// <summary>How far outside a requested window the vendor is asked for trades and quotes, on each side.</summary>
+    private const long ReceiveLagNanos = UnixNanos.NanosPerSecond;
+
     public DatabentoDataClient(ClientId clientId, DatabentoDataClientConfig config, TradingRuntimeServices services)
         : base(clientId, new Venue("DATABENTO"), services)
     {
@@ -93,14 +96,14 @@ public sealed class DatabentoDataClient : DataClientBase
             switch (request)
             {
                 case RequestTradeTicks trades when trades.Start is { } start:
-                    var ticks = await LoadTradesAsync(trades.MarketKey, RequireInstrument(trades.MarketKey).RawSymbol.Value,
-                        start, end, ct).ConfigureAwait(false);
+                    var ticks = await LoadByEventTimeAsync(start, end, (since, until) => LoadTradesAsync(trades.MarketKey,
+                        RequireInstrument(trades.MarketKey).RawSymbol.Value, since, until, ct)).ConfigureAwait(false);
                     SendResponse(trades, typeof(TradeTick), ticks.Where(t => t.EventTime >= start && t.EventTime <= end)
                         .OrderBy(t => t.EventTime).Take(trades.Limit ?? int.MaxValue).Cast<IData>().ToArray());
                     break;
                 case RequestQuoteTicks quotes when quotes.Start is { } from:
-                    var book = await LoadQuotesAsync(quotes.MarketKey, RequireInstrument(quotes.MarketKey).RawSymbol.Value,
-                        from, end, ct).ConfigureAwait(false);
+                    var book = await LoadByEventTimeAsync(from, end, (since, until) => LoadQuotesAsync(quotes.MarketKey,
+                        RequireInstrument(quotes.MarketKey).RawSymbol.Value, since, until, ct)).ConfigureAwait(false);
                     SendResponse(quotes, typeof(QuoteTick), book.Where(t => t.EventTime >= from && t.EventTime <= end)
                         .OrderBy(t => t.EventTime).Take(quotes.Limit ?? int.MaxValue).Cast<IData>().ToArray());
                     break;
@@ -116,6 +119,30 @@ public sealed class DatabentoDataClient : DataClientBase
         {
             Log.LogError(e, "Databento history request failed");
             SendErrorResponse(request, e.Message);
+        }
+    }
+
+    // The vendor selects trades and quotes by ts_recv, when it captured them, and excludes its end. A request selects
+    // by ts_event, stamped by another clock, so the vendor is asked for more than the window and the caller cuts the
+    // result back to it.
+    private static async Task<IReadOnlyList<T>> LoadByEventTimeAsync<T>(UnixNanos start, UnixNanos end,
+        Func<UnixNanos, UnixNanos, Task<IReadOnlyList<T>>> load)
+    {
+        if (end < start)
+        {
+            return [];
+        }
+
+        UnixNanos since = new(Math.Max(0L, start.Value - ReceiveLagNanos));
+        UnixNanos until = new(end.Value > long.MaxValue - ReceiveLagNanos ? long.MaxValue : end.Value + ReceiveLagNanos);
+        try
+        {
+            return await load(since, until).ConfigureAwait(false);
+        }
+        catch (VenueHttpException e) when (e.StatusCode is HttpStatusCode.UnprocessableEntity or HttpStatusCode.PartialContent)
+        {
+            // The wider window can reach past what the dataset holds, or into a date the symbol does not cover.
+            return await load(start, end).ConfigureAwait(false);
         }
     }
 
