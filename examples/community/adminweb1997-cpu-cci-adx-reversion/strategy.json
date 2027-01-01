@@ -1,0 +1,299 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only mean reversion: CCI(20) crosses back above -100 while ADX(14) says the market is not strongly trending and price is still above EMA(50). Exit when CCI crosses above +100 (reversion done) or back below -150 (reversion failed). One position at a time, fixed small size.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "cci:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "adx:value",
+      "to": "quiet:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveEma:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "aboveEma:b"
+    },
+    {
+      "from": "cciRecover:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "quiet:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "aboveEma:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "cciDone:out",
+      "to": "exitSignal:a"
+    },
+    {
+      "from": "cciFail:out",
+      "to": "exitSignal:b"
+    },
+    {
+      "from": "exitSignal:out",
+      "to": "exit:trigger"
+    },
+    {
+      "from": "cci:value",
+      "to": "cciPlus100:a"
+    },
+    {
+      "from": "cci:value",
+      "to": "cciMinus100:a"
+    },
+    {
+      "from": "cci:value",
+      "to": "cciPlus150:a"
+    },
+    {
+      "from": "cci:value",
+      "to": "zero:a"
+    },
+    {
+      "from": "cciPlus100:value",
+      "to": "cciRecover:value"
+    },
+    {
+      "from": "zero:value",
+      "to": "cciRecover:reference"
+    },
+    {
+      "from": "cciMinus100:value",
+      "to": "cciDone:value"
+    },
+    {
+      "from": "zero:value",
+      "to": "cciDone:reference"
+    },
+    {
+      "from": "cciPlus150:value",
+      "to": "cciFail:value"
+    },
+    {
+      "from": "zero:value",
+      "to": "cciFail:reference"
+    }
+  ],
+  "id": "adminweb1997-cpu-cci-adx-reversion",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "ranging",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "cci",
+      "adx",
+      "community"
+    ]
+  },
+  "name": "CCI reversion in a quiet regime",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "cci",
+      "params": {
+        "period": {
+          "$param": "cciPeriod"
+        }
+      },
+      "type": "ind.cci"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "cciRecover",
+      "params": {
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "quiet",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxMax"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "aboveEma",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "cciDone",
+      "params": {
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "cciFail",
+      "params": {
+        "direction": "below"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "exitSignal",
+      "type": "cond.any"
+    },
+    {
+      "id": "exit",
+      "type": "act.close"
+    },
+    {
+      "id": "cciPlus100",
+      "type": "ind.math",
+      "params": {
+        "op": "add",
+        "value": "100"
+      }
+    },
+    {
+      "id": "cciMinus100",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract",
+        "value": "100"
+      }
+    },
+    {
+      "id": "cciPlus150",
+      "type": "ind.math",
+      "params": {
+        "op": "add",
+        "value": "150"
+      }
+    },
+    {
+      "id": "zero",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "0"
+      }
+    }
+  ],
+  "parameters": [
+    {
+      "label": "CCI period",
+      "max": "100",
+      "min": "5",
+      "name": "cciPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Maximum ADX to enter",
+      "max": "60",
+      "min": "5",
+      "name": "adxMax",
+      "step": "1",
+      "type": "decimal",
+      "value": "25"
+    },
+    {
+      "label": "Trend EMA period",
+      "max": "400",
+      "min": "10",
+      "name": "emaPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "10",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.1"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0"
+}
