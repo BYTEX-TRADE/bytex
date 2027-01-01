@@ -44,6 +44,14 @@ project is organized and what is expected of a contribution.
    dotnet build
    dotnet test
    ```
+   On some cloud VMs `dotnet test` hangs in testhost before any test runs,
+   because the test host cannot connect back over the IPv6 loopback. Setting
+   `DOTNET_SYSTEM_NET_DISABLEIPV6=1` for the test command fixes it:
+
+   ```bash
+   DOTNET_SYSTEM_NET_DISABLEIPV6=1 dotnet test
+   ```
+
 3. Follow the conventions enforced by `.editorconfig`. The build treats style
    rules as diagnostics; keep the build clean.
 4. Add or update tests for what you changed (see [Tests](#tests)).
