@@ -41,7 +41,7 @@ internal static class ActionNodes
         P.Choice("gtc", "Good till cancelled", "Rests at the venue until it fills or something cancels it."),
         P.Choice("ioc", "Immediate or cancel", "Whatever can fill at once fills; the rest is cancelled."),
         P.Choice("fok", "Fill or kill", "Fills in full immediately, or is cancelled untouched."),
-        P.Choice("day", "Day order", "Cancelled by the venue at the end of its trading day if it has not filled. A market order ignores this and is sent good till cancelled."));
+        P.Choice("day", "Day order", "Cancelled by the venue at the end of its trading day if it has not filled. A market order ignores this and is sent good till cancelled, as are the exits of a bracket that enters at the market. With a limit entry, a bracket's exits are day orders too, and expire even if the position is still open."));
 
     internal static readonly ParamSpec WorkParam = P.Obj(OrderWork.Param, false, "Work the order",
         "How the order reaches the market. Left alone it goes to the venue in one piece, which is what every order has always done; worked, it is cut into smaller orders that go out on a pace, so a size the book cannot take at once is not paid for in slippage.",
@@ -678,9 +678,17 @@ internal static class ActionNodes
                 }
                 else
                 {
+                    // A market entry ignores "day". The factory gives the exits the same time in force, and day exits
+                    // would expire at the end of the trading day with the position they protect still open.
+                    TimeInForce tif = Tif(P.Str("tif", "gtc"));
+                    if (entryValue is null && tif == TimeInForce.Day)
+                    {
+                        tif = TimeInForce.Gtc;
+                    }
+
                     OrderList list = Services.OrderFactory.BracketOrder(instrument.Id, side, quantity.Value, instrument.MakePrice(stopValue), instrument.MakePrice(targetValue),
                         entryValue is { } ep ? instrument.MakePrice(ep) : null, entryType: entryValue.HasValue ? OrderType.Limit : OrderType.Market,
-                        timeInForce: Tif(P.Str("tif", "gtc")));
+                        timeInForce: tif);
                     if (ctx.SizingPrice(entryPrice) is > 0m and { } sizingReference)
                     {
                         list.First.SetSizingReferencePrice(sizingReference);
