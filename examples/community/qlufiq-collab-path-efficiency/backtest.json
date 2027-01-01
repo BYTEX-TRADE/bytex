@@ -1,0 +1,41 @@
+{
+  "engine": {
+    "runId": "shock-gated-range-breakout-holdout",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": ["10000 USDT"],
+      "barExecution": "ohlcPath",
+      "fillSizing": "availableSize",
+      "barVolumeShare": 0.01,
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 917211,
+      "latency": "00:00:00",
+      "fees": { "mode": "custom", "maker": 0.001, "taker": 0.001 }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./.local/path-efficiency/catalog-v2-holdout",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Shock-Gated Range Breakout",
+      "payload": {
+        "documentPath": "./examples/community/qlufiq-collab-path-efficiency/strategy.json",
+        "strategyId": "ShockGatedBreakout-001"
+      }
+    }
+  ],
+  "closePositionsAtEnd": true,
+  "outputDirectory": "./.local/path-efficiency/reports"
+}
