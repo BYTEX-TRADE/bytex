@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <Description>Keep Your Keys: a trend strategy whose money lives in the owner's wallet and visits exchanges in small slices.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The engine that loads this plugin already has these, so they are not copied next to it. -->
+    <ProjectReference Include="..\..\..\src\Bytex.Core\Bytex.Core.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="..\..\..\src\Bytex.Backtest\Bytex.Backtest.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+</Project>

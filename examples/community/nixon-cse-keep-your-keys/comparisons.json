@@ -1,0 +1,1047 @@
+[
+  {
+    "engine": {
+      "runId": "kyk-nobody-fails",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false
+      }
+    },
+    "venues": [
+      {
+        "venue": "WALLET",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT",
+          "0 BTC"
+        ],
+        "modules": [
+          {
+            "name": "keepYourKeys.wallet",
+            "parameters": {
+              "desk": "kyk-nobody-fails",
+              "transferFee": "3"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE1",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-nobody-fails"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE2",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-nobody-fails"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE3",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-nobody-fails"
+            }
+          }
+        ]
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE1/BTCUSDT/minute/5/last/provider"
+      },
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE2/BTCUSDT/minute/5/last/provider"
+      },
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE3/BTCUSDT/minute/5/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "KeepYourKeys.KeepYourKeysStrategy",
+        "payload": {
+          "strategyId": "KeepYourKeys-001",
+          "desk": "kyk-nobody-fails",
+          "wallet": "WALLET",
+          "exchanges": [
+            "bx-candle:v2/EXCHANGE1/BTCUSDT/minute/5/last/provider",
+            "bx-candle:v2/EXCHANGE2/BTCUSDT/minute/5/last/provider",
+            "bx-candle:v2/EXCHANGE3/BTCUSDT/minute/5/last/provider"
+          ],
+          "earlierClosesPath": "examples/community/nixon-cse-keep-your-keys/earlier-closes.csv",
+          "method": "doubling",
+          "receiptsPath": "./reports/kyk-nobody-fails-receipts.csv"
+        }
+      }
+    ],
+    "outputDirectory": "./reports"
+  },
+  {
+    "engine": {
+      "runId": "kyk-test-payment",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false
+      }
+    },
+    "venues": [
+      {
+        "venue": "WALLET",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT",
+          "0 BTC"
+        ],
+        "modules": [
+          {
+            "name": "keepYourKeys.wallet",
+            "parameters": {
+              "desk": "kyk-test-payment",
+              "transferFee": "3"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE1",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-test-payment"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE2",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-test-payment"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE3",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-test-payment",
+              "stopsPayingFrom": "2022-11-08T12:00:00Z"
+            }
+          }
+        ]
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE1/BTCUSDT/minute/5/last/provider"
+      },
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE2/BTCUSDT/minute/5/last/provider"
+      },
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE3/BTCUSDT/minute/5/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "KeepYourKeys.KeepYourKeysStrategy",
+        "payload": {
+          "strategyId": "KeepYourKeys-001",
+          "desk": "kyk-test-payment",
+          "wallet": "WALLET",
+          "exchanges": [
+            "bx-candle:v2/EXCHANGE1/BTCUSDT/minute/5/last/provider",
+            "bx-candle:v2/EXCHANGE2/BTCUSDT/minute/5/last/provider",
+            "bx-candle:v2/EXCHANGE3/BTCUSDT/minute/5/last/provider"
+          ],
+          "earlierClosesPath": "examples/community/nixon-cse-keep-your-keys/earlier-closes.csv",
+          "method": "testPayment",
+          "receiptsPath": "./reports/kyk-test-payment-receipts.csv"
+        }
+      }
+    ],
+    "outputDirectory": "./reports"
+  },
+  {
+    "engine": {
+      "runId": "kyk-test-payment-nobody-fails",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false
+      }
+    },
+    "venues": [
+      {
+        "venue": "WALLET",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT",
+          "0 BTC"
+        ],
+        "modules": [
+          {
+            "name": "keepYourKeys.wallet",
+            "parameters": {
+              "desk": "kyk-test-payment-nobody-fails",
+              "transferFee": "3"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE1",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-test-payment-nobody-fails"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE2",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-test-payment-nobody-fails"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE3",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-test-payment-nobody-fails"
+            }
+          }
+        ]
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE1/BTCUSDT/minute/5/last/provider"
+      },
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE2/BTCUSDT/minute/5/last/provider"
+      },
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE3/BTCUSDT/minute/5/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "KeepYourKeys.KeepYourKeysStrategy",
+        "payload": {
+          "strategyId": "KeepYourKeys-001",
+          "desk": "kyk-test-payment-nobody-fails",
+          "wallet": "WALLET",
+          "exchanges": [
+            "bx-candle:v2/EXCHANGE1/BTCUSDT/minute/5/last/provider",
+            "bx-candle:v2/EXCHANGE2/BTCUSDT/minute/5/last/provider",
+            "bx-candle:v2/EXCHANGE3/BTCUSDT/minute/5/last/provider"
+          ],
+          "earlierClosesPath": "examples/community/nixon-cse-keep-your-keys/earlier-closes.csv",
+          "method": "testPayment",
+          "receiptsPath": "./reports/kyk-test-payment-nobody-fails-receipts.csv"
+        }
+      }
+    ],
+    "outputDirectory": "./reports"
+  },
+  {
+    "engine": {
+      "runId": "kyk-split-at-once",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false
+      }
+    },
+    "venues": [
+      {
+        "venue": "WALLET",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT",
+          "0 BTC"
+        ],
+        "modules": [
+          {
+            "name": "keepYourKeys.wallet",
+            "parameters": {
+              "desk": "kyk-split-at-once",
+              "transferFee": "3"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE1",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-split-at-once"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE2",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-split-at-once"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE3",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-split-at-once",
+              "stopsPayingFrom": "2022-11-08T12:00:00Z"
+            }
+          }
+        ]
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE1/BTCUSDT/minute/5/last/provider"
+      },
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE2/BTCUSDT/minute/5/last/provider"
+      },
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE3/BTCUSDT/minute/5/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "KeepYourKeys.KeepYourKeysStrategy",
+        "payload": {
+          "strategyId": "KeepYourKeys-001",
+          "desk": "kyk-split-at-once",
+          "wallet": "WALLET",
+          "exchanges": [
+            "bx-candle:v2/EXCHANGE1/BTCUSDT/minute/5/last/provider",
+            "bx-candle:v2/EXCHANGE2/BTCUSDT/minute/5/last/provider",
+            "bx-candle:v2/EXCHANGE3/BTCUSDT/minute/5/last/provider"
+          ],
+          "earlierClosesPath": "examples/community/nixon-cse-keep-your-keys/earlier-closes.csv",
+          "method": "splitAtOnce",
+          "receiptsPath": "./reports/kyk-split-at-once-receipts.csv"
+        }
+      }
+    ],
+    "outputDirectory": "./reports"
+  },
+  {
+    "engine": {
+      "runId": "kyk-one-exchange",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false
+      }
+    },
+    "venues": [
+      {
+        "venue": "WALLET",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "modules": [
+          {
+            "name": "keepYourKeys.wallet",
+            "parameters": {
+              "desk": "kyk-one-exchange",
+              "transferFee": "3"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE1",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-one-exchange"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE2",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-one-exchange"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE3",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-one-exchange"
+            }
+          }
+        ]
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE1/BTCUSDT/minute/5/last/provider"
+      },
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE2/BTCUSDT/minute/5/last/provider"
+      },
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE3/BTCUSDT/minute/5/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "KeepYourKeys.KeepYourKeysStrategy",
+        "payload": {
+          "strategyId": "KeepYourKeys-001",
+          "desk": "kyk-one-exchange",
+          "wallet": "WALLET",
+          "exchanges": [
+            "bx-candle:v2/EXCHANGE1/BTCUSDT/minute/5/last/provider",
+            "bx-candle:v2/EXCHANGE2/BTCUSDT/minute/5/last/provider",
+            "bx-candle:v2/EXCHANGE3/BTCUSDT/minute/5/last/provider"
+          ],
+          "earlierClosesPath": "examples/community/nixon-cse-keep-your-keys/earlier-closes.csv",
+          "method": "oneExchange",
+          "receiptsPath": "./reports/kyk-one-exchange-receipts.csv"
+        }
+      }
+    ],
+    "outputDirectory": "./reports"
+  },
+  {
+    "engine": {
+      "runId": "kyk-keeps-large",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false
+      }
+    },
+    "venues": [
+      {
+        "venue": "WALLET",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT",
+          "0 BTC"
+        ],
+        "modules": [
+          {
+            "name": "keepYourKeys.wallet",
+            "parameters": {
+              "desk": "kyk-keeps-large",
+              "transferFee": "3"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE1",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-keeps-large"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE2",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-keeps-large"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE3",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-keeps-large",
+              "keepsOver": "1500"
+            }
+          }
+        ]
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE1/BTCUSDT/minute/5/last/provider"
+      },
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE2/BTCUSDT/minute/5/last/provider"
+      },
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE3/BTCUSDT/minute/5/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "KeepYourKeys.KeepYourKeysStrategy",
+        "payload": {
+          "strategyId": "KeepYourKeys-001",
+          "desk": "kyk-keeps-large",
+          "wallet": "WALLET",
+          "exchanges": [
+            "bx-candle:v2/EXCHANGE1/BTCUSDT/minute/5/last/provider",
+            "bx-candle:v2/EXCHANGE2/BTCUSDT/minute/5/last/provider",
+            "bx-candle:v2/EXCHANGE3/BTCUSDT/minute/5/last/provider"
+          ],
+          "earlierClosesPath": "examples/community/nixon-cse-keep-your-keys/earlier-closes.csv",
+          "method": "doubling",
+          "receiptsPath": "./reports/kyk-keeps-large-receipts.csv"
+        }
+      }
+    ],
+    "outputDirectory": "./reports"
+  },
+  {
+    "engine": {
+      "runId": "kyk-keeps-large-test-payment",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false
+      }
+    },
+    "venues": [
+      {
+        "venue": "WALLET",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT",
+          "0 BTC"
+        ],
+        "modules": [
+          {
+            "name": "keepYourKeys.wallet",
+            "parameters": {
+              "desk": "kyk-keeps-large-test-payment",
+              "transferFee": "3"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE1",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-keeps-large-test-payment"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE2",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-keeps-large-test-payment"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE3",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-keeps-large-test-payment",
+              "keepsOver": "1500"
+            }
+          }
+        ]
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE1/BTCUSDT/minute/5/last/provider"
+      },
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE2/BTCUSDT/minute/5/last/provider"
+      },
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE3/BTCUSDT/minute/5/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "KeepYourKeys.KeepYourKeysStrategy",
+        "payload": {
+          "strategyId": "KeepYourKeys-001",
+          "desk": "kyk-keeps-large-test-payment",
+          "wallet": "WALLET",
+          "exchanges": [
+            "bx-candle:v2/EXCHANGE1/BTCUSDT/minute/5/last/provider",
+            "bx-candle:v2/EXCHANGE2/BTCUSDT/minute/5/last/provider",
+            "bx-candle:v2/EXCHANGE3/BTCUSDT/minute/5/last/provider"
+          ],
+          "earlierClosesPath": "examples/community/nixon-cse-keep-your-keys/earlier-closes.csv",
+          "method": "testPayment",
+          "receiptsPath": "./reports/kyk-keeps-large-test-payment-receipts.csv"
+        }
+      }
+    ],
+    "outputDirectory": "./reports"
+  },
+  {
+    "engine": {
+      "runId": "kyk-keeps-large-split",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false
+      }
+    },
+    "venues": [
+      {
+        "venue": "WALLET",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT",
+          "0 BTC"
+        ],
+        "modules": [
+          {
+            "name": "keepYourKeys.wallet",
+            "parameters": {
+              "desk": "kyk-keeps-large-split",
+              "transferFee": "3"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE1",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-keeps-large-split"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE2",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-keeps-large-split"
+            }
+          }
+        ]
+      },
+      {
+        "venue": "EXCHANGE3",
+        "accountType": "cash",
+        "startingBalances": [
+          "0 USDT",
+          "0 BTC"
+        ],
+        "fees": {
+          "mode": "custom",
+          "maker": 0.001,
+          "taker": 0.001
+        },
+        "modules": [
+          {
+            "name": "keepYourKeys.exchange",
+            "parameters": {
+              "desk": "kyk-keeps-large-split",
+              "keepsOver": "1500"
+            }
+          }
+        ]
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE1/BTCUSDT/minute/5/last/provider"
+      },
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE2/BTCUSDT/minute/5/last/provider"
+      },
+      {
+        "catalogPath": "./catalog-keep-your-keys",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/EXCHANGE3/BTCUSDT/minute/5/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "KeepYourKeys.KeepYourKeysStrategy",
+        "payload": {
+          "strategyId": "KeepYourKeys-001",
+          "desk": "kyk-keeps-large-split",
+          "wallet": "WALLET",
+          "exchanges": [
+            "bx-candle:v2/EXCHANGE1/BTCUSDT/minute/5/last/provider",
+            "bx-candle:v2/EXCHANGE2/BTCUSDT/minute/5/last/provider",
+            "bx-candle:v2/EXCHANGE3/BTCUSDT/minute/5/last/provider"
+          ],
+          "earlierClosesPath": "examples/community/nixon-cse-keep-your-keys/earlier-closes.csv",
+          "method": "splitAtOnce",
+          "receiptsPath": "./reports/kyk-keeps-large-split-receipts.csv"
+        }
+      }
+    ],
+    "outputDirectory": "./reports"
+  }
+]
