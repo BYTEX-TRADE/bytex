@@ -9,6 +9,7 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Reports;
 using Bytex.Core.Trading;
 
@@ -837,6 +838,61 @@ public sealed partial class OkxExecutionClientTests
 
         Assert.Equal(side, report.PositionSide);
         Assert.Equal(side == PositionSide.Flat ? 0m : 3m, report.Quantity.Value);
+    }
+
+    [Fact]
+    public async Task A_position_this_node_holds_that_the_venue_no_longer_lists_is_reported_flat()
+    {
+        // Closed by hand, by a liquidation or while the node was down. Asked without an instId the venue lists only what
+        // is open, and reconciliation only compares what is reported, so the node would keep holding it for good.
+        // No quote or trade is cached, as at startup: the report has to bring the price the close is booked at.
+        await using Rig rig = new(OkxInstrumentType.Swap);
+        await rig.ConnectAsync();
+        var cache = rig.TradingRuntime.TradingRuntime.Cache;
+        Instrument instrument = rig.Client.Instruments.Find(_perpetual)!;
+        cache.AddInstrument(instrument);
+        Order entry = rig.Orders.Limit(_perpetual, OrderSide.Buy, instrument.MakeQuantity(1m), instrument.MakePrice(100m));
+        TrackedOrders.PartFill(entry, rig.Client.AccountId, instrument, 1m);
+        cache.AddPosition(new Position(instrument, (OrderFilled)entry.LastEvent with { PositionId = new PositionId("held") }));
+        rig.Routes
+            .On("GET", PositionsPath, OkxPayloads.Envelope("[]"))
+            .On("GET", "/api/v5/public/mark-price", OkxPayloads.Envelope("""[{"instType":"SWAP","instId":"BTC-USDT-SWAP","markPx":"110","ts":"1700000000000"}]"""));
+
+        IReadOnlyList<PositionStatusReport> reports = await rig.Client
+            .GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+
+        PositionStatusReport flat = Assert.Single(reports);
+        Assert.Equal(_perpetual, flat.MarketKey);
+        Assert.Equal(PositionSide.Flat, flat.PositionSide);
+        Assert.Equal(110m, flat.AvgPxOpen);
+        rig.TradingRuntime.TradingRuntime.OrderCoordinator.ReconcileMassStatus(new ExecutionMassStatus(rig.Client.ClientId, rig.Client.AccountId,
+            _perpetual.Venue, [], [], reports, TestTradingRuntime.Now, Guid.NewGuid()));
+        Assert.Empty(cache.PositionsOpen(marketKey: _perpetual));
+    }
+
+    [Fact]
+    public async Task A_position_still_open_under_the_other_margin_mode_is_not_reported_flat()
+    {
+        // Two clients on one unified account share its id, so a cross position is not closed because the isolated
+        // client does not report it.
+        await using Rig rig = new(OkxInstrumentType.Swap, margin: OkxMarginMode.Isolated);
+        await rig.ConnectAsync();
+        var cache = rig.TradingRuntime.TradingRuntime.Cache;
+        Instrument instrument = rig.Client.Instruments.Find(_perpetual)!;
+        cache.AddInstrument(instrument);
+        Order entry = rig.Orders.Limit(_perpetual, OrderSide.Buy, instrument.MakeQuantity(1m), instrument.MakePrice(100m));
+        TrackedOrders.PartFill(entry, rig.Client.AccountId, instrument, 1m);
+        cache.AddPosition(new Position(instrument, (OrderFilled)entry.LastEvent with { PositionId = new PositionId("held") }));
+        rig.Routes.On("GET", PositionsPath, OkxPayloads.Envelope("""
+            [{"instType":"SWAP","instId":"BTC-USDT-SWAP","mgnMode":"cross","posSide":"net","pos":"100","avgPx":"100"}]
+            """));
+
+        IReadOnlyList<PositionStatusReport> reports = await rig.Client
+            .GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+
+        Assert.Empty(reports);
     }
 
     [Fact]
