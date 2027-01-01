@@ -173,6 +173,26 @@ public sealed partial class DatabentoDataClientTests
     }
 
     [Fact]
+    public async Task An_unrecoverable_channel_gap_does_not_publish_a_trusted_top_of_book()
+    {
+        // F_LAST on each event. The middle event also carries F_MAYBE_BAD_BOOK.
+        const string csv = """
+            ts_recv,ts_event,rtype,publisher_id,instrument_id,action,side,depth,price,size,flags,ts_in_delta,sequence,bid_px_00,ask_px_00,bid_sz_00,ask_sz_00,bid_ct_00,ask_ct_00
+            1731594600000100000,1731594600000000000,1,1,42,A,B,0,5975000000000,5,128,90000,10421,5975000000000,5975250000000,5,7,2,3
+            1731594600002100000,1731594600002000000,1,1,42,A,B,0,5974750000000,9,132,90000,10424,5974750000000,5975250000000,9,7,3,3
+            1731594600003100000,1731594600003000000,1,1,42,A,B,0,5975000000000,3,128,90000,10425,5975000000000,5975250000000,3,7,1,3
+            """;
+        await using LoopbackServer server = new(new Routes().On("POST", "/v0/timeseries.get_range", csv).Handle);
+        var (runtime, client) = Client(server);
+        using var owner = runtime;
+        UnixNanos start = new(1731594600000000000);
+
+        var quotes = await client.LoadQuotesAsync(_instrument, "ESZ4", start, start.Add(TimeSpan.FromSeconds(1)));
+
+        Assert.Equal([5m, 3m], quotes.Select(q => q.BidSize.Value));
+    }
+
+    [Fact]
     public async Task A_quote_is_read_from_the_levelled_columns_this_vendor_writes()
     {
         // The two-digit level suffix is the vendor's own convention. A reader looking for `bid_px` finds nothing.
