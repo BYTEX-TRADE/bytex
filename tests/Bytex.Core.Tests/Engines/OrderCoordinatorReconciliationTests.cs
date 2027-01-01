@@ -196,6 +196,37 @@ public class OrderCoordinatorReconciliationTests
         Assert.Equal(bracket.Orders, h.Client.Received<SubmitOrder>().Select(c => c.Order));
     }
 
+    [Fact]
+    public void A_missing_market_fill_without_a_reported_price_is_booked_at_the_market_not_at_zero()
+    {
+        ExecHarness h = new();
+        MarketOrder order = TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000");
+        h.SubmitAndAccept(order);
+        h.Cache.AddQuoteTick(new Bytex.Core.Model.Data.QuoteTick(TestIds.BtcUsdt, Price.Parse("49990.00"), Price.Parse("50010.00"),
+            Quantity.Parse("1.000"), Quantity.Parse("1.000"), At(8), At(8)));
+
+        // Some venues state how much filled and no average price; a market order has none of its own.
+        h.Engine.ReconcileOrderReport(
+            Report("V-O-1", OrderStatus.Filled, "1.000", "1.000", clientOrderId: "O-1", type: OrderType.Market, price: null), []);
+
+        Assert.Equal(50_000m, order.AvgPx);
+        Assert.Equal(50_000m, Assert.Single(h.Cache.PositionsOpen()).AvgPxOpen);
+    }
+
+    [Fact]
+    public void A_missing_stop_fill_without_a_reported_price_is_booked_at_its_trigger()
+    {
+        ExecHarness h = new();
+        StopMarketOrder order = TestOrders.StopMarket("O-1", TestIds.BtcUsdt, OrderSide.Sell, "1.000", "48000.00");
+        h.SubmitAndAccept(order);
+
+        h.Engine.ReconcileOrderReport(
+            Report("V-O-1", OrderStatus.Filled, "1.000", "1.000", clientOrderId: "O-1", side: OrderSide.Sell,
+                type: OrderType.StopMarket, price: null, trigger: "48000.00"), []);
+
+        Assert.Equal(48_000m, order.AvgPx);
+    }
+
     // ----- asking after one order -----
 
     [Fact]
