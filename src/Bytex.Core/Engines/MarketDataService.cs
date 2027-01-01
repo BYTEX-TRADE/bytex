@@ -471,10 +471,17 @@ public sealed class MarketDataService : Component, IDataClientSink
             PriceType.Mark => new SubscribeMarkPrices(candleSeries.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime),
             _ => new SubscribeQuoteTicks(candleSeries.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime),
         };
-        try { HandleSubscribe(source); }
-        catch { aggregator.Stop(); throw; }
+        // A client can publish its first update before SubscribeAsync returns.
         _aggregators[candleSeries] = aggregator;
         _activeAggregators = _aggregators.Values.ToArray();
+        try { HandleSubscribe(source); }
+        catch
+        {
+            _aggregators.Remove(candleSeries);
+            _activeAggregators = _aggregators.Values.ToArray();
+            aggregator.Stop();
+            throw;
+        }
     }
 
     private void StopAggregator(CandleSeries candleSeries, ClientId? clientId)

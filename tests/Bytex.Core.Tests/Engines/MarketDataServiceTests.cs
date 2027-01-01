@@ -586,6 +586,37 @@ public class MarketDataServiceTests
         Assert.Empty(response.Data);
     }
 
+    private sealed class InitialTradeClient(TradingRuntimeServices services)
+        : DataClientBase(new ClientId("InitialTrade"), TestIds.Binance, services)
+    {
+        public override Task SubscribeAsync(SubscribeCommand command, CancellationToken ct)
+        {
+            if (command is SubscribeTradeTicks)
+            {
+                HandleData(Trade("100.00", "1.000", At(0, 1), "T-1"));
+            }
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public void The_first_trade_delivered_during_subscription_belongs_to_the_first_computed_bar()
+    {
+        Harness h = new(registerClient: false);
+        var client = new InitialTradeClient(h.Services);
+        h.Engine.RegisterClient(client);
+        CandleSeries series = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/tick/2/last/computed");
+        var bars = h.Record(Topics.Bars(series));
+
+        h.Execute(new SubscribeBars(series, client.ClientId, Guid.NewGuid(), TestOrders.T0));
+        Assert.Equal("T-1", h.Cache.TradeTick(TestIds.BtcUsdt)!.Value.TradeId.Value);
+        h.Engine.Process(Trade("101.00", "2.000", At(0, 2), "T-2"));
+
+        Bar first = Assert.IsType<Bar>(Assert.Single(bars.Messages));
+        Assert.Equal((100m, 101m, 3m), (first.Open.Value, first.Close.Value, first.Volume.Value));
+        Assert.Equal(first, h.Cache.Bar(series));
+    }
+
     [Fact]
     public void Internal_trade_bars_subscribe_to_trades_and_are_built_published_and_cached()
     {
