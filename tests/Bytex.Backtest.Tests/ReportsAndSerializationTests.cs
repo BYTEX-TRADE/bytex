@@ -167,6 +167,41 @@ public sealed class ReportsAndSerializationTests
         Assert.Equal(Scripted.Ms(62_000), fills[1].EventTime);
     }
 
+    [Theory]
+    [InlineData(OrderSide.Buy)]
+    [InlineData(OrderSide.Sell)]
+    public void A_newer_depth_snapshot_replaces_an_older_quote_in_open_position_marks(OrderSide side)
+    {
+        using SimHarness sim = SimHarness.Perp();
+        bool buy = side == OrderSide.Buy;
+        sim.Quote(1000, 100m, 100m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, side, sim.Qty(1m))))
+            .Quote(2000, buy ? 110m : 89m, buy ? 111m : 90m)
+            .BookDepth(3000, bid: buy ? 90m : 109m, ask: buy ? 91m : 110m, size: 5m, levels: 2)
+            .Run();
+
+        BacktestResult result = sim.Engine.GetResult();
+        PositionReportRow open = Assert.Single(result.Positions);
+        Assert.Equal(100m, open.AvgPxOpen);
+        Assert.Equal(new Money(-10m, Currencies.USDT), open.UnrealizedPnl);
+        var stats = Assert.Single(result.Currencies, row => row.Currency == Currencies.USDT);
+        Assert.Equal(-10m, stats.UnrealizedPnl);
+        Assert.Equal(stats.StartingBalance + stats.TotalPnl, result.EquityCurves[Currencies.USDT][^1].Equity);
+    }
+
+    [Fact]
+    public void A_new_quote_replaces_an_older_depth_mark_when_the_quote_feed_resumes()
+    {
+        using SimHarness sim = SimHarness.Perp();
+        sim.Quote(1000, 100m, 100m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .BookDepth(2000, bid: 110m, ask: 111m, size: 5m, levels: 2)
+            .Quote(3000, 95m, 96m)
+            .Run();
+
+        Assert.Equal(new Money(-5m, Currencies.USDT), Assert.Single(sim.Engine.GetResult().Positions).UnrealizedPnl);
+    }
+
     [Fact]
     public void Positions_table_shows_closed_positions_with_realised_figures_and_the_open_one_marked_to_market()
     {
