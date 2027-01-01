@@ -346,6 +346,61 @@ public sealed partial class BitgetExecutionClientTests
         Assert.Empty(rig.Server.RequestsTo(BitgetVenue.LeveragePath));
     }
 
+    // Why: the socket stays open after a refusal and its pings keep it so. A client that only logged it went on
+    // reporting itself connected while no order, balance or position event could ever arrive.
+    [Theory]
+    [InlineData("login")]
+    [InlineData("subscribe")]
+    public async Task A_refused_private_stream_step_is_reported_and_asked_again(string refused)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        Assert.Equal("connected", await rig.Sink.NextConnectionEventAsync());
+        Assert.Contains("\"op\":\"login\"", await rig.Session.ReceiveTextAsync());
+        if (refused == "subscribe")
+        {
+            await rig.Session.SendTextAsync("""{"event":"login","code":0}""");
+            Assert.Contains("\"op\":\"subscribe\"", await rig.Session.ReceiveTextAsync());
+        }
+
+        await rig.Session.SendTextAsync("""{"event":"error","code":30011,"msg":"Invalid ACCESS_KEY"}""");
+
+        Assert.StartsWith("disconnected", await rig.Sink.NextConnectionEventAsync());
+        Assert.Contains($"\"op\":\"{refused}\"", await rig.Session.ReceiveTextAsync());
+        if (refused == "login")
+        {
+            await rig.Session.SendTextAsync("""{"event":"login","code":0}""");
+            Assert.Contains("\"op\":\"subscribe\"", await rig.Session.ReceiveTextAsync());
+        }
+
+        await rig.Session.SendTextAsync("""{"event":"subscribe","arg":{"instType":"SPOT","channel":"orders","instId":"default"}}""");
+        await rig.Session.SendTextAsync("""{"event":"subscribe","arg":{"instType":"SPOT","channel":"account","coin":"default"}}""");
+        Assert.Equal("connected", await rig.Sink.NextConnectionEventAsync());
+    }
+
+    // Why: the venue answers one channel at a time, so an acknowledgement of one says nothing about a refused one.
+    [Fact]
+    public async Task A_partly_refused_subscription_stays_disconnected_until_every_channel_is_acknowledged()
+    {
+        const string orders = """{"event":"subscribe","arg":{"instType":"SPOT","channel":"orders","instId":"default"}}""";
+        const string account = """{"event":"subscribe","arg":{"instType":"SPOT","channel":"account","coin":"default"}}""";
+        await using Rig rig = await new Rig().ConnectAsync();
+        Assert.Equal("connected", await rig.Sink.NextConnectionEventAsync());
+        Assert.Contains("\"op\":\"login\"", await rig.Session.ReceiveTextAsync());
+        await rig.Session.SendTextAsync("""{"event":"login","code":0}""");
+        Assert.Contains("\"op\":\"subscribe\"", await rig.Session.ReceiveTextAsync());
+
+        await rig.Session.SendTextAsync("""{"event":"error","arg":{"instType":"SPOT","channel":"account","coin":"default"},"code":30016,"msg":"Param error","op":"subscribe"}""");
+        await rig.Session.SendTextAsync(orders);
+
+        Assert.StartsWith("disconnected", await rig.Sink.NextConnectionEventAsync());
+        Assert.Contains("\"op\":\"subscribe\"", await rig.Session.ReceiveTextAsync());
+        Assert.False(rig.Client.IsConnected);
+
+        await rig.Session.SendTextAsync(orders);
+        await rig.Session.SendTextAsync(account);
+        Assert.Equal("connected", await rig.Sink.NextConnectionEventAsync());
+    }
+
     private sealed class Rig : IAsyncDisposable
     {
         private WsSession? _session;

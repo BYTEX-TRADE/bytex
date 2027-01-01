@@ -27,6 +27,15 @@ public sealed class BybitExecutionClient : ExecutionClientBase
     private readonly HashSet<string> _seenExecutions = new(StringComparer.Ordinal);
     private WebSocketClient? _ws;
 
+    // A login or subscription the venue refused, and how long to wait before asking again. The connection number lets a
+    // retry left over from a dropped socket do nothing: the reconnect logs in for itself.
+    private static readonly TimeSpan _firstStreamRetry = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _longestStreamRetry = TimeSpan.FromSeconds(30);
+    private TimeSpan _streamRetry = _firstStreamRetry;
+    private volatile bool _streamRefused;
+    private int _streamConnection;
+    private int _retryPending;
+
     public BybitExecutionClient(ClientId clientId, BybitExecutionClientConfig config, TradingRuntimeServices services)
         : base(clientId, BybitVenue.Venue, new AccountId($"{BybitVenue.Venue}-UNIFIED"), config.ProductType == BybitProductType.Spot ? AccountType.Cash : AccountType.Margin, null, OmsType.Netting, services)
     {
@@ -76,6 +85,10 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             OnText = HandleMessageAsync,
             OnConnected = isReconnect =>
             {
+                Interlocked.Increment(ref _streamConnection);
+                _retryPending = 0;
+                _streamRetry = _firstStreamRetry;
+                _streamRefused = false;
                 Authenticate();
                 if (isReconnect)
                 {
@@ -87,12 +100,53 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             },
             OnDisconnected = reason =>
             {
+                // A retry still waiting belongs to the dropped socket: its frame would be sent ahead of the next login.
+                Interlocked.Increment(ref _streamConnection);
+                _retryPending = 0;
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
         };
         await _ws.ConnectAsync(ct).ConfigureAwait(false);
-        NotifyConnected();
+        if (!_streamRefused)
+        {
+            NotifyConnected();
+        }
+    }
+
+    private void Subscribe() =>
+        _ws?.SendText(JsonSerializer.Serialize(new { op = "subscribe", args = new[] { "order", "execution", "wallet" } }));
+
+    /// <summary>
+    /// A refused login or subscription leaves the socket open and silent, and its pings keep it that way. The client
+    /// says it is disconnected and asks again, waiting longer each time.
+    /// </summary>
+    private void RefusedStream(string operation, string reason, Action askAgain)
+    {
+        Log.LogError("Bybit private stream {Operation} refused: {Message}", operation, reason);
+        _streamRefused = true;
+        NotifyDisconnected($"private stream {operation} refused");
+
+        // One retry at a time: several refusals of one request must not each start a chain of their own.
+        if (Interlocked.Exchange(ref _retryPending, 1) != 0)
+        {
+            return;
+        }
+
+        int connection = _streamConnection;
+        WebSocketClient? socket = _ws;
+        TimeSpan delay = _streamRetry;
+        _streamRetry = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, _longestStreamRetry.Ticks));
+        _ = Task.Delay(delay).ContinueWith(
+            _ =>
+            {
+                if (connection == _streamConnection && socket is not null && ReferenceEquals(socket, _ws))
+                {
+                    _retryPending = 0;
+                    askAgain();
+                }
+            },
+            TaskScheduler.Default);
     }
 
     private void Authenticate()
@@ -212,11 +266,24 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                 {
                     if (root.Bool("success"))
                     {
-                        _ws?.SendText(JsonSerializer.Serialize(new { op = "subscribe", args = new[] { "order", "execution", "wallet" } }));
+                        Subscribe();
                     }
                     else
                     {
-                        Log.LogError("Bybit private stream authentication failed: {Message}", root.Str("ret_msg"));
+                        RefusedStream(operation, root.Str("ret_msg"), Authenticate);
+                    }
+                }
+                else if (operation == "subscribe")
+                {
+                    if (!root.Bool("success"))
+                    {
+                        RefusedStream(operation, root.Str("ret_msg"), Subscribe);
+                    }
+                    else if (_streamRefused)
+                    {
+                        _streamRefused = false;
+                        _streamRetry = _firstStreamRetry;
+                        NotifyConnected();
                     }
                 }
 
