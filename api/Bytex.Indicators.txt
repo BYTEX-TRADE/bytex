@@ -84,6 +84,17 @@ class Bytex.Indicators.DonchianChannel : Bytex.Indicators.Indicator, Bytex.Core.
     Update(System.Decimal high, System.Decimal low) -> System.Void
     UpdateRaw(System.Decimal value) -> System.Void
     Upper : System.Decimal { get; }
+class Bytex.Indicators.DrawdownGuard : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
+    .ctor(System.Int32 period = 100, System.Decimal thresholdPercent = 5, Bytex.Core.Model.PriceType priceType = 4)
+    Breached : System.Boolean { get; }
+    DefaultPeriod = 100 : System.Int32
+    DefaultThresholdPercent : System.Decimal static
+    Peak : System.Decimal { get; }
+    Period : System.Int32 { get; }
+    Reset() -> System.Void
+    ThresholdPercent : System.Decimal { get; }
+    UpdateRaw(System.Decimal value) -> System.Void
+    Value : System.Decimal { get; }
 class Bytex.Indicators.DoubleExponentialMovingAverage : Bytex.Indicators.MovingAverage, Bytex.Core.Indicators.IIndicator
     .ctor(System.Int32 period, Bytex.Core.Model.PriceType priceType = 4)
     Reset() -> System.Void
