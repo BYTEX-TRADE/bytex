@@ -1,0 +1,31 @@
+{
+  "kind": "CurrencyPair",
+  "id": "bx-market:v2/SIM/BTCUSDT",
+  "rawSymbol": "BTCUSDT",
+  "assetClass": "crypto",
+  "instrumentClass": "spot",
+  "quoteCurrency": "USDT",
+  "baseCurrency": "BTC",
+  "settlementCurrency": "USDT",
+  "isInverse": false,
+  "pricePrecision": 2,
+  "sizePrecision": 5,
+  "priceIncrement": "0.01",
+  "sizeIncrement": "0.00001",
+  "multiplier": "1",
+  "lotSize": "0.00001",
+  "maxQuantity": "9000.00000",
+  "minQuantity": "0.00001",
+  "maxNotional": "9000000.00000000 USDT",
+  "minNotional": "5.00000000 USDT",
+  "maxPrice": "1000000.00",
+  "minPrice": "0.01",
+  "marginInit": 0,
+  "marginMaint": 0,
+  "marginSource": "notMargined",
+  "makerFee": 0.001,
+  "takerFee": 0.001,
+  "info": {
+    "source": "SIM mirror of Binance spot BTCUSDT specs (tick 0.01, step 0.00001, min notional 5 USDT, 0.1% maker/taker) for backtesting Binance public klines in the SIM venue"
+  }
+}
