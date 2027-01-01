@@ -2,12 +2,12 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using Bytex.Backtest;
+using Bytex.Core.Caching;
 using Bytex.Core.TradingRuntime;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
-using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Serialization;
 using Bytex.Documents.Catalog;
@@ -129,7 +129,7 @@ internal static class Fixtures
     /// starts again over its own store: the tradingRuntime loads runtimeModule state before the strategies start.
     /// </summary>
     public static DocumentStrategy RunWithSavedState(StrategyDocument document, IDictionary<string, byte[]> state, int bars = 50, NodeCatalog? catalog = null,
-        Position? cached = null)
+        Action<Cache>? seed = null)
     {
         Instrument instrument = BtcUsdt();
         CandleSeries candleSeries = MinuteBars(instrument);
@@ -149,11 +149,7 @@ internal static class Fixtures
         DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-001") }, catalog ?? NodeCatalog.Default);
         engine.AddStrategy(strategy);
         engine.TradingRuntime.Cache.SaveRuntimeModuleState(strategy.RuntimeModuleId, state);
-        if (cached is not null)
-        {
-            engine.TradingRuntime.Cache.AddPosition(cached);
-        }
-
+        seed?.Invoke(engine.TradingRuntime.Cache);
         engine.Run();
         return strategy;
     }

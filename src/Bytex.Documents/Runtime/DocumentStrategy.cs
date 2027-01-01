@@ -1152,7 +1152,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         // A hold counter is keyed to the close of its source stream, not to the primary frame index.
         var samples = _plan.Nodes.Where(n => n.Node.Type == "cond.holdFor" && n.LastSample.HasValue)
             .ToDictionary(n => n.Node.Id, n => n.LastSample, StringComparer.Ordinal);
-        var payload = new { phase = _phase, index = _index, hadPosition = _hadPosition, finished = _finished, nodes, samples };
+        var payload = new { phase = _phase, index = _index, hadPosition = _hadPosition, finished = _finished, closedPositions = Cache.PositionsClosed(strategyId: StrategyId).Count, nodes, samples };
         state["document"] = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
         return state;
     }
@@ -1230,17 +1230,42 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
         if (!Document.Repeat.Enabled && !_finished)
         {
-            // A fill made while the strategy was not running raised no event for it, so the cache is what says whether
-            // the one position has opened, or has already closed, since the state was saved.
-            if (Cache.PositionsOpen(strategyId: StrategyId).Count > 0)
-            {
-                _hadPosition = true;
-            }
-            else if (_hadPosition && Cache.PositionsClosed(strategyId: StrategyId).Count > 0)
-            {
-                CompleteFiredOnce();
-            }
+            ReconcileFiredOnce(root);
         }
+    }
+
+    /// <summary>
+    /// A fill made while the strategy was not running raised no event for it, so the cache is what says whether the one
+    /// position has opened, or has already closed, since the state was saved.
+    /// </summary>
+    private void ReconcileFiredOnce(JsonElement root)
+    {
+        if (Cache.PositionsOpen(strategyId: StrategyId).Count > 0)
+        {
+            _hadPosition = true;
+            return;
+        }
+
+        // Positions already closed when the state was saved ended no fired-once run: the document may have been
+        // repeating then. State saved without the count can only say whether a position was open.
+        int closed = Cache.PositionsClosed(strategyId: StrategyId).Count;
+        bool closedSinceSave = root.TryGetProperty("closedPositions", out JsonElement count) && count.TryGetInt32(out int atSave)
+            ? closed > atSave
+            : _hadPosition && closed > 0;
+        if (!closedSinceSave)
+        {
+            return;
+        }
+
+        CompleteFiredOnce();
+        // No frame is evaluated from here on, so no node will withdraw the exit the close left behind.
+        foreach (Order exit in Cache.Orders(strategyId: StrategyId).Where(o => o.IsReduceOnly && !o.IsClosed && o.Status != OrderStatus.PendingCancel).ToArray())
+        {
+            CancelOrder(exit);
+        }
+
+        // The strategy is not running yet while it restores, so the stop has to wait until it is.
+        SetTimeAlert("document-finished-stop", Clock.Timestamp.AddNanos(WarmupStartDelayNanos), _ => ScheduleStop());
     }
 
     // ----- Services -----
