@@ -533,6 +533,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     break;
                 }
 
+            // Spot names an amend that kept its queue place REPLACED; futures names its amends AMENDMENT.
+            case "REPLACED":
             case "AMENDMENT":
                 {
                     Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
