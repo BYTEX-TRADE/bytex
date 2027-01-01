@@ -128,6 +128,24 @@ public class StrategyContingencyTests
     }
 
     [Fact]
+    public void Ouo_rechecks_the_sibling_when_an_order_that_filled_while_being_resized_is_updated()
+    {
+        using TradingRuntimeHarness h = new();
+        (_, LimitOrder a, LimitOrder b) = WorkingPair(h, ContingencyType.Ouo);
+        h.Client.EmitFilled(a, "T-1", "0.400", "55000.00");
+        h.TradingRuntime.OrderCoordinator.Process(TestEvents.PendingUpdate(b));
+
+        // B fills before its resize to 0.600 lands, so only 0.300 of the exit is left.
+        h.Client.EmitFilled(b, "T-2", "0.300", "45000.00");
+        h.Client.Commands.Clear();
+        h.TradingRuntime.OrderCoordinator.Process(TestEvents.Updated(b, "0.600"));
+
+        ModifyOrder modify = Assert.IsType<ModifyOrder>(Assert.Single(h.Client.Commands));
+        Assert.Equal(a.ClientOrderId, modify.ClientOrderId);
+        Assert.Equal(Quantity.Parse("0.700"), modify.Quantity); // 0.400 already filled and 0.300 left
+    }
+
+    [Fact]
     public void Ouo_full_fill_cancels_the_sibling()
     {
         using TradingRuntimeHarness h = new();
