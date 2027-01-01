@@ -715,6 +715,8 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         if (command.Quantity is { } quantity)
         {
             form["size"] = Json.Fmt(quantity.Value);
+            // The engine's quantity is the order total; the venue's default reads size as the open remainder.
+            form["qtyMode"] = "ABSOLUTE";
         }
 
         if (command.Price is { } price)
@@ -731,9 +733,17 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         try
         {
             JsonElement data = await _http.PostSignedAsync(KrakenFuturesVenue.EditOrderPath, form, ct).ConfigureAwait(false);
-            if (data.TryGetProperty("editStatus", out JsonElement status)
-                && status.Str("status") is { Length: > 0 } outcome
-                && outcome != "edited")
+            string outcome = data.TryGetProperty("editStatus", out JsonElement status) ? status.Str("status") : string.Empty;
+            if (outcome == "filled")
+            {
+                // The venue applied the edit and it filled the order: publish the new terms. The fills feed closes it.
+                if (Services.Cache.Order(command.ClientOrderId) is { IsClosed: false } amended)
+                {
+                    GenerateOrderUpdated(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                        command.Quantity ?? amended.Quantity, command.Price ?? amended.Price, command.TriggerPrice ?? amended.TriggerPrice, Clock.Timestamp);
+                }
+            }
+            else if (outcome.Length > 0 && outcome != "edited")
             {
                 // As with an order: the request succeeded and the amend did not, so the refusal is in the body.
                 GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, outcome, Clock.Timestamp);
