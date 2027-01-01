@@ -1358,9 +1358,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 }
             }
         }
-        else if (firstEntryFill)
+        else if (order.Contingency == ContingencyType.Oto)
         {
-            // Startup reconciliation precedes OnStart. Restore a missing hold at the first
+            // Every fill, not only the first: held exits are released sized to what the entry has filled so far
+            // and resized up as it fills further, so a partial fill never leaves full-size exits working against
+            // a part-filled position. Startup reconciliation precedes OnStart; restore a missing hold at the first
             // accepted fill so streamed, queried and startup fills take the same path.
             var owners = _clients.Values.OfType<ExecutionClientBase>()
                 .Where(c => c.AccountId == fill.AccountId && c.HasHeldChildren(root)).ToArray();
@@ -1369,7 +1371,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 owners = [restored];
             }
 
-            if (order.OrderListId is { } id && _cache.OrderList(id) is { } list &&
+            if (firstEntryFill && order.OrderListId is { } id && _cache.OrderList(id) is { } list &&
                 list.Orders.Any(o => o.ParentOrderId == order.ClientOrderId && o.Status == OrderStatus.Initialized))
             {
                 if (owners is [var owner])
@@ -1392,7 +1394,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
             if (owners is [var client])
             {
-                client.ReleaseHeldChildren(order.ClientOrderId, fill.EventTime, position.Id);
+                // A quote-quantity entry's quantity is currency while its fills are base units, so no filled
+                // proportion exists; release at full size as before rather than guess one.
+                client.ReleaseHeldChildren(order.ClientOrderId, fill.EventTime, position.Id,
+                    order.IsQuoteQuantity ? null : order.FilledQuantity,
+                    order.IsQuoteQuantity ? null : order.Quantity);
             }
         }
 
