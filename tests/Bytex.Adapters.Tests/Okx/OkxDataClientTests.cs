@@ -206,6 +206,48 @@ public sealed partial class OkxDataClientTests
         Assert.Equal(("tickers", "BTC-USDT"), Subscription(await again.ReceiveTextAsync()));
     }
 
+    [Fact]
+    public async Task Many_subscriptions_stay_inside_the_venues_hourly_request_limit()
+    {
+        // OKX: "The total number of 'subscribe'/'unsubscribe'/'login' requests per connection is limited to 480
+        // times per hour", and one request may name many channels. Past the limit it answers 60014 and the topic
+        // is never delivered.
+        const int pairs = 300;
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        for (int i = 0; i < pairs; i++)
+        {
+            MarketKey key = MarketKey.Parse($"bx-market:v2/OKX/C{i}-USDT");
+            await rig.Client.SubscribeAsync(Commands.Quotes(key), CancellationToken.None);
+            await rig.Client.SubscribeAsync(Commands.Trades(key), CancellationToken.None);
+        }
+
+        // At startup, on the connection the client opened, and again on the one that replaces it.
+        await AssertNamesEveryTopicAsync(rig.Public);
+        rig.Public.Drop();
+        await AssertNamesEveryTopicAsync(await rig.Server.NextSessionAsync());
+
+        static async Task AssertNamesEveryTopicAsync(WsSession session)
+        {
+            HashSet<(string Channel, string InstId)> named = [];
+            int requests = 0;
+            while (named.Count < pairs * 2)
+            {
+                using JsonDocument doc = JsonDocument.Parse(await session.ReceiveTextAsync());
+                requests++;
+                Assert.Equal("subscribe", doc.RootElement.GetProperty("op").GetString());
+                foreach (JsonElement arg in doc.RootElement.GetProperty("args").EnumerateArray())
+                {
+                    named.Add((arg.GetProperty("channel").GetString()!, arg.GetProperty("instId").GetString()!));
+                }
+            }
+
+            Assert.Contains(("tickers", "C0-USDT"), named);
+            Assert.Contains(("trades", "C299-USDT"), named);
+            Assert.True(requests <= 480, $"Naming {named.Count} topics took {requests} requests.");
+        }
+    }
+
     // ----- quotes and trades -----
 
     [Fact]

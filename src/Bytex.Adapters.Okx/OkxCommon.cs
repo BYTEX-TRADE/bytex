@@ -797,6 +797,14 @@ internal static class OkxStream
             args = new[] { new { channel, instId } },
         });
 
+    /// <summary>One message naming several topics; the venue still answers each of them on its own.</summary>
+    public static string Request(IEnumerable<(string Channel, string InstId)> topics, bool subscribe) =>
+        JsonSerializer.Serialize(new
+        {
+            op = subscribe ? OpSubscribe : OpUnsubscribe,
+            args = topics.Select(t => new { channel = t.Channel, instId = t.InstId }),
+        });
+
     /// <summary>
     /// A subscription to an account-wide private channel, which is selected by MARKET rather than by instrument: the
     /// orders and positions channels take an <c>instType</c> and report everything in that market, and the balance
