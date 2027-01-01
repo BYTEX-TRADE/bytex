@@ -540,6 +540,14 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.Type == OrderType.Market && order.TimeInForce == TimeInForce.Fok)
+        {
+            // Gate's zero-priced market order requires IOC, which may leave a partial execution.
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId,
+                $"Gate {Product} requires a limit price for a fill-or-kill order.", Clock.Timestamp);
+            return;
+        }
+
         if (order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc or TimeInForce.Fok))
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Gate cannot represent this order lifetime.", Clock.Timestamp);
