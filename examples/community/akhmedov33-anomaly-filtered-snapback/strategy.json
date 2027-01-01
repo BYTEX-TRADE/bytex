@@ -1,0 +1,433 @@
+{
+  "schemaVersion": "2.0",
+  "id": "akhmedov33-anomaly-filtered-snapback",
+  "name": "Anomaly-filtered oversold snapback",
+  "description": "Long only, ranging markets. Arms when RSI is oversold below the lower Bollinger band, then buys the close crossing back above the lower band, but only if the setup bar's volume was not an anomaly (volume z-score at or below a ceiling) and ADX shows no strong trend. Stop 1.5 ATR, target the middle band, 90-bar time stop, 20-bar cooldown, 0.5% risk per trade.",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "bbPeriod",
+      "label": "Bollinger period",
+      "type": "int",
+      "value": "20",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "bbK",
+      "label": "Bollinger width (std dev)",
+      "type": "decimal",
+      "value": "2",
+      "min": "1",
+      "max": "4",
+      "step": "0.1"
+    },
+    {
+      "name": "rsiCeil",
+      "label": "RSI oversold ceiling",
+      "type": "decimal",
+      "value": "35",
+      "min": "10",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "volCeiling",
+      "label": "Volume z-score ceiling (anomaly filter)",
+      "type": "decimal",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "6",
+      "step": "0.1"
+    },
+    {
+      "name": "adxCeil",
+      "label": "ADX ceiling (range filter)",
+      "type": "decimal",
+      "value": "25",
+      "min": "10",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "atrMult",
+      "label": "Stop distance (ATR)",
+      "type": "decimal",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "label": "Risk per trade (%)",
+      "type": "decimal",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "bb",
+      "type": "ind.bbands",
+      "params": {
+        "period": {
+          "$param": "bbPeriod"
+        },
+        "k": {
+          "$param": "bbK"
+        }
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "volZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": 50
+      }
+    },
+    {
+      "id": "belowBand",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "oversold",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "rsiCeil"
+        }
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "armed",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "reclaim",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "normalVolume",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "volCeiling"
+        }
+      }
+    },
+    {
+      "id": "ranging",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "adxCeil"
+        }
+      }
+    },
+    {
+      "id": "cool",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 20,
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "gate",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "25"
+        }
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": "4"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 240
+      }
+    },
+    {
+      "id": "stopDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "atrMult"
+        }
+      }
+    },
+    {
+      "id": "stopPx",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:volume",
+      "to": "volZ:value"
+    },
+    {
+      "from": "bars:close",
+      "to": "belowBand:a"
+    },
+    {
+      "from": "bb:lower",
+      "to": "belowBand:b"
+    },
+    {
+      "from": "rsi:value",
+      "to": "oversold:a"
+    },
+    {
+      "from": "belowBand:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "oversold:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "armed:set"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "bb:lower",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "volZ:value",
+      "to": "normalVolume:a"
+    },
+    {
+      "from": "adx:value",
+      "to": "ranging:a"
+    },
+    {
+      "from": "armed:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "normalVolume:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "ranging:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "gate:a"
+    },
+    {
+      "from": "cool:ok",
+      "to": "gate:b"
+    },
+    {
+      "from": "gate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPx:a"
+    },
+    {
+      "from": "stopDist:value",
+      "to": "stopPx:b"
+    },
+    {
+      "from": "stopPx:value",
+      "to": "buy:stop"
+    }
+  ],
+  "phases": [
+    {
+      "id": "scan",
+      "name": "Scan",
+      "initial": true,
+      "nodes": [
+        "belowBand",
+        "oversold",
+        "setup",
+        "armed",
+        "reclaim",
+        "normalVolume",
+        "ranging",
+        "entry",
+        "gate"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "scan",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "scan"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "metadata": {
+    "difficulty": "intermediate",
+    "marketRegime": "ranging",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "volume-anomaly",
+      "community"
+    ]
+  }
+}
