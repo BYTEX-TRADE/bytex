@@ -669,7 +669,7 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        if (ExpireIfDue(order, ts))
+        if (ExpireIfDue(order, ts, _barInterior))
         {
             return;
         }
@@ -843,7 +843,7 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        if (ExpireIfDue(order, ts))
+        if (ExpireIfDue(order, ts, _barInterior))
         {
             return;
         }
@@ -1061,6 +1061,9 @@ internal sealed class OrderMatchingEngine
         TimeInForce.Day => _session.NextEnd(order.TsAccepted ?? order.CreatedTime),
         _ => null,
     };
+
+    // While a bar is replayed its stamp has not been reached yet, whatever the events inside it are dated.
+    internal bool IsDue(Order order, UnixNanos ts) => Deadline(order) is { } deadline && (_barInterior ?? ts) >= deadline;
 
     internal void ExpireResting(UnixNanos time)
     {

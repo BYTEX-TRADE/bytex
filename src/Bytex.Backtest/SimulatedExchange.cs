@@ -986,7 +986,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                         continue;
                     }
 
-                    if (_engines[child.MarketKey].Deadline(child) is { } deadline && ts >= deadline)
+                    if (_engines[child.MarketKey].IsDue(child, ts))
                     {
                         OnExpired(child, ts);
                         continue;
@@ -1066,7 +1066,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 return;
             }
 
-            if (engine.Deadline(order) is { } deadline && ts >= deadline)
+            if (engine.IsDue(order, ts))
             {
                 if (_pendingChildren.Remove(order))
                 {
@@ -1393,7 +1393,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
             if (_pendingChildren.Remove(linked) || linked.Status == OrderStatus.Submitted)
             {
-                if (_engines[linked.MarketKey].Deadline(linked) is { } deadline && ts >= deadline)
+                if (_engines[linked.MarketKey].IsDue(linked, ts))
                 {
                     OnExpired(linked, ts);
                 }
