@@ -183,6 +183,12 @@ asked. An order list is sent to the venue as a list, so a list carrying one is
 refused whole (`EMULATION_IN_LIST`): its legs are contingent on each other, and
 one of them leaving on its own is not the list its owner submitted.
 
+`triggerMarketKey` names another instrument to watch, and only this engine can do
+that: a venue triggers an order on the instrument it trades. A triggered order
+naming another instrument without an `emulationTrigger` is denied with
+`EMULATION_REQUIRED`. A trailing stop cannot be triggered here and a list cannot
+carry an order that is, so neither can watch another instrument.
+
 ## State machine
 
 Every order evolves only through events applied in a validated state machine:

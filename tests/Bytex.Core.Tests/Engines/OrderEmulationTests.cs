@@ -6,6 +6,7 @@ using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Tests.Support;
+using Bytex.Core.Trading;
 
 namespace Bytex.Core.Tests.Engines;
 
@@ -316,6 +317,72 @@ public class OrderEmulationTests
         {
             Assert.Equal(TestIds.BtcUsdt, Routed(h).MarketKey);
         }
+    }
+
+    // A venue triggers an order on the price of the instrument the order trades. An order naming another instrument to
+    // watch can only be triggered here, so sending it on would leave a stop watching a price nobody asked it to.
+    [Theory]
+    [InlineData(OrderType.StopMarket)]
+    [InlineData(OrderType.StopLimit)]
+    [InlineData(OrderType.MarketIfTouched)]
+    [InlineData(OrderType.LimitIfTouched)]
+    [InlineData(OrderType.TrailingStopMarket)]
+    [InlineData(OrderType.TrailingStopLimit)]
+    public void An_order_watching_another_instrument_is_not_left_to_the_venue(OrderType type)
+    {
+        ExecHarness h = new();
+        OrderFactory factory = new(TestIds.ModuleHost, TestIds.Strategy, h.Clock);
+        Order order = CrossMarket(factory, type);
+
+        h.Submit(order);
+
+        Assert.Empty(h.Client.Commands);
+        Assert.Equal(OrderStatus.Denied, order.Status);
+        Assert.StartsWith("EMULATION_REQUIRED", Assert.Single(h.OrderEvents.Messages.OfType<OrderDenied>()).Reason);
+    }
+
+    [Fact]
+    public void A_list_carrying_an_order_that_watches_another_instrument_is_refused_whole()
+    {
+        ExecHarness h = new();
+        OrderFactory factory = new(TestIds.ModuleHost, TestIds.Strategy, h.Clock);
+        Order entry = factory.Limit(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"), Price.Parse("50000.00"));
+        OrderList list = factory.CreateList([entry, CrossMarket(factory, OrderType.StopMarket)]);
+
+        h.Engine.Execute(new SubmitOrderList(TestIds.ModuleHost, TestIds.Strategy, list, null, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Empty(h.Client.Commands);
+        Assert.All(list.Orders, o => Assert.Equal(OrderStatus.Denied, o.Status));
+    }
+
+    [Fact]
+    public void An_order_naming_its_own_instrument_to_watch_is_the_venues_to_trigger()
+    {
+        ExecHarness h = new();
+        OrderFactory factory = new(TestIds.ModuleHost, TestIds.Strategy, h.Clock);
+        Order stop = factory.StopMarket(TestIds.BtcUsdt, OrderSide.Sell, Quantity.Parse("1.000"), Price.Parse("49000.00"), triggerMarketKey: TestIds.BtcUsdt);
+
+        h.Submit(stop);
+
+        Assert.Same(stop, Routed(h));
+    }
+
+    private static Order CrossMarket(OrderFactory factory, OrderType type)
+    {
+        MarketKey traded = TestIds.BtcUsdt;
+        MarketKey watched = TestIds.EthUsdt;
+        Quantity quantity = Quantity.Parse("1.000");
+        Price trigger = Price.Parse("2500.00");
+        Price limit = Price.Parse("49000.00");
+        return type switch
+        {
+            OrderType.StopMarket => factory.StopMarket(traded, OrderSide.Sell, quantity, trigger, triggerMarketKey: watched),
+            OrderType.StopLimit => factory.StopLimit(traded, OrderSide.Sell, quantity, limit, trigger, triggerMarketKey: watched),
+            OrderType.MarketIfTouched => factory.MarketIfTouched(traded, OrderSide.Sell, quantity, trigger, triggerMarketKey: watched),
+            OrderType.LimitIfTouched => factory.LimitIfTouched(traded, OrderSide.Sell, quantity, limit, trigger, triggerMarketKey: watched),
+            OrderType.TrailingStopMarket => factory.TrailingStopMarket(traded, OrderSide.Sell, quantity, 10m, triggerMarketKey: watched),
+            _ => factory.TrailingStopLimit(traded, OrderSide.Sell, quantity, 10m, 5m, triggerMarketKey: watched),
+        };
     }
 
     [Theory]
