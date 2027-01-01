@@ -288,7 +288,18 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                     {
                         decimal px = o.Dec("price");
                         decimal tp = o.Dec("triggerPrice");
-                        GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, instrument.MakeQuantity(o.Dec("qty")), px > 0m ? instrument.MakePrice(px) : null, tp > 0m ? instrument.MakePrice(tp) : null, ts);
+                        Quantity quantity = instrument.MakeQuantity(o.Dec("qty"));
+                        Price? price = px > 0m ? instrument.MakePrice(px) : null;
+                        Price? trigger = tp > 0m ? instrument.MakePrice(tp) : null;
+                        // An execution can change leavesQty before Bybit applies the edit.
+                        // The old terms on that push do not acknowledge the pending change.
+                        if (o.Str("orderStatus") == "PartiallyFilled" && order.VenueOrderId == venueOrderId
+                            && quantity == order.Quantity && price == order.Price && trigger == order.TriggerPrice)
+                        {
+                            return;
+                        }
+
+                        GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, quantity, price, trigger, ts);
                     }
                     else
                     {

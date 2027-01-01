@@ -285,6 +285,45 @@ public sealed partial class BybitRecordedTests
         Assert.Equal((order.ClientOrderId, .5m, 50001m), (updated.ClientOrderId, updated.Quantity.Value, updated.Price!.Value.Value));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_partial_fill_with_the_original_terms_does_not_confirm_a_pending_futures_amendment(bool resize)
+    {
+        using Fixture f = new(BybitProductType.Linear);
+        const string id = "5cf98598-39a7-459e-97bf-76ca765ee020";
+        var order = f.Orders.Limit(f.Key, OrderSide.Buy, f.Instrument.MakeQuantity(1m), f.Instrument.MakePrice(35000m),
+            clientOrderId: new ClientOrderId("working17"));
+        TrackedOrders.Accept(order, f.Exec.AccountId, id);
+        f.Runtime.TradingRuntime.Cache.AddOrder(order);
+        f.Reply = _ => BybitPayloads.Envelope("""{"orderId":"5cf98598-39a7-459e-97bf-76ca765ee020","orderLinkId":"working17"}""");
+        await f.Exec.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, _strategy, f.Key, order.ClientOrderId,
+            order.VenueOrderId, resize ? f.Instrument.MakeQuantity(0.7m) : null,
+            resize ? null : f.Instrument.MakePrice(34900m), null, null, Guid.NewGuid(), _now), default);
+        order.Apply(await f.Sink.NextOrderEventAsync<OrderPendingUpdate>());
+
+        static string Partial(string qty, string leaves, string price, long time) => JsonSerializer.Serialize(new
+        {
+            topic = "order", creationTime = time + 1,
+            data = new[] { new
+            {
+                category = "linear", symbol = "BTCUSDT", orderId = id, orderLinkId = "working17",
+                side = "Buy", orderType = "Limit", orderStatus = "PartiallyFilled", timeInForce = "GTC",
+                qty, price, leavesQty = leaves, cumExecQty = "0.2", avgPrice = "35000", triggerPrice = "",
+                createdTime = "1699999900000", updatedTime = time.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            } },
+        });
+
+        // The order feed reports the match before the edit. Both messages are PartiallyFilled.
+        await f.Account(Partial("1", "0.8", "35000", 1700000000100));
+        await f.Account(Partial(resize ? "0.7" : "1", resize ? "0.5" : "0.8", resize ? "35000" : "34900", 1700000000200));
+
+        var confirmed = Assert.Single(f.Sink.AllOrderEvents.OfType<OrderUpdated>());
+        Assert.Equal(UnixNanos.FromMilliseconds(1700000000200), confirmed.EventTime);
+        Assert.Equal(resize ? 0.7m : 1m, confirmed.Quantity.Value);
+        Assert.Equal(resize ? 35000m : 34900m, confirmed.Price!.Value.Value);
+    }
+
     [Fact]
     public async Task An_execution_seen_before_ownership_can_be_replayed_exactly_once()
     {
