@@ -1178,9 +1178,16 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
         // A bounded interval can contain more than a page even within the venue's
         // time cap. Order IDs are inclusive and distinguish orders placed in the same ms.
-        const int pageSize = 1000;
-        if (start.HasValue) { q["limit"] = pageSize.ToString(CultureInfo.InvariantCulture); }
+        int pageSize = _config.AccountType == BinanceAccountType.CoinMFutures ? 100 : 1000;
         long cursor = 0;
+        if (start.HasValue)
+        {
+            // Without an orderId Binance returns the newest page. Start at the
+            // first positive ID and keep the requested time bounds on every page.
+            cursor = 1;
+            q["orderId"] = cursor.ToString(CultureInfo.InvariantCulture);
+            q["limit"] = pageSize.ToString(CultureInfo.InvariantCulture);
+        }
         while (true)
         {
             ct.ThrowIfCancellationRequested();
