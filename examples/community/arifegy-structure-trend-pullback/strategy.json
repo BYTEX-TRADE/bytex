@@ -1,0 +1,443 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "hour",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    },
+    {
+      "aggregation": "hour",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "trend",
+      "source": "provider",
+      "step": 4
+    }
+  ],
+  "description": "Long only, and only with the 4h trend: price above the 4h SMA100. Entry is a 1h pullback reclaim - the 1h close crosses back above its SMA50 while RSI(14) is between 50 and 70 (momentum confirming in the trend direction, not chasing), and the close is still below the prior 48-bar (48h) range high so the entry is not into the nearest overhead supply. Stop under the latest 1h swing low minus 0.5 ATR, target 1.8R, breakeven trail after 1R, 72-bar time stop, 12-bar cooldown after a loss. This is a document-expressible proxy for a discretionary structure/trend method (double bottom / higher-low pullback in an uptrend): the document graph has no double-bottom node, so the swing low anchors invalidation and the SMA50 reclaim is the confirmation trigger.",
+  "edges": [
+    {
+      "from": "trendBars:bars",
+      "to": "trendSma:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "triggerSma:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "swing:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "trendSma:value",
+      "to": "trendUp:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "triggerSma:value",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiStrong:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiNotChasing:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "belowSupply:a"
+    },
+    {
+      "from": "range:high",
+      "to": "belowSupply:b"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "setupA:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "setupA:b"
+    },
+    {
+      "from": "rsiStrong:out",
+      "to": "setupA:c"
+    },
+    {
+      "from": "rsiNotChasing:out",
+      "to": "setupA:d"
+    },
+    {
+      "from": "belowSupply:out",
+      "to": "setupB:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setupB:b"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "setupB:c"
+    },
+    {
+      "from": "setupA:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "setupB:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "swing:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "swing:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "structure-trend-pullback",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "intermediate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "pullback",
+      "structure",
+      "multi-timeframe"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Structure/trend pullback reclaim (1h trigger, 4h trend)",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "trendBars",
+      "params": {
+        "candleSeries": "trend"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "trendSma",
+      "params": {
+        "period": {
+          "$param": "trendSma"
+        }
+      },
+      "type": "ind.sma"
+    },
+    {
+      "id": "triggerSma",
+      "params": {
+        "period": {
+          "$param": "triggerSma"
+        }
+      },
+      "type": "ind.sma"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "swing",
+      "params": {
+        "strength": 3
+      },
+      "type": "level.swing"
+    },
+    {
+      "id": "range",
+      "params": {
+        "excludeCurrent": true,
+        "lookback": {
+          "$param": "rangeLookback"
+        }
+      },
+      "type": "level.range"
+    },
+    {
+      "id": "trendUp",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "reclaim",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "rsiStrong",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "rsiFloor"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsiNotChasing",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "belowSupply",
+      "params": {
+        "op": "lt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": 12
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "maxPos",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      },
+      "type": "risk.maxPositions"
+    },
+    {
+      "id": "setupA",
+      "type": "cond.all"
+    },
+    {
+      "id": "setupB",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "bufferAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "1.8"
+        },
+        "timeStopBars": 72,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "4h trend SMA period",
+      "max": "200",
+      "min": "10",
+      "name": "trendSma",
+      "step": "1",
+      "type": "int",
+      "value": "100"
+    },
+    {
+      "label": "1h reclaim SMA period",
+      "max": "100",
+      "min": "5",
+      "name": "triggerSma",
+      "step": "1",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "Overhead range lookback (1h bars)",
+      "max": "200",
+      "min": "12",
+      "name": "rangeLookback",
+      "step": "1",
+      "type": "int",
+      "value": "48"
+    },
+    {
+      "label": "RSI floor (momentum confirming)",
+      "max": "70",
+      "min": "30",
+      "name": "rsiFloor",
+      "step": "1",
+      "type": "decimal",
+      "value": "50"
+    },
+    {
+      "label": "RSI cap (do not chase)",
+      "max": "90",
+      "min": "55",
+      "name": "rsiCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "70"
+    },
+    {
+      "label": "Buffer under swing low (ATR)",
+      "max": "3",
+      "min": "0.1",
+      "name": "bufferAtr",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Risk per trade (% of balance)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "trendUp",
+        "reclaim",
+        "rsiStrong",
+        "rsiNotChasing",
+        "belowSupply",
+        "setupA",
+        "setupB",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
