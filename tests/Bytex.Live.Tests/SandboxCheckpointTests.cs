@@ -126,6 +126,50 @@ public sealed class SandboxCheckpointTests
         });
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_quote_that_turns_a_crossing_remainder_into_a_resting_bid_survives_restart(bool movedAway)
+    {
+        using TestDirectory dir = new();
+        await using (Rig first = new(dir.Path, halted: false))
+        {
+            await first.Start();
+            await first.Read(() =>
+            {
+                var runtime = first.Node.TradingRuntime;
+                var market = first.Market;
+                var at = runtime.Clock.Timestamp;
+                runtime.MarketDataService.Process(TestInstruments.Quote(market, 99m, 100m, at) with { AskSize = market.MakeQuantity(.4m) });
+                var bid = first.Strategy.Orders.Limit(market.Id, OrderSide.Buy, market.MakeQuantity(1m), market.MakePrice(105m));
+                first.Strategy.Submit(bid);
+                Assert.Equal(.4m, bid.FilledQuantity.Value);
+                if (movedAway)
+                {
+                    // The bid now rests. There is no fill or order amendment to trigger a save.
+                    runtime.MarketDataService.Process(TestInstruments.Quote(market, 108m, 109m, at.AddNanos(1)));
+                    Assert.Equal(.6m, bid.LeavesQuantity.Value);
+                }
+                return true;
+            });
+        }
+
+        await using Rig next = new(dir.Path);
+        await next.Start();
+        await next.Read(() =>
+        {
+            var runtime = next.Node.TradingRuntime;
+            var bid = Assert.Single(runtime.Cache.OrdersOpen());
+            next.Node.Resume();
+            runtime.MarketDataService.Process(TestInstruments.Quote(next.Market, 99m, 100m, runtime.Clock.Timestamp.Add(TimeSpan.FromSeconds(1))));
+            var fill = Assert.IsType<Bytex.Core.Model.Events.OrderFilled>(bid.LastEvent);
+            Assert.Equal(.6m, fill.LastQty.Value);
+            Assert.Equal(movedAway ? LiquiditySide.Maker : LiquiditySide.Taker, fill.LiquiditySide);
+            Assert.Equal(movedAway ? 105m : 100m, fill.LastPx.Value);
+            return true;
+        });
+    }
+
     [Fact]
     public async Task Recovery_close_cannot_start_without_an_owned_checkpoint()
     {

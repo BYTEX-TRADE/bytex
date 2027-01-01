@@ -1228,6 +1228,11 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         HandleContingencyOnClose(order, ts);
     }
 
+    // A crossing remainder can become a resting limit without an order or account event.
+    internal long MatchingRevision { get; private set; }
+
+    void IMatchingEngineHost.OnLimitRested() => MatchingRevision++;
+
     public void OnTriggered(Order order, UnixNanos ts) => Client.RaiseTriggered(order, ts);
 
     public void OnUpdated(Order order, Quantity quantity, Price? price, Price? triggerPrice, UnixNanos ts) =>

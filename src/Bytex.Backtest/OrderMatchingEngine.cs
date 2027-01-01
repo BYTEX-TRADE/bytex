@@ -30,6 +30,8 @@ internal interface IMatchingEngineHost
 
     void OnTriggered(Order order, UnixNanos ts);
 
+    void OnLimitRested() { }
+
     void OnUpdated(Order order, Quantity quantity, Price? price, Price? triggerPrice, UnixNanos ts);
 
     void OnQuoteConverted(Order order, Quantity quantity, UnixNanos ts) =>
@@ -1254,9 +1256,9 @@ internal sealed class OrderMatchingEngine
 
         // A crossing remainder keeps taking the available price until the
         // market moves away. Once it rests it participates at its limit.
-        if (!through && !touch)
+        if (!through && !touch && _takingLimits.Remove(order.ClientOrderId))
         {
-            _takingLimits.Remove(order.ClientOrderId);
+            _host.OnLimitRested();
         }
 
         if ((aggressive || _takingLimits.Contains(order.ClientOrderId)) && (through || touch))
