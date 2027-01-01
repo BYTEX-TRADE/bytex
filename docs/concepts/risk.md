@@ -211,7 +211,9 @@ where it stands, and `StartHalted` in the node's configuration (or
 it. What is resting is left alone unless the halt asks for it: `cancelOrders`
 takes the resting orders back and `closePositions` flattens with reduce-only
 market orders, both before the halt is in force, because a halt that denied
-the orders closing the book would be a switch nobody could use.
+the orders closing the book would be a switch nobody could use. Where a
+position is larger than the instrument's maximum order quantity, this close,
+the loss limit's flatten and `ClosePosition` send it in orders that each fit.
 
 ## Account limits
 

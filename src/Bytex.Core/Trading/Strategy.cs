@@ -424,8 +424,12 @@ public abstract class Strategy : RuntimeModule
             return;
         }
 
-        MarketOrder order = OrderFactory.Market(position.MarketKey, position.Side.ClosingSide(), position.Quantity, timeInForce, reduceOnly, tags: tags ?? ["CLOSE"]);
-        SubmitOrder(order, position.Id, clientId);
+        // The position shrinks as each part fills, so its side and size are read before the first one is sent.
+        OrderSide side = position.Side.ClosingSide();
+        foreach (Quantity quantity in CloseQuantities.Of(Cache.Instrument(position.MarketKey), position.Quantity))
+        {
+            SubmitOrder(OrderFactory.Market(position.MarketKey, side, quantity, timeInForce, reduceOnly, tags: tags ?? ["CLOSE"]), position.Id, clientId);
+        }
     }
 
     protected void CloseAllPositions(MarketKey marketKey, PositionSide? side = null, ClientId? clientId = null, IReadOnlyList<string>? tags = null, bool reduceOnly = true)

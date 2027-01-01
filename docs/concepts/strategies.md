@@ -75,7 +75,8 @@ plus `BracketOrder` (entry + stop-loss + take-profit) and `CreateList`.
 Commands: `SubmitOrder`, `SubmitOrderList`, `ModifyOrder`, `CancelOrder`,
 `CancelOrders`, `CancelAllOrders`, `ClosePosition`, `CloseAllPositions`,
 `QueryOrder`, and the bulk helpers `CancelAllOrdersAllInstruments` and
-`CloseAllPositionsAllInstruments`.
+`CloseAllPositionsAllInstruments`. A position larger than the instrument's
+maximum order quantity is closed in several orders that each fit.
 
 Events: `OnOrderSubmitted`, `OnOrderAccepted`, `OnOrderRejected`,
 `OnOrderFilled`, `OnOrderCanceled`, `OnOrderExpired`, `OnOrderTriggered`,

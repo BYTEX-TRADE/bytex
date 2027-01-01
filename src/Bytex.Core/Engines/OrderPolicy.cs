@@ -1390,13 +1390,20 @@ public sealed class OrderPolicy : Component
                 useHyphens: config?.UseHyphensInClientOrderIds ?? true, idOwner: idOwner) { OwnershipCache = _cache };
             foreach (Position position in byStrategy.ToList())
             {
-                MarketOrder order = factory.Market(position.MarketKey, position.Side.ClosingSide(), position.Quantity, reduceOnly: true, tags: ["LOSS_LIMIT_FLATTEN"]);
-                _cache.AddOrder(order, position.Id);
-                Log.LogWarning("Closing {Position} on {MarketKey}: {Side} {Quantity} reduce-only, because the loss limit was reached",
-                    position.Id, position.MarketKey, order.Side, order.Quantity);
-                // Only closes generated here bypass the ordinary submit burst limit.
-                // A caller cannot opt into this path with an order tag.
-                if (SubmitShutdownClose(new SubmitOrder(moduleHostId, byStrategy.Key, order, position.Id, null, null, Guid.NewGuid(), now)))
+                bool sent = true;
+                OrderSide side = position.Side.ClosingSide();
+                foreach (Quantity quantity in CloseQuantities.Of(_cache.Instrument(position.MarketKey), position.Quantity))
+                {
+                    MarketOrder order = factory.Market(position.MarketKey, side, quantity, reduceOnly: true, tags: ["LOSS_LIMIT_FLATTEN"]);
+                    _cache.AddOrder(order, position.Id);
+                    Log.LogWarning("Closing {Position} on {MarketKey}: {Side} {Quantity} reduce-only, because the loss limit was reached",
+                        position.Id, position.MarketKey, order.Side, order.Quantity);
+                    // Only closes generated here bypass the ordinary submit burst limit.
+                    // A caller cannot opt into this path with an order tag.
+                    sent &= SubmitShutdownClose(new SubmitOrder(moduleHostId, byStrategy.Key, order, position.Id, null, null, Guid.NewGuid(), now));
+                }
+
+                if (sent)
                 {
                     LossLimitFlattenedCount++;
                 }

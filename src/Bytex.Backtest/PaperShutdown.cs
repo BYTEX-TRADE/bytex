@@ -55,7 +55,12 @@ internal static class PaperShutdown
 
                 foreach (Position position in runtime.Cache.PositionsOpen(strategyId: owner))
                 {
-                    ClosePosition(runtime, factory, position, recovery);
+                    // Read the side before the first part fills and shrinks the position.
+                    OrderSide side = position.Side.ClosingSide();
+                    foreach (Quantity quantity in CloseQuantities.Of(runtime.Cache.Instrument(position.MarketKey), position.Quantity))
+                    {
+                        Submit(runtime, factory, position, side, quantity, recovery);
+                    }
                 }
             }
             finally
@@ -69,9 +74,13 @@ internal static class PaperShutdown
     }
 
     internal static MarketOrder ClosePosition(TradingRuntime runtime, OrderFactory factory, Position position,
-        Action<SubmitOrder, Action>? recovery)
+        Action<SubmitOrder, Action>? recovery) =>
+        Submit(runtime, factory, position, position.Side.ClosingSide(), position.Quantity, recovery);
+
+    private static MarketOrder Submit(TradingRuntime runtime, OrderFactory factory, Position position, OrderSide side,
+        Quantity quantity, Action<SubmitOrder, Action>? recovery)
     {
-        MarketOrder order = factory.Market(position.MarketKey, position.Side.ClosingSide(), position.Quantity, reduceOnly: true, tags: ["SHUTDOWN"]);
+        MarketOrder order = factory.Market(position.MarketKey, side, quantity, reduceOnly: true, tags: ["SHUTDOWN"]);
         runtime.Cache.AddOrder(order, position.Id);
         var command = new SubmitOrder(runtime.ModuleHostId, position.StrategyId, order, position.Id, null, null, Guid.NewGuid(), runtime.Clock.Timestamp);
         void Dispatch() => runtime.OrderPolicy.SubmitShutdownClose(command);

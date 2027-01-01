@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Close a position larger than the instrument's maximum order quantity in several reduce-only orders. `ClosePosition`, `CloseAllPositions`, the loss-limit flatten and stop or halt with close sent one order for the whole position, which was denied and left the position open.
+
 ## [1.0.3]
 
 ### Node control on macOS
