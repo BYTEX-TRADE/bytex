@@ -44,6 +44,9 @@ orders, recent fills, positions). The order coordinator then:
 4. compares net positions with the venue and takes the venue's word for the
    difference, booking it as a fill on an order of its own so that a position
    the node was not carrying exists with the venue's average price behind it.
+   A part the venue has closed is booked at the current market price where the
+   node has one, because that average is the entry price of what is still open.
+   A reversal still uses the venue's average, which is the new position's entry.
 
 Reconciliation is the only place an external order is adopted. A venue's
 private stream carries everything that happens to an **account** - a person
