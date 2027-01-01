@@ -85,15 +85,31 @@ public class TripleExponentialMovingAverageTests
         // The point of the extra stage: on a linear ramp the EMA lag is (N - 1) / 2, DEMA cancels
         // it in steady state, and TEMA settles on the ramp too but gets there sooner after a kink.
         TripleExponentialMovingAverage tema = new(10);
+        DoubleExponentialMovingAverage dema = new(10);
         ExponentialMovingAverage ema = new(10);
         for (int i = 1; i <= 200; i++)
         {
             tema.UpdateRaw(i);
+            dema.UpdateRaw(i);
             ema.UpdateRaw(i);
         }
 
         Assert.True(Math.Abs(200m - tema.Value) < 0.000001m, $"TEMA lag {200m - tema.Value}");
+        Assert.True(Math.Abs(200m - dema.Value) < 0.000001m, $"DEMA lag {200m - dema.Value}");
         Check.Close(4.5m, 200m - ema.Value, 0.000001m);
+    }
+
+    [Fact]
+    public void A_flat_series_near_decimal_max_does_not_overflow()
+    {
+        // The naive 3*EMA1 - 3*EMA2 + EMA3 overflows here even though TEMA equals the input.
+        decimal flat = decimal.MaxValue / 2m;
+        TripleExponentialMovingAverage tema = new(3);
+        for (int i = 0; i < 5; i++)
+        {
+            tema.UpdateRaw(flat);
+            Assert.Equal(flat, tema.Value);
+        }
     }
 
     [Fact]
