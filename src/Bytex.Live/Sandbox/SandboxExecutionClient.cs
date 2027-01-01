@@ -626,7 +626,10 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             if (final.IsRevision) { return; }
             if (stream.IsProvider)
             {
-                if (_providerCloses.TryGetValue(stream, out var latest) && final.EventTime <= latest) { return; }
+                // Only a time interval has a unique close stamp. A single large
+                // print can complete multiple provider volume or value bars.
+                if (_providerCloses.TryGetValue(stream, out var latest) &&
+                    (final.EventTime < latest || (final.EventTime == latest && stream.Spec.IsTimeAggregated))) { return; }
                 _providerCloses[stream] = final.EventTime;
             }
             // Matching has already consumed ticks inside this interval. A completed OHLC path

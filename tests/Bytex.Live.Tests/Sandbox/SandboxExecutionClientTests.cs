@@ -1,3 +1,4 @@
+using Bytex.Core.Engines;
 using Bytex.Core.TradingRuntime;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
@@ -426,6 +427,59 @@ public sealed partial class SandboxExecutionClientTests
         Assert.Equal(29_999.00m, fill.LastPx.Value);
         Assert.Equal(100_000m + 29_999m, h.Total(Currencies.USDT));
         Assert.Equal(0m, h.Total(Currencies.BTC));
+    }
+
+    [Theory]
+    [InlineData(SamplingMethod.Tick, 1)]
+    [InlineData(SamplingMethod.Volume, 1)]
+    [InlineData(SamplingMethod.Value, 98)]
+    [InlineData(SamplingMethod.Minute, 1)]
+    public async Task Provider_bars_sharing_a_close_supply_separate_liquidity_only_for_non_time_series(
+        SamplingMethod method, int step)
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", StartingBalances = ["10000 USDT"], MatchAgainstBook = false,
+        });
+        await h.ConnectAsync();
+        var market = h.Instrument;
+        h.Quote(100m, 101m, 1);
+        var bid = h.Strategy.Orders.Limit(market.Id, OrderSide.Buy, market.MakeQuantity(.2m), market.MakePrice(99m));
+        h.Strategy.Submit(bid);
+
+        // A 2 BTC print at 98 completes two 1 BTC bars. A repeated minute close
+        // instead describes one interval. The sandbox can take 10% of each bar.
+        var series = new CandleSeries(market.Id, new SamplingRule(step, method, PriceType.Last), CandleOrigin.Provider);
+        var at = _t0.Add(TimeSpan.FromSeconds(100));
+        h.Clock.SetTime(at);
+        var px = market.MakePrice(98m);
+        List<Bar> bars = [];
+        if (method == SamplingMethod.Minute)
+        {
+            var minute = new Bar(series, px, px, px, px, market.MakeQuantity(1m), at, at);
+            bars.AddRange([minute, minute]);
+        }
+        else
+        {
+            // The upstream feed sends only its finished bars to this node.
+            BarAggregator provider = method switch
+            {
+                SamplingMethod.Tick => new TickBarAggregator(market, series, bars.Add, h.Clock),
+                SamplingMethod.Volume => new VolumeBarAggregator(market, series, bars.Add, h.Clock),
+                _ => new ValueBarAggregator(market, series, bars.Add, h.Clock),
+            };
+            var print = new TradeTick(market.Id, px, market.MakeQuantity(method == SamplingMethod.Tick ? 1m : 2m),
+                AggressorSide.Seller, new TradeId("T1"), at, at);
+            provider.HandleTradeTick(print);
+            if (method == SamplingMethod.Tick) { provider.HandleTradeTick(print with { TradeId = new TradeId("T2") }); }
+        }
+        Assert.Equal(2, bars.Count);
+        h.TradingRuntime.MarketDataService.OnData(bars[0]);
+        Assert.Equal(.1m, bid.FilledQuantity.Value);
+        h.TradingRuntime.MarketDataService.OnData(bars[1]);
+
+        Assert.Equal(method == SamplingMethod.Minute ? .1m : .2m, bid.FilledQuantity.Value);
+        Assert.Equal(method == SamplingMethod.Minute ? 1 : 2, h.Strategy.OrderEvents.OfType<OrderFilled>().Count());
     }
 
     [Fact]
