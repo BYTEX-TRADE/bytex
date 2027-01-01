@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- `act.dca` with `stepScale` 1 now spaces its safety orders evenly, one first step apart. It used to place all of them at the same price.
+
 ## [1.0.3]
 
 ### Node control on macOS

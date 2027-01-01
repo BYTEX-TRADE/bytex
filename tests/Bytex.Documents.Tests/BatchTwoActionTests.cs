@@ -195,6 +195,18 @@ public sealed class BatchTwoActionTests
         Assert.Equal(50m, Assert.Single(h.Orders).Price?.Value);
     }
 
+    [Theory]
+    [InlineData(100, 5, 95, 90, 85)]
+    [InlineData(-100, 5, 105, 110, 115)]
+    public void A_step_scale_of_one_spaces_the_safety_orders_evenly(int side, int step, int first, int second, int third)
+    {
+        using var h = Lots();
+        h.Open(Math.Sign(side), 100m);
+        var n = h.Create("act.dca", new { count = 3, stepScale = 1m, firstStep = new { unit = "price", value = (decimal)step } });
+        h.Eval(n, 1, new() { ["trigger"] = true });
+        Assert.Equal(new decimal[] { first, second, third }, h.Orders.Select(o => o.Price!.Value.Value));
+    }
+
     [Fact]
     public void Issue4391_SynchronousDcaCompletionIsNotLostOnPositionClosure()
     {
