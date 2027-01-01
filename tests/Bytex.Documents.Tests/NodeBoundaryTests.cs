@@ -212,6 +212,19 @@ public class NodeBoundaryTests
         Assert.Equal(1m, h.Eval(h.Create("data.funding"), 0, trade: Trade(h, 60))["hoursToNext"]);
     }
 
+    [Theory]
+    [InlineData(119, true)]
+    [InlineData(120, true)]
+    [InlineData(150, false)]
+    public void Funding_horizon_has_no_value_once_the_stored_settlement_has_passed(int minute, bool known)
+    {
+        using NodeHarness h = new();
+        h.Store.AddFundingRate(new FundingRateUpdate(h.Market.Id, 0.0001m, UnixNanos.FromSeconds(7200), default, default));
+        var outputs = h.Eval(h.Create("data.funding"), 0, trade: Trade(h, minute));
+        Assert.Equal(0.01m, outputs["rate"]);
+        Assert.Equal(known ? (120 - minute) / 60m : null, outputs.GetValueOrDefault("hoursToNext"));
+    }
+
     private static void Observe(INodeEvaluator node, params Bar[] bars)
     {
         foreach (Bar bar in bars)
