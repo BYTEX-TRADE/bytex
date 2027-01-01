@@ -1047,6 +1047,92 @@ public sealed partial class KrakenExecutionClientTests
         Assert.Equal(50_000m, position.AvgPxOpen);
     }
 
+    [Theory]
+    [InlineData("FULLY_EXECUTED", "FULL_FILL", "0.0010", OrderStatus.Filled, true)]
+    [InlineData("CANCELLED", "CANCELLED_BY_USER", "0.0004", OrderStatus.Canceled, false)]
+    public async Task A_tracked_futures_order_missing_from_the_open_list_recovers_its_recent_terminal_state(
+        string status, string reason, string executed, OrderStatus expected, bool byVenueId)
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        const string venueId = "179f9af8-e45e-469d-b3e9-2fd4675cb7d0";
+        var order = rig.Orders.Limit(_perp, OrderSide.Buy, rig.Instrument.MakeQuantity(0.001m),
+            rig.Instrument.MakePrice(35000m), postOnly: true, clientOrderId: new ClientOrderId("bid42"));
+        TrackedOrders.Accept(order, rig.Client.AccountId, venueId);
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        // The order left the book one second ago. Its terminal push was missed.
+        const string path = "/derivatives/api/v3/orders/status";
+        rig.Routes.On("GET", "/derivatives/api/v3/openorders", """
+            {"result":"success","openOrders":[],"serverTime":"2023-11-14T22:13:20.000Z"}
+            """)
+            .On("POST", path, $$"""
+                {"result":"success","orders":[{"order":{"type":"ORDER","orderId":"{{venueId}}","cliOrdId":"bid42",
+                  "symbol":"PF_XBTUSD","side":"buy","quantity":0.001,"filled":{{executed}},"limitPrice":35000,
+                  "reduceOnly":false,"timestamp":"2023-11-14T22:12:00.000Z","lastUpdateTimestamp":"2023-11-14T22:13:19.000Z",
+                  "algoId":null,"priceTriggerOptions":null,"triggerTime":null},
+                  "status":"{{status}}","updateReason":"{{reason}}","error":null}],"serverTime":"2023-11-14T22:13:20.010Z"}
+                """);
+
+        var report = await rig.Client.GenerateOrderStatusReportAsync(
+            _perp, order.ClientOrderId, byVenueId ? order.VenueOrderId : null, CancellationToken.None);
+
+        Assert.NotNull(report);
+        Assert.Equal(expected, report.OrderStatus);
+        Assert.Equal(order.VenueOrderId, report.VenueOrderId);
+        Assert.Equal(order.ClientOrderId, report.ClientOrderId);
+        Assert.Equal(order.Quantity, report.Quantity);
+        Assert.Equal(rig.Instrument.MakeQuantity(byVenueId ? 0.001m : 0.0004m), report.FilledQuantity);
+        Assert.True(report.PostOnly);
+        Assert.Equal(UnixNanos.FromMilliseconds(1699999999000), report.TsLast);
+        var form = Form(Assert.Single(rig.Server.RequestsTo(path)));
+        Assert.Equal(byVenueId ? venueId : "bid42", form[byVenueId ? "orderIds" : "cliOrdIds"]);
+    }
+
+    [Fact]
+    public async Task A_recent_adopted_futures_order_can_have_a_null_client_id_only_for_its_cached_binding()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        const string venueId = "179f9af8-e45e-469d-b3e9-2fd4675cb7d0";
+        var order = rig.Orders.Limit(_perp, OrderSide.Buy, rig.Instrument.MakeQuantity(0.001m),
+            rig.Instrument.MakePrice(35000m), clientOrderId: new ClientOrderId($"O-{venueId}"));
+        TrackedOrders.Accept(order, rig.Client.AccountId, venueId);
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        const string path = "/derivatives/api/v3/orders/status";
+        rig.Routes.On("GET", "/derivatives/api/v3/openorders", """{"result":"success","openOrders":[]}""");
+
+        Task<OrderStatusReport?> Read(string id, string symbol, string? echo, bool venueOnly = false)
+        {
+            rig.Routes.On("POST", path, $$"""
+                {"result":"success","orders":[{"order":{
+                  "orderId":"{{id}}","cliOrdId":{{JsonSerializer.Serialize(echo)}},"symbol":"{{symbol}}",
+                  "quantity":0.001,"filled":0,"timestamp":"2023-11-14T22:12:00.000Z","lastUpdateTimestamp":"2023-11-14T22:13:19.000Z"},
+                  "status":"CANCELLED","updateReason":"CANCELLED_BY_USER"}]}
+                """);
+            return rig.Client.GenerateOrderStatusReportAsync(
+                _perp, venueOnly ? null : order.ClientOrderId, order.VenueOrderId, CancellationToken.None);
+        }
+
+        var report = await Read(venueId, "PF_XBTUSD", null);
+        Assert.NotNull(report);
+        Assert.Equal(OrderStatus.Canceled, report.OrderStatus);
+        Assert.Equal(order.ClientOrderId, report.ClientOrderId);
+        Assert.Equal(order.VenueOrderId, report.VenueOrderId);
+        Assert.Equal(venueId, Form(Assert.Single(rig.Server.RequestsTo(path)))["orderIds"]);
+
+        Assert.Null(await Read("other", "PF_XBTUSD", null));
+        Assert.Null(await Read(venueId, "PF_ETHUSD", null));
+        Assert.Null(await Read(venueId, "PF_XBTUSD", "different"));
+        Assert.Null(await Read(venueId, "PF_XBTUSD", "different", venueOnly: true));
+
+        var foreign = rig.Orders.Limit(_perp, OrderSide.Buy, order.Quantity, rig.Instrument.MakePrice(35000m),
+            clientOrderId: new ClientOrderId("O-foreign"));
+        TrackedOrders.Accept(foreign, new AccountId("KRAKEN-OTHER"), "foreign");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(foreign);
+        int requests = rig.Server.RequestsTo(path).Count;
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(
+            _perp, foreign.ClientOrderId, foreign.VenueOrderId, CancellationToken.None));
+        Assert.Equal(requests, rig.Server.RequestsTo(path).Count);
+    }
+
     [Fact]
     public async Task An_order_report_adds_the_filled_and_unfilled_parts_back_together()
     {

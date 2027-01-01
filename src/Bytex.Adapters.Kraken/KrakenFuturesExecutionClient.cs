@@ -792,10 +792,69 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
 
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
-        // The platform has no by-id order endpoint, so the open orders are read and the one asked for is picked out.
+        if (clientOrderId is null && venueOrderId is null) { return null; }
         IReadOnlyList<OrderStatusReport> open = await GenerateOrderStatusReportsAsync(marketKey, null, null, openOnly: true, ct).ConfigureAwait(false);
-        return clientOrderId is null && venueOrderId is null ? null : open.FirstOrDefault(r =>
-            (clientOrderId is null || r.ClientOrderId == clientOrderId) && (venueOrderId is null || r.VenueOrderId == venueOrderId));
+        var resting = open.FirstOrDefault(r => (clientOrderId is null || r.ClientOrderId == clientOrderId)
+            && (venueOrderId is null || r.VenueOrderId == venueOrderId));
+        if (resting is not null) { return resting; }
+
+        // Kraken retains recently closed orders for five seconds. The status response lacks
+        // the original order policy, so recover it from the order we are reconciling.
+        Order? tracked = clientOrderId is { } client ? Services.Cache.Order(client)
+            : venueOrderId is { } venue ? Services.Cache.OrderForVenueId(venue) : null;
+        if (tracked is null || tracked.MarketKey != marketKey || (tracked.AccountId is { } account && account != AccountId)
+            || Find(marketKey) is not { } instrument
+            || (venueOrderId.HasValue && tracked.VenueOrderId.HasValue && tracked.VenueOrderId != venueOrderId))
+        {
+            return null;
+        }
+
+        Dictionary<string, string> form = venueOrderId is { } id
+            ? new(StringComparer.Ordinal) { ["orderIds"] = id.Value }
+            : new(StringComparer.Ordinal) { ["cliOrdIds"] = tracked.ClientOrderId.Value };
+        var data = await _http.PostSignedAsync("/derivatives/api/v3/orders/status", form, ct).ConfigureAwait(false);
+        if (!data.TryGetProperty("orders", out var orders) || orders.ValueKind != JsonValueKind.Array) { return null; }
+
+        foreach (var result in orders.EnumerateArray())
+        {
+            if (!result.TryGetProperty("order", out var o) || o.ValueKind != JsonValueKind.Object
+                || FindByRaw(o.Str("symbol"))?.Id != marketKey || o.Str("orderId") is not { Length: > 0 } orderId
+                || ((venueOrderId ?? tracked.VenueOrderId) is { } expected && orderId != expected.Value)
+                || !o.TryGetProperty("cliOrdId", out var echo))
+            {
+                continue;
+            }
+
+            // An adopted order has a local client ID that Kraken never received.
+            // A null echo is safe only for an exact venue binding on this account and market.
+            if (echo.ValueKind == JsonValueKind.Null
+                ? tracked.AccountId != AccountId || tracked.VenueOrderId?.Value != orderId
+                : echo.ValueKind != JsonValueKind.String || echo.GetString() != tracked.ClientOrderId.Value)
+            {
+                continue;
+            }
+
+            OrderStatus? status = result.Str("status") switch
+            {
+                "FULLY_EXECUTED" => OrderStatus.Filled,
+                "CANCELLED" => OrderStatus.Canceled,
+                "REJECTED" or "TRIGGER_ACTIVATION_FAILURE" => OrderStatus.Rejected,
+                _ => null,
+            };
+            if (status is null) { continue; }
+
+            Quantity quantity = o.Dec("quantity") > 0m ? instrument.MakeQuantity(o.Dec("quantity")) : tracked.Quantity;
+            Quantity filled = o.Str("filled").Length > 0 ? instrument.MakeQuantity(o.Dec("filled"))
+                : status == OrderStatus.Filled ? quantity : tracked.FilledQuantity;
+            return new OrderStatusReport(AccountId, marketKey, tracked.ClientOrderId, new VenueOrderId(orderId),
+                tracked.Side, tracked.Type, tracked.TimeInForce, status.Value, quantity, filled,
+                o.Iso("timestamp"), o.Iso("lastUpdateTimestamp"), Clock.Timestamp, Guid.NewGuid(),
+                Price: o.Dec("limitPrice") > 0m ? instrument.MakePrice(o.Dec("limitPrice")) : tracked.Price,
+                TriggerPrice: tracked.TriggerPrice, TriggerType: tracked.TriggerType,
+                PostOnly: tracked.IsPostOnly, ReduceOnly: o.Bool("reduceOnly"));
+        }
+
+        return null;
     }
 
     public override async Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
