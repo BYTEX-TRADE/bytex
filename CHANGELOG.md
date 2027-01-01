@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add KaufmanAdaptiveMovingAverage and the KAMA factory entry with configurable efficiency window and smoothing periods.
+
 ## [1.0.3]
 
 ### Node control on macOS
