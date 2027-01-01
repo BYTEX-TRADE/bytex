@@ -213,6 +213,51 @@ public sealed partial class BitgetExecutionClientTests
         Assert.Equal(priceOnly ? "95.00" : "100.00", request.RootElement.GetProperty("price").GetString());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Cancel_during_a_spot_replacement_targets_the_leg_that_survives(bool replaced)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.08m), rig.At(50000m),
+            clientOrderId: new ClientOrderId("Reprice1"));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "121211212122");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        TaskCompletionSource received = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using ManualResetEventSlim reply = new();
+        rig.Routes.On("POST", SpotCancelReplace, _ =>
+        {
+            received.TrySetResult();
+            if (!reply.Wait(Wait.Timeout)) { throw new TimeoutException(); }
+            return replaced
+                ? StubResponse.Json(BitgetPayloads.Envelope("""{"success":"success","orderId":"121211212123","clientOid":"Reprice1-R"}"""))
+                : StubResponse.Error(400, BitgetPayloads.Error("40017", "Parameter verification failed"));
+        });
+
+        var modify = rig.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, _strategy, rig.Instrument,
+            order.ClientOrderId, order.VenueOrderId, null, rig.At(49900m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+        Task cancel;
+        try
+        {
+            await received.Task.WaitAsync(Wait.Timeout);
+            order.Apply(await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>());
+            cancel = rig.Client.CancelOrderAsync(new CancelOrder(order.ModuleHostId, _strategy, rig.Instrument,
+                order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        }
+        finally
+        {
+            reply.Set();
+        }
+
+        await Task.WhenAll(modify, cancel).WaitAsync(Wait.Timeout);
+        using var body = JsonDocument.Parse(Assert.Single(rig.Server.RequestsTo(SpotCancelOrder)).Body);
+        string target = replaced ? "clientOid" : "orderId";
+        Assert.True(body.RootElement.TryGetProperty(target, out var sent), body.RootElement.GetRawText());
+        Assert.Equal(replaced ? "Reprice1-R" : "121211212122", sent.GetString());
+    }
+
     [Fact]
     public async Task Spot_replacement_uses_current_id_for_status_and_cancel()
     {

@@ -122,6 +122,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private sealed record Replacement(string Previous, string Next)
     {
         public JsonElement? Cancellation { get; set; }
+        public TaskCompletionSource<bool> HasWorkingLeg { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     private readonly Dictionary<Currency, AccountBalance> _balances = [];
@@ -416,6 +417,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                     if (clientOid == pending.Next)
                     {
                         _spotIds[clientOrderId] = clientOid;
+                        pending.HasWorkingLeg.TrySetResult(status is not ("filled" or "full_fill" or "cancelled" or "canceled" or "rejected"));
                     }
                 }
 
@@ -1000,6 +1002,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 {
                     _replacing.Remove(command.ClientOrderId);
                     canceled = ActiveId(command.ClientOrderId) == replacement.Previous ? replacement.Cancellation : null;
+                    replacement.HasWorkingLeg.TrySetResult(canceled is null);
                 }
 
                 if (canceled is { } previous)
@@ -1038,6 +1041,16 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
+        if (!IsFutures)
+        {
+            // The order that survives depends on the replacement outcome. Either the new leg's
+            // stream message or the HTTP reply can establish it. Never wait under the mapping lock.
+            Task<bool>? working;
+            lock (_gate) { working = _replacing.GetValueOrDefault(command.ClientOrderId)?.HasWorkingLeg.Task; }
+            if (working is not null && (!await working.WaitAsync(ct).ConfigureAwait(false)
+                || Services.Cache.Order(command.ClientOrderId)?.IsClosed == true)) { return; }
+        }
+
         Dictionary<string, object> body = new(StringComparer.Ordinal)
         {
             ["symbol"] = Raw(command.MarketKey),
