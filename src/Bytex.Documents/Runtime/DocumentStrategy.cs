@@ -785,7 +785,13 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             .Where(b => _warmup.ContainsKey(b.CandleSeries) && b.EventTime <= now && !b.IsRevision
                 && (firstLive is null || b.EventTime.Value < firstLive))
             .GroupBy(b => b.CandleSeries)
-            .SelectMany(g => g.OrderBy(b => b.EventTime).TakeLast(WarmupPlan.RequestSize(Math.Max(1, _warmup[g.Key].Needed))))
+            .SelectMany(g =>
+            {
+                // Overlapping pages can repeat a close. Count it once before taking the tail,
+                // but keep distinct non-time bars that one trade can close at the same instant.
+                IEnumerable<Bar> bars = g.Key.Spec.IsTimeAggregated ? g.DistinctBy(b => b.EventTime) : g;
+                return bars.OrderBy(b => b.EventTime).TakeLast(WarmupPlan.RequestSize(Math.Max(1, _warmup[g.Key].Needed)));
+            })
             .OrderBy(b => b.EventTime).ThenBy(b => b.CandleSeries == plan.PrimaryCandleSeries ? 1 : 0)
             .ToList();
         _warmupBars.Clear();
