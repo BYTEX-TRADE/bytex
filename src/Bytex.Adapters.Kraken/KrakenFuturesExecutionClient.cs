@@ -201,9 +201,9 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
 
         // A cache filled by a data client that loads everything can hold far more than one window takes. The
         // contracts this client names are then the ones it was configured to trade.
-        if (contracts.Length > KrakenFuturesVenue.MaxLeverageContracts && _config.InstrumentProvider.LoadIds.Count > 0)
+        if (contracts.Length > KrakenFuturesVenue.MaxLeverageContracts
+            && contracts.Where(i => _config.InstrumentProvider.LoadIds.Contains(i.Id)).ToArray() is { Length: > 0 } named)
         {
-            Instrument[] named = contracts.Where(i => _config.InstrumentProvider.LoadIds.Contains(i.Id)).ToArray();
             Log.LogWarning(
                 "Kraken futures setting the configured leverage on the {Named} contracts named in "
                 + "instrumentProvider.loadIds only; the other {Others} loaded contracts keep what the account has",

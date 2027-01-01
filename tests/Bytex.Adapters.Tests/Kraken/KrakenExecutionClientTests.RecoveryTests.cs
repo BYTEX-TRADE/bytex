@@ -85,6 +85,19 @@ public sealed partial class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task Load_ids_that_name_none_of_too_many_contracts_refuse_the_start()
+    {
+        await using FuturesRig rig = new(leverage: 2m,
+            provider: new InstrumentProviderConfig { LoadIds = [MarketKey.Parse("bx-market:v2/KRAKEN/PF_NOSUCHUSD")] });
+        AddCachedContracts(rig, 51);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => rig.Client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout));
+
+        Assert.Empty(rig.Server.RequestsTo("/derivatives/api/v3/leveragepreferences"));
+    }
+
+    [Fact]
     public async Task A_full_window_of_leverage_changes_stays_inside_the_venue_budget()
     {
         // The venue allows a cost of 500 every ten seconds: a leverage change costs 10 and an account read 2.
