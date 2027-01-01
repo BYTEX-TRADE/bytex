@@ -344,6 +344,44 @@ public sealed partial class BybitDataClientTests
     }
 
     [Fact]
+    public async Task A_subscription_made_while_the_socket_is_down_is_sent_only_by_the_replay()
+    {
+        await using Rig rig = await new Rig(type: BybitProductType.Spot).ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Trades(MarketKey.Parse("bx-market:v2/BYBIT/BTCUSDT")), CancellationToken.None);
+        await rig.NextControlMessageAsync();
+        Assert.Equal("connected", await rig.Sink.NextConnectionEventAsync());
+
+        rig.Session.Drop();
+        Assert.StartsWith("disconnected", await rig.Sink.NextConnectionEventAsync(), StringComparison.Ordinal);
+        await rig.Client.SubscribeAsync(Commands.Trades(MarketKey.Parse("bx-market:v2/BYBIT/ETHUSDT")), CancellationToken.None);
+        WsSession second = await rig.Server.NextSessionAsync();
+
+        // A request queued during the outage would arrive first and make the replay name its topic a second time.
+        Assert.Equal("subscribe publicTrade.BTCUSDT,publicTrade.ETHUSDT", await rig.NextControlMessageAsync(second));
+    }
+
+    [Fact]
+    public async Task A_subscription_made_while_a_reopened_socket_is_connecting_is_sent_only_by_the_replay()
+    {
+        await using Rig rig = await new Rig(type: BybitProductType.Spot).ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Trades(MarketKey.Parse("bx-market:v2/BYBIT/BTCUSDT")), CancellationToken.None);
+        await rig.NextControlMessageAsync();
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+
+        TaskCompletionSource arrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Server.HeldUpgrade = (arrived, release);
+        Task connect = rig.Client.ConnectAsync(CancellationToken.None);
+        await arrived.Task.WaitAsync(Wait.Timeout);
+        await rig.Client.SubscribeAsync(Commands.Trades(MarketKey.Parse("bx-market:v2/BYBIT/ETHUSDT")), CancellationToken.None);
+        release.SetResult();
+        await connect.WaitAsync(Wait.Timeout);
+        WsSession second = await rig.Server.NextSessionAsync();
+
+        Assert.Equal("subscribe publicTrade.BTCUSDT,publicTrade.ETHUSDT", await rig.NextControlMessageAsync(second));
+    }
+
+    [Fact]
     public async Task Unsubscribing_sends_unsubscribe_for_a_topic_that_was_active()
     {
         await using Rig rig = await new Rig().ConnectAsync();
