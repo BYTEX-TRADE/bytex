@@ -30,6 +30,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
+| CMF | `ChaikinMoneyFlow(period)` | `Value` −1–1 |
 | Linear regression | `LinearRegression(period)` | `Value`, `Slope`, `Intercept`, `RSquared` |
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
@@ -59,14 +60,36 @@ here, named for which they are:
 the longest line to fill: an Ichimoku without its cloud is not one, and a
 strategy waiting on the flag would otherwise be answered from zeroes.
 
+### Chaikin money flow: zero range and zero volume
+
+`ChaikinMoneyFlow(period)` places each bar's close in that bar's own high–low
+range - `((close − low) − (high − close)) / (high − low)`, +1 at the high and −1
+at the low - multiplies it by the bar's volume, sums that over the last `period`
+bars (the current bar included) and divides by the volume of those same bars.
+It takes bars and nothing else, and has a value once `period` bars have been
+seen; the default period is 20.
+
+Two bars need a convention rather than the formula:
+
+- A **zero-range bar** (high = low) has no upper and lower half to place the
+  close in, so it contributes no signed volume; its volume still counts in the
+  window's total, because it traded.
+- A **zero-volume window** has nothing to measure. Nothing was bought or sold, so
+  `Value` reads 0 and `IsInitialized` stays true rather than dividing by nothing.
+
+With the close inside its bar's range, the value runs from −1 (the window's
+volume all closed at the lows) to 1 (all at the highs).
+
 ### Indicators that refuse what they cannot measure
 
-Most indicators take a price from anything. Four of these do not, and say so
-rather than measuring nothing:
+Most indicators take a price from anything. These do not, and say so rather than
+measuring nothing:
 
 - **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
   single value, a quote or a trade is refused.
-- **The money flow index** needs volume, which a quote does not carry.
+- **The money flow index and the Chaikin money flow** need volume, which a quote
+  does not carry; both are fed bars, so a single value, a quote and a trade are
+  refused.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
 
