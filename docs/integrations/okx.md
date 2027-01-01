@@ -222,3 +222,5 @@ passphrase or parameter refusal can be provoked without a real one.
 9. **Position mode.** This client sends no `posSide` and therefore assumes net mode. An
    account in long/short mode will have its orders refused, and `bytex verify-keys`
    warns when it reads that configuration.
+10. **Account mode.** An account in spot mode (`acctLv` 1) takes no swap or futures order,
+   and `bytex verify-keys` reports `markets.futures: false` for it.
