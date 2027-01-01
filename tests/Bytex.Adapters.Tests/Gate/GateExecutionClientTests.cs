@@ -571,6 +571,41 @@ public sealed partial class GateExecutionClientTests
         }
     }
 
+    [Theory]
+    [InlineData(200)]
+    [InlineData(300)]
+    [InlineData(400)]
+    public async Task A_fill_overtaking_a_queued_futures_resize_must_not_turn_it_into_a_cancel(int targetContracts)
+    {
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        var order = rig.Orders.Limit(rig.Traded.Id, OrderSide.Sell, rig.Qty(0.05m), rig.Px(85000m),
+            clientOrderId: new ClientOrderId("O-1"));
+        var resize = new ModifyOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, null,
+            rig.Qty(targetContracts * 0.0001m), rig.Px(84900m), null, null, Guid.NewGuid(), TestTradingRuntime.Now);
+
+        // The command was sized against 500 open contracts. A match takes 300 before dispatch.
+        TrackedOrders.PartFill(order, rig.Client.AccountId, rig.Traded, 0.03m);
+        rig.Track(order);
+        const string path = "/api/v4/futures/usdt/orders/t-O-1";
+        rig.Routes.On("PUT", path, _ => StubResponse.Json(GatePayloads.FuturesOrder("t-O-1", -targetContracts)));
+
+        await rig.Client.ModifyOrderAsync(resize, CancellationToken.None);
+
+        if (targetContracts <= 300)
+        {
+            Assert.Empty(rig.Server.RequestsTo(path));
+            var refusal = Assert.IsType<OrderModifyRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+            Assert.Equal(order.ClientOrderId, refusal.ClientOrderId);
+            Assert.Contains("filled", refusal.Reason, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
+            return;
+        }
+
+        // Gate wants the signed total, including already executed contracts.
+        Assert.Equal(-400, rig.Body(path).GetProperty("size").GetInt64());
+        Assert.IsType<OrderPendingUpdate>(Assert.Single(rig.Sink.AllOrderEvents));
+    }
+
     [Fact]
     public async Task A_futures_amendment_refuses_conflicting_client_and_venue_ids()
     {
