@@ -1,0 +1,43 @@
+{
+  "engine": {
+    "runId": "xyzyrai-dca-atr-safety-ladder",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Trend-Gated MFI Safety Order Ladder",
+      "payload": {
+        "documentPath": "examples/community/xyzyrai-dca-atr-safety-ladder/strategy.json",
+        "strategyId": "DcaSafetyLadder-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
