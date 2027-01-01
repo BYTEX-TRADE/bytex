@@ -283,6 +283,8 @@ new stop order with the new trigger, price or size:
   and does not close the engine's order.
 - Between the cancel and the new order the position has no stop at the venue,
   for the length of one request.
+- A cancel sent while a stop is being replaced is sent once the replacement has
+  been answered, under the id of the stop then standing.
 - If the venue refuses the new stop order, the previous one is placed again and
   the modification is rejected with the venue's reason. If that fails too, the
   order is reported cancelled, because that is then the truth, and a critical

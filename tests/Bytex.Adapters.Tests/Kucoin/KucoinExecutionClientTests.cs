@@ -682,6 +682,43 @@ public sealed partial class KucoinExecutionClientTests
     }
 
     [Fact]
+    public async Task A_cancel_sent_while_a_stop_is_being_replaced_reaches_the_replacement()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        StopMarketOrder stop = await PlacedStopAsync(rig);
+        using ManualResetEventSlim placing = new();
+        using ManualResetEventSlim release = new();
+        string replacement = stop.ClientOrderId.Value + "-r1";
+        int oldCancels = 0;
+        rig.Routes.On("DELETE", "/api/v1/stop-order/cancelOrderByClientOid", r =>
+            r.Query("clientOid") == replacement || Interlocked.Increment(ref oldCancels) == 1
+                ? StubResponse.Json(KucoinPayloads.Envelope("{\"cancelledOrderId\":\"x\",\"clientOid\":\"x\"}"))
+                : StubResponse.Error(400, KucoinPayloads.Error("400100", "order not exist")));
+        rig.Routes.On("POST", "/api/v1/stop-order", _ =>
+        {
+            placing.Set();
+            release.Wait(Wait.Timeout);
+            return StubResponse.Json(KucoinPayloads.Envelope("{\"orderId\":\"stop-2\"}"));
+        });
+
+        // The old stop is cancelled and the new one is on the wire when the strategy cancels.
+        Task move = MoveStopAsync(rig, stop, 49_400m);
+        Assert.True(await Task.Run(() => placing.Wait(Wait.Timeout)));
+        Task cancel = rig.Client.CancelOrderAsync(new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, stop.MarketKey, stop.ClientOrderId, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        // The cancel must not wait on the replacement: cancel-all goes through the orders one by one.
+        await cancel.WaitAsync(Wait.Timeout);
+        release.Set();
+        await Task.WhenAll(move, cancel).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(replacement, rig.Server.RequestsTo("/api/v1/stop-order/cancelOrderByClientOid").Last().Query("clientOid"));
+        Assert.IsType<OrderPendingUpdate>(await rig.Sink.NextOrderEventAsync());
+        Assert.IsType<OrderPendingCancel>(await rig.Sink.NextOrderEventAsync());
+        Assert.IsType<OrderUpdated>(await rig.Sink.NextOrderEventAsync());
+        await rig.Session.SendTextAsync(KucoinPayloads.StopOrderChange("stop-2", "cancel"));
+        Assert.IsType<OrderCanceled>(await rig.Sink.NextOrderEventAsync());
+    }
+
+    [Fact]
     public async Task A_replaced_stop_is_later_cancelled_under_the_id_it_was_placed_again_with()
     {
         await using Rig rig = await new Rig().ConnectAsync();
