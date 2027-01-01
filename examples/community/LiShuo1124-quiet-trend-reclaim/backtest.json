@@ -1,0 +1,35 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/240/last/provider",
+      "catalogPath": "./catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "quiet-trend-reclaim",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Quiet trend reclaim",
+      "payload": {
+        "documentPath": "examples/community/LiShuo1124-quiet-trend-reclaim/strategy.json",
+        "strategyId": "QuietTrendReclaim-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "venue": "SIM"
+    }
+  ]
+}
