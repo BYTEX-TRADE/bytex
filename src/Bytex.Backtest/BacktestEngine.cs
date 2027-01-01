@@ -630,7 +630,8 @@ public sealed class BacktestEngine : IDisposable
         query = request switch
         {
             RequestFundingRates rates => query.OfType<FundingRateUpdate>().Where(f => f.MarketKey == rates.MarketKey).Cast<IData>(),
-            RequestBars bars => query.OfType<Bar>().Where(b => b.CandleSeries == bars.CandleSeries).Cast<IData>(),
+            // A recorded forming update must not consume a slot in a historical lookback.
+            RequestBars bars => query.OfType<Bar>().Where(b => b.CandleSeries == bars.CandleSeries && !b.IsRevision).Cast<IData>(),
             RequestQuoteTicks quotes => query.OfType<QuoteTick>().Where(q => q.MarketKey == quotes.MarketKey).Cast<IData>(),
             RequestTradeTicks trades => query.OfType<TradeTick>().Where(t => t.MarketKey == trades.MarketKey).Cast<IData>(),
             _ => [],
