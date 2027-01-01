@@ -100,13 +100,14 @@ def holdout_bars(cache, asset, year, omitted, checksums="holdout.sha256"):
     day = timegm(date(year,1,1).timetuple())*1000
     end = timegm(date(year+1,1,1).timetuple())*1000
     rows = []
+    scale = 1000 if year >= 2025 else 1
     previous = day-MINUTE
     for month in range(1,13):
         name = f"{asset}USDT-1m-{year}-{month:02}.zip"
         with download(cache, name, manifest[name]) as archive:
             with archive.open(name[:-3]+"csv") as stream:
                 for row in csv.reader(io.TextIOWrapper(stream, encoding="ascii")):
-                    t = int(row[0])
+                    t, remainder = divmod(int(row[0]), scale)
                     require(previous<t<end, (name,t))
                     previous = t
                     while t>=day+DAY:
@@ -118,7 +119,7 @@ def holdout_bars(cache, asset, year, omitted, checksums="holdout.sha256"):
                         rows = []
                     # Maintenance can truncate the final minute before a gap.
                     # Its absence makes complete() reject the entire UTC date.
-                    if t%MINUTE or int(row[6])!=t+MINUTE-1:
+                    if remainder or t%MINUTE or int(row[6])!=(t+MINUTE)*scale-1:
                         continue
                     o,h,low,c,v = map(D,row[1:6])
                     require(0<low<=min(o,c)<=max(o,c)<=h and v>=0, row)

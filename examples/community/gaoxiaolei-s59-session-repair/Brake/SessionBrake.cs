@@ -10,12 +10,13 @@ namespace SessionRepair;
 public sealed class SessionBrake : IPlugin, INodeTypeProvider
 {
     public string Id => "sessionrepair.brake";
-    public string Version => "1.0.0";
+    public string Version => "1.1.0";
     public string TypePrefix => "sessionrepair";
     public void Register(IPluginRegistry registry) { }
 
     public IEnumerable<NodeTypeDescriptor> NodeTypes()
     {
+        yield return StructureNode.Descriptor;
         yield return new NodeTypeDescriptor
         {
             Type = "sessionrepair.brake",

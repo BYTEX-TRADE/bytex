@@ -37,7 +37,8 @@ def strategy(asset, key, variant="plain"):
     params["excursion"]["value"] = str(-D(depth)/10)
     params["confirmBars"]["value"] = str(closes)
     nodes = {p["id"]: p["params"] for p in doc["nodes"] if "params" in p}
-    nodes["enter"]["sizing"]["value"] = {"BTC": "0.05", "ETH": "1", "SOL": "20", "BNB": "10", "LTC": "20"}[asset]
+    nodes["enter"]["sizing"]["value"] = {"BTC": "0.05", "ETH": "1", "SOL": "20", "BNB": "10", "LTC": "20",
+                                         "XRP": "2000", "ADA": "2000"}[asset]
     nodes["protect"]["stop"]["offset"]["value"] = str(D(stop)/10)
     nodes["protect"]["target"]["value"] = str(D(stop)/5)
     if variant != "plain":
