@@ -260,7 +260,9 @@ wrote it, it was dropped, and they passed on the venue's default.
   position cost one position's funds; on a netting venue any order that closes
   holds nothing, because closing gives margin back rather than asking for more,
   while on a hedging venue the same order opens a position of its own and pays
-  for it like any other.
+  for it like any other. What a resting order closes is judged again when another
+  fill moves the position: the part that would now open one is held for. (The
+  tiered margin model does not do this yet.)
 
 ### How a bar is read (R8.25)
 

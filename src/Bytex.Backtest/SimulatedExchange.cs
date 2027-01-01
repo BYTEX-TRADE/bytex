@@ -1277,7 +1277,9 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         // Only executions establish position ownership. An unfilled submission, including a rejected
         // order from another strategy, must never take ownership of an existing exposure.
         _owners[order.MarketKey] = (order.ModuleHostId, order.StrategyId);
+        decimal before = NetPosition(order.MarketKey);
         ApplyFillToAccount(instrument, order, lastQty, lastPx, commission);
+        RetakeClosingHolds(order, before);
         if (remaining > 0m)
         {
             Reserve(order, new Quantity(remaining, Math.Max(order.LeavesQuantity.Precision, lastQty.Precision)), converted: true);
@@ -1307,6 +1309,27 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         if (remaining <= 0m && order.Contingency == ContingencyType.Oto)
         {
             HandleContingencyOnFill(order, ts);
+        }
+    }
+
+    // A resting order that closes a netting position holds nothing, or only for what it opens beyond it, so its hold
+    // is judged again when a fill moves the position. Tiered holds are priced against one another and are left alone.
+    private void RetakeClosingHolds(Order filled, decimal before)
+    {
+        if (_config.AccountType != AccountType.Margin || _config.OmsType != OmsType.Netting ||
+            _config.MarginModel is TieredMarginModel)
+        {
+            return;
+        }
+
+        decimal after = NetPosition(filled.MarketKey);
+        foreach (Order other in _engines[filled.MarketKey].OpenOrders)
+        {
+            bool closes = (before != 0m && (before > 0m) != other.IsBuy) || (after != 0m && (after > 0m) != other.IsBuy);
+            if (other != filled && !other.IsClosed && closes)
+            {
+                Reserve(other, other.LeavesQuantity, converted: other.QuantityInBase);
+            }
         }
     }
 
