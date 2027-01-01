@@ -20,6 +20,7 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         ["RSI"] = p => new RelativeStrengthIndex(Int(p, "period", RelativeStrengthIndex.DefaultPeriod), PriceTypeOf(p)),
         ["MACD"] = p => new MovingAverageConvergenceDivergence(Int(p, "fast", MovingAverageConvergenceDivergence.DefaultFastPeriod), Int(p, "slow", MovingAverageConvergenceDivergence.DefaultSlowPeriod), Int(p, "signal", MovingAverageConvergenceDivergence.DefaultSignalPeriod), PriceTypeOf(p)),
         ["ROC"] = p => new RateOfChange(Int(p, "period", RateOfChange.DefaultPeriod), PriceTypeOf(p)),
+        ["STOCHRSI"] = p => new StochasticRelativeStrengthIndex(Int(p, "period", StochasticRelativeStrengthIndex.DefaultRsiPeriod), Int(p, "range", StochasticRelativeStrengthIndex.DefaultRangePeriod), PriceTypeOf(p)),
         ["STOCH"] = p => new Stochastics(Int(p, "k", Stochastics.DefaultKPeriod), Int(p, "d", Stochastics.DefaultDPeriod)),
         ["OBV"] = _ => new OnBalanceVolume(),
         ["ATR"] = p => new AverageTrueRange(Int(p, "period", AverageTrueRange.DefaultPeriod)),

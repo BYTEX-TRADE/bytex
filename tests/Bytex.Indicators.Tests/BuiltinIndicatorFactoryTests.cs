@@ -15,7 +15,7 @@ public class BuiltinIndicatorFactoryTests
     {
         string[] documented =
         [
-            "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
+            "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCHRSI", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
             "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "BOOKIMB",
         ];
 
@@ -44,6 +44,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("RSI", typeof(RelativeStrengthIndex), "RSI(14)")]
     [InlineData("MACD", typeof(MovingAverageConvergenceDivergence), "MACD(12,26,9)")]
     [InlineData("ROC", typeof(RateOfChange), "ROC(10)")]
+    [InlineData("STOCHRSI", typeof(StochasticRelativeStrengthIndex), "STOCHRSI(14,14)")]
     [InlineData("STOCH", typeof(Stochastics), "STOCH(14,3)")]
     [InlineData("OBV", typeof(OnBalanceVolume), "OBV")]
     [InlineData("ATR", typeof(AverageTrueRange), "ATR(14)")]
@@ -72,6 +73,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("MACD", "fast=5;slow=35;signal=5", "MACD(5,35,5)")]
     [InlineData("MACD", "slow=30", "MACD(12,30,9)")]
     [InlineData("ROC", "period=1", "ROC(1)")]
+    [InlineData("STOCHRSI", "period=2;range=3", "STOCHRSI(2,3)")]
     [InlineData("STOCH", "k=5;d=2", "STOCH(5,2)")]
     [InlineData("ATR", "period=21", "ATR(21)")]
     [InlineData("BB", "period=10;k=2.5", "BB(10,2.5)")]
