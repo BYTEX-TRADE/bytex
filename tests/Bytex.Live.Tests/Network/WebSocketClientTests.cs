@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
 using System.Threading.Channels;
 using Bytex.Live.Network;
 using Bytex.Live.Tests.Support;
@@ -65,6 +67,46 @@ public sealed partial class WebSocketClientTests
         Assert.Equal("{\"n\":1}", first);
         Assert.Equal("{\"n\":2,\"pad\":\"" + new string('x', 100_000) + "\"}", second);
         Assert.Equal("{\"n\":3}", third);
+    }
+
+    [Fact]
+    public async Task An_upgrade_that_is_never_answered_does_not_end_the_retries()
+    {
+        await using LoopbackServer server = new();
+        // Never accepted: the operating system completes the TCP handshake and nothing answers the upgrade request.
+        using TcpListener silent = new(IPAddress.Loopback, 0);
+        silent.Start();
+        Uri unanswered = new($"ws://127.0.0.1:{((IPEndPoint)silent.LocalEndpoint).Port}/stream");
+        int attempts = 0;
+        WebSocketClientConfig config = Config(server) with
+        {
+            ConnectTimeout = TimeSpan.FromSeconds(2),
+            UrlProvider = _ => Task.FromResult(Interlocked.Increment(ref attempts) == 2 ? unanswered : new Uri(server.WsBase + "/stream")),
+        };
+        await using WebSocketClient client = new(config);
+        await client.ConnectAsync().WaitAsync(_timeout);
+        WsSession first = await server.NextSessionAsync();
+
+        first.Drop();
+        await server.NextSessionAsync();
+
+        Assert.Equal(3, attempts);
+    }
+
+    [Fact]
+    public async Task A_first_connection_whose_upgrade_is_never_answered_times_out()
+    {
+        using TcpListener silent = new(IPAddress.Loopback, 0);
+        silent.Start();
+        await using WebSocketClient client = new(new WebSocketClientConfig
+        {
+            Url = new Uri($"ws://127.0.0.1:{((IPEndPoint)silent.LocalEndpoint).Port}/stream"),
+            ConnectTimeout = TimeSpan.FromMilliseconds(200),
+        });
+
+        await Assert.ThrowsAsync<TimeoutException>(() => client.ConnectAsync().WaitAsync(_timeout));
+
+        Assert.False(client.IsConnected);
     }
 
     [Fact]

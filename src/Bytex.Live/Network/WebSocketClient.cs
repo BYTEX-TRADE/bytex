@@ -31,6 +31,9 @@ public sealed record WebSocketClientConfig
     /// <summary>Optional rolling limit for successful application messages on this client.</summary>
     internal (int Capacity, TimeSpan Interval)? SendWindow { get; init; }
 
+    /// <summary>How long one opening handshake may stay unanswered before the attempt is abandoned.</summary>
+    internal TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(30);
+
     public int ReceiveBufferSize { get; init; } = 64 * 1024;
 
     public IReadOnlyDictionary<string, string> Headers { get; init; } = new Dictionary<string, string>();
@@ -135,7 +138,21 @@ public sealed class WebSocketClient : IAsyncDisposable
 
             socket.Options.KeepAliveInterval = _config.PingInterval <= TimeSpan.Zero ? Timeout.InfiniteTimeSpan : _config.PingInterval;
             Uri url = _config.UrlProvider is { } provider ? await provider(ct).ConfigureAwait(false) : _config.Url;
-            await socket.ConnectAsync(url, ct).ConfigureAwait(false);
+            // ClientWebSocket has no deadline of its own: a peer that accepts TCP and never answers the upgrade would
+            // hold the attempt, and with it every later retry, until shutdown.
+            using (CancellationTokenSource handshake = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                handshake.CancelAfter(_config.ConnectTimeout);
+                try
+                {
+                    await socket.ConnectAsync(url, handshake.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException e) when (!ct.IsCancellationRequested)
+                {
+                    throw new TimeoutException($"WebSocket handshake with {LogUrl(url)} was not answered within {_config.ConnectTimeout}.", e);
+                }
+            }
+
             _socket = socket;
             // Without the query: it may carry a connection token.
             _log.LogInformation("WebSocket connected to {Url}", LogUrl(url));
