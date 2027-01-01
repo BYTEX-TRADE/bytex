@@ -2,6 +2,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Positions;
@@ -48,6 +49,7 @@ public sealed class TargetedOrderAccountTests
         strategy.DoSubmit(addition, position.Id);
 
         Assert.Equal(OrderStatus.Denied, addition.Status);
+        Assert.StartsWith("INSUFFICIENT_MARGIN", Assert.IsType<OrderDenied>(addition.LastEvent).Reason);
         Assert.DoesNotContain(second.Received<SubmitOrder>(), command => command.Order == addition);
     }
 
