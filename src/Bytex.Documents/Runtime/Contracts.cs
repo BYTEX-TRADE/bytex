@@ -232,6 +232,7 @@ public sealed class NodeBuildContext
 public sealed class Frame
 {
     private readonly Dictionary<string, object?> _values = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SizingRule> _sizingRules = new(StringComparer.Ordinal);
     private readonly Dictionary<string, decimal> _sizingPrices = new(StringComparer.Ordinal);
 
     internal bool IsWarmup { get; set; }
@@ -261,12 +262,14 @@ public sealed class Frame
     {
         _values.Clear();
         _sizingPrices.Clear();
+        _sizingRules.Clear();
     }
 
     public void Set(string key, object? value)
     {
         _values[key] = value;
         _sizingPrices.Remove(key);
+        _sizingRules.Remove(key);
     }
 
     internal void SetSizedQuantity(string key, decimal quantity, decimal price)
@@ -278,6 +281,17 @@ public sealed class Frame
         }
     }
 
+    internal void SetSizingRule(string key, SizingRule rule)
+    {
+        _sizingRules[key] = rule;
+        if (rule.Price > 0m)
+        {
+            _sizingPrices[key] = rule.Price;
+        }
+    }
+
+    internal SizingRule? SizingRule(string key) => _sizingRules.GetValueOrDefault(key);
+
     internal HashSet<string> Pulses { get; } = new(StringComparer.Ordinal);
 
     internal decimal? SizingPrice(string key) => _sizingPrices.TryGetValue(key, out decimal price) ? price : null;
@@ -286,6 +300,12 @@ public sealed class Frame
 
     public IReadOnlyDictionary<string, object?> Values => _values;
 }
+
+/// <summary>
+/// The rule behind a sized quantity. The published figure is worked out without an order side, so an order wired to it
+/// asks again with its own: selling what the account holds, or closing a position, does not spend free balance.
+/// </summary>
+internal sealed record SizingRule(MarketKey MarketKey, decimal Price, Func<OrderSide, bool, Quantity?> Size);
 
 /// <summary>The evaluation context handed to a node: its wired inputs, its outputs, the current bar.</summary>
 public sealed class EvalContext
@@ -375,9 +395,21 @@ public sealed class EvalContext
 
     internal void SetSizedQuantity(decimal quantity, decimal price) => _frame.SetSizedQuantity(_nodeId + ":quantity", quantity, price);
 
-    internal decimal? SizingPrice(decimal localPrice) => Dec("quantity") is null
-        ? localPrice
-        : _frame.SizingPrice(_inputs["quantity"]);
+    internal void SetSizingRule(SizingRule rule) => _frame.SetSizingRule(_nodeId + ":quantity", rule);
+
+    /// <summary>The sizing rule wired into <c>quantity</c>, when it sizes this market.</summary>
+    internal SizingRule? WiredSizing(MarketKey marketKey) =>
+        _inputs.TryGetValue("quantity", out string? key) && _frame.SizingRule(key) is { } rule && rule.MarketKey == marketKey ? rule : null;
+
+    internal decimal? SizingPrice(decimal localPrice)
+    {
+        if (_inputs.TryGetValue("quantity", out string? key) && _frame.SizingPrice(key) is { } price)
+        {
+            return price;
+        }
+
+        return Dec("quantity") is null ? localPrice : null;
+    }
 
     public void Emit(string kind, string message, IReadOnlyDictionary<string, string>? values = null) => Services.Emit(_nodeId, kind, message, values);
 }

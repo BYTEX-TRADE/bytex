@@ -195,6 +195,9 @@ internal static class BarMath
         (bar.CandleSeries.Spec.IsTimeAggregated ? bar.EventTime.AddNanos(-1) : bar.EventTime).ToDateTimeOffset();
 }
 
+/// <summary>A quantity a sizing rule asks for, with the price it was worked out at and what one unit costs there.</summary>
+internal readonly record struct SizingRequest(decimal Quantity, decimal Price, decimal SettlementCost);
+
 internal static class Sizing
 {
     /// <summary>
@@ -211,7 +214,14 @@ internal static class Sizing
     /// </para>
     /// </summary>
     public static Quantity? Compute(IStrategyServices services, Instrument instrument, NodeParams sizing, decimal entryPrice, decimal? stopPrice, Action<string>? onCapped = null,
-        OrderSide? side = null, bool reduceOnly = false)
+        OrderSide? side = null, bool reduceOnly = false) =>
+        Request(services, instrument, sizing, entryPrice, stopPrice, onCapped) is { } request
+            ? Fit(services, instrument, request, side, reduceOnly)
+            : null;
+
+    /// <summary>What the rule and its ceilings ask for, before asking whether an order on one side can pay for it.</summary>
+    public static SizingRequest? Request(IStrategyServices services, Instrument instrument, NodeParams sizing, decimal entryPrice, decimal? stopPrice,
+        Action<string>? onCapped = null)
     {
         ArgumentNullException.ThrowIfNull(sizing);
         string mode = sizing.Str("mode", "fixed");
@@ -294,7 +304,13 @@ internal static class Sizing
             raw = decimal.Floor(raw / step) * step;
         }
 
-        raw = Affordable(services, instrument, entryPrice, settlementCost, raw, side, reduceOnly);
+        return new SizingRequest(raw, entryPrice, settlementCost);
+    }
+
+    /// <summary>The request cut to what this order can pay for. Null when that leaves less than the instrument's minimum.</summary>
+    public static Quantity? Fit(IStrategyServices services, Instrument instrument, SizingRequest request, OrderSide? side, bool reduceOnly)
+    {
+        decimal raw = Affordable(services, instrument, request.Price, request.SettlementCost, request.Quantity, side, reduceOnly);
         Quantity quantity = instrument.MakeQuantity(raw);
         if (quantity.Value <= 0m || (instrument.MinQuantity is { } min && quantity.Value < min.Value))
         {
