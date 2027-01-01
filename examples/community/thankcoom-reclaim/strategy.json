@@ -1,0 +1,257 @@
+{
+  "schemaVersion": "2.0",
+  "id": "reclaim",
+  "name": "Reclaim",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "pos",
+      "type": "data.position",
+      "params": {}
+    },
+    {
+      "id": "band",
+      "type": "ind.bbands",
+      "params": {
+        "period": 120,
+        "k": 2
+      }
+    },
+    {
+      "id": "anchor",
+      "type": "ind.ema",
+      "params": {
+        "period": 480
+      }
+    },
+    {
+      "id": "dip",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above"
+      }
+    },
+    {
+      "id": "trend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "flat",
+      "type": "cond.not",
+      "params": {}
+    },
+    {
+      "id": "entry",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": "0.05"
+        }
+      }
+    },
+    {
+      "id": "target",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte"
+      }
+    },
+    {
+      "id": "lost",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "timeout",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": 60
+      }
+    },
+    {
+      "id": "exit",
+      "type": "cond.any",
+      "params": {}
+    },
+    {
+      "id": "sell",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "close",
+      "type": "act.close",
+      "params": {}
+    },
+    {
+      "id": "room",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "enough",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": 0.3
+      }
+    },
+    {
+      "id": "ready",
+      "type": "cond.all",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "band:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "anchor:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "dip:value"
+    },
+    {
+      "from": "band:lower",
+      "to": "dip:reference"
+    },
+    {
+      "from": "band:middle",
+      "to": "trend:a"
+    },
+    {
+      "from": "anchor:value",
+      "to": "trend:b"
+    },
+    {
+      "from": "pos:open",
+      "to": "flat:in"
+    },
+    {
+      "from": "dip:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "trend:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "flat:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "ready:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "bars:close",
+      "to": "target:a"
+    },
+    {
+      "from": "band:middle",
+      "to": "target:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "lost:a"
+    },
+    {
+      "from": "band:lower",
+      "to": "lost:b"
+    },
+    {
+      "from": "pos:barsHeld",
+      "to": "timeout:a"
+    },
+    {
+      "from": "target:out",
+      "to": "exit:a"
+    },
+    {
+      "from": "lost:out",
+      "to": "exit:b"
+    },
+    {
+      "from": "timeout:out",
+      "to": "exit:c"
+    },
+    {
+      "from": "exit:out",
+      "to": "sell:a"
+    },
+    {
+      "from": "pos:isLong",
+      "to": "sell:b"
+    },
+    {
+      "from": "sell:out",
+      "to": "close:trigger"
+    },
+    {
+      "from": "band:middle",
+      "to": "room:value"
+    },
+    {
+      "from": "bars:close",
+      "to": "room:reference"
+    },
+    {
+      "from": "room:value",
+      "to": "enough:a"
+    },
+    {
+      "from": "enough:out",
+      "to": "ready:a"
+    },
+    {
+      "from": "anchor:ready",
+      "to": "ready:b"
+    }
+  ]
+}
