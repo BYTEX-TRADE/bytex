@@ -66,7 +66,9 @@ start a node where the last one stopped, give the venue its state back:
   `stopLimit`, `marketIfTouched`, `limitIfTouched`, with the quantity still to
   be filled. `timeInForce` (default `gtc`), `postOnly` and `reduceOnly` are
   kept. `linkedOrderIds` names the orders to cancel when this one fills, which
-  is how a stop and its target stay a pair.
+  is how a stop and its target stay a pair. On a cash account two sells that
+  name each other also share one hold on the balance, and a partial fill of one
+  shrinks the other.
 - The engine learns the state the way it does from a real venue, by
   reconciling at start (`reconcileOnStart`, on by default): the position comes
   in as the fill that opened it, at `avgPx` with no commission, under the

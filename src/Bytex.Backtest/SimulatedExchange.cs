@@ -408,11 +408,13 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         ReseedOrderIds(order, venueOrderId);
 
         _orders[order.ClientOrderId] = order;
-        Reserve(order, order.LeavesQuantity, converted: order.QuantityInBase);
+        // Before the hold: the second leg of a restored pair shares the first one's.
         if (linkedOrderIds is { Count: > 0 })
         {
             _restoredLinks[order.ClientOrderId] = linkedOrderIds;
         }
+
+        Reserve(order, order.LeavesQuantity, converted: order.QuantityInBase);
     }
 
     // ----- Market data -----
@@ -1589,8 +1591,25 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     private Order? SharedExit(Order order) =>
         _config.AccountType == AccountType.Cash && order.IsSell ? LinkedExit(order) : null;
 
+    // A restore gives a pair only its links, with no contingency or list. Two cash sells linked to each other still
+    // sell one balance, so they are held and resized like the pair they were.
+    private Order? RestoredExit(Order order) =>
+        _config.SupportContingentOrders && _config.AccountType == AccountType.Cash && order.IsSell &&
+        !order.IsQuoteQuantity && order.Contingency == ContingencyType.None &&
+        _restoredLinks.TryGetValue(order.ClientOrderId, out IReadOnlyList<ClientOrderId>? links) && links.Count == 1 &&
+        links[0] != order.ClientOrderId && _orders.TryGetValue(links[0], out Order? other) &&
+        other.IsSell && !other.IsQuoteQuantity && other.Contingency == ContingencyType.None &&
+        other.ModuleHostId == order.ModuleHostId && other.StrategyId == order.StrategyId && other.MarketKey == order.MarketKey &&
+        _restoredLinks.TryGetValue(other.ClientOrderId, out IReadOnlyList<ClientOrderId>? back) && back.Count == 1 &&
+        back[0] == order.ClientOrderId ? other : null;
+
     private Order? LinkedExit(Order order)
     {
+        if (RestoredExit(order) is { } restored)
+        {
+            return restored;
+        }
+
         bool updateTogether = _config.AccountType == AccountType.Cash && order.IsSell || order.Contingency == ContingencyType.Ouo;
         if (!_config.SupportContingentOrders || !updateTogether ||
             order.IsQuoteQuantity || order.Contingency is not (ContingencyType.Oco or ContingencyType.Ouo) ||

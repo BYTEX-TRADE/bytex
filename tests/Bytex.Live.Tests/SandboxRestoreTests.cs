@@ -1,6 +1,7 @@
 using Bytex.Core.TradingRuntime;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -175,6 +176,60 @@ public sealed class SandboxRestoreTests
         await QuoteAsync(rig, 49_400m, 49_401m);
         Assert.Equal(0m, sandbox.Exchange.NetPosition(rig.Instrument.Id));
         Assert.Empty(await OnLoopAsync(rig.Node, () => rig.Node.TradingRuntime.Cache.PositionsOpen(marketKey: rig.Instrument.Id)));
+    }
+
+    // On a cash account the two legs of a restored pair sell one balance, as they did before the restart.
+    private static readonly SandboxRestoreConfig SpotStopAndTarget = new()
+    {
+        Orders =
+        [
+            new SandboxRestoredOrder { ClientOrderId = "O-STOP", MarketKey = "bx-market:v2/FAKE/BTCUSDT", Side = OrderSide.Sell, Type = OrderType.StopMarket, Quantity = 1m, TriggerPrice = 49_000m, LinkedOrderIds = ["O-TARGET"] },
+            new SandboxRestoredOrder { ClientOrderId = "O-TARGET", MarketKey = "bx-market:v2/FAKE/BTCUSDT", Side = OrderSide.Sell, Type = OrderType.Limit, Quantity = 1m, Price = 52_000m, LinkedOrderIds = ["O-STOP"] },
+        ],
+    };
+
+    private static SandboxExecutionClientConfig Spot(SandboxRestoreConfig restore) =>
+        Sandbox(restore, AccountType.Cash) with { StartingBalances = ["1 BTC", "0 USDT"], DefaultLeverage = 1m };
+
+    [Fact]
+    public async Task A_restored_spot_stop_shrinks_with_its_target_and_cannot_sell_more_than_is_held()
+    {
+        await using Rig rig = await StartAsync(Spot(SpotStopAndTarget), TestInstruments.BtcUsdt("FAKE"));
+        SandboxExecutionClient sandbox = (SandboxExecutionClient)rig.Node.ExecutionClients.Single();
+        await QuoteAsync(rig, 50_100m, 50_101m);
+
+        // 0.4 of the target trades.
+        UnixNanos now = rig.Node.TradingRuntime.Clock.Timestamp;
+        rig.Data.Emit(new QuoteTick(rig.Instrument.Id, rig.Instrument.MakePrice(52_000m), rig.Instrument.MakePrice(52_001m),
+            rig.Instrument.MakeQuantity(0.4m), rig.Instrument.MakeQuantity(1m), now, now));
+        await QuoteAsync(rig, 51_000m, 51_001m);
+
+        Order stop = (await OnLoopAsync(rig.Node, () => rig.Node.TradingRuntime.Cache.Order(new ClientOrderId("O-STOP"))))!;
+        Assert.Equal(0.6m, stop.Quantity.Value);
+
+        await QuoteAsync(rig, 48_000m, 48_001m);
+
+        Assert.Equal(0m, sandbox.Exchange.Balances[Currencies.BTC]);
+        Assert.Empty(await OnLoopAsync(rig.Node, () => rig.Node.TradingRuntime.Cache.OrdersOpen(marketKey: rig.Instrument.Id)));
+    }
+
+    [Fact]
+    public async Task A_restored_spot_stop_can_be_moved_while_its_target_rests()
+    {
+        await using Rig rig = await StartAsync(Spot(SpotStopAndTarget), TestInstruments.BtcUsdt("FAKE"));
+        await QuoteAsync(rig, 50_100m, 50_101m);
+
+        await rig.Node.Loop.InvokeAsync(() =>
+        {
+            Order stop = rig.Node.TradingRuntime.Cache.Order(new ClientOrderId("O-STOP"))!;
+            rig.Strategy.Modify(stop, triggerPrice: rig.Instrument.MakePrice(49_500m));
+        }).WaitAsync(_timeout);
+        await QuoteAsync(rig, 50_100m, 50_101m);
+
+        List<OrderEvent> events = await OnLoopAsync(rig.Node, () => rig.Strategy.OrderEvents.ToList());
+        Assert.DoesNotContain(events, e => e is OrderModifyRejected);
+        Order moved = (await OnLoopAsync(rig.Node, () => rig.Node.TradingRuntime.Cache.Order(new ClientOrderId("O-STOP"))))!;
+        Assert.Equal(49_500m, moved.TriggerPrice!.Value.Value);
     }
 
     [Fact]
