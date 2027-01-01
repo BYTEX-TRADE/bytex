@@ -117,7 +117,11 @@ internal static class ActionNodes
                 new PortSpec("entry", ValueKind.Price, Description: "limit entry price; market entry when unconnected"),
                 new PortSpec("quantity", ValueKind.Quantity),
             ],
-            Outputs = [new PortSpec("submitted", ValueKind.Pulse), new PortSpec("filled", ValueKind.Pulse), new PortSpec("position", ValueKind.Position), new PortSpec("closed", ValueKind.Pulse)],
+            Outputs =
+            [
+                new PortSpec("submitted", ValueKind.Pulse), new PortSpec("filled", ValueKind.Pulse), new PortSpec("rejected", ValueKind.Pulse),
+                new PortSpec("position", ValueKind.Position), new PortSpec("closed", ValueKind.Pulse),
+            ],
             Params = [SideParam, SizingParam, TifParam, P.Bool("onlyWhenFlat", true, "Only when flat")],
             Factory = ctx => new BracketNode(ctx),
         };
@@ -607,6 +611,9 @@ internal static class ActionNodes
             Instrument instrument = RequireInstrument();
             _entry.Refresh(Services);
             bool reportedFill = _entry.PendingFilled;
+            // Read before a new entry takes this one's place, which would throw an unsent refusal away.
+            bool reportedRejection = _entry.PendingRejected;
+            string? reportedReason = _entry.LastReason;
             PositionId? reportedPosition = _entry.PositionId;
             bool fire = Triggered(ctx);
             if (fire && P.Bool("onlyWhenFlat", true) && Services.Cache.PositionsOpenCount(marketKey: instrument.Id, strategyId: Services.StrategyId) != 0)
@@ -695,6 +702,13 @@ internal static class ActionNodes
 
             ctx.Set("submitted", _entry.PendingSubmitted);
             ctx.Set("filled", reportedFill || _entry.PendingFilled);
+            bool rejected = reportedRejection || _entry.PendingRejected;
+            if (rejected)
+            {
+                ctx.Emit("rejected", (_entry.PendingRejected ? _entry.LastReason : reportedReason) ?? "order rejected");
+            }
+
+            ctx.Set("rejected", rejected);
             ctx.Set("closed", _pendingClosed);
             if ((_entry.PositionId ?? reportedPosition) is { } pid)
             {
@@ -703,6 +717,7 @@ internal static class ActionNodes
 
             _entry.PendingSubmitted = false;
             _entry.PendingFilled = false;
+            _entry.PendingRejected = false;
             _pendingClosed = false;
         }
     }
