@@ -1,0 +1,33 @@
+{
+  "engine": {
+    "runId": "dljsanz-squeeze-gate-reversion-btcusdt-15m",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/15/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Bollinger squeeze regime-gated mean reversion",
+      "payload": {
+        "documentPath": "examples/community/dljsanz-squeeze-gate-reversion/strategy.json",
+        "strategyId": "SqueezeGateReversion-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
