@@ -19,6 +19,9 @@ namespace Bytex.Adapters.Bybit;
 /// </summary>
 public sealed class BybitExecutionClient : ExecutionClientBase
 {
+    private const int TooManyVisitsCode = 10006;
+    private const int CancelAttempts = 5;
+
     private readonly BybitExecutionClientConfig _config;
     private readonly BybitHttp _http;
     private readonly BybitInstrumentProvider _instruments;
@@ -620,7 +623,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             {
                 body["orderFilter"] = "StopOrder";
             }
-            await _http.PostSignedAsync("/v5/order/cancel", body, ct).ConfigureAwait(false);
+            await CancelOnceTakenAsync(body, ct).ConfigureAwait(false);
         }
         catch (BybitApiException e)
         {
@@ -635,6 +638,28 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         catch (Exception e)
         {
             GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, e.Message, Clock.Timestamp);
+        }
+    }
+
+    /// <summary>
+    /// Sends a cancel, repeating it while the venue refuses it for rate. It allows a limited number a second per UID
+    /// (ten on linear) and answers the rest 10006 in a 200 body, which the transport does not retry, so without this
+    /// the order is left working.
+    /// </summary>
+    private async Task CancelOnceTakenAsync(Dictionary<string, string> body, CancellationToken ct)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await _http.PostSignedAsync("/v5/order/cancel", body, ct).ConfigureAwait(false);
+                return;
+            }
+            catch (BybitApiException e) when (e.Code == TooManyVisitsCode && attempt < CancelAttempts)
+            {
+                // The venue counts the limit over a rolling second.
+                await Task.Delay(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
+            }
         }
     }
 
