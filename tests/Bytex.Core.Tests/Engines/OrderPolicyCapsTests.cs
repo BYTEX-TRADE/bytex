@@ -2,6 +2,7 @@ using Bytex.Core.Engines;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Events;
+using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
@@ -136,6 +137,49 @@ public class OrderPolicyCapsTests
         Assert.Empty(h.Forwarded);
         Assert.Equal(2, h.Denied.Count);
         Assert.All(h.Denied, d => Assert.Contains("1 working across the account reaches the cap of 1", d.Reason, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public void A_hedging_strategys_list_is_counted_against_the_position_cap_of_its_instrument(int cap, bool sent)
+    {
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxOpenPositionsPerInstrument = cap } });
+        h.Engine.ResolveOrderOms = (_, _, _) => OmsType.Hedging;
+
+        h.SubmitList(Buy("O-1", TestInstruments.BtcUsdt()), Buy("O-2", TestInstruments.BtcUsdt()));
+
+        Assert.Equal(sent ? 1 : 0, h.Forwarded.Count);
+        Assert.Equal(sent ? 0 : 2, h.Denied.Count);
+        Assert.All(h.Denied, d => Assert.StartsWith("POSITION_CAP", d.Reason, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_netting_strategys_list_opens_one_position_under_the_cap()
+    {
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxOpenPositionsPerInstrument = 1 } });
+        h.Engine.ResolveOrderOms = (_, _, _) => OmsType.Netting;
+
+        h.SubmitList(Buy("O-1", TestInstruments.BtcUsdt()), Buy("O-2", TestInstruments.BtcUsdt()));
+
+        Assert.Single(h.Forwarded);
+        Assert.Empty(h.Denied);
+    }
+
+    [Fact]
+    public void Two_entries_that_cancel_each_other_take_one_place_under_the_position_cap()
+    {
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxOpenPositionsPerInstrument = 1 } });
+        h.Engine.ResolveOrderOms = (_, _, _) => OmsType.Hedging;
+
+        h.SubmitList(
+            LimitOrder.Create(TestOrders.Params("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.010",
+                contingency: ContingencyType.Oco, linked: [new ClientOrderId("O-2")]), Price.Parse("50000.00")),
+            LimitOrder.Create(TestOrders.Params("O-2", TestIds.BtcUsdt, OrderSide.Buy, "0.010",
+                contingency: ContingencyType.Oco, linked: [new ClientOrderId("O-1")]), Price.Parse("49000.00")));
+
+        Assert.Single(h.Forwarded);
+        Assert.Empty(h.Denied);
     }
 
     [Fact]
