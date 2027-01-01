@@ -310,6 +310,46 @@ public sealed partial class KucoinDataClientTests
         Assert.Equal((new Price(101m, 1), new Quantity(0m, 8)), (bar.Close, bar.Volume));
     }
 
+    [Theory]
+    [InlineData(false)] // the socket drops and reconnects by itself
+    [InlineData(true)] // the node disconnects and connects the client again
+    public async Task A_market_that_stays_quiet_keeps_getting_bars_after_a_reconnect(bool asked)
+    {
+        await using Rig rig = await new Rig(_ => StubResponse.Json(KucoinPayloads.Envelope(CandleRows([FormingStart - 5 * Minute])))).ConnectAsync();
+
+        await rig.Client.SubscribeAsync(Commands.Bars(_candleSeries), CancellationToken.None);
+        await rig.NextControlAsync();
+        using CancellationTokenSource limit = new(Wait.Timeout);
+        while (rig.Server.RequestsTo("/api/v1/market/candles").Count == 0)
+        {
+            await Task.Delay(10, limit.Token);
+        }
+
+        if (asked)
+        {
+            await rig.Client.DisconnectAsync(CancellationToken.None);
+            await rig.Client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        }
+        else
+        {
+            rig.Session.Drop();
+        }
+
+        WsSession second = await rig.Server.NextSessionAsync();
+        await second.ReceiveTextAsync(Wait.Timeout);
+        // The price the flat bars start from has to be read again: the venue sends nothing until the next trade.
+        while (rig.Server.RequestsTo("/api/v1/market/candles").Count == 1)
+        {
+            await Task.Delay(10, limit.Token);
+        }
+
+        rig.TradingRuntime.Clock.SetTime(new UnixNanos(1_700_000_043L * 1_000_000_000L));
+
+        Bar bar = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.Equal(1_700_000_040L * 1_000_000_000L, bar.EventTime.Value);
+        Assert.Equal((new Price(101m, 1), 0m), (bar.Close, bar.Volume.Value));
+    }
+
     [Fact]
     public async Task History_shows_quiet_intervals_as_flat_bars_up_to_the_last_closed_interval_as_the_venue_later_will()
     {

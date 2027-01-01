@@ -93,14 +93,22 @@ public sealed class KucoinFuturesDataClient : DataClientBase
             OnConnected = isReconnect =>
             {
                 List<string> topics;
+                List<CandleSeries> candles;
                 lock (_gate)
                 {
                     topics = _topics.ToList();
+                    candles = _candleTopics.Values.ToList();
                 }
 
                 foreach (string topic in topics)
                 {
                     _ws?.SendText(KucoinStream.Subscribe(topic, privateChannel: false));
+                }
+
+                // The drop discarded the forming candles, and the venue sends nothing for them until the next trade.
+                foreach (CandleSeries candleSeries in candles)
+                {
+                    _ = SeedAsync(candleSeries, CancellationToken.None);
                 }
 
                 if (isReconnect)
@@ -576,8 +584,9 @@ public sealed class KucoinFuturesDataClient : DataClientBase
                 return;
             }
 
+            UnixNanos sample = Clock.Timestamp;
             IReadOnlyList<Bar> last = await KucoinHistory
-                .FetchBarsAsync(_http, instrument, candleSeries, null, null, 1, Clock.Timestamp, ct)
+                .FetchBarsAsync(_http, instrument, candleSeries, null, null, 1, sample, ct)
                 .ConfigureAwait(false);
 
             if (last.Count == 0)
@@ -585,7 +594,7 @@ public sealed class KucoinFuturesDataClient : DataClientBase
                 return;
             }
 
-            long forming = KucoinHistory.OpenSeconds(candleSeries.Spec, Clock.Timestamp);
+            long forming = KucoinHistory.OpenSeconds(candleSeries.Spec, sample);
             decimal close = last[^1].Close.Value;
             lock (_gate)
             {
