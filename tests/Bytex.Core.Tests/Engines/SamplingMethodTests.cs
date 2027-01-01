@@ -99,6 +99,20 @@ public class SamplingMethodTests
         AssertBar(Assert.Single(bars), "30000.0", "30000.0", "30000.0", "30000.0", "300", At(0, 2));
     }
 
+    [Fact]
+    public void Inverse_value_bar_built_from_a_provider_candle_closes_on_exactly_its_threshold()
+    {
+        List<Bar> bars = [];
+        CandleSeries series = new(TestIds.BtcPerp, SamplingRule.Parse("bx-sampling:v2/value/1/last"), CandleOrigin.Computed);
+        CandleSeries source = new(TestIds.BtcPerp, SamplingRule.Parse("bx-sampling:v2/minute/1/last"), CandleOrigin.Provider);
+        ValueBarAggregator aggregator = new(InverseContract(), series, bars.Add, new TestClock());
+        Price price = Price.Parse("30000.0");
+
+        aggregator.HandleBar(new Bar(source, price, price, price, price, Quantity.Parse("300"), At(1, 0), At(1, 0)));
+
+        AssertBar(Assert.Single(bars), "30000.0", "30000.0", "30000.0", "30000.0", "300", At(1, 0));
+    }
+
     [Theory]
     [InlineData("bx-sampling:v2/valueimbalance/1/last")]
     [InlineData("bx-sampling:v2/valueruns/1/last")]
