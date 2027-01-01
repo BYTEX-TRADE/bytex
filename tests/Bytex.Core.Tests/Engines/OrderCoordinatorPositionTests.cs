@@ -307,6 +307,25 @@ public class OrderCoordinatorPositionTests
         Assert.Equal(Quantity.Parse("1.000"), Assert.Single(h.Cache.Positions()).Quantity);
     }
 
+    // Why: an entry that is still working can fill again after an exit has flattened its position. The strategy was told
+    // the position closed, so the exposure that follows has to be announced as opened, as it is under netting.
+    [Fact]
+    public void Hedging_position_filled_again_after_closing_is_announced_as_opened()
+    {
+        ExecHarness h = new(clientOms: OmsType.Hedging);
+        LimitOrder entry = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "2.000", "50000.00"));
+        h.Engine.Process(TestEvents.Filled(entry, "T-1", "1.000", "50000.00"));
+        PositionId lot = Assert.Single(h.Cache.PositionsOpen()).Id;
+        h.FillMarket("O-2", OrderSide.Sell, "1.000", "51000.00", commandPositionId: lot);
+
+        h.Engine.Process(TestEvents.Filled(entry, "T-2", "1.000", "50000.00"));
+
+        Assert.Equal(lot, Assert.Single(h.Cache.PositionsOpen()).Id);
+        Assert.Equal(
+            [typeof(PositionOpened), typeof(PositionClosed), typeof(PositionOpened)],
+            h.PositionEvents.Messages.Select(e => e.GetType()));
+    }
+
     [Fact]
     public void Hedging_order_submitted_against_a_position_id_closes_that_position()
     {
