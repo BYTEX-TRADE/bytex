@@ -353,12 +353,14 @@ internal static class Sizing
         if (account is CashAccount && side == OrderSide.Sell)
         {
             // A sell delivers what is held and takes no cash. A pair holds it as a balance; an instrument with no base
-            // currency, such as an equity, holds it in its open positions.
+            // currency, such as an equity, holds it as a reported security or in its open positions.
             decimal held = instrument.BaseCurrency is { } asset
                 ? (account.BalanceFree(asset)?.Amount ?? 0m) / instrument.Multiplier.Value
-                : Math.Max(0m, services.Cache.PositionsOpen(marketKey: instrument.Id)
-                    .Where(position => position.AccountId == account.Id)
-                    .Sum(position => position.SignedQuantity));
+                : account.Securities?.GetValueOrDefault(instrument.Id) is { } security
+                    ? Math.Max(0m, security.Free ?? security.Total)
+                    : Math.Max(0m, services.Cache.PositionsOpen(marketKey: instrument.Id)
+                        .Where(position => position.AccountId == account.Id)
+                        .Sum(position => position.SignedQuantity));
             return Math.Min(requested, held);
         }
 

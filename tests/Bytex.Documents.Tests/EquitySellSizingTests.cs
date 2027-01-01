@@ -82,12 +82,12 @@ public sealed class EquitySellSizingTests
         Assert.Equal(new Money(900m, Currencies.USD), position.RealizedPnl);
     }
 
-    private static NodeHarness CashHarness(decimal heldShares)
+    private static NodeHarness CashHarness(decimal heldShares, IReadOnlyList<SecurityBalance>? reported = null)
     {
         NodeHarness h = new(Share());
         h.Store.AddAccount(new CashAccount(new AccountState(new AccountId("SIM-001"), AccountType.Cash, null, true,
             [AccountBalance.Of(new Money(1_000m, Currencies.USD), Money.Zero(Currencies.USD))], [],
-            new Dictionary<string, string>(StringComparer.Ordinal), Guid.NewGuid(), default, default)));
+            new Dictionary<string, string>(StringComparer.Ordinal), Guid.NewGuid(), default, default) { Securities = reported }));
         if (heldShares > 0m)
         {
             h.Open(heldShares, 100m);
@@ -114,5 +114,23 @@ public sealed class EquitySellSizingTests
         var order = h.Create("act.order", new { side = "sell", onlyWhenFlat = false, sizing = new { value = 5 } });
         h.Eval(order, 1, new() { ["trigger"] = true });
         Assert.Empty(h.Orders);
+    }
+
+    [Fact]
+    public void Shares_the_account_reports_can_be_sold_without_a_recorded_position()
+    {
+        using NodeHarness h = CashHarness(0m, [new SecurityBalance(Share().Id, 100m, 30m)]);
+        var order = h.Create("act.order", new { side = "sell", onlyWhenFlat = false, sizing = new { value = 500m } });
+        h.Eval(order, 1, new() { ["trigger"] = true });
+        Assert.Equal(70m, Assert.Single(h.Orders).Quantity.Value);
+    }
+
+    [Fact]
+    public void A_ladder_selling_held_shares_spreads_them_over_its_rungs()
+    {
+        using NodeHarness h = CashHarness(100m);
+        var ladder = h.Create("act.ladder", new { side = "sell", levels = 2, sizing = new { value = 100m } }, ["from", "to"]);
+        h.Eval(ladder, 1, new() { ["trigger"] = true, ["from"] = 101m, ["to"] = 103m });
+        Assert.Equal(new[] { 50m, 50m }, h.Orders.Select(order => order.Quantity.Value));
     }
 }
