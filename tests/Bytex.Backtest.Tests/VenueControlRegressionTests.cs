@@ -130,6 +130,43 @@ public sealed class VenueControlRegressionTests
     }
 
     [Fact]
+    public void Retrying_flatten_waits_for_a_delayed_cancel_then_closes_only_the_remainder()
+    {
+        using var sim = SimHarness.Perp(new SimOptions
+        {
+            AccountType = AccountType.Margin, OmsType = OmsType.Hedging, BarVolumeShare = .1m,
+            LatencyModel = LatencyModel.Uniform(TimeSpan.FromMilliseconds(500)),
+        });
+        var runtime = sim.Engine.TradingRuntime;
+        Order[] Closes() => sim.Engine.Cache.Orders().Where(o => o.Tags.Contains("SHUTDOWN")).ToArray();
+        sim.Quote(1000, 50000m, 50000m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Bar(1700, 50000m, 50000m, 50000m, 50000m, 4m)
+            .At(1800, s => PaperShutdown.Flatten(s, runtime, false, true))
+            .At(1900, s =>
+            {
+                var close = Assert.Single(Closes());
+                s.Cancel(close);
+                Assert.True(close.Status == OrderStatus.PendingCancel || runtime.Cache.IsOrderPendingCancelLocal(close.ClientOrderId));
+                PaperShutdown.Flatten(s, runtime, false, true);
+                Assert.Single(Closes());
+            })
+            .At(2600, s =>
+            {
+                var original = Assert.Single(Closes());
+                Assert.Equal(OrderStatus.Canceled, original.Status);
+                Assert.Equal(.4m, original.FilledQuantity.Value);
+                PaperShutdown.Flatten(s, runtime, false, true);
+                Assert.Equal(.6m, Assert.Single(Closes(), o => o != original).Quantity.Value);
+            })
+            .Bar(3200, 50000m, 50000m, 50000m, 50000m, 20m).Run();
+
+        Assert.Equal(1m, Closes().Sum(o => o.FilledQuantity.Value));
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+        Assert.True(Assert.Single(sim.Positions).IsClosed);
+    }
+
+    [Fact]
     public void Issue5896_FlattenStopsPacingBetweenFilledSlices()
     {
         using var sim = Paced();
