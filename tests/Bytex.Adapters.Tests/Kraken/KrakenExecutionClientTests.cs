@@ -310,6 +310,38 @@ public sealed partial class KrakenExecutionClientTests
         Assert.Equal("48000.0", form["price2"]);
     }
 
+    [Theory]
+    [InlineData(TriggerType.IndexPrice, "index")]
+    [InlineData(TriggerType.LastPrice, "last")]
+    public async Task An_explicit_spot_stop_reference_survives_placement_and_order_recovery(TriggerType source, string wire)
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        var stop = rig.Orders.StopLimit(_btc, OrderSide.Sell, rig.Instrument.MakeQuantity(0.25m),
+            rig.Instrument.MakePrice(48000m), rig.Instrument.MakePrice(49000m), source,
+            clientOrderId: new ClientOrderId("btcguard"));
+        await rig.SubmitAsync(stop);
+        Assert.Equal(wire, Form(rig.LastOrder())["trigger"]);
+
+        string entry = $$"""
+            {"cl_ord_id":"btcguard","status":"open","opentm":1790359841.1382287,
+             "descr":{"pair":"BTC/USD","type":"sell","ordertype":"stop-loss-limit","price":"49000.0","price2":"48000.0","leverage":"none"},
+             "vol":"0.25000000","vol_exec":"0.00000000","cost":"0.0","fee":"0.0","price":"0.0","oflags":"fciq","trigger":"{{wire}}"}
+            """;
+        string orders = "{\"OQCLML-BW3P3-BUCMWZ\":" + entry + "}";
+        rig.Routes.On("POST", "/0/private/OpenOrders", KrakenPayloads.Envelope("{\"open\":" + orders + "}"))
+            .On("POST", "/0/private/QueryOrders", KrakenPayloads.Envelope(orders));
+
+        var open = Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(_btc, null, null, true, default));
+        var detail = await rig.Client.GenerateOrderStatusReportAsync(_btc, stop.ClientOrderId, open.VenueOrderId, default);
+        Assert.NotNull(detail);
+        Assert.All(new[] { open, detail }, report =>
+        {
+            Assert.Equal(stop.TriggerPrice, report.TriggerPrice);
+            Assert.Equal(stop.Price, report.Price);
+            Assert.Equal(source, report.TriggerType);
+        });
+    }
+
     [Fact]
     public async Task Post_only_is_a_flag_here_and_immediate_or_cancel_is_a_time_in_force()
     {
