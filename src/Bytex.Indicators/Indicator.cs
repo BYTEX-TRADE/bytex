@@ -83,6 +83,28 @@ internal readonly struct WindowTotal
         return (BigInteger)whole * (BigInteger)1e28m + (BigInteger)((value - whole) * 1e28m);
     }
 
+    // For a non-negative part of a non-negative total. Both can exceed decimal
+    // even when their ratio is in [0, 1]. A zero total has no directional share.
+    internal decimal FractionOf(WindowTotal total)
+    {
+        if (_exact is null && total._exact is null)
+        {
+            return total._value == 0m ? 0m : _value / total._value;
+        }
+
+        BigInteger denominator = total._exact ?? Units(total._value);
+        if (denominator.IsZero)
+        {
+            return 0m;
+        }
+
+        BigInteger numerator = _exact ?? Units(_value);
+        BigInteger result = BigInteger.DivRem(numerator * (BigInteger)1e28m, denominator, out BigInteger remainder);
+        int half = (2 * remainder).CompareTo(denominator);
+        if (half > 0 || (half == 0 && !result.IsEven)) { result++; }
+        return (decimal)result / 1e28m;
+    }
+
     internal decimal Divide(long divisor)
     {
         if (_exact is not { } exact)
