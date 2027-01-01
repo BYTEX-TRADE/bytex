@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Bybit and Bitget private streams
+
+- A refused login or subscription on the private stream now reports the execution client disconnected and asks again, with a growing delay up to 30 seconds. Before, the client stayed connected and no order, fill or balance event arrived until the socket happened to drop.
+
 ## [1.0.3]
 
 ### Node control on macOS

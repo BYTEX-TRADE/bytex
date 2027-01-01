@@ -129,6 +129,20 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private readonly object _gate = new();
     private WebSocketClient? _ws;
 
+    // A login or subscription the venue refused, and how long to wait before asking again. The connection number lets a
+    // retry left over from a dropped socket do nothing: the reconnect logs in for itself.
+    private static readonly TimeSpan _firstStreamRetry = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _longestStreamRetry = TimeSpan.FromSeconds(30);
+    private TimeSpan _streamRetry = _firstStreamRetry;
+    private volatile bool _streamRefused;
+    private volatile bool _loggedIn;
+    private int _streamConnection;
+    private int _retryPending;
+
+    // Channels asked for and not yet acknowledged. The venue answers one channel at a time, so one acknowledgement says
+    // nothing about the others.
+    private readonly HashSet<string> _unacknowledged = new(StringComparer.Ordinal);
+
     public BitgetExecutionClient(ClientId clientId, BitgetExecutionClientConfig config, TradingRuntimeServices services)
         : base(
             clientId,
@@ -192,6 +206,11 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             OnText = HandleMessageAsync,
             OnConnected = isReconnect =>
             {
+                Interlocked.Increment(ref _streamConnection);
+                _retryPending = 0;
+                _streamRetry = _firstStreamRetry;
+                _streamRefused = false;
+                _loggedIn = false;
                 Login();
                 if (isReconnect)
                 {
@@ -204,13 +223,60 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             },
             OnDisconnected = reason =>
             {
+                // A retry still waiting belongs to the dropped socket: its frame would be sent ahead of the next login.
+                Interlocked.Increment(ref _streamConnection);
+                _retryPending = 0;
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
         };
 
         await _ws.ConnectAsync(ct).ConfigureAwait(false);
-        NotifyConnected();
+        if (!_streamRefused)
+        {
+            NotifyConnected();
+        }
+    }
+
+    /// <summary>
+    /// A refused login or subscription leaves the socket open and silent, and its pings keep it that way. The client
+    /// says it is disconnected and asks again, waiting longer each time.
+    /// </summary>
+    private void RefusedStream(string operation, string code, string reason)
+    {
+        Log.LogError("Bitget private stream {Operation} refused with {Code}: {Message}", operation, code, reason);
+        _streamRefused = true;
+        NotifyDisconnected($"private stream {operation} refused");
+
+        // One retry at a time: several refusals of one request must not each start a chain of their own.
+        if (Interlocked.Exchange(ref _retryPending, 1) != 0)
+        {
+            return;
+        }
+
+        int connection = _streamConnection;
+        WebSocketClient? socket = _ws;
+        TimeSpan delay = _streamRetry;
+        _streamRetry = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, _longestStreamRetry.Ticks));
+        _ = Task.Delay(delay).ContinueWith(
+            _ =>
+            {
+                if (connection != _streamConnection || socket is null || !ReferenceEquals(socket, _ws))
+                {
+                    return;
+                }
+
+                _retryPending = 0;
+                if (_loggedIn)
+                {
+                    Subscribe();
+                }
+                else
+                {
+                    Login();
+                }
+            },
+            TaskScheduler.Default);
     }
 
     public override async Task DisconnectAsync(CancellationToken ct)
@@ -274,6 +340,17 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         if (IsFutures)
         {
             args.Add(new { instType = Market, channel = PositionsChannel, instId = EveryInstrument });
+        }
+
+        lock (_gate)
+        {
+            _unacknowledged.Clear();
+            _unacknowledged.Add(OrdersChannel);
+            _unacknowledged.Add(AccountChannel);
+            if (IsFutures)
+            {
+                _unacknowledged.Add(PositionsChannel);
+            }
         }
 
         _ws?.SendText(JsonSerializer.Serialize(new { op = "subscribe", args }));
@@ -341,26 +418,46 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private void HandleEvent(JsonElement root)
     {
         string name = root.Str("event");
-        if (!string.Equals(name, "login", StringComparison.Ordinal))
+        string code = root.Str("code");
+        if (string.Equals(name, "error", StringComparison.Ordinal))
         {
-            if (string.Equals(name, "error", StringComparison.Ordinal))
+            RefusedStream(_loggedIn ? "subscription" : "login", code, root.Str("msg"));
+            return;
+        }
+
+        if (string.Equals(name, "subscribe", StringComparison.Ordinal))
+        {
+            bool all;
+            lock (_gate)
             {
-                Log.LogError("Bitget private stream refused {Op} with {Code}: {Message}", root.Str("op"), root.Str("code"), root.Str("msg"));
+                _unacknowledged.Remove(root.Has("arg") ? root.GetProperty("arg").Str("channel") : string.Empty);
+                all = _unacknowledged.Count == 0;
+            }
+
+            if (_streamRefused && all)
+            {
+                _streamRefused = false;
+                _streamRetry = _firstStreamRetry;
+                NotifyConnected();
             }
 
             return;
         }
 
-        string code = root.Str("code");
+        if (!string.Equals(name, "login", StringComparison.Ordinal))
+        {
+            return;
+        }
+
         if (code.Length == 0 || string.Equals(code, LoginOk, StringComparison.Ordinal))
         {
+            _loggedIn = true;
             Subscribe();
             return;
         }
 
-        // Nothing can be traded from here on, and the socket stays open, so this has to be loud: a node whose private
-        // stream never authenticated places orders it is never told the fate of.
-        Log.LogError("Bitget private stream login failed with {Code}: {Message}", code, root.Str("msg"));
+        // A node whose private stream never authenticated places orders it is never told the fate of.
+        RefusedStream("login", code, root.Str("msg"));
     }
 
     /// <summary>

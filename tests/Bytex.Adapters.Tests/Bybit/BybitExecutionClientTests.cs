@@ -588,4 +588,58 @@ public sealed partial class BybitExecutionClientTests
         Assert.Empty(rig.Server.Requests);
         Assert.Equal(AccountType.Cash, rig.Client.AccountType);
     }
+
+    // Why: the socket stays open after a refusal and its pings keep it so. A client that only logged it went on
+    // reporting itself connected while no order, fill or wallet event could ever arrive.
+    [Theory]
+    [InlineData("auth")]
+    [InlineData("subscribe")]
+    public async Task A_refused_private_stream_step_is_reported_and_asked_again(string refused)
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        rig.Routes.On("GET", "/v5/account/wallet-balance", BybitPayloads.Envelope(Wallet));
+        await rig.Client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        WsSession session = await rig.Server.NextSessionAsync();
+        Assert.Equal("connected", await rig.Sink.NextConnectionEventAsync());
+        Assert.Contains("\"op\":\"auth\"", await session.ReceiveTextAsync());
+        if (refused == "subscribe")
+        {
+            await session.SendTextAsync("""{"success":true,"ret_msg":"","op":"auth"}""");
+            Assert.Contains("\"op\":\"subscribe\"", await session.ReceiveTextAsync());
+        }
+
+        await session.SendTextAsync($$"""{"success":false,"ret_msg":"error","op":"{{refused}}"}""");
+
+        Assert.StartsWith("disconnected", await rig.Sink.NextConnectionEventAsync());
+        Assert.Contains($"\"op\":\"{refused}\"", await session.ReceiveTextAsync());
+        if (refused == "auth")
+        {
+            await session.SendTextAsync("""{"success":true,"ret_msg":"","op":"auth"}""");
+            Assert.Contains("\"op\":\"subscribe\"", await session.ReceiveTextAsync());
+        }
+
+        await session.SendTextAsync("""{"success":true,"ret_msg":"","op":"subscribe"}""");
+        Assert.Equal("connected", await rig.Sink.NextConnectionEventAsync());
+    }
+
+    // Why: a retry still waiting when the socket drops would be queued and sent on the next socket ahead of its login.
+    [Fact]
+    public async Task A_retry_left_from_a_dropped_socket_is_not_sent_on_the_next_one()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        rig.Routes.On("GET", "/v5/account/wallet-balance", BybitPayloads.Envelope(Wallet));
+        await rig.Client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        WsSession session = await rig.Server.NextSessionAsync();
+        Assert.Equal("connected", await rig.Sink.NextConnectionEventAsync());
+        Assert.Contains("\"op\":\"auth\"", await session.ReceiveTextAsync());
+        await session.SendTextAsync("""{"success":true,"ret_msg":"","op":"auth"}""");
+        Assert.Contains("\"op\":\"subscribe\"", await session.ReceiveTextAsync());
+        await session.SendTextAsync("""{"success":false,"ret_msg":"error","op":"subscribe"}""");
+        Assert.StartsWith("disconnected", await rig.Sink.NextConnectionEventAsync());
+
+        session.Drop();
+        WsSession next = await rig.Server.NextSessionAsync();
+
+        Assert.Contains("\"op\":\"auth\"", await next.ReceiveTextAsync());
+    }
 }
