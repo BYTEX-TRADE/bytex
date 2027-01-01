@@ -616,6 +616,9 @@ public sealed class OkxHttp : IDisposable
     public Task<JsonElement> PostSignedAsync(string path, object? body, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, path, null, body is null ? string.Empty : JsonSerializer.Serialize(body), signed: true, ct);
 
+    internal Task<JsonElement> PostBatchAsync(string path, object body, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, path, null, JsonSerializer.Serialize(body), signed: true, ct, batch: true);
+
     /// <summary>
     /// One request, repeated while this venue answers that it came too fast.
     ///
@@ -633,13 +636,13 @@ public sealed class OkxHttp : IDisposable
     /// whole instrument list.
     /// </para>
     /// </summary>
-    private async Task<JsonElement> SendAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, string? json, bool signed, CancellationToken ct)
+    private async Task<JsonElement> SendAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, string? json, bool signed, CancellationToken ct, bool batch = false)
     {
         for (int attempt = 1; ; attempt++)
         {
             try
             {
-                return await SendOnceAsync(method, path, query, json, signed, ct).ConfigureAwait(false);
+                return await SendOnceAsync(method, path, query, json, signed, batch, ct).ConfigureAwait(false);
             }
             catch (OkxApiException e) when (e.Code == OkxVenue.ErrorTooManyRequests && attempt < OkxVenue.TooManyRequestsAttempts)
             {
@@ -656,7 +659,7 @@ public sealed class OkxHttp : IDisposable
         }
     }
 
-    private async Task<JsonElement> SendOnceAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, string? json, bool signed, CancellationToken ct)
+    private async Task<JsonElement> SendOnceAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, string? json, bool signed, bool batch, CancellationToken ct)
     {
         // The signature covers the path with its query exactly as it is sent, so the query is folded into the path
         // here rather than handed to the wrapper separately.
@@ -682,7 +685,7 @@ public sealed class OkxHttp : IDisposable
             throw new OkxApiException(error.Code, error.Message, (int)e.StatusCode);
         }
 
-        return Unwrap(text);
+        return Unwrap(text, batch);
     }
 
     private Dictionary<string, string> Sign(string method, string endpoint, string body)
@@ -709,11 +712,19 @@ public sealed class OkxHttp : IDisposable
     /// back as HTTP 200 with a non-zero code and an empty array, so a caller that trusted the status would read it as
     /// a successful answer meaning "there is nothing".
     /// </summary>
-    private static JsonElement Unwrap(string text)
+    private static JsonElement Unwrap(string text, bool batch)
     {
         using JsonDocument doc = JsonDocument.Parse(text);
         JsonElement root = doc.RootElement;
         string code = root.Str("code");
+        // Batch codes 1 and 2 describe the group. Keep the individual results so that
+        // one refusal cannot hide, or cause a retry of, already accepted actions.
+        if (batch && code is "1" or "2" && root.TryGetProperty("data", out var results)
+            && results.ValueKind == JsonValueKind.Array && results.GetArrayLength() > 0)
+        {
+            return results.Clone();
+        }
+
         if (code.Length > 0 && code != OkxVenue.Ok)
         {
             var error = Reason(root, code);

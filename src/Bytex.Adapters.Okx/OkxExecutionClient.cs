@@ -882,7 +882,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
     {
         ArgumentNullException.ThrowIfNull(command);
         IReadOnlyList<OrderStatusReport> open = await ReadOrderReportsAsync(command.MarketKey, null, null, openOnly: true, requireMode: true, ct).ConfigureAwait(false);
-        List<object> pending = [];
+        List<(Order Order, VenueOrderId VenueId, Dictionary<string, string> Request)> pending = [];
         foreach (OrderStatusReport report in open)
         {
             if (report.MarketKey != command.MarketKey || (command.OrderSide is { } side && report.OrderSide != side)
@@ -896,26 +896,81 @@ public sealed class OkxExecutionClient : ExecutionClientBase
 
             if (OrderIdentity(report.ClientOrderId, report.VenueOrderId) is { } identity)
             {
-                pending.Add(new Dictionary<string, string>(StringComparer.Ordinal)
+                pending.Add((owned, report.VenueOrderId, new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["instId"] = Raw(report.MarketKey),
                     [identity.Key] = identity.Value,
-                });
+                }));
             }
         }
 
-        for (int i = 0; i < pending.Count; i += CancelBatchPage)
+        foreach (var page in pending.Where(item => !item.Order.IsClosed).Chunk(CancelBatchPage))
         {
-            object[] page = [.. pending.Skip(i).Take(CancelBatchPage)];
+            ct.ThrowIfCancellationRequested();
+            foreach (var (order, id, _) in page)
+            {
+                GenerateOrderPendingCancel(order.StrategyId, order.MarketKey, order.ClientOrderId, id, Clock.Timestamp);
+            }
+
+            JsonElement data;
             try
             {
-                await _http.PostSignedAsync(CancelBatchPath, page, ct).ConfigureAwait(false);
+                data = await _http.PostBatchAsync(CancelBatchPath, page.Select(item => item.Request), ct).ConfigureAwait(false);
             }
-            catch (OkxApiException e)
+            catch (OkxApiException e) when (e.Code is not ("50004" or "2" or "-1") && e.HttpStatus is < 500 and not 408)
             {
-                Log.LogWarning("OKX refused a cancel-all for {Instrument}: {Reason}", command.MarketKey, e.Msg);
+                ct.ThrowIfCancellationRequested();
+                foreach (var (order, id, _) in page)
+                {
+                    if (!order.IsClosed)
+                    {
+                        GenerateOrderCancelRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, id, Failure(e), Clock.Timestamp);
+                    }
+                }
+
+                continue;
+            }
+            catch (Exception e) when (Unconfirmed(e))
+            {
+                ct.ThrowIfCancellationRequested();
+                Log.LogWarning(e, "OKX batch cancellation unconfirmed for {MarketKey}, querying order status", command.MarketKey);
+                data = default;
+            }
+
+            ct.ThrowIfCancellationRequested();
+            foreach (var (order, id, _) in page)
+            {
+                // A refusal can echo just the submitted client ID. A successful acknowledgement
+                // leaves the cancellation pending until confirmed on the orders channel.
+                if (order.IsClosed) { continue; }
+                var row = Rows(data).FirstOrDefault(r => r.Filled("ordId")
+                    ? r.Str("ordId") == id.Value
+                    : r.Str("clOrdId") == order.ClientOrderId.Value);
+                string code = row.ValueKind == JsonValueKind.Object ? row.Str("sCode") : string.Empty;
+                if (code == OkxVenue.Ok) { continue; }
+                if (code is "" or "50004")
+                {
+                    // A timeout can follow a successful cancel. Read back this order without resending the batch.
+                    try
+                    {
+                        await QueryOrderAsync(new QueryOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+                            order.ClientOrderId, id, null, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
+                    }
+                    catch (Exception e) when (Unconfirmed(e))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        Log.LogWarning(e, "OKX cancellation still unconfirmed for {OrderId}", id);
+                    }
+                    continue;
+                }
+
+                string reason = row.Filled("sMsg") ? row.Str("sMsg") : "OKX refused the cancellation " + code;
+                GenerateOrderCancelRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, id, reason, Clock.Timestamp);
             }
         }
+
+        static bool Unconfirmed(Exception error) => error is OkxApiException or OperationCanceledException
+            or TimeoutException or HttpRequestException or IOException or JsonException;
     }
 
     // ----- reports -----
