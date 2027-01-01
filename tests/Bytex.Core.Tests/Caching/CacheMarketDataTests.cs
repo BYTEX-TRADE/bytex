@@ -207,6 +207,27 @@ public class CacheMarketDataTests
         Assert.Null(new Cache().Price(TestIds.BtcUsdt, PriceType.Mid));
     }
 
+    // Why: bid, ask and trade candles of one interval close at the same time, so the close time cannot choose between
+    // them. The price type asked for must, whatever order the series arrived in.
+    [Theory]
+    [InlineData(PriceType.Bid, "99.00", false)]
+    [InlineData(PriceType.Bid, "99.00", true)]
+    [InlineData(PriceType.Ask, "101.00", false)]
+    [InlineData(PriceType.Ask, "101.00", true)]
+    [InlineData(PriceType.Last, "100.00", false)]
+    [InlineData(PriceType.Last, "100.00", true)]
+    public void Bar_fallback_takes_the_series_of_the_price_type_asked_for(PriceType type, string expected, bool reversed)
+    {
+        (string Basis, string Close)[] series = [("bid", "99.00"), ("ask", "101.00"), ("last", "100.00")];
+        Cache cache = new();
+        foreach ((string basis, string close) in reversed ? series.Reverse() : series)
+        {
+            cache.AddBar(MinuteBar(CandleSeries.Parse($"bx-candle:v2/BINANCE/BTCUSDT/minute/1/{basis}/provider"), close, 60));
+        }
+
+        Assert.Equal(Price.Parse(expected), cache.Price(TestIds.BtcUsdt, type));
+    }
+
     [Fact]
     public void Exchange_rate_of_a_currency_to_itself_is_one_without_any_data()
     {

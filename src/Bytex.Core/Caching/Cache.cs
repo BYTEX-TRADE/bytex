@@ -694,14 +694,16 @@ public sealed class Cache : ICache
                 break;
         }
 
-        // Fall back to the most recent bar close for any price type.
+        // Fall back to the most recent bar close for any price type. Series that share that close time, such as bid and
+        // ask candles of one interval, are told apart by their price type, not by which of them arrived first.
         Bar? newest = null;
         foreach (CandleSeries candleSeries in _bars.Keys)
         {
             if (candleSeries.MarketKey == id && _bars[candleSeries].Count > 0)
             {
                 Bar bar = _bars[candleSeries][0];
-                if (newest is null || bar.EventTime > newest.Value.EventTime)
+                if (newest is null || bar.EventTime > newest.Value.EventTime ||
+                    (bar.EventTime == newest.Value.EventTime && candleSeries.Spec.PriceType == priceType))
                 {
                     newest = bar;
                 }
