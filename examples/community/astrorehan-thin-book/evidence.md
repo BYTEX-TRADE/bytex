@@ -8,24 +8,24 @@ Every line is a full recalculation by `audit.py --stress`.
 
 | | Return | Without 10 and 11 Oct. 2025 | Sharpe without them | Since 2025, without them |
 | --- | ---: | ---: | ---: | ---: |
-| **As submitted** | **+71.2%** | **+31.6%** | **1.19** | **+2.1%** |
-| Fee tripled | +56.2% | +18.1% | 0.84 | +1.0% |
-| Fee and slippage 1.5 times | +40.9% | +4.7% | 0.28 | -0.8% |
-| Fee and slippage doubled | +10.6% | -22.2% | -1.75 | -3.7% |
-| Every order a full minute later, with the same slippage on top | +23.5% | -2.2% | -0.24 | -0.9% |
-| Entry at 1.2% / 1.8% | +65.5% / +77.8% | +24.1% / +39.1% | 0.89 / 1.41 | -0.3% / +3.6% |
-| Seven other settings: median of 19 hours, earlier and later closing, 12 and 48 hours, 16,000 and 24,000 dollars | +60.7% to +72.9% | +30.6% to +34.8% | 1.10 to 1.37 | +1.7% to +3.7% |
-| 5 / 20 places | +58.3% / +78.5% | +32.0% / +35.6% | 1.20 / 1.29 | +2.2% / +5.2% |
-| Binance only / Bybit only | +58.0% / +15.3% | +29.0% / +4.6% | 1.63 / 0.36 | +1.7% / +2.7% |
-| Account of 100,000 USDT, legs of 5,000 | +47.6% | +27.6% | 1.17 | +1.2% |
-| With 19 May 2021 | +90.6% | +51.1% | 0.91 | +2.1% |
-| Every fill halfway between the opening and the worst price of its minute, fee only | -20.9% | -44.2% | -0.93 | -0.8% |
-| Control: the trade reversed | -192.2% | -139.2% | -1.96 | -13.9% |
+| **As submitted** | **+71.3%** | **+31.8%** | **1.20** | **+2.3%** |
+| Fee tripled | +56.3% | +18.3% | 0.85 | +1.1% |
+| Fee and slippage 1.5 times | +41.1% | +4.9% | 0.29 | -0.6% |
+| Fee and slippage doubled | +10.9% | -21.9% | -1.73 | -3.5% |
+| Every order a full minute later, with the same slippage on top | +23.6% | -2.1% | -0.23 | -0.8% |
+| Entry at 1.2% / 1.8% | +65.6% / +78.0% | +24.3% / +39.2% | 0.89 / 1.41 | -0.1% / +3.7% |
+| Seven other settings: median of 19 hours, earlier and later closing, 12 and 48 hours, 16,000 and 24,000 dollars | +60.8% to +73.0% | +30.7% to +34.9% | 1.10 to 1.37 | +1.9% to +3.8% |
+| 5 / 20 places | +58.5% / +78.6% | +32.1% / +35.8% | 1.20 / 1.29 | +2.3% / +5.3% |
+| Binance only / Bybit only | +58.2% / +15.3% | +29.2% / +4.6% | 1.64 / 0.36 | +1.9% / +2.7% |
+| Account of 100,000 USDT, legs of 5,000 | +47.7% | +27.8% | 1.18 | +1.3% |
+| With 19 May 2021 | +90.8% | +51.2% | 0.91 | +2.3% |
+| Every fill halfway between the opening and the worst price of its minute, fee only | -20.8% | -44.1% | -0.93 | -0.7% |
+| Control: the trade reversed | -192.1% | -139.1% | -1.96 | -13.7% |
 
 ## How the prices were checked
 
 This is the weak point of any backtest like this one. In a crash the opening price of a minute may be gone a second later. So I did not trust the candles, and compared every
-fill with the exchanges' public record of trades. `prices.py` takes each of the 3,899 orders, waits some seconds, and lets it pay what the next buyers (or sellers) paid until
+fill with the exchanges' public record of trades. `prices.py` takes each of the 3,891 orders, waits some seconds, and lets it pay what the next buyers (or sellers) paid until
 1,000 dollars are done. Only the fee is added.
 
 At ten seconds a fill is on average 0.23% worse than the candle's open on Binance and 0.23% on Bybit. The costs in the Engine come from the same comparison on my research trades, where it was 0.26%
@@ -41,7 +41,7 @@ orders ask for the next opening price and pay the measured slippage as a cost. A
 Two days on Binance are switched off in `skipDays`. **19 May 2021** would have been the second best day by far (+19.5 points). Many users could not reach Binance then, and its archive lacks
 the trades of many coins for those hours, so I could not check these prices. On **4 September 2024** trading in Binance's MATIC contracts ended, and a trade opened
 in the last minutes could not be closed again. The trade itself is worth nearly nothing, but it would keep one
-of the ten places for good. With it the return is the same and the drawdown 8.6%.
+of the ten places for good. With it the return is the same and the drawdown 8.5%.
 
 ## A third exchange
 
@@ -123,7 +123,8 @@ can you repeat the research on data up to 2024. I report it from my notes.
 ## The data
 
 **The data** is one-minute candles and funding of 77 pairs on 1,812 coin-days: the days with a signal, the day before for the median, and the day after. Reading all
-days would take six gigabytes. `scan.py` does that. It took 23 minutes and found 627 days with a signal, all of them listed. That was before Binance corrected 29 January 2025 ([README](README.md#reproduce)). Binance's files are from [Binance Vision](https://data.binance.vision/) under
+days would take six gigabytes. `scan.py` does that. It took 23 minutes and found 627 days with a signal, all of them listed. That was before Binance corrected 29 January 2025 ([README](README.md#reproduce)). A few
+other days still have minutes in which the archive shows no trade in the dollar-margined contract. 10 of the 731 trades opened when it had stood still for three minutes or more, and they lost 15 USDT together. Binance's files are from [Binance Vision](https://data.binance.vision/) under
 [CC BY-NC-SA 4.0 and its dataset terms](https://github.com/binance/binance-public-data/blob/master/TERMS_AND_CONDITIONS.md), which do not allow commercial use. Old funding rates and all
 of Bybit's data come from the public APIs. That is why the data is downloaded and not part of this entry. Neither exchange has a part in this work.
 
