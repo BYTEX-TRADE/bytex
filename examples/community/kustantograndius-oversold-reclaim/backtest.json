@@ -1,0 +1,36 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+      "catalogPath": "./catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "oversold-reclaim",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Oversold reclaim reversion",
+      "payload": {
+        "documentPath": "./examples/community/kustantograndius-oversold-reclaim/strategy.json",
+        "strategyId": "OversoldReclaim-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "1 BTC"
+      ],
+      "venue": "SIM"
+    }
+  ]
+}
