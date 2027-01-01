@@ -248,6 +248,32 @@ public class InformationBarTests
     }
 
     [Fact]
+    public void A_quote_in_the_close_callback_uses_its_price_change_instead_of_the_closing_aggressor()
+    {
+        List<Bar> bars = [];
+        ImbalanceBarAggregator? flow = null;
+        flow = new ImbalanceBarAggregator(_instrument, Type(SamplingMethod.TickImbalance, 2), bar =>
+        {
+            bars.Add(bar);
+            if (bars.Count == 1)
+            {
+                // The next market update arrives synchronously while the sell is still being delivered.
+                flow!.HandleQuoteTick(Quote(101m, 2m, 3));
+            }
+        }, new TestClock(TestOrders.T0));
+
+        flow.HandleTradeTick(Trade(100m, 1m, AggressorSide.Seller, 1));
+        flow.HandleTradeTick(Trade(100m, 1m, AggressorSide.Seller, 2));
+        Assert.Single(bars);
+        Assert.Equal(1m, flow.Imbalance);
+
+        flow.HandleQuoteTick(Quote(102m, 3m, 4));
+        Assert.Equal(2, bars.Count);
+        Assert.Equal((101m, 102m, 5m), (bars[1].Open.Value, bars[1].Close.Value, bars[1].Volume.Value));
+        Assert.Equal(0m, flow.Imbalance);
+    }
+
+    [Fact]
     public void A_trade_after_a_quote_is_signed_by_its_own_aggressor_rather_than_by_the_quotes_price()
     {
         // The aggressor is kept only for the update it belongs to; nothing is carried into the next one.
