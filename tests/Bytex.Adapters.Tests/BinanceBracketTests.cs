@@ -188,4 +188,50 @@ public sealed class BinanceBracketTests
         Assert.Equal(0m, spot.MarginInit);
         Assert.Null(spot.MaxLeverage);
     }
+
+    // Why: a node connects its data client first, and the documented configuration gives that client no key. It caches
+    // the venue-wide default, and the execution client - which holds the key and reads the real brackets - then skipped
+    // every instrument already cached, so the node risk-checked a 125x contract as though it granted 20x.
+    [Fact]
+    public async Task A_keyed_execution_client_corrects_the_default_a_keyless_data_client_cached()
+    {
+        await using LoopbackServer server = new(Venue()
+            .On("GET", BinanceVenue.BalancePath(BinanceAccountType.UsdMFutures), """{"assets":[],"positions":[]}""")
+            .On("POST", BinanceVenue.ListenKeyPath(BinanceAccountType.UsdMFutures), """{"listenKey":"listen-key-1"}""")
+            .On("DELETE", BinanceVenue.ListenKeyPath(BinanceAccountType.UsdMFutures), "{}")
+            .Handle);
+        using TestTradingRuntime runtime = new();
+        InstrumentProviderConfig all = new() { LoadAll = true };
+
+        BinanceDataClient data = new(new ClientId("BINANCE"), new BinanceDataClientConfig
+        {
+            AccountType = BinanceAccountType.UsdMFutures,
+            BaseUrlHttp = server.HttpBase,
+            BaseUrlWs = server.WsBase,
+            InstrumentProvider = all,
+        }, runtime.Services);
+        runtime.TradingRuntime.MarketDataService.RegisterClient(data);
+
+        BinanceExecutionClient execution = new(new ClientId("BINANCE"), new BinanceExecutionClientConfig
+        {
+            AccountType = BinanceAccountType.UsdMFutures,
+            ApiKey = "test-key",
+            ApiSecret = "test-secret",
+            BaseUrlHttp = server.HttpBase,
+            BaseUrlWs = server.WsBase,
+            InstrumentProvider = all,
+        }, runtime.Services);
+        execution.AttachSink(new RecordingExecutionSink());
+
+        await data.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        await execution.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Instrument perp = runtime.TradingRuntime.Cache.Instrument(MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT-PERP"))!;
+        Assert.Equal(125m, perp.MaxLeverage);
+        Assert.Equal(1m / 125m, perp.MarginInit);
+        Assert.Equal(0.004m, perp.MarginMaint);
+
+        await execution.DisconnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        await data.DisconnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+    }
 }

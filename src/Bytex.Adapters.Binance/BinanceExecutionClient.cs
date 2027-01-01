@@ -164,7 +164,11 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         await _instruments.InitializeAsync(ct).ConfigureAwait(false);
         foreach (Instrument instrument in _instruments.GetAll())
         {
-            if (Services.Cache.Instrument(instrument.Id) is null)
+            // A data client connects first and needs no key, so what it cached carries the venue-wide default. The
+            // brackets this client read with its key are the venue's real requirement, and replace that default.
+            Instrument? cached = Services.Cache.Instrument(instrument.Id);
+            if (cached is null || (instrument.MarginSource is MarginSource.VenuePerContract
+                && cached.MarginSource is MarginSource.VenueWideDefault or MarginSource.AdapterDefault))
             {
                 (Services.Cache as Core.Caching.Cache)?.AddInstrument(instrument);
             }
