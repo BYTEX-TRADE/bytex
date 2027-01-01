@@ -976,6 +976,12 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         return fills;
     }
 
+    private static (decimal Value, bool Percent) Offset(string text)
+    {
+        bool percent = text.EndsWith('%');
+        return (decimal.TryParse(percent ? text[..^1] : text, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal value) ? value : 0m, percent);
+    }
+
     private OrderStatusReport? ParseOrder(string venueOrderId, JsonElement o)
     {
         if (!o.TryGetProperty("descr", out JsonElement descr))
@@ -993,7 +999,30 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         UnixNanos opened = new((long)(o.Dec("opentm") * UnixNanos.NanosPerSecond));
         string kind = descr.Str("ordertype");
         bool trigger = kind is "stop-loss" or "stop-loss-limit" or "take-profit" or "take-profit-limit";
-        decimal limit = !trigger ? descr.Dec("price") : kind.EndsWith("-limit", StringComparison.Ordinal) ? descr.Dec("price2") : 0m;
+        bool trailing = kind is "trailing-stop" or "trailing-stop-limit";
+        decimal limit = trailing ? 0m : !trigger ? descr.Dec("price") : kind.EndsWith("-limit", StringComparison.Ordinal) ? descr.Dec("price2") : 0m;
+        decimal triggerPrice = trigger ? descr.Dec("price") : 0m;
+        (decimal trail, bool percent) = (0m, false);
+        if (trailing && descr.Str("price").StartsWith('+'))
+        {
+            // Resting, a trailing stop carries its offset where other orders carry a price, such as +500.0 or
+            // +2.5000%, and a stop-limit one its limit as a second offset from the trigger. stopprice is the level
+            // trailed to. limitprice is the price being trailed, not a limit.
+            (trail, percent) = Offset(descr.Str("price"));
+            triggerPrice = o.Dec("stopprice");
+            if (kind == "trailing-stop-limit" && triggerPrice > 0m)
+            {
+                (decimal away, bool awayPercent) = Offset(descr.Str("price2"));
+                limit = triggerPrice + (awayPercent ? triggerPrice * away / Scales.Percent : away);
+            }
+        }
+        else if (trailing)
+        {
+            // Once triggered, the venue rewrites price and price2 as the trigger and limit levels.
+            triggerPrice = descr.Dec("price");
+            limit = kind == "trailing-stop-limit" ? descr.Dec("price2") : 0m;
+        }
+
         decimal closed = o.Dec("closetm");
         decimal expiry = o.Dec("expiretm");
         string tif = o.Str("timeinforce") is { Length: > 0 } policy ? policy : o.Str("time_in_force");
@@ -1012,6 +1041,8 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
                 "stop-loss-limit" => Core.Model.OrderType.StopLimit,
                 "take-profit" => Core.Model.OrderType.MarketIfTouched,
                 "take-profit-limit" => Core.Model.OrderType.LimitIfTouched,
+                "trailing-stop" => Core.Model.OrderType.TrailingStopMarket,
+                "trailing-stop-limit" => Core.Model.OrderType.TrailingStopLimit,
                 _ => Core.Model.OrderType.Limit,
             },
             tif.ToUpperInvariant() switch
@@ -1029,7 +1060,9 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             Clock.Timestamp,
             Guid.NewGuid(),
             Price: limit > 0m ? instrument.MakePrice(limit) : null,
-            TriggerPrice: trigger && descr.Dec("price") > 0m ? instrument.MakePrice(descr.Dec("price")) : null,
+            TriggerPrice: triggerPrice > 0m ? instrument.MakePrice(triggerPrice) : null,
+            TrailingOffset: trail != 0m ? Math.Abs(percent ? trail * Scales.BasisPointsPerPercent : trail) : null,
+            TrailingOffsetType: percent ? TrailingOffsetType.BasisPoints : TrailingOffsetType.Price,
             PostOnly: o.Str("oflags").Split(',', StringSplitOptions.TrimEntries).Contains(KrakenSpot.PostOnlyFlag, StringComparer.Ordinal),
             ExpireTime: expiry > 0m ? new UnixNanos((long)(expiry * UnixNanos.NanosPerSecond)) : null,
             DisplayQuantity: o.Dec("displayvol") > 0m ? instrument.MakeQuantity(o.Dec("displayvol")) : null,
