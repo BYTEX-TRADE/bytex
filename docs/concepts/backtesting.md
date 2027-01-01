@@ -61,7 +61,8 @@ foreach (BacktestBatchRow row in batch.Best(Currencies.USDT, r => r.ReturnPercen
   created if the payload has not got it yet, which is how `parameterOverrides`
   appears on a document that had none; anything missing further up is a typo
   and is refused before a single run is made. A value is written as its text
-  reads: a number, `true`/`false`, or a string.
+  reads: a number, `true`/`false`, or a string. One that replaces a string stays
+  a string, as a document's own parameter values are.
 - **ParameterSets** are the other way to say which points to run: each set is
   the value for every path of one point, run as it is, one run each. A sweep
   says "try each of these" and the batch crosses them; a set says "run exactly
