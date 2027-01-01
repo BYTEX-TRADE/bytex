@@ -23,7 +23,7 @@ all four-hour candles, and on average 1.6% of the ten slots were in use.
 **Read this first.** I chose the rules on data up to 2024 and opened January 2025 to November 2026 once ([details](#how-the-rules-were-chosen)). That period was
 profitable, but it is short: its t-statistic is 1.5, so luck is not excluded. The profit has also shrunk, and December 2026 lost 2.4%. **On the 23 months before the
 backtest, July 2018 to May 2020, the same rules lost 2.2%** ([details](#before-june-2020)), so this has not worked at all times. On the other hand, they also made money
-on the candles of [three other exchanges](#other-exchanges), so the result is not a peculiarity of Binance's prices. On the worst days most or all of the bids fill together. And the result depends on selling near the close of a candle, which I checked on [one-minute prices](#can-it-really-sell-at-the-close).
+on [three other exchanges](#other-exchanges) over the same years, so the result is not a peculiarity of Binance's prices. On the worst days most or all of the bids fill together. And the result depends on selling near the close of a candle, which I checked on [one-minute prices](#can-it-really-sell-at-the-close).
 
 ## Rules
 
@@ -129,9 +129,11 @@ I do not know why it started to work in 2020, and so cannot say what would make 
 ### Other exchanges
 
 Is the profit only a feature of Binance's candles? After publishing the entry I ran the same rules, with the same costs, on Coinbase, OKX and Bitfinex. None of their prices had been
-used for this idea. Each exchange got its own ten coins, chosen as in the entry: the largest markets of May 2020 by traded value, without stablecoins. I named Coinbase as the main
-test beforehand, because its spot market has another currency and other customers, and wrote down nine marks for it, much like the ones [below](#how-the-rules-were-chosen).
-**Coinbase passed all nine.** Like all such notes here, they were private.
+used for this idea. Each exchange got its own ten coins, chosen as in the entry: the largest markets of May 2020 by traded value, without stablecoins.
+
+I named Coinbase as the main test beforehand, because its spot market has another currency and other customers, and wrote down nine marks for it: a Sharpe ratio above 1, a profit from 2025,
+a deepest fall below 15%, a profit with tripled costs, with fills only 0.5% below the bid, without the best coin and without the ten best days, with seven of eight neighbouring settings,
+and on the coins that are not in the entry, and a better mean trade than the control. **It passed all nine.** These notes were private, like the others.
 
 | | Coinbase (USD) | OKX (USDT) | Bitfinex (USD) |
 | --- | ---: | ---: | ---: |
@@ -143,6 +145,7 @@ test beforehand, because its spot market has another currency and other customer
 | **From 2025** | **+16.3%** | **+19.1%** | **+18.5%** |
 | Sharpe from 2025 | 1.53 | 1.40 | 1.67 |
 | Fees and slippage tripled | +79.6% | +97.8% | +58.1% |
+| Sold one candle later | +101.5% | +136.5% | +90.1% |
 | Filled only if the price goes 0.5% below the bid | +81.4% | +91.5% | +63.2% |
 | Bids set from a candle that is four hours old | +87.8% | +115.8% | +85.7% |
 | Without the best coin | +101.6% | +123.0% | +78.9% |
@@ -152,17 +155,26 @@ test beforehand, because its spot market has another currency and other customer
 | Only trades the entry did not make in the same coin and candle | +54.4% | +70.1% | +51.5% |
 | Only days on which the entry bought nothing | +13.2% | +23.1% | +19.8% |
 
-All 24 neighbouring settings (the distances and ATR lengths of the [stress table](#stress), three exchanges) made money. With Coinbase's own fees for a small account, 0.40% and 0.60%, its profit is +56.3%, with a Sharpe ratio of 1.03.
+The eight distances and ATR lengths of the [stress table](#stress) made money on each of the three exchanges. With Coinbase's own fees for a small account, 0.40% and 0.60%,
+the profit there is +56.3%, with a Sharpe ratio of 1.03.
 
-**These are not three independent confirmations.** The same coins fall at the same moment everywhere, and 57% to 62% of the trades are in a coin and candle in which the entry bought too. The last two lines
-are the cleaner evidence, and the last one rests on only 64 to 110 trades. It is the same six years as well, so this says nothing about other times.
+**These are not three independent confirmations.** The same coins fall at the same moment everywhere, and 57% to 62% of the trades are in a coin and candle in which the entry bought too.
+The last two lines are the cleaner evidence, and the last one rests on only 64 to 110 trades. It is also the same six years, so this says nothing about other times.
 
-Bitfinex's history also reaches further back. From September 2017, the first month in which ten of its coins had a full month of data behind them, to June 2018 the same rules made 72.0%, with a Sharpe ratio of 3.49 and 195 trades.
-Yet the deepest fall was 15.4%, just over the 15% I had set as the limit, and without the ten best days 14.1% is left. So the rules worked in the bubble of 2017, failed in the two
-years after it, and worked again from 2020.
+**September 2017 to June 2018.** Bitfinex's history reaches further back. September 2017 is the first month with ten coins that had a full month of data behind them, and I took the ten largest of August:
+BTC, ETH, OMG, IOTA, LTC, XMR, XRP, ETC, DASH and EOS. The same rules made 77.3%, with a Sharpe ratio of 3.49 and 215 trades. But the deepest fall was 15.3%, over my 15% limit, and without the ten best days 15.2% is left.
+(My first run had ZEC instead of EOS, a ranking error found in review. It made 72.0%.) Together with the [table above](#before-june-2020): a profit on Bitfinex up to June 2018, a loss on Binance
+from July 2018 to May 2020, and a profit on all four exchanges since. I cannot explain the gap in the middle.
 
-`venues.py` downloads the candles from the exchanges' public interfaces and prints every line. It takes five to ten minutes, because they limit the pace. Some details: OKX no longer serves the delisted
-EOS and BSV, so they could not be ranked there. Coinbase had suspended XRP from January 2021 to July 2023. Bitfinex's BAB is Bitcoin Cash, up to November 2020.
+After `prepare_data.py`, this downloads the candles from the exchanges' public interfaces in about five minutes and prints every line:
+
+```sh
+python examples/community/astrorehan-panic-bids/venues.py
+```
+
+Some details. OKX no longer serves the delisted EOS and BSV, so I could not rank them there. Prices are not rounded to each market's tick. Coinbase suspended XRP from January 2021 to July 2023 and dropped OMG in
+2023. Bitfinex's BAB is Bitcoin Cash, up to November 2020, and BSV, OMG, XTZ and EOS ended there between 2022 and 2026. Some of its markets went hours without a trade, so a few positions were held
+longer than eight hours, 36 at most.
 
 ## Stress
 

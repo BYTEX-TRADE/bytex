@@ -19,24 +19,26 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
+sys.dont_write_bytecode = True  # leave no cache folder in the entry
 import audit
 from audit import CAPITAL, SPLIT, Candle, between, day, load, measure, period, replay, row, stamp
 
 FOUR_HOURS = 14_400_000
 MINE = list(audit.COINS)
-# The ten largest markets of each exchange by traded value in May 2020 (early: August 2017), stablecoins left out. The list never changes.
+# The ten largest markets of each exchange by traded value in May 2020 (early: August 2017, markets with a full month
+# of data), stablecoins left out. The lists never change.
 VENUES = {
     "coinbase": ("USD", "BTC ETH LINK XRP BCH LTC ZRX OMG XTZ XLM", "2020-05-01", "2020-06-01", "2026-12-01"),
     "okx": ("USDT", "BTC ETH OKB BCH ETC KNC LTC XTZ XRP QTUM", "2020-05-01", "2020-06-01", "2026-12-01"),
     "bitfinex": ("USD", "BTC ETH EOS XRP LTC BAB OMG BSV XTZ IOT", "2020-05-01", "2020-06-01", "2026-12-01"),
-    "early": ("USD", "BTC ETH OMG IOT LTC XMR XRP DSH ETC ZEC", "2017-08-02", "2017-09-01", "2018-07-01"),
+    "early": ("USD", "BTC ETH OMG IOT LTC XMR XRP ETC DSH EOS", "2017-08-02", "2017-09-01", "2018-07-01"),
 }  # fmt: skip
 PACE = {"coinbase": 8, "okx": 8, "bitfinex": 0.4}  # requests a second, below each exchange's limit
 SHA256 = {
     "coinbase": "1a2e92c68f09a90fdcbe574337e3c39f427e59d6096150ffc92749567a1e9385",
     "okx": "62ff8831edbd7eeba011c5ef43321008ffd34ff6558210f8bc4e59dca4978f50",
     "bitfinex": "f6f5f5ba673861ac4c2d20c4c2665ff034d4ba338174426b28161baf55ab5fe6",
-    "early": "d402b5a1b6653e9c17fb281a822239eead81401b89ffd79dbb81fc0225827ff5",
+    "early": "5017771a050748cf373e82f6bd09e581a89206a1614122030e3d0fdacf08c80e",
 }
 
 
