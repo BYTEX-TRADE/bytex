@@ -1125,7 +1125,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         Publish(order, e);
-        if (order.IsClosed && order.Contingency == ContingencyType.Oto && order.FilledQuantity.IsZero)
+        // Exits released on a fill are no longer held, so this reaches only those no fill gave anything to protect.
+        if (order.IsClosed && order.Contingency == ContingencyType.Oto)
         {
             CancelHeldExits(order, e.EventTime);
         }
@@ -1173,6 +1174,19 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             Log.LogError(ex, "{EventType} could not be applied to {ClientOrderId}", e.GetType().Name, order.ClientOrderId);
             return false;
         }
+    }
+
+    private static Quantity Lot(Order entry, Position position, bool openingSplit) =>
+        openingSplit || !entry.QuantityInBase ? position.Quantity : position.Quantity + entry.LeavesQuantity;
+
+    // Whether everything waiting on an entry is there to close what the entry opens. A stop on the entry's own side, or
+    // behind a reducing entry, guards what is already held and goes out with the first fill.
+    private bool HoldsOnlyReductions(Order order, ClientOrderId root)
+    {
+        IReadOnlyList<Order>? legs = _scheduledEntries.TryGetValue(root, out SubmitOrderList? scheduled) ? scheduled.OrderList.Orders
+            : order.OrderListId is { } id ? _cache.OrderList(id)?.Orders : null;
+        Order[] waiting = legs?.Where(o => o.ParentOrderId == root && o.Status == OrderStatus.Initialized).ToArray() ?? [];
+        return !order.IsReduceOnly && waiting.Length > 0 && waiting.All(o => o.IsReduceOnly && o.Side != order.Side);
     }
 
     private void CancelHeldExits(Order entry, UnixNanos ts)
@@ -1266,13 +1280,15 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         ApplyFill(order, instrument, fill with { PositionId = positionId }, position,
-            flip: oms == OmsType.Netting && order.PositionId is { } previous && previous != positionId);
+            flip: oms == OmsType.Netting && order.PositionId is { } previous && previous != positionId,
+            netting: oms == OmsType.Netting);
     }
 
     private bool ApplyFill(Order order, Instrument instrument, OrderFilled fill, Position? position, bool flip = false,
-        bool closingSplit = false, bool openingSplit = false)
+        bool closingSplit = false, bool openingSplit = false, bool netting = false)
     {
-        bool firstEntryFill = order.Contingency == ContingencyType.Oto && (order.FilledQuantity.Value == 0m || openingSplit);
+        // A flip without a split is a reversing entry whose earlier fills only closed the old position.
+        bool firstEntryFill = order.Contingency == ContingencyType.Oto && (order.FilledQuantity.Value == 0m || openingSplit || flip);
         if (!ApplyEvent(order, fill))
         {
             return false;
@@ -1288,6 +1304,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         _cache.UpdateOrder(order);
+        // The exits of a reversing entry are cut to the new lot, which is what this fill opened and what is still to fill.
+        bool trimToLot = openingSplit || flip;
 
         PositionEvent positionEvent;
         if (position is null)
@@ -1342,15 +1360,27 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         ClientOrderId root = order.ExecSpawnId ?? order.ClientOrderId;
+        // Nor does a partial fill that has not yet got past the old position: there is nothing new to protect. A hedging
+        // lot keeps its id when it turns over, so exits sent against it stay with the position that follows.
+        if (netting && position.Side != (order.IsBuy ? PositionSide.Long : PositionSide.Short) && HoldsOnlyReductions(order, root))
+        {
+            if (order.IsClosed && order.ExecSpawnId is null)
+            {
+                CancelHeldExits(order, fill.EventTime);
+            }
+
+            return true;
+        }
+
         if (_scheduledEntries.Remove(root, out SubmitOrderList? scheduled))
         {
             foreach (Order exit in scheduled.OrderList.Orders)
             {
                 if (exit.ParentOrderId == root && exit.Status == OrderStatus.Initialized)
                 {
-                    if (openingSplit && exit.IsReduceOnly && !exit.IsQuoteQuantity)
+                    if (trimToLot && exit.IsReduceOnly && !exit.IsQuoteQuantity)
                     {
-                        exit.TrimQuantity(position.Quantity);
+                        exit.TrimQuantity(Lot(order, position, openingSplit));
                     }
 
                     RecheckRelease(new SubmitOrder(exit.ModuleHostId, exit.StrategyId, exit, position.Id,
@@ -1374,11 +1404,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             {
                 if (owners is [var owner])
                 {
-                    if (openingSplit)
+                    if (trimToLot)
                     {
                         foreach (Order exit in list.Orders.Where(o => o.ParentOrderId == root && o.IsReduceOnly && !o.IsQuoteQuantity))
                         {
-                            exit.TrimQuantity(position.Quantity);
+                            exit.TrimQuantity(Lot(order, position, openingSplit));
                         }
                     }
 
