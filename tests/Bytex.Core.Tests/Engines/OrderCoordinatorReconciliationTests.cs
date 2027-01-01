@@ -1,5 +1,6 @@
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
@@ -500,6 +501,26 @@ public class OrderCoordinatorReconciliationTests
 
         Assert.Equal(events, h.OrderEvents.Messages.Count);
         Assert.Single(h.Cache.Orders());
+    }
+
+    // Why: a position report's average is the entry price of what is still open. Booking the part closed at the venue
+    // at that price realized nothing for it, and took its open loss off the books as well.
+    [Theory]
+    [InlineData(OrderSide.Buy, PositionSide.Long, "40000.00", -5_000)]
+    [InlineData(OrderSide.Sell, PositionSide.Short, "40000.00", 5_000)]
+    public void A_part_closed_at_the_venue_is_realized_at_the_market_not_at_the_entry_average(
+        OrderSide entry, PositionSide reported, string market, int realized)
+    {
+        ExecHarness h = new();
+        h.FillMarket("O-1", entry, "1.000", "50000.00");
+        h.Cache.AddQuoteTick(new QuoteTick(TestIds.BtcUsdt, Price.Parse(market), Price.Parse(market),
+            Quantity.Parse("1.000"), Quantity.Parse("1.000"), At(8), At(8)));
+
+        h.Engine.ReconcileMassStatus(PositionsOnly(h, PositionReport(reported, "0.500", 50_000m)));
+
+        Position position = Assert.Single(h.Cache.PositionsOpen());
+        Assert.Equal((0.500m, 50_000m), (position.Quantity.Value, position.AvgPxOpen));
+        Assert.Equal(new Money(realized, Currencies.USDT), position.RealizedPnl);
     }
 
     // A position cannot be booked without a price, and inventing one would put a wrong average price into every later

@@ -1886,10 +1886,15 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return;
         }
 
+        decimal? market = _cache.Price(report.MarketKey, PriceType.Mid)?.Value;
         foreach (Position held in reducing)
         {
             decimal reduction = Math.Sign(difference) * Math.Min(Math.Abs(held.SignedQuantity), Math.Abs(difference));
-            if (!BookPositionDelta(report, instrument, price.Value, reduction, held.StrategyId, held.Id))
+            // The venue's average is the entry price of what is still open, so it says nothing about what a closed
+            // part sold at. Only a reversal's average is the price of the trade that closed the old side.
+            bool reversed = Math.Sign(report.SignedQuantity) == -Math.Sign(held.SignedQuantity);
+            decimal exit = !reversed && market is > 0m ? market.Value : price.Value;
+            if (!BookPositionDelta(report, instrument, exit, reduction, held.StrategyId, held.Id))
             {
                 return;
             }
