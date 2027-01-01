@@ -1,0 +1,70 @@
+{
+  "engine": {
+    "runId": "xyzyrai-mtf-avax-btc-rs-2025",
+    "stopOnRuntimeModuleFault": true
+  },
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "marketKey": "bx-market:v2/BINANCE/AVAXUSDT",
+      "candleSeries": "bx-candle:v2/BINANCE/AVAXUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "baseCurrency": "USDT",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "XyzyraiMtfAvaxBtcRs.MtfAvaxBtcRelativeStrength",
+      "payload": {
+        "strategyId": "xyzyrai-mtf-avax-btc-rs",
+        "omsType": "netting",
+        "executionMarketKey": "bx-market:v2/BINANCE/AVAXUSDT",
+        "executionCandleSeries": "bx-candle:v2/BINANCE/AVAXUSDT/hour/1/last/provider",
+        "benchmarkCandleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+        "macroCandleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider",
+        "macroFastEmaPeriod": 21,
+        "macroSlowEmaPeriod": 55,
+        "macroSupertrendPeriod": 10,
+        "macroSupertrendMultiplier": 3.0,
+        "macroAdxPeriod": 14,
+        "macroAdxThreshold": 18,
+        "relativeStrengthLookback": 24,
+        "minRsSpread": 0.015,
+        "exitRsSpread": -0.020,
+        "donchianPeriod": 20,
+        "mfiPeriod": 14,
+        "minMfi": 55,
+        "maxMfi": 82,
+        "atrPeriod": 14,
+        "riskPerTradeFraction": 0.015,
+        "maxAllocationFraction": 0.75,
+        "atrStopMultiplier": 2.5,
+        "breakevenAtrMultiple": 1.5,
+        "trailAtrMultiplier": 2.6,
+        "cooldownBars": 6
+      }
+    }
+  ]
+}
