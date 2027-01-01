@@ -33,7 +33,11 @@ Real public market data, no credentials: OKX history candles for BTC-USDT, bar 1
 
 Engine commit a0e400c. Starting balances 1000000 USDT and 10 BTC, cash account, OHLC path execution, maker and taker fee 0.1 percent from the sample instrument.
 
-Write the dataset into a catalog with the engine MarketArchive writer (instrument SIM BTCUSDT, candle series bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider, bar timestamp at bar close), then:
+Write the dataset into ./catalog-okx with the shipped script. It adds the SIM BTCUSDT sample instrument and imports data/okx_btcusdt_1h.csv through the engine CLI catalog import (MarketArchive writer), candle series bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider, bar timestamp at bar close:
+
+python3 examples/community/ajengayukusu-regression-obv-reclaim/data/write_catalog.py
+
+Then:
 
 Validate:
 
