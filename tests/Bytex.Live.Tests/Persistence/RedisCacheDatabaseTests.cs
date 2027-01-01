@@ -227,6 +227,48 @@ public sealed partial class RedisCacheDatabaseTests
         Assert.Equal(100m, back.Balance(Currencies.USDT)!.Locked.Amount);
     }
 
+    [Theory]
+    [InlineData(AccountType.Cash)]
+    [InlineData(AccountType.Margin)]
+    public void Calculated_account_reloads_local_balance_changes_without_inventing_venue_events(AccountType type)
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        AccountState opening = new(_account, type, Currencies.USDT, false,
+            [AccountBalance.Of(new Money(1_000m, Currencies.USDT), Money.Zero(Currencies.USDT))],
+            [], new Dictionary<string, string>(), Guid.Parse("20100000-0000-0000-0000-000000000001"), _ts, _ts);
+        Account account = type == AccountType.Margin
+            ? new MarginAccount(opening, calculateAccountState: true)
+            : new CashAccount(opening, calculateAccountState: true);
+        db.AddAccount(account);
+
+        // A fill changes locally calculated balances between account reports.
+        account.UpdateBalance(AccountBalance.Of(new Money(750m, Currencies.USDT), new Money(50m, Currencies.USDT)));
+        account.UpdateBalance(AccountBalance.Of(new Money(.005m, Currencies.BTC), Money.Zero(Currencies.BTC)));
+        db.UpdateAccount(account);
+        db.UpdateAccount(account);
+
+        var restarted = new RedisCacheDatabase(_config, store);
+        Account restored = Assert.Single(restarted.LoadAccounts());
+        Assert.Equal(account.GetType(), restored.GetType());
+        Assert.Equal(750m, restored.BalanceTotal(Currencies.USDT)!.Value.Amount);
+        Assert.Equal(700m, restored.BalanceFree(Currencies.USDT)!.Value.Amount);
+        Assert.Equal(.005m, restored.BalanceTotal(Currencies.BTC)!.Value.Amount);
+        Assert.True(restored.Calculated);
+        Assert.Equal(opening.EventId, Assert.Single(restored.Events).EventId);
+        Assert.Equal(1_000m, Assert.Single(restored.LastEvent.Balances).Total.Amount);
+
+        restored.Apply(opening with
+        {
+            EventId = Guid.Parse("20100000-0000-0000-0000-000000000002"), EventTime = _ts.AddNanos(1),
+            Balances = [AccountBalance.Of(new Money(800m, Currencies.USDT), Money.Zero(Currencies.USDT))],
+        });
+        restarted.UpdateAccount(restored);
+        Account latest = Assert.Single(db.LoadAccounts());
+        Assert.Equal(2, latest.EventCount);
+        Assert.Equal(800m, latest.BalanceTotal(Currencies.USDT)!.Value.Amount);
+        Assert.Equal(.005m, latest.BalanceTotal(Currencies.BTC)!.Value.Amount);
+    }
+
     [Fact]
     public void RuntimeModule_state_round_trips_and_a_later_save_replaces_the_fields_of_the_earlier_one()
     {

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Bytex.Core.Caching;
 using Bytex.Core.Model;
@@ -128,6 +129,8 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
 
     // ----- Accounts -----
 
+    private const string CalculatedBalances = "calculatedBalances";
+
     // Never return a partially replayed entity or hide a database outage. Only decoding and
     // applying a single stored history can fail independently of the rest of the index.
     private IReadOnlyList<T> Recover<T>(string kind, Func<IReadOnlyList<string>, T?> replay) where T : class
@@ -152,6 +155,9 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     public IReadOnlyList<Account> LoadAccounts() =>
         Recover<Account>("accounts", events =>
         {
+            if (events.Count == 0) { return null; }
+            using var tail = JsonDocument.Parse(events[^1]);
+            bool calculated = tail.RootElement.TryGetProperty(CalculatedBalances, out var balances);
             Account? account = null;
             foreach (string json in events)
             {
@@ -159,7 +165,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
                     ?? throw new InvalidDataException("Missing or invalid account state.");
                 if (account is null)
                 {
-                    account = state.AccountType == AccountType.Margin ? new MarginAccount(state) : new CashAccount(state);
+                    account = state.AccountType == AccountType.Margin ? new MarginAccount(state, calculated) : new CashAccount(state, calculated);
                 }
                 else
                 {
@@ -167,14 +173,31 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
                 }
             }
 
+            if (calculated)
+            {
+                account!.UpdateBalances(balances.Deserialize<AccountBalance[]>(BytexJson.Options)
+                    ?? throw new InvalidDataException("Missing calculated account balances."));
+            }
             return account;
         });
+
+    // Local debits and holds need not produce a venue report. Keep their snapshot on the last
+    // envelope so the event count and the original reports survive one atomic list replacement.
+    private static void AttachBalances(string[] history, Account account)
+    {
+        var tail = JsonNode.Parse(history[^1])!.AsObject();
+        tail[CalculatedBalances] = JsonSerializer.SerializeToNode(account.Balances.Values, BytexJson.Options);
+        history[^1] = tail.ToJsonString(BytexJson.Options);
+    }
 
     public void AddAccount(Account account)
     {
         ArgumentNullException.ThrowIfNull(account);
         string key = Key("accounts", account.Id.Value);
-        _db.ReplaceList(key, checked((int)_db.ListLength(key)), account.Events.Select(EventSerializer.Serialize).ToArray());
+        int length = checked((int)_db.ListLength(key));
+        string[] history = [.. account.Events.Select(EventSerializer.Serialize)];
+        if (account.Calculated) { AttachBalances(history, account); }
+        _db.ReplaceList(key, length, history);
 
         _db.SetAdd(IndexKey("accounts"), account.Id.Value);
     }
@@ -182,7 +205,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     public void UpdateAccount(Account account)
     {
         ArgumentNullException.ThrowIfNull(account);
-        AppendChanges(Key("accounts", account.Id.Value), account.Events);
+        AppendChanges(Key("accounts", account.Id.Value), account.Events, account.Calculated ? account : null);
         _db.SetAdd(IndexKey("accounts"), account.Id.Value);
     }
 
@@ -269,11 +292,21 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         _db.SetAdd(IndexKey("positions"), position.Id.Value);
     }
 
-    private void AppendChanges(string key, IReadOnlyList<Event> events)
+    private void AppendChanges(string key, IReadOnlyList<Event> events, Account? calculated = null)
     {
         // A shared final event says nothing about the identity or shape of the preceding history.
         IReadOnlyList<string> stored = _db.ListRange(key);
         string[] canonical = [.. events.Select(EventSerializer.Serialize)];
+        if (calculated is not null && stored.Count > 0)
+        {
+            // Compare the reports independently of the mutable balance snapshot.
+            var tail = JsonNode.Parse(stored[^1])!.AsObject();
+            if (tail.Remove(CalculatedBalances))
+            {
+                stored = [.. stored.SkipLast(1), tail.ToJsonString(BytexJson.Options)];
+            }
+        }
+        bool replace = calculated is not null;
         if (stored.Count > canonical.Length || !stored.SequenceEqual(canonical.Take(stored.Count), StringComparer.Ordinal))
         {
             // An identical duplicate (e.g. a retransmitted fill) can be removed only when
@@ -293,6 +326,12 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
                 }
             }
 
+            replace = true;
+        }
+
+        if (replace)
+        {
+            if (calculated is not null) { AttachBalances(canonical, calculated); }
             _db.ReplaceList(key, stored.Count, canonical);
             return;
         }
