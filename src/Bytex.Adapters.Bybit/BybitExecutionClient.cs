@@ -563,6 +563,8 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         // Spot has no venue-side reduceOnly. A shared wallet can cover a sale that
         // exceeds this strategy's position. Count net inventory and outstanding sells in base units.
         if (!order.IsSell || order.IsQuoteQuantity || remaining <= 0m) { return false; }
+        // Before the first fill, only the cache may know which position an exit targets.
+        positionId ??= Services.Cache.PositionIdFor(order.ClientOrderId);
         decimal available = Services.Cache.PositionsOpen(Venue, order.MarketKey)
             .Where(p => p.StrategyId == order.StrategyId && p.AccountId == AccountId
                 && p.Side == PositionSide.Long && (positionId is null || p.Id == positionId))
@@ -572,7 +574,8 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             if (other.ClientOrderId == order.ClientOrderId || other.MarketKey != order.MarketKey
                 || other.StrategyId != order.StrategyId || !other.IsSell
                 || (other.AccountId is { } account && account != AccountId)
-                || (positionId.HasValue && other.PositionId.HasValue && other.PositionId != positionId)
+                || (positionId.HasValue && (other.PositionId ?? Services.Cache.PositionIdFor(other.ClientOrderId)) is { } target
+                    && target != positionId)
                 || (!other.IsOpen && other.Status is not (OrderStatus.Submitted or OrderStatus.Released)))
             {
                 continue;

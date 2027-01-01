@@ -405,6 +405,53 @@ public sealed partial class BybitRecordedTests
         Assert.IsType(amend ? typeof(OrderModifyRejected) : typeof(OrderRejected), Assert.Single(f.Sink.AllOrderEvents));
     }
 
+    [Theory]
+    [InlineData(false, 600, true)]
+    [InlineData(false, 601, false)]
+    [InlineData(true, 300, true)]
+    [InlineData(true, 301, false)]
+    public async Task An_unfilled_spot_exit_can_amend_only_against_unreserved_inventory_on_its_own_leg(
+        bool sameLeg, int thousandths, bool allowed)
+    {
+        using Fixture f = new(BybitProductType.Spot);
+        var cache = f.Runtime.TradingRuntime.Cache;
+        PositionId Buy(string id, decimal quantity)
+        {
+            var entry = f.Orders.Market(f.Key, OrderSide.Buy, f.Instrument.MakeQuantity(quantity));
+            var positionId = new PositionId(id);
+            var fill = new OrderFilled(entry.ModuleHostId, _strategy, f.Key, entry.ClientOrderId, new VenueOrderId(id),
+                f.Exec.AccountId, new TradeId(id), positionId, entry.Side, entry.Type, entry.Quantity, f.Instrument.MakePrice(50000m),
+                Currencies.USDT, Money.Zero(Currencies.USDT), LiquiditySide.Taker, Guid.NewGuid(), _now, _now);
+            cache.AddPosition(new Position(f.Instrument, fill));
+            return positionId;
+        }
+
+        Order Exit(PositionId leg, string id, decimal quantity)
+        {
+            var sell = f.Orders.Limit(f.Key, OrderSide.Sell, f.Instrument.MakeQuantity(quantity),
+                f.Instrument.MakePrice(51500m), reduceOnly: true);
+            TrackedOrders.Accept(sell, f.Exec.AccountId, id);
+            cache.AddOrder(sell, leg);
+            Assert.Null(sell.PositionId);
+            Assert.Equal(leg, cache.PositionIdFor(sell.ClientOrderId));
+            return sell;
+        }
+
+        var first = Buy("leg-A", 0.6m);
+        var second = Buy("leg-B", 1m);
+        var exit = Exit(first, "902", 0.2m);
+        Exit(sameLeg ? first : second, "903", 0.3m);
+        await f.Exec.ModifyOrderAsync(new ModifyOrder(exit.ModuleHostId, _strategy, f.Key, exit.ClientOrderId,
+            exit.VenueOrderId, f.Instrument.MakeQuantity(thousandths / 1000m), null, null, null, Guid.NewGuid(), _now), default);
+
+        if (allowed) { Assert.Equal("/v5/order/amend", Assert.Single(f.Calls).Uri.AbsolutePath); }
+        else
+        {
+            Assert.Empty(f.Calls);
+            Assert.IsType<OrderModifyRejected>(Assert.Single(f.Sink.AllOrderEvents));
+        }
+    }
+
     [Fact]
     public async Task A_spot_cancel_all_includes_the_separate_stop_group()
     {
