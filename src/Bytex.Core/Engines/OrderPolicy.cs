@@ -282,6 +282,9 @@ public sealed class OrderPolicy : Component
     private readonly Queue<UnixNanos> _submitTimes = new();
     private readonly HashSet<ClientOrderId> _dispatchedOrders = new();
     private readonly HashSet<ClientOrderId> _releasedOrders = new();
+
+    /// <summary>Forwarded for a venue and not yet heard of: on the way, and not yet in any of the cache's indexes.</summary>
+    private readonly HashSet<ClientOrderId> _unanswered = new();
     private readonly Queue<UnixNanos> _modifyTimes = new();
 
     /// <summary>What each venue's realised PnL and equity were when the current loss period opened.</summary>
@@ -398,6 +401,7 @@ public sealed class OrderPolicy : Component
         _submitTimes.Clear();
         _dispatchedOrders.Clear();
         _releasedOrders.Clear();
+        _unanswered.Clear();
         _modifyTimes.Clear();
         CommandCount = 0;
         DeniedCount = 0;
@@ -459,6 +463,10 @@ public sealed class OrderPolicy : Component
             RejectDuplicateOrInvalid(order);
             return false;
         }
+
+        // A released order was noted when its owner first submitted it. It is judged as the new order it is to the venue,
+        // not against itself.
+        if (release) { _unanswered.Remove(order.ClientOrderId); }
 
         if (_config.Bypass)
         {
@@ -1078,7 +1086,7 @@ public sealed class OrderPolicy : Component
 
         // Adding to a position the account already holds opens nothing new, so only an instrument it is flat on can
         // take the total past its cap.
-        var workingOrders = WorkingOrders().ToList();
+        var workingOrders = CommittedOrders().ToList();
         var reservedMarkets = workingOrders.Where(o => !o.IsReduceOnly && _cache.PositionsOpenCount(marketKey: o.MarketKey) == 0)
             .Select(o => o.MarketKey).ToHashSet();
         if (pending is not null) { reservedMarkets.UnionWith(pending.NewMarkets); }
@@ -1116,10 +1124,25 @@ public sealed class OrderPolicy : Component
         .Concat(_cache.OrdersInflight().Where(o => o.Status == OrderStatus.Submitted))
         .Concat(_cache.OrdersEmulated());
 
+    /// <summary>What the limits count: what is working, and what has been sent and not yet answered.</summary>
+    private IEnumerable<Order> CommittedOrders() => WorkingOrders().Concat(UnansweredOrders());
+
+    private List<Order> UnansweredOrders()
+    {
+        var orders = new List<Order>(_unanswered.Count);
+        foreach (ClientOrderId id in _unanswered.ToArray())
+        {
+            if (_cache.Order(id) is { Status: OrderStatus.Initialized or OrderStatus.Released } order) { orders.Add(order); }
+            else { _unanswered.Remove(id); }
+        }
+
+        return orders;
+    }
+
     private decimal WorkingExposure(Venue venue, Currency currency)
     {
         decimal exposure = 0m;
-        foreach (Order order in WorkingOrders())
+        foreach (Order order in CommittedOrders())
         {
             if (order.MarketKey.Venue != venue || order.IsReduceOnly || WouldReduce(order) ||
                 _cache.Instrument(order.MarketKey) is not { } instrument) { continue; }
@@ -1371,7 +1394,7 @@ public sealed class OrderPolicy : Component
         ModuleHostId moduleHostId = _bus.ModuleHostId;
         UnixNanos now = Clock.Timestamp;
 
-        foreach (IGrouping<StrategyId, Order> byStrategy in OrdersForFlatten().GroupBy(o => o.StrategyId))
+        foreach (IGrouping<StrategyId, Order> byStrategy in OrdersForFlatten().Concat(UnansweredOrders()).GroupBy(o => o.StrategyId))
         {
             foreach (MarketKey marketKey in byStrategy.Select(o => o.MarketKey).Distinct().ToList())
             {
@@ -1938,11 +1961,21 @@ public sealed class OrderPolicy : Component
 
     private void Forward(TradingCommand command)
     {
-        if (command is SubmitOrder submit) { _dispatchedOrders.Add(submit.Order.ClientOrderId); }
+        if (command is SubmitOrder submit) { Dispatching(submit.Order, held: false); }
         if (command is SubmitOrderList list)
         {
-            foreach (Order leg in list.OrderList.Orders) { _dispatchedOrders.Add(leg.ClientOrderId); }
+            foreach (Order leg in list.OrderList.Orders) { Dispatching(leg, held: leg.ParentOrderId is not null); }
         }
         _bus.Send(Endpoints.OrderCoordinatorExecute, command);
+    }
+
+    private void Dispatching(Order order, bool held)
+    {
+        _dispatchedOrders.Add(order.ClientOrderId);
+        // An exit held behind its entry has not been sent, and an instruction worked in slices never is.
+        if (!held && (order.OrderScheduleId is null || order.ExecSpawnId is not null))
+        {
+            _unanswered.Add(order.ClientOrderId);
+        }
     }
 }

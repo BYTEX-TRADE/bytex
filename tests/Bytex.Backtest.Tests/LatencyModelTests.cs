@@ -1,4 +1,5 @@
 using Bytex.Backtest.Tests.Support;
+using Bytex.Core.Engines;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
@@ -256,5 +257,45 @@ public sealed class LatencyModelTests
         Assert.Empty(sim.Fills(order));
         Assert.Single(sim.Events.OfType<OrderCancelRejected>()); // the first cancel, for an order the venue did not hold
         Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
+    // An order on its way has no acknowledgement and no "submitted" from the venue yet. It is still on its way.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_order_still_on_its_way_to_the_venue_counts_against_the_working_order_cap(bool perInstrument)
+    {
+        RiskLimits limits = perInstrument ? new RiskLimits { MaxWorkingOrdersPerInstrument = 1 } : new RiskLimits { MaxWorkingOrders = 1 };
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LatencyModel = Slow, Limits = limits });
+        LimitOrder? first = null, second = null;
+        sim.Quote(900, 100.00m, 100.10m)
+            .At(1000, s =>
+            {
+                first = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(90.00m)));
+                second = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(90.00m)));
+            })
+            .Quote(2000, 100.00m, 100.10m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Accepted, first!.Status);
+        Assert.Equal(OrderStatus.Denied, second!.Status);
+    }
+
+    [Fact]
+    public void A_released_emulated_order_counts_against_the_cap_while_it_is_on_its_way()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions { LatencyModel = Slow, Limits = new RiskLimits { MaxWorkingOrders = 1 } });
+        StopLimitOrder? stop = null;
+        LimitOrder? second = null;
+        sim.Quote(900, 100.0m, 100.1m)
+            .At(1000, s => stop = s.Submit(s.Orders.StopLimit(sim.Id, OrderSide.Buy, sim.Qty(1m), price: sim.Px(90.0m),
+                triggerPrice: sim.Px(101.0m), emulationTrigger: TriggerType.BidAsk)))
+            .Quote(1100, 101.0m, 101.1m)
+            .At(1150, s => second = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(90.0m))))
+            .Quote(2000, 101.0m, 101.1m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Accepted, sim.Engine.Cache.Order(stop!.ClientOrderId)!.Status);
+        Assert.Equal(OrderStatus.Denied, second!.Status);
     }
 }
