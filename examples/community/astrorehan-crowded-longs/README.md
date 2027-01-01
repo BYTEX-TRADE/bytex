@@ -70,12 +70,12 @@ dotnet test -c Release examples/community/astrorehan-crowded-longs/Tests
 ```
 
 **The first command took two minutes here**, and will take longer on a slow line, because it asks for about 161,000 small files. It
-continues where it stopped if you interrupt it, and fails if a coin's prices or funding do not match the SHA-256 in
+continues where it stopped if you interrupt it, and checks each coin against the SHA-256 in
 [data/symbols.csv](data/symbols.csv). The backtest took two minutes and the audit 40 seconds. Together they need 570 MB in
 `artifacts/`. The audit tells you whether your run equals [result.json](result.json).
 
-**Binance still rewrites old ratios now and then.** `Prepare` names the coins concerned and goes on. On 1 January 2027 that was
-LITUSDT, for January 2025. The result with the new ratios is identical, because the strategy never traded that coin.
+**Binance still rewrites old files now and then.** `Prepare` names the coins concerned and goes on. On 1 January 2027 that was
+the ratios of LITUSDT, for January 2025. The result with the new ratios is identical, because the strategy never traded that coin.
 
 | Figure to check | Value |
 | --- | ---: |

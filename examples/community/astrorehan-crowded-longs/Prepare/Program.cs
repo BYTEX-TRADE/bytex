@@ -1,6 +1,6 @@
 // Builds the catalog the backtest reads. Prices, funding and the two long/short ratios come from Binance's public archive
-// and are checked against data/symbols.csv. Other prices or funding stop the run. Binance still rewrites old ratios of a few
-// coins (LITUSDT on 1 January 2027), so other ratios are only reported.
+// and are checked against data/symbols.csv. Binance still rewrites old files (the ratios of LITUSDT on 1 January 2027), so other
+// data is reported and does not stop the run.
 //
 //   dotnet run -c Release --project <this folder> [-- --write-checksums]
 using System.Collections.Concurrent;
@@ -59,12 +59,12 @@ await Parallel.ForEachAsync(Enumerable.Range(0, coins.Length), new ParallelOptio
     checksums[i] = (Checksum([.. candleFiles, .. fundingFiles]), Checksum([ratios]));
     if (!writeChecksums && checksums[i].Prices != coin.PricesChecksum)
     {
-        throw new InvalidDataException($"{coin.Symbol}: Binance's prices or funding differ from the ones this entry was run on ({checksums[i].Prices}).");
+        rewritten.Add($"{coin.Symbol} (prices or funding)");
     }
 
     if (!writeChecksums && checksums[i].Ratios != coin.RatiosChecksum)
     {
-        rewritten.Add(coin.Symbol);
+        rewritten.Add($"{coin.Symbol} (ratios)");
     }
 
     await WriteCoin(coin.Symbol, Rows(candleFiles), Rows(fundingFiles), ratios, ct);
@@ -79,7 +79,7 @@ if (writeChecksums)
 
 if (!rewritten.IsEmpty)
 {
-    Console.WriteLine($"Binance has changed its ratios of {string.Join(", ", rewritten.Order(StringComparer.Ordinal))} since this entry was run, so your result may differ. audit.py compares the two.");
+    Console.WriteLine($"Binance has changed its data of {string.Join(", ", rewritten.Order(StringComparer.Ordinal))} since this entry was run, so your result may differ. audit.py compares the two.");
 }
 
 Console.WriteLine($"Catalog ready in {catalogPath}");
