@@ -85,6 +85,9 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     internal Action<Action>? Post { get; init; }
 
+    /// <summary>Whether a data client answers for a venue when none is named; null when nobody can say.</summary>
+    internal Func<Venue, bool>? HasDataRoute { get; set; }
+
     public OrderCoordinatorConfig Config => _config;
 
     public IReadOnlyCollection<ClientId> RegisteredClients => _clients.Keys;
@@ -288,6 +291,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         LastReconciliationFailure = null;
         ClearHeldTimers();
         _emulated.Clear();
+        _feeds.Clear();
         _cancelOnArrival.Clear();
         _scheduledEntries.Clear();
         _routed.Clear();
@@ -684,6 +688,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     /// <summary>The orders held here instead of at the venue, by the instrument whose price will release them.</summary>
     private readonly Dictionary<MarketKey, HashSet<ClientOrderId>> _emulated = new();
+    private readonly HashSet<(MarketKey, TriggerType)> _feeds = new();
 
     /// <summary>How many orders the engine is holding locally: what a venue has not been told about yet.</summary>
     public int OrdersHeldLocally => _emulated.Values.Sum(held => held.Count);
@@ -743,6 +748,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         held.Add(order.ClientOrderId);
+        OpenFeed(order, key);
         if (order.TimeInForce == TimeInForce.Gtd && order.ExpireTime is { } deadline && deadline > Clock.Timestamp)
         {
             string timer = HeldExpiryTimer(order);
@@ -766,6 +772,38 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     }
 
     private static string HeldExpiryTimer(Order order) => "emulated-expiry-" + order.ClientOrderId.Value;
+
+    /// <summary>
+    /// Asks for the price that triggers a held order, once for each instrument and kind of price: a strategy that
+    /// trades on bars has subscribed to no quotes. The stream stays open after the hold ends, because the cache keeps
+    /// the last price it saw, and a later order must not be judged against one that stopped moving.
+    /// </summary>
+    private void OpenFeed(Order order, MarketKey key)
+    {
+        // Without a route there is nobody to ask, and recording the subscription anyway would keep a later one that
+        // names its client from reaching it.
+        if (!_bus.IsRegistered(Endpoints.MarketDataServiceExecute) || HasDataRoute?.Invoke(key.Venue) == false
+            || !_feeds.Add((key, order.EmulationTrigger)))
+        {
+            return;
+        }
+
+        Guid id = Guid.NewGuid();
+        UnixNanos now = Clock.Timestamp;
+        SubscribeCommand? feed = order.EmulationTrigger switch
+        {
+            TriggerType.BidAsk => new SubscribeQuoteTicks(key, null, id, now),
+            TriggerType.LastPrice => new SubscribeTradeTicks(key, null, id, now),
+            TriggerType.MarkPrice => new SubscribeMarkPrices(key, null, id, now),
+            TriggerType.IndexPrice => new SubscribeIndexPrices(key, null, id, now),
+            _ => null,
+        };
+
+        if (feed is not null)
+        {
+            _bus.Send(Endpoints.MarketDataServiceExecute, feed);
+        }
+    }
 
     private void NoLongerHeld(Order order)
     {

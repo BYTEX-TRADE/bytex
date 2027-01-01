@@ -176,6 +176,13 @@ if-touched order is the mirror, reached when the market comes back to it. A
 buy, the bid for a sell. A trigger the market has already passed is reached the
 moment the order arrives, rather than on the next tick.
 
+Holding an order subscribes to the price that triggers it (quotes for `BidAsk`,
+trades for `LastPrice`, mark or index prices for the other two), so a strategy
+that trades on bars need not subscribe to it itself. The subscription goes to
+the data client that answers for the watched instrument's venue, and stays open
+after the order leaves. A client that has to be named still needs the strategy's
+own subscription.
+
 Only stop-market, stop-limit, market-if-touched and limit-if-touched can be
 triggered here; anything else asking for it is denied with
 `EMULATION_UNSUPPORTED` rather than sent to the venue as if nothing had been
