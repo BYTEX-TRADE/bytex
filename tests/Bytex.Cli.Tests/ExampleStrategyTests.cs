@@ -5,6 +5,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Trading;
 using Bytex.Examples;
 using Bytex.Examples.Strategies;
 
@@ -38,6 +39,83 @@ public sealed class ExampleStrategyTests
         Assert.Empty(result.FaultedStrategies);
         return result;
     }
+
+    private sealed record HolderConfig : StrategyConfig
+    {
+        public required CandleSeries CandleSeries { get; init; }
+
+        public required OrderSide Side { get; init; }
+    }
+
+    // Takes one position on the first bar and keeps it for the rest of the run.
+    private sealed class Holder(HolderConfig config) : Strategy<HolderConfig>(config)
+    {
+        private bool _entered;
+
+        protected override void OnStart() => SubscribeBars(Config.CandleSeries);
+
+        protected override void OnBar(Bar bar)
+        {
+            if (!_entered)
+            {
+                _entered = true;
+                MarketKey market = Config.CandleSeries.MarketKey;
+                SubmitOrder(OrderFactory.Market(market, Config.Side, Cache.Instrument(market)!.MakeQuantity(5m)));
+            }
+        }
+    }
+
+    private static (OrderSide Side, decimal Quantity)[] SampleOrders(OrderSide? otherStrategyHolds, string holder = "Holder-002")
+    {
+        var instrument = TestData.BtcUsdtPerp();
+        CandleSeries series = new(instrument.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+        using BacktestEngine engine = new();
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = TestData.Sim,
+            AccountType = AccountType.Margin,
+            OmsType = OmsType.Hedging,
+            StartingBalances = [new Money(10_000_000m, Currencies.USDT)],
+        });
+        engine.AddData(TestData.RandomWalkBars(instrument, series, 300).Cast<IData>());
+        if (otherStrategyHolds is { } side)
+        {
+            engine.AddStrategy(new Holder(new HolderConfig
+            {
+                StrategyId = new StrategyId(holder),
+                CandleSeries = series,
+                Side = side,
+            }));
+        }
+
+        engine.AddStrategy(new EmaCross(new EmaCrossConfig
+        {
+            StrategyId = new StrategyId("EmaCross-001"),
+            MarketKey = instrument.Id,
+            CandleSeries = series,
+        }));
+        engine.Run();
+        var result = engine.GetResult();
+        Assert.Empty(result.FaultedStrategies);
+        return [.. result.Orders.Where(o => o.StrategyId.Value == "EmaCross-001").Select(o => (o.Side, o.Quantity))];
+    }
+
+    [Theory]
+    [InlineData(OrderSide.Buy)]
+    [InlineData(OrderSide.Sell)]
+    public void Sample_trades_its_own_position_whatever_another_strategy_holds(OrderSide held)
+    {
+        var alone = SampleOrders(null);
+        Assert.Contains(alone, o => o.Side == OrderSide.Buy);
+        Assert.Contains(alone, o => o.Side == OrderSide.Sell);
+
+        Assert.Equal(alone, SampleOrders(held));
+    }
+
+    [Fact]
+    public void Sample_does_not_add_to_a_position_no_strategy_claimed() =>
+        Assert.Empty(SampleOrders(OrderSide.Buy, StrategyId.External.Value));
 
     [Fact]
     public void Missing_sample_market_stays_idle_until_normal_shutdown() =>

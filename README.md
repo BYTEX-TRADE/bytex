@@ -128,11 +128,15 @@ public sealed class EmaCross : Strategy<EmaCrossConfig>
         var instrument = Cache.Instrument(Config.MarketKey)!;
         var quantity = instrument.MakeQuantity(Config.TradeSize);
 
-        if (_fast.Value > _slow.Value && Portfolio.IsFlat(Config.MarketKey))
+        var own = Cache.PositionsOpen(marketKey: Config.MarketKey, strategyId: StrategyId);
+        // A position no strategy claimed, such as one found at the venue after a restart, is not added to.
+        var unclaimed = Cache.PositionsOpen(marketKey: Config.MarketKey, strategyId: StrategyId.External);
+
+        if (_fast.Value > _slow.Value && own.Count == 0 && unclaimed.Count == 0)
         {
             SubmitOrder(OrderFactory.Market(Config.MarketKey, OrderSide.Buy, quantity));
         }
-        else if (_fast.Value < _slow.Value && Portfolio.IsNetLong(Config.MarketKey))
+        else if (_fast.Value < _slow.Value && own.Any(position => position.IsLong))
         {
             CloseAllPositions(Config.MarketKey);
         }

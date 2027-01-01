@@ -3,6 +3,7 @@ using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Trading;
 using Bytex.Indicators;
@@ -62,16 +63,20 @@ public sealed class EmaCross : Strategy<EmaCrossConfig>
             return;
         }
 
+        // Only this strategy's own positions: Portfolio answers for the whole account, and CloseAllPositions
+        // leaves another strategy's position alone. A position no strategy claimed (EXTERNAL, as reconciliation
+        // books one found at the venue after a restart) still blocks a new entry, so it is not added to.
+        IReadOnlyList<Position> own = Cache.PositionsOpen(marketKey: Config.MarketKey, strategyId: StrategyId);
         if (_fast.Value > _slow.Value)
         {
-            if (Portfolio.IsFlat(Config.MarketKey))
+            if (own.Count == 0 && Cache.PositionsOpen(marketKey: Config.MarketKey, strategyId: StrategyId.External).Count == 0)
             {
                 SubmitOrder(OrderFactory.Market(Config.MarketKey, OrderSide.Buy, _instrument.MakeQuantity(Config.TradeSize)));
             }
         }
         else if (_fast.Value < _slow.Value)
         {
-            if (Portfolio.IsNetLong(Config.MarketKey))
+            if (own.Any(position => position.IsLong))
             {
                 CloseAllPositions(Config.MarketKey);
             }
