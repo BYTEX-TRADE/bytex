@@ -236,7 +236,7 @@ public sealed class Stochastics : Indicator
 /// <summary>
 /// Stochastic RSI: the stochastic oscillator applied to initialized Wilder RSI readings.
 /// </summary>
-public sealed class StochasticRsi : Indicator
+public sealed class StochasticRelativeStrengthIndex : Indicator
 {
     /// <summary>The RSI period this indicator is conventionally used with.</summary>
     public const int DefaultRsiPeriod = 14;
@@ -250,7 +250,7 @@ public sealed class StochasticRsi : Indicator
     private readonly RelativeStrengthIndex _rsi;
     private readonly RollingWindow _range;
 
-    public StochasticRsi(int rsiPeriod = DefaultRsiPeriod, int rangePeriod = DefaultRangePeriod, PriceType priceType = PriceType.Last)
+    public StochasticRelativeStrengthIndex(int rsiPeriod = DefaultRsiPeriod, int rangePeriod = DefaultRangePeriod, PriceType priceType = PriceType.Last)
         : base($"STOCHRSI({rsiPeriod},{rangePeriod})", priceType)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(rsiPeriod, 1);

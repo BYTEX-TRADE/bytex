@@ -5,7 +5,7 @@ namespace Bytex.Indicators.Tests;
 
 // Stochastic RSI applies the stochastic formula to initialized Wilder RSI readings over a rolling range lookback.
 // It is unsmoothed: 100 * (RSI - lowest RSI) / (highest RSI - lowest RSI), and a flat RSI range reads 50.
-public class StochasticRsiTests
+public class StochasticRelativeStrengthIndexTests
 {
     [Fact]
     public void The_worked_example_gives_0_on_the_fifth_close_and_300_over_7_on_the_sixth()
@@ -17,7 +17,7 @@ public class StochasticRsiTests
         // Range 3 at the fifth close: 50, 250/3, 50 -> (50 - 50) / (250/3 - 50) * 100 = 0.
         // Then: avgGain (1.25 + 1) / 2 = 1.125, avgLoss (1.25 + 0) / 2 = 0.625 -> RSI 100 * 1.125 / 1.75 = 450/7.
         // Range 3 at the sixth close: 250/3, 50, 450/7 -> (450/7 - 50) / (250/3 - 50) * 100 = 300/7.
-        StochasticRsi srsi = new(rsiPeriod: 2, rangePeriod: 3);
+        StochasticRelativeStrengthIndex srsi = new(rsiPeriod: 2, rangePeriod: 3);
         foreach (decimal close in new[] { 10m, 12m, 10m, 14m })
         {
             srsi.UpdateRaw(close);
@@ -40,7 +40,7 @@ public class StochasticRsiTests
     {
         decimal[] closes = Series.Closes;
         decimal?[] want = Reference.StochRsi(closes, rsiPeriod, rangePeriod);
-        StochasticRsi indicator = new(rsiPeriod, rangePeriod);
+        StochasticRelativeStrengthIndex indicator = new(rsiPeriod, rangePeriod);
 
         for (int i = 0; i < closes.Length; i++)
         {
@@ -56,7 +56,7 @@ public class StochasticRsiTests
     [Fact]
     public void It_needs_rsiPeriod_plus_rangePeriod_prices()
     {
-        StochasticRsi srsi = new(rsiPeriod: 3, rangePeriod: 2);
+        StochasticRelativeStrengthIndex srsi = new(rsiPeriod: 3, rangePeriod: 2);
 
         // Four prices give RSI(3) its first reading; a second reading is needed to fill the range of 2.
         for (int i = 0; i < 4; i++)
@@ -74,7 +74,7 @@ public class StochasticRsiTests
     [Fact]
     public void A_flat_RSI_range_reads_50()
     {
-        StochasticRsi srsi = new(rsiPeriod: 2, rangePeriod: 3);
+        StochasticRelativeStrengthIndex srsi = new(rsiPeriod: 2, rangePeriod: 3);
         for (int i = 0; i < 6; i++)
         {
             srsi.UpdateRaw(77m);
@@ -87,7 +87,7 @@ public class StochasticRsiTests
     [Fact]
     public void A_flat_RSI_range_at_100_also_reads_50()
     {
-        StochasticRsi srsi = new(rsiPeriod: 3, rangePeriod: 2);
+        StochasticRelativeStrengthIndex srsi = new(rsiPeriod: 3, rangePeriod: 2);
         for (int i = 1; i <= 10; i++)
         {
             srsi.UpdateRaw(i);
@@ -100,7 +100,7 @@ public class StochasticRsiTests
     [Fact]
     public void Every_value_stays_within_0_and_100()
     {
-        StochasticRsi srsi = new(rsiPeriod: 3, rangePeriod: 4);
+        StochasticRelativeStrengthIndex srsi = new(rsiPeriod: 3, rangePeriod: 4);
         foreach (decimal close in Series.Closes)
         {
             srsi.UpdateRaw(close);
@@ -116,7 +116,7 @@ public class StochasticRsiTests
     public void Reset_clears_the_Rsi_the_range_and_the_value()
     {
         decimal[] closes = [10m, 12m, 10m, 14m, 12m, 13m];
-        StochasticRsi srsi = new(rsiPeriod: 2, rangePeriod: 3);
+        StochasticRelativeStrengthIndex srsi = new(rsiPeriod: 2, rangePeriod: 3);
         foreach (decimal close in closes)
         {
             srsi.UpdateRaw(close);
@@ -139,8 +139,8 @@ public class StochasticRsiTests
     [Fact]
     public void Bars_contribute_their_close()
     {
-        StochasticRsi fromBars = new(rsiPeriod: 3, rangePeriod: 2);
-        StochasticRsi fromValues = new(rsiPeriod: 3, rangePeriod: 2);
+        StochasticRelativeStrengthIndex fromBars = new(rsiPeriod: 3, rangePeriod: 2);
+        StochasticRelativeStrengthIndex fromValues = new(rsiPeriod: 3, rangePeriod: 2);
 
         foreach (Ohlcv bar in Series.Bars.Take(12))
         {
@@ -156,8 +156,8 @@ public class StochasticRsiTests
     public void The_priceType_parameter_selects_the_quote_side()
     {
         decimal[] mids = [10m, 12m, 10m, 14m, 12m, 13m];
-        StochasticRsi fromQuotes = new(rsiPeriod: 2, rangePeriod: 3, PriceType.Mid);
-        StochasticRsi fromValues = new(rsiPeriod: 2, rangePeriod: 3);
+        StochasticRelativeStrengthIndex fromQuotes = new(rsiPeriod: 2, rangePeriod: 3, PriceType.Mid);
+        StochasticRelativeStrengthIndex fromValues = new(rsiPeriod: 2, rangePeriod: 3);
 
         foreach (decimal mid in mids)
         {
@@ -178,6 +178,6 @@ public class StochasticRsiTests
     [InlineData(2, -3, "rangePeriod")]
     public void A_period_below_one_is_rejected_under_its_own_name(int rsiPeriod, int rangePeriod, string paramName)
     {
-        Assert.Equal(paramName, Assert.Throws<ArgumentOutOfRangeException>(() => new StochasticRsi(rsiPeriod, rangePeriod)).ParamName);
+        Assert.Equal(paramName, Assert.Throws<ArgumentOutOfRangeException>(() => new StochasticRelativeStrengthIndex(rsiPeriod, rangePeriod)).ParamName);
     }
 }

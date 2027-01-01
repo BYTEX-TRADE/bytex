@@ -20,7 +20,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
-| STOCHRSI | `StochasticRsi(rsiPeriod, rangePeriod)` | `Value` 0–100 |
+| STOCHRSI | `StochasticRelativeStrengthIndex(rsiPeriod, rangePeriod)` | `Value` 0–100 |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
@@ -44,7 +44,7 @@ breakout rule needs the option on. The default leaves the current bar in.
 
 ### Stochastic RSI
 
-`STOCHRSI` (`StochasticRsi(rsiPeriod, rangePeriod)`) applies the stochastic
+`STOCHRSI` (`StochasticRelativeStrengthIndex(rsiPeriod, rangePeriod)`) applies the stochastic
 formula to the initialized Wilder RSI readings rather than to price:
 `(RSI - lowest RSI) / (highest RSI - lowest RSI) * 100` over the last
 `rangePeriod` RSI readings. The output is unsmoothed and stays within 0–100.

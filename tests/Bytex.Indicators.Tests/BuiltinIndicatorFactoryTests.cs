@@ -45,7 +45,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("MACD", typeof(MovingAverageConvergenceDivergence), "MACD(12,26,9)")]
     [InlineData("ROC", typeof(RateOfChange), "ROC(10)")]
     [InlineData("STOCH", typeof(Stochastics), "STOCH(14,3)")]
-    [InlineData("STOCHRSI", typeof(StochasticRsi), "STOCHRSI(14,14)")]
+    [InlineData("STOCHRSI", typeof(StochasticRelativeStrengthIndex), "STOCHRSI(14,14)")]
     [InlineData("OBV", typeof(OnBalanceVolume), "OBV")]
     [InlineData("ATR", typeof(AverageTrueRange), "ATR(14)")]
     [InlineData("BB", typeof(BollingerBands), "BB(20,2)")]
