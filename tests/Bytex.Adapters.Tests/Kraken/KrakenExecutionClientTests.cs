@@ -601,6 +601,26 @@ public sealed partial class KrakenExecutionClientTests
         Assert.DoesNotContain(state.Balances, b => b.Currency.Code == "XXBT");
     }
 
+    [Fact]
+    public async Task What_a_cancelled_order_held_is_free_again()
+    {
+        // The balances channel carries ledger transactions only, so placing or cancelling an order sends nothing on
+        // it. The held amount has to be read again when the executions channel says the orders changed.
+        await using SpotRig rig = new SpotRig();
+        string held = "1.0";
+        rig.Routes.On("POST", "/0/private/BalanceEx", _ => StubResponse.Json(KrakenPayloads.Envelope(
+            "{\"XXBT\":{\"balance\":\"1.5\",\"hold_trade\":\"" + Volatile.Read(ref held) + "\"}}")));
+        await rig.ConnectAsync();
+        Assert.Equal(0.5m, Assert.Single((await rig.Sink.NextAccountStateAsync()).Balances).Free.Amount);
+
+        Volatile.Write(ref held, "0.0");
+        await rig.Session.SendTextAsync(KrakenPayloads.Execution("placed-before-this-run", "canceled"));
+
+        AccountBalance btc = Assert.Single((await rig.Sink.NextAccountStateAsync()).Balances);
+        Assert.Equal(0m, btc.Locked.Amount);
+        Assert.Equal(1.5m, btc.Free.Amount);
+    }
+
     // ----- spot: reports -----
 
     [Fact]
