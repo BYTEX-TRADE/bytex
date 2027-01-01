@@ -285,6 +285,29 @@ public sealed class TwapScheduleTests
     }
 
     [Fact]
+    public void On_a_hedging_venue_slices_resting_together_are_one_leg_to_close()
+    {
+        // Both slices are at the venue before either trades, so neither names a position when it arrives. The account
+        // books them as one position, and the venue has to as well: held as two legs, the one close flips the first of
+        // them and leaves two offsetting legs open with their margin held.
+        using SimHarness sim = Harness(TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(2), out _, OmsType.Hedging);
+        sim.Quote(1000, 50_000.0m, 50_001.0m)
+            .At(1500, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(0.4m), sim.Px(50_100.0m), orderScheduleId: Twap)))
+            .Quote(5000, 50_100.0m, 50_101.0m)
+            .At(7000, s => s.Close(sim.Engine.TradingRuntime.Cache.Positions().Single()))
+            .Quote(9000, 50_100.0m, 50_101.0m)
+            .Run();
+
+        Assert.Equal(2, Slices(sim).Count);
+        Assert.All(Slices(sim), o => Assert.Equal(OrderStatus.Filled, o.Status));
+        Assert.Empty(sim.Engine.TradingRuntime.Cache.PositionsOpen());
+        Assert.Empty(sim.Exchange.GenerateMassStatus().PositionReports);
+        Assert.Equal(new Money(0m, Currencies.USDT), sim.Account.BalanceLocked(Currencies.USDT));
+        // Sold 0.4 at 50,100 and bought them back at 50,101.
+        Assert.Equal(new Money(99_999.6m, Currencies.USDT), sim.Account.BalanceTotal(Currencies.USDT));
+    }
+
+    [Fact]
     public void Two_runs_of_one_script_work_the_order_the_same_way()
     {
         static SimHarness Run()
