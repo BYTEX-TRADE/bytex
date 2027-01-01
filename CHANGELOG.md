@@ -6,7 +6,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Binance futures margin
 
-- Keep the signed `leverageBracket` requirement when the data client holds no key. The keyless data client caches the venue-wide default first, and the keyed execution client now replaces it instead of skipping the instrument.
+- Keep the signed `leverageBracket` requirement when the data client holds no key. The keyless data client caches the venue-wide default first, and the keyed execution client now replaces it instead of skipping the instrument. The venue leverage ceiling is therefore known, so a node configured above it refuses to start.
 
 ## [1.0.3]
 
