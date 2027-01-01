@@ -829,11 +829,17 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 continue;
             }
 
-            if ((order.ExpireTime is { } expiry && Clock.Timestamp >= expiry) ||
-                (order.TimeInForce == TimeInForce.Day && Clock.Timestamp.ToDateTimeUtc().Date > order.CreatedTime.ToDateTimeUtc().Date))
+            bool over = DayIsOver(order, Clock.Timestamp);
+            // At exactly the midnight stamp the bar that closes the day may still be on its way.
+            bool closingInstant = over && MayBeJudgedAtClose(order) && !DayIsOver(order, new UnixNanos(Clock.Timestamp.Value - 1));
+            if ((order.ExpireTime is { } expiry && Clock.Timestamp >= expiry) || (over && !closingInstant))
             {
-                Log.LogInformation("{ClientOrderId} expired here at {Expiry} without its trigger being reached", id, Clock.Timestamp);
-                Process(new OrderExpired(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, order.AccountId, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
+                Expire(order);
+                continue;
+            }
+
+            if (closingInstant && !ClosesItsDay(update))
+            {
                 continue;
             }
 
@@ -849,7 +855,32 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 NoLongerHeld(order);
                 Release(order, price, selected);
             }
+            else if (DayIsOver(order, Clock.Timestamp))
+            {
+                Expire(order);
+            }
         }
+    }
+
+    private static bool DayIsOver(Order order, UnixNanos at) =>
+        order.TimeInForce == TimeInForce.Day && at.ToDateTimeUtc().Date > order.CreatedTime.ToDateTimeUtc().Date;
+
+    /// <summary>
+    /// A bar is stamped at its close and holds what traded before it, so a Day order is judged on the bar replayed at
+    /// that instant before its day is closed. Only one that leaves as a market order: a limit released there would
+    /// rest into the next day.
+    /// </summary>
+    private static bool MayBeJudgedAtClose(Order order) =>
+        order.Type is OrderType.StopMarket or OrderType.MarketIfTouched && order.EmulationTrigger == TriggerType.LastPrice;
+
+    private bool ClosesItsDay(object? update) =>
+        update is Bar { IsRevision: false } bar && bar.EventTime == Clock.Timestamp &&
+        bar.CandleSeries.Spec.IsTimeAggregated && bar.CandleSeries.Spec.PriceType == PriceType.Last;
+
+    private void Expire(Order order)
+    {
+        Log.LogInformation("{ClientOrderId} expired here at {Expiry} without its trigger being reached", order.ClientOrderId, Clock.Timestamp);
+        Process(new OrderExpired(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, order.AccountId, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
     }
 
     /// <summary>
