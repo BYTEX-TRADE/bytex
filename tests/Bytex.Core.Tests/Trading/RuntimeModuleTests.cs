@@ -536,6 +536,28 @@ public class RuntimeModuleTests
         Assert.Equal(2, module.Calls.Count(call => call == (historical ? "OnHistoricalData" : "OnBar")));
     }
 
+    // Why: an indicator that has taken nothing has nothing to rewind. What an earlier indicator on the same series has
+    // already seen must not decide which bars of a history reply reach one registered later.
+    [Fact]
+    public void An_indicator_registered_after_a_live_bar_is_warmed_by_the_whole_history()
+    {
+        Fixture f = new();
+        var module = f.Running();
+        CountingIndicator early = new("early");
+        module.DoRegisterForBars(MinuteBars, early);
+        Bar older = MinuteBar();
+        Bar newer = older with { EventTime = older.EventTime + TimeSpan.FromMinutes(1), CreatedTime = older.CreatedTime + TimeSpan.FromMinutes(1) };
+        module.HandleBar(newer);
+        CountingIndicator late = new("late");
+        module.DoRegisterForBars(MinuteBars, late);
+
+        module.HandleDataResponse(new DataResponse(Guid.NewGuid(), new ClientId("BINANCE"), TestIds.Binance, typeof(Bar),
+            [older, newer], TestOrders.T0, module.RuntimeModuleId));
+
+        Assert.Equal(1, early.Count);
+        Assert.Equal(2, late.Count);
+    }
+
     [Fact]
     public void A_module_cannot_release_another_modules_market_data()
     {
