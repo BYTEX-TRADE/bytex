@@ -9,7 +9,7 @@ namespace Bytex.Documents.Tests;
 
 public sealed class SizingBoundaryTests
 {
-    private static CryptoPerpetual Perp(bool inverse = false) => new(new InstrumentSpec
+    internal static CryptoPerpetual Perp(bool inverse = false) => new(new InstrumentSpec
     {
         Id = new MarketKey(new Symbol(inverse ? "BTCUSD" : "ETHUSDT"), Fixtures.Sim),
         AssetClass = AssetClass.Crypto,
