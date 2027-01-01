@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Bybit leverage
+
+- Send leverage changes no faster than the 10 a second Bybit accepts. Sent back to back they went over it on round trips under 100 ms, and the refused contracts kept the account's leverage. **Behaviour change:** a configured leverage is set on at most 200 contracts: when more are loaded, only the ones named in `instrumentProvider.loadIds`, and startup is refused when none or more than 200 are named (including `loadAll` with no `loadIds`).
+
 ## [1.0.3]
 
 ### Node control on macOS

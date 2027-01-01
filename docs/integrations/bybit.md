@@ -122,6 +122,12 @@ have none to set - the venue margins an option by a portfolio calculation and
 publishes no per-symbol ceiling - so a configured leverage there is logged as
 unsent rather than dropped quietly.
 
+The venue accepts 10 leverage changes a second per account, so the client sends
+them at that rate and sets at most 200 contracts while connecting. When more
+are loaded, only the ones named in `instrumentProvider.loadIds` are set. With
+none of them named, or more than 200 named, startup is refused before anything is sent -
+which includes `loadAll` with no `loadIds`.
+
 Events arrive on the private stream topics `order`, `execution`, and
 `wallet`; the initial account state comes from `account/wallet-balance`.
 Executions are de-duplicated by `execId`. Only a trade becomes a fill:

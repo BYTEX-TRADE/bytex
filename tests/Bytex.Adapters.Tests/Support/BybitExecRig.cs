@@ -22,7 +22,7 @@ internal sealed class BybitExecRig : IAsyncDisposable
     public const string ApiKey = "test-key";
     public const string ApiSecret = "test-secret";
 
-    public BybitExecRig(BybitProductType type, TriggerType defaultTrigger = TriggerType.LastPrice, string? brokerId = null, decimal? leverage = null, Microsoft.Extensions.Logging.ILoggerFactory? logs = null)
+    public BybitExecRig(BybitProductType type, TriggerType defaultTrigger = TriggerType.LastPrice, string? brokerId = null, decimal? leverage = null, Microsoft.Extensions.Logging.ILoggerFactory? logs = null, Core.Adapters.InstrumentProviderConfig? provider = null)
     {
         ProductType = type;
         Routes = new Routes().On("GET", "/v5/market/instruments-info", Catalog(type));
@@ -41,7 +41,7 @@ internal sealed class BybitExecRig : IAsyncDisposable
             DefaultTriggerType = defaultTrigger,
             BrokerId = brokerId,
             Leverage = leverage,
-            InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
+            InstrumentProvider = provider ?? new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
         }, TradingRuntime.Services);
         Client.AttachSink(Sink);
         Orders = new OrderFactory(TradingRuntime.Services.ModuleHostId, Strategy, TradingRuntime.Clock);
