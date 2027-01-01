@@ -496,7 +496,12 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
 
     private bool RegisterInstrument(Instrument instrument)
     {
-        if (_exchange.Instruments.ContainsKey(instrument.Id)) { return false; }
+        if (_exchange.Instruments.ContainsKey(instrument.Id))
+        {
+            _exchange.UpdateInstrument(instrument);
+            return false;
+        }
+
         _exchange.AddInstrument(instrument);
         return true;
     }

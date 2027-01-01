@@ -285,6 +285,16 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     }
 
     /// <summary>
+    /// Takes a newer definition of a market already listed here. The matching engine is kept, and with it the resting
+    /// orders, their places in the queue and the last prices.
+    /// </summary>
+    internal void UpdateInstrument(Instrument instrument)
+    {
+        _instruments[instrument.Id] = instrument;
+        _engines[instrument.Id].UpdateInstrument(instrument);
+    }
+
+    /// <summary>
     /// Emits the initial account state so the portfolio knows the starting balances.
     /// </summary>
     public void InitializeAccount()

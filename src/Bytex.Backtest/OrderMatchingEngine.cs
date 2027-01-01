@@ -49,7 +49,7 @@ internal interface IMatchingEngineHost
 /// </summary>
 internal sealed class OrderMatchingEngine
 {
-    private readonly Instrument _instrument;
+    private Instrument _instrument;
     private readonly IMatchingEngineHost _host;
     private readonly FillModel _fillModel;
     private readonly BarExecutionMode _barMode;
@@ -164,6 +164,8 @@ internal sealed class OrderMatchingEngine
     private readonly bool _hedging;
 
     public MarketKey MarketKey => _instrument.Id;
+
+    internal void UpdateInstrument(Instrument instrument) => _instrument = instrument;
 
     public decimal? BestBid => _bid;
 
