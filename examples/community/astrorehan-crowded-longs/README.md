@@ -143,7 +143,7 @@ Some coins are missing: three of 248 on Bybit, and on OKX a median of 26 of the 
 
 ## How the rule was chosen
 
-**Four of about eighty.** This entry is one of four I kept from about eighty ideas, some tried before it and some after. Most were already rejected on older data.
+**Four of about ninety.** This entry is one of four I kept from about ninety ideas, some tried before it and some after. Most were already rejected on older data.
 Eleven, this one included, were run once on January 2025 to November 2026, and I dropped seven of those. So allow for luck: with no skill at all, the best of eleven
 would show a Sharpe ratio of about 1.1 over these 23 months. This one shows 0.94, so that period alone proves nothing.
 
