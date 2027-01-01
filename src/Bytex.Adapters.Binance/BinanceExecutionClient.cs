@@ -849,7 +849,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 {
                     using var response = await _http.PostSignedAsync("/api/v3/order/cancelReplace", q, 1, ct).ConfigureAwait(false);
                     var root = response.RootElement;
-                    if (root.StrOpt("newOrderResult") is { } status && status != "SUCCESS")
+                    if (root.StrOpt("newOrderResult") != "SUCCESS")
                     {
                         throw new InvalidOperationException("Binance did not place the replacement order.");
                     }

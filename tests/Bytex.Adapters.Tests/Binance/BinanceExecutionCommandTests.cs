@@ -6,6 +6,8 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Model.Instruments;
+using Bytex.Core.Trading;
 
 namespace Bytex.Adapters.Tests.Binance;
 
@@ -355,6 +357,52 @@ public sealed class BinanceExecutionCommandTests
         OrderUpdated updated = (OrderUpdated)rig.Sink.AllOrderEvents[1];
         Assert.Equal(0.5m, updated.Quantity.Value); // unchanged quantity is carried over
         Assert.Equal(24_900m, updated.Price!.Value.Value);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"cancelResult\":\"SUCCESS\"}")]
+    public async Task Spot_modification_with_no_new_order_result_is_rejected_not_updated(string ack)
+    {
+        // An ack that never says the replacement was placed must not retire the old leg or
+        // report the old venue order as updated at the new price.
+        using TestTradingRuntime runtime = new();
+        RecordingExecutionSink sink = new();
+        BinanceExecutionClient client = new(new ClientId("BINANCE"), new BinanceExecutionClientConfig
+        {
+            AccountType = BinanceAccountType.Spot, ApiKey = "fixture", ApiSecret = "fixture",
+            BaseUrlHttp = OfflineVenue.Origin,
+        }, runtime.Services);
+        client.AttachSink(sink);
+        var http = OfflineVenue.Read<BinanceHttp>(client, "_http");
+        int calls = 0;
+        foreach (string field in new[] { "_http", "_placements" })
+        {
+            OfflineVenue.Attach(OfflineVenue.Read<Bytex.Live.Network.HttpClientWrapper>(http, field)).Reply = request =>
+            {
+                if (request.RequestUri!.AbsolutePath.EndsWith("/time", StringComparison.Ordinal))
+                {
+                    return "{\"serverTime\":1700000000000}";
+                }
+
+                calls++;
+                Assert.Equal("/api/v3/order/cancelReplace", request.RequestUri.AbsolutePath);
+                return ack;
+            };
+        }
+
+        CurrencyPair instrument = BinanceExecRig.Spot();
+        runtime.TradingRuntime.Cache.AddInstrument(instrument);
+        OrderFactory orders = new(runtime.Services.ModuleHostId, BinanceExecRig.Strategy, runtime.Clock);
+        Order order = orders.Limit(instrument.Id, OrderSide.Buy, instrument.MakeQuantity(0.5m), instrument.MakePrice(25_000.1m));
+        runtime.TradingRuntime.Cache.AddOrder(order);
+        ModifyOrder command = new(runtime.Services.ModuleHostId, BinanceExecRig.Strategy, order.MarketKey, order.ClientOrderId, new VenueOrderId("28"), null, instrument.MakePrice(24_900m), null, null, Guid.NewGuid(), TestTradingRuntime.Now);
+
+        await client.ModifyOrderAsync(command, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(1, calls);
+        Assert.Equal([typeof(OrderPendingUpdate), typeof(OrderModifyRejected)], sink.AllOrderEvents.Select(e => e.GetType()));
+        Assert.Contains("did not place", ((OrderModifyRejected)sink.AllOrderEvents[1]).Reason);
     }
 
     [Fact]
