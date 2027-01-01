@@ -1,0 +1,31 @@
+{
+  "engine": {
+    "runId": "xoqoniy-eth-adx-reversion-eth4h-2024-2025",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-eth4h-2024-2025",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "ETH ADX-filtered Bollinger lower-band reclaim",
+      "payload": {
+        "documentPath": "examples/community/xoqoniy-eth-adx-reversion/strategy.json",
+        "strategyId": "XoqoniyEthAdxReversion-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
