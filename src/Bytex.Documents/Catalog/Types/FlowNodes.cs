@@ -103,8 +103,8 @@ internal static class FlowNodes
             // Warm-up replays history no order can be placed on: the first bar the timer counts is the first live one.
             if (ctx.Frame.IsWarmup)
             {
+                // No count yet either: a zero here would leave a "count <= n" condition already on at the first live bar.
                 ctx.Set("tick", false);
-                ctx.Set("count", 0m);
                 return;
             }
 

@@ -137,7 +137,7 @@ public sealed class BatchTwoNodeTests
         {
             var warm = h.Eval(node, i, warm: true);
             Assert.Equal(false, warm["tick"]);
-            Assert.Equal(0m, warm["count"]);
+            Assert.False(warm.ContainsKey("count"));
         }
 
         List<int> ticks = [];
