@@ -5,6 +5,7 @@ using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Portfolios;
 using Bytex.Core.Tests.Support;
@@ -113,6 +114,23 @@ public class RuntimeModuleTests
         runtimeModule.Dispose();
 
         Assert.Equal(["OnRegistered", "OnStart", "OnDegrade", "OnResume", "OnStop", "OnReset", "OnDispose"], runtimeModule.Calls);
+    }
+
+    // A degraded component is still counted as active, by the host and by the engine: what happens to it has to reach it.
+    [Fact]
+    public void A_degraded_strategy_still_hears_of_its_fills()
+    {
+        using TradingRuntimeHarness h = new();
+        ProbeStrategy strategy = h.StartWithStrategy();
+        LimitOrder order = strategy.Factory.Limit(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"), Price.Parse("50000.00"));
+        strategy.DoSubmit(order);
+        h.Accept(order);
+
+        strategy.Degrade();
+        h.Client.EmitFilled(order, "T-1", "1.000", "50000.00");
+
+        Assert.Contains("OnOrderFilled", strategy.Calls);
+        Assert.Contains("OnPositionOpened", strategy.Calls);
     }
 
     [Fact]

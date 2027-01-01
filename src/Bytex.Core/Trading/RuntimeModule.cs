@@ -478,7 +478,8 @@ public abstract class RuntimeModule : Component
     /// </summary>
     protected void Guarded(Action handler)
     {
-        if (!IsRunning)
+        // Degraded is still at work: the host counts it active, and its orders go on filling.
+        if (!IsRunning && !IsDegraded)
         {
             return;
         }
