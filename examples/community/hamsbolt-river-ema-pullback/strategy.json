@@ -1,0 +1,314 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Waits for an uptrend, lets price pull back to the fast EMA, and buys only when the close reclaims it near the line. Flat when the close falls under the slow EMA.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "fast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "slow:bars"
+    },
+    {
+      "from": "slow:value",
+      "to": "slowSlope:value"
+    },
+    {
+      "from": "slowSlope:value",
+      "to": "slopeUp:a"
+    },
+    {
+      "from": "fast:value",
+      "to": "fastAboveSlow:a"
+    },
+    {
+      "from": "slow:value",
+      "to": "fastAboveSlow:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "closeAboveSlow:a"
+    },
+    {
+      "from": "slow:value",
+      "to": "closeAboveSlow:b"
+    },
+    {
+      "from": "slopeUp:out",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "fastAboveSlow:out",
+      "to": "trendUp:b"
+    },
+    {
+      "from": "closeAboveSlow:out",
+      "to": "trendUp:c"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "fast:value",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "bars:close",
+      "to": "gap:value"
+    },
+    {
+      "from": "fast:value",
+      "to": "gap:reference"
+    },
+    {
+      "from": "gap:value",
+      "to": "nearFast:a"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "nearFast:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendLost:a"
+    },
+    {
+      "from": "slow:value",
+      "to": "trendLost:b"
+    },
+    {
+      "from": "trendLost:out",
+      "to": "trendLostHeld:in"
+    },
+    {
+      "from": "trendLostHeld:out",
+      "to": "exit:trigger"
+    }
+  ],
+  "id": "hamsbolt-river-ema-pullback",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "pullback"
+    ]
+  },
+  "name": "River EMA pullback",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "fast",
+      "params": {
+        "period": {
+          "$param": "fast"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "slow",
+      "params": {
+        "period": {
+          "$param": "slow"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "slowSlope",
+      "params": {
+        "lookback": {
+          "$param": "slopeBars"
+        },
+        "percent": true
+      },
+      "type": "ind.slope"
+    },
+    {
+      "id": "slopeUp",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "fastAboveSlow",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "closeAboveSlow",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "trendUp",
+      "type": "cond.all"
+    },
+    {
+      "id": "reclaim",
+      "params": {
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "gap",
+      "params": {
+        "unit": "percent"
+      },
+      "type": "ind.distance"
+    },
+    {
+      "id": "nearFast",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "band"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "trendLost",
+      "params": {
+        "op": "lt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "exit",
+      "type": "act.close"
+    },
+    {
+      "id": "trendLostHeld",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": {
+          "$param": "exitHold"
+        }
+      }
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Fast EMA",
+      "max": "200",
+      "min": "2",
+      "name": "fast",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Slow EMA",
+      "max": "400",
+      "min": "3",
+      "name": "slow",
+      "step": "1",
+      "type": "int",
+      "value": "100"
+    },
+    {
+      "label": "Slow EMA slope lookback (bars)",
+      "max": "1000",
+      "min": "1",
+      "name": "slopeBars",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Max distance from fast EMA on entry (percent)",
+      "max": "5",
+      "min": "0.01",
+      "name": "band",
+      "step": "0.01",
+      "type": "decimal",
+      "value": "0.15"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "10",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.1"
+    },
+    {
+      "name": "exitHold",
+      "type": "int",
+      "label": "Bars under slow EMA before exit",
+      "value": "5",
+      "min": "1",
+      "max": "50",
+      "step": "1"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0"
+}
