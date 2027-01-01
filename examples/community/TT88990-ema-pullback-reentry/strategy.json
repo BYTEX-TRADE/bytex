@@ -1,0 +1,325 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long only inside an uptrend (close and fast EMA above the slow EMA). Entry is not the trend cross itself: it waits for a pullback to push RSI down, then buys when RSI crosses back above the recovery level. risk.exit protects with a stop below the slow EMA (minus an ATR offset), a 2R target and a breakeven trail after 1R.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "fastEma:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "slowEma:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "priceAboveTrend:a"
+    },
+    {
+      "from": "slowEma:value",
+      "to": "priceAboveTrend:b"
+    },
+    {
+      "from": "fastEma:value",
+      "to": "fastAboveTrend:a"
+    },
+    {
+      "from": "slowEma:value",
+      "to": "fastAboveTrend:b"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiRecovered:value"
+    },
+    {
+      "from": "rsiRecovered:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "priceAboveTrend:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "fastAboveTrend:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "rsiLevel:price",
+      "to": "rsiRecovered:reference"
+    },
+    {
+      "from": "slowEma:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "slowEma:value",
+      "to": "protect:stopLevel"
+    }
+  ],
+  "id": "tt88990-ema-pullback-reentry",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "pullback",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "EMA pullback re-entry (trend-filtered RSI recovery)",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "fastEma",
+      "params": {
+        "period": {
+          "$param": "fast"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "slowEma",
+      "params": {
+        "period": {
+          "$param": "slow"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "priceAboveTrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "fastAboveTrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsiRecovered",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "rsiLevel",
+      "params": {
+        "price": {
+          "$param": "rsiRecovery"
+        }
+      },
+      "type": "level.pinned"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "5",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 0,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Fast EMA",
+      "max": "200",
+      "min": "5",
+      "name": "fast",
+      "step": "1",
+      "type": "int",
+      "value": "60"
+    },
+    {
+      "label": "Slow EMA (trend)",
+      "max": "400",
+      "min": "20",
+      "name": "slow",
+      "step": "1",
+      "type": "int",
+      "value": "240"
+    },
+    {
+      "label": "RSI period",
+      "max": "50",
+      "min": "2",
+      "name": "rsiPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "RSI recovery level",
+      "max": "60",
+      "min": "30",
+      "name": "rsiRecovery",
+      "step": "1",
+      "type": "decimal",
+      "value": "40"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "atrMult",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "1.5"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "priceAboveTrend",
+        "fastAboveTrend",
+        "rsiRecovered",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
