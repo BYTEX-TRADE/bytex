@@ -300,6 +300,35 @@ public sealed partial class GateExecutionClientTests
     // ----- the market order that is a limit order -----
 
     [Fact]
+    public async Task Closing_a_futures_short_with_fill_or_kill_never_routes_a_partial_market_exit()
+    {
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        var positions = await rig.Client.GeneratePositionStatusReportsAsync(rig.Traded.Id, null, null, default);
+        var held = Assert.Single(positions, p => p.MarketKey == rig.Traded.Id);
+        Assert.Equal(PositionSide.Short, held.PositionSide);
+        Assert.Equal(0.05m, held.Quantity.Value);
+
+        var close = rig.Track(rig.Orders.Market(rig.Traded.Id, OrderSide.Buy, held.Quantity,
+            timeInForce: TimeInForce.Fok, reduceOnly: true));
+        await rig.SubmitAsync(close);
+
+        Assert.Empty(rig.Server.RequestsTo(rig.Prefix + "/orders"));
+        var rejection = Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Equal(close.ClientOrderId, rejection.ClientOrderId);
+        Assert.Contains("fill-or-kill", rejection.Reason, StringComparison.OrdinalIgnoreCase);
+
+        // With an explicit cap the strategy can still request an all-or-none close.
+        var capped = rig.Track(rig.Orders.Limit(rig.Traded.Id, OrderSide.Buy, held.Quantity,
+            rig.Px(84000m), timeInForce: TimeInForce.Fok, reduceOnly: true));
+        await rig.SubmitAsync(capped);
+        var sent = rig.Body(rig.Prefix + "/orders");
+        Assert.Equal("fok", sent.GetProperty("tif").GetString());
+        Assert.Equal("84000.0", sent.GetProperty("price").GetString());
+        Assert.Equal(500, sent.GetProperty("size").GetInt64());
+        Assert.True(sent.GetProperty("reduce_only").GetBoolean());
+    }
+
+    [Fact]
     public async Task A_derivative_market_order_is_a_zero_priced_immediate_or_cancel()
     {
         // The venue has no market order type. A price of zero with immediate-or-cancel crosses what it can and
