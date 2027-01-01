@@ -1,0 +1,31 @@
+Hyperliquid sandbox run — sandbox-hyperliquid-ema-cross.json
+Command:
+  dotnet run --project src/Bytex.Cli -- --log-level Debug --plugins ./plugins run \
+    --config examples/configs/sandbox-hyperliquid-ema-cross.json
+Setup: Release build; examples/Bytex.Examples.dll copied into ./plugins/.
+Network: public Hyperliquid mainnet data (no credentials required).
+Run started 2027-01-01 07:10 UTC, ran ~2 minutes on a Ubuntu 26.04 VPS, stopped gracefully.
+
+07:10:15.169 info: Bytex.Live.TradingNode[0] Starting trading node SANDBOX-001 (Sandbox)
+07:10:15.874 info: Bytex.Adapters.Hyperliquid.HyperliquidDataClient[0] WebSocket connected to wss://api.hyperliquid.xyz/ws
+07:10:15.881 info: Bytex.Core.Engines.MarketDataService[0] Data client HYPERLIQUID connected
+07:10:15.912 info: Bytex.Live.Sandbox.SandboxExecutionClient[0] Asked HYPERLIQUID for the book of bx-market:v2/HYPERLIQUID/BTC-PERP: this node's paper venue matches against it
+07:10:15.935 info: Bytex.Core.Portfolios.Portfolio[0] Initialized account MarginAccount(id=HYPERLIQUID-SANDBOX, type=Margin, base=None, balances=[100000.00000000 USDC])
+07:10:15.902 dbug: Bytex.Core.Engines.MarketDataService[0] Subscribe data.book.deltas.HYPERLIQUID.BTC-PERP
+07:10:15.980 dbug: Bytex.Core.Engines.MarketDataService[0] Subscribe data.bars.bx-candle:v2/HYPERLIQUID/BTC-PERP/minute/1/last/computed
+07:10:15.987 dbug: Bytex.Core.Engines.MarketDataService[0] Subscribe data.trades.HYPERLIQUID.BTC-PERP
+07:10:15.990 info: Bytex.Live.TradingNode[0] Trading node SANDBOX-001 running with 1 strategies
+07:11:15.990 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 166 processed, orders open 0, positions open 0, data 158, events 1
+07:12:15.989 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 350 processed, orders open 0, positions open 0, data 341, events 1
+07:12:23.099 info: Bytex.Live.TradingNode[0] Stopping trading node SANDBOX-001
+
+Evidence notes
+- Public market data arrived from the live Hyperliquid websocket: the node subscribed to the
+  BTC-PERP book deltas, trades and the minute-1 computed candle stream, and processed 341 data
+  events over ~2 minutes (heartbeat "data" counter 158 -> 341).
+- Simulated margin execution came up with no exchange credentials: MarginAccount
+  HYPERLIQUID-SANDBOX seeded with 100000 USDC, matching against the live public book.
+- EMA(5)/EMA(13) did not cross during this short window, so no simulated fill was produced;
+  the log therefore shows connection, subscription, live data intake and sandbox book linkage.
+- An earlier Information-level run the same morning confirms it repeats (instance
+  fa824706bdb943c0bfdf89e3a1bf85dd, heartbeat data 245 after one minute).
