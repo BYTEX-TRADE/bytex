@@ -1,0 +1,52 @@
+{
+  "engine": {
+    "runId": "sol-funding-squeeze-2025",
+    "stopOnRuntimeModuleFault": true
+  },
+  "start": "2025-01-01T00:00:00Z",
+  "end": "2026-01-01T00:00:00Z",
+  "venues": [
+    {
+      "venue": "BYBIT",
+      "omsType": "netting",
+      "accountType": "margin",
+      "baseCurrency": "USDT",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "defaultLeverage": 1,
+      "feeModel": {
+        "kind": "makerTaker"
+      },
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.01,
+      "probSlippage": 1,
+      "fillModelSeed": 42,
+      "latency": "00:00:00.100"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "examples/community/astrorehan-sol-funding-squeeze/obj/2025",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BYBIT/SOLUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-sol-funding-squeeze/obj/2025",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BYBIT/SOLUSDT-PERP"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Astrorehan.FundingSqueeze.FundingSqueeze",
+      "payload": {
+        "strategyId": "FundingSqueeze-001",
+        "candleSeries": "bx-candle:v2/BYBIT/SOLUSDT-PERP/hour/4/last/provider",
+        "flattenAt": "2025-12-31T20:00:00Z",
+        "riskFraction": 0.005
+      }
+    }
+  ]
+}
