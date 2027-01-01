@@ -80,6 +80,14 @@ A family declares one socket base, so the demo socket address has nowhere to liv
 declaration: it is reached by setting `baseUrlWs` on the client configuration. That is a
 gap in the declaration rather than in this venue, and it is recorded as one.
 
+### Paper trading without a key
+
+Demo trading needs an OKX key. The sandbox execution client needs none, because
+it fills orders locally against OKX's public book, fed by the OKX data client.
+`examples/configs/sandbox-okx-ema-cross.json` is that node for BTC-USDT spot,
+ready to run with `bytex run --config`. Its candles are one-minute bars computed
+from public trades (`bx-candle:v2/OKX/BTC-USDT/minute/1/last/computed`).
+
 ## Candles
 
 - Timestamps are the bar's **open, in milliseconds**; bars are re-stamped at close before
