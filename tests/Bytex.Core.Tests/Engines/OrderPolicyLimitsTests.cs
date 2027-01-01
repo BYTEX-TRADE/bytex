@@ -298,6 +298,49 @@ public class OrderPolicyLimitsTests
     }
 
     [Fact]
+    public void Separate_orders_cannot_add_up_to_more_than_max_position()
+    {
+        RiskHarness h = CappedAtOne();
+        Work(h, TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.600", "50000.00"));
+
+        h.Submit(TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Buy, "0.600", "50000.00"));
+
+        AssertDenied(h, "MAX_POSITION");
+    }
+
+    [Theory]
+    [InlineData(OrderSide.Buy, "0.400")]
+    [InlineData(OrderSide.Sell, "0.600")]
+    public void A_working_order_that_leaves_room_under_max_position_denies_nothing(OrderSide side, string quantity)
+    {
+        RiskHarness h = CappedAtOne();
+        Work(h, TestOrders.Limit("O-1", TestIds.BtcUsdt, side, quantity, "50000.00"));
+
+        h.Submit(TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Buy, "0.600", "50000.00"));
+
+        Assert.Single(h.Forwarded);
+        Assert.Empty(h.Denied);
+    }
+
+    private static RiskHarness CappedAtOne()
+    {
+        RiskHarness h = new(new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxPositionBase = new Dictionary<string, decimal> { [TestIds.BtcUsdt.Value] = 1m } }
+        });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 1_000_000m, 0m), (Currencies.BTC, 0m, 0m))));
+        return h;
+    }
+
+    private static void Work(RiskHarness h, Order order)
+    {
+        h.Cache.AddOrder(order);
+        order.Apply(TestEvents.Submitted(order));
+        h.Cache.UpdateOrder(order);
+    }
+
+    [Fact]
     public void A_limit_that_is_not_a_limit_is_refused_when_it_is_written()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => RiskLimit.Of(new Money(0m, Currencies.USDT)));
