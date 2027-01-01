@@ -128,6 +128,45 @@ public class StrategyContingencyTests
     }
 
     [Fact]
+    public void Ouo_rechecks_the_sibling_when_an_order_that_filled_while_being_resized_is_updated()
+    {
+        using TradingRuntimeHarness h = new();
+        (_, LimitOrder a, LimitOrder b) = WorkingPair(h, ContingencyType.Ouo);
+        h.Client.EmitFilled(a, "T-1", "0.400", "55000.00");
+        h.TradingRuntime.OrderCoordinator.Process(TestEvents.PendingUpdate(b));
+
+        // B fills before its resize to 0.600 lands, so only 0.300 of the exit is left.
+        h.Client.EmitFilled(b, "T-2", "0.300", "45000.00");
+        h.Client.Commands.Clear();
+        h.TradingRuntime.OrderCoordinator.Process(TestEvents.Updated(b, "0.600"));
+
+        ModifyOrder modify = Assert.IsType<ModifyOrder>(Assert.Single(h.Client.Commands));
+        Assert.Equal(a.ClientOrderId, modify.ClientOrderId);
+        Assert.Equal(Quantity.Parse("0.700"), modify.Quantity); // 0.400 already filled and 0.300 left
+    }
+
+    [Fact]
+    public void Ouo_keeps_rechecking_while_a_later_resize_is_still_unanswered()
+    {
+        using TradingRuntimeHarness h = new();
+        (_, LimitOrder a, LimitOrder b) = WorkingPair(h, ContingencyType.Ouo);
+        h.Client.EmitFilled(a, "T-1", "0.400", "55000.00"); // B is asked for 0.600
+        h.TradingRuntime.OrderCoordinator.Process(TestEvents.PendingUpdate(b));
+        h.Client.EmitFilled(b, "T-2", "0.050", "45000.00");
+        h.Client.EmitFilled(a, "T-3", "0.300", "55000.00"); // and then for 0.350
+        h.TradingRuntime.OrderCoordinator.Process(TestEvents.PendingUpdate(b));
+        h.TradingRuntime.OrderCoordinator.Process(TestEvents.Updated(b, "0.600"));
+        h.Client.EmitFilled(b, "T-4", "0.200", "45000.00");
+        h.Client.Commands.Clear();
+
+        h.TradingRuntime.OrderCoordinator.Process(TestEvents.Updated(b, "0.350"));
+
+        ModifyOrder modify = Assert.IsType<ModifyOrder>(Assert.Single(h.Client.Commands));
+        Assert.Equal(a.ClientOrderId, modify.ClientOrderId);
+        Assert.Equal(Quantity.Parse("0.800"), modify.Quantity); // 0.700 already filled and 0.100 left
+    }
+
+    [Fact]
     public void Ouo_full_fill_cancels_the_sibling()
     {
         using TradingRuntimeHarness h = new();

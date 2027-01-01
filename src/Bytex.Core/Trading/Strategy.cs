@@ -42,6 +42,7 @@ public abstract class Strategy : RuntimeModule
     private readonly Dictionary<ClientOrderId, string> _gtdTimers = new();
     private readonly Dictionary<ClientOrderId, Quantity> _pendingRemainders = new();
     private readonly HashSet<ClientOrderId> _ocoCancellations = new();
+    private readonly HashSet<ClientOrderId> _ouoResized = new();
     private OrderFactory? _orderFactory;
 
     protected Strategy(StrategyConfig? config = null)
@@ -463,6 +464,7 @@ public abstract class Strategy : RuntimeModule
         _gtdTimers.Clear();
         _pendingRemainders.Clear();
         _ocoCancellations.Clear();
+        _ouoResized.Clear();
     }
 
     private void RestoreGtdTimers()
@@ -523,6 +525,33 @@ public abstract class Strategy : RuntimeModule
 
     // ----- Contingency management -----
 
+    private void ShrinkOuoSiblings(Order order)
+    {
+        foreach (ClientOrderId linkedId in order.LinkedOrderIds)
+        {
+            Order? linked = Cache.Order(linkedId);
+            if (linked is null || linked.IsClosed || linked.LeavesQuantity.Value <= order.LeavesQuantity.Value)
+            {
+                continue;
+            }
+
+            if (linked.Status == OrderStatus.PendingUpdate)
+            {
+                _pendingRemainders[linkedId] = order.LeavesQuantity;
+            }
+            else
+            {
+                ResizeOuo(linked, order.LeavesQuantity);
+            }
+        }
+    }
+
+    private void ResizeOuo(Order order, Quantity remainder)
+    {
+        _ouoResized.Add(order.ClientOrderId);
+        ModifyOrder(order, order.FilledQuantity + remainder);
+    }
+
     private void ManageContingencies(OrderEvent e)
     {
         Order? order = Cache.Order(e.ClientOrderId);
@@ -540,6 +569,7 @@ public abstract class Strategy : RuntimeModule
         if (order.IsClosed)
         {
             _pendingRemainders.Remove(order.ClientOrderId);
+            _ouoResized.Remove(order.ClientOrderId);
             if (_ocoCancellations.Remove(order.ClientOrderId) && e is OrderCanceled)
             {
                 return;
@@ -548,10 +578,19 @@ public abstract class Strategy : RuntimeModule
 
         if (e is OrderUpdated or OrderModifyRejected)
         {
+            bool resized = _ouoResized.Contains(order.ClientOrderId);
             if (order.IsOpen && !order.IsPending && _pendingRemainders.Remove(order.ClientOrderId, out Quantity target) &&
                 order.LeavesQuantity > target)
             {
-                ModifyOrder(order, order.FilledQuantity + target);
+                ResizeOuo(order, target);
+            }
+
+            // A fill can land while a resize is in flight, when this order still showed its old size and the sibling
+            // was left alone. Compare them again whenever the venue answers for an order resized here; one answer
+            // does not say that a later resize has been answered too, so the order stays marked until it closes.
+            if (resized && order.IsOpen && !order.FilledQuantity.IsZero)
+            {
+                ShrinkOuoSiblings(order);
             }
 
             return;
@@ -580,30 +619,20 @@ public abstract class Strategy : RuntimeModule
                 break;
 
             case ContingencyType.Ouo:
-                if (e is OrderFilled fill)
+                if (e is OrderFilled)
                 {
+                    if (!order.IsClosed)
+                    {
+                        ShrinkOuoSiblings(order);
+                        break;
+                    }
+
                     foreach (ClientOrderId linkedId in order.LinkedOrderIds)
                     {
                         Order? linked = Cache.Order(linkedId);
-                        if (linked is null || linked.IsClosed)
-                        {
-                            continue;
-                        }
-
-                        if (order.IsClosed)
+                        if (linked is { IsClosed: false })
                         {
                             CancelOrder(linked);
-                        }
-                        else if (linked.LeavesQuantity.Value > order.LeavesQuantity.Value)
-                        {
-                            if (linked.Status == OrderStatus.PendingUpdate)
-                            {
-                                _pendingRemainders[linkedId] = order.LeavesQuantity;
-                            }
-                            else
-                            {
-                                ModifyOrder(linked, linked.FilledQuantity + order.LeavesQuantity);
-                            }
                         }
                     }
                 }
