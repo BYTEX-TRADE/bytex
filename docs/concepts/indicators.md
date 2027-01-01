@@ -20,6 +20,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
+| Stoch RSI | `StochasticRsi(rsiPeriod, stochPeriod)` | `Value` 0–100, `Rsi` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
@@ -35,6 +36,16 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
+
+Stochastic RSI (`STOCHRSI`) applies the stochastic calculation to Wilder RSI
+readings and reports the unsmoothed result: `100 × (RSI − lowest RSI) /
+(highest RSI − lowest RSI)` over the last `stochPeriod` initialized readings.
+The RSI period and the range lookback are separate parameters, `rsiPeriod` and
+`stochPeriod` in the factory, both 14 by default. Only initialized RSI readings
+count, so the first value is on input `rsiPeriod + stochPeriod`. When the RSI
+range is flat the value is 50, the convention `Stochastics` uses for a flat
+window; a flat price series leaves the RSI at 100 and so reads 50 as well.
+`Rsi` exposes the reading the value was measured from.
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
