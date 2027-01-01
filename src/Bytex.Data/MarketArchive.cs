@@ -205,6 +205,10 @@ public sealed class MarketArchive
             list.SelectMany<IData, OrderBookDelta>(item => item switch
             {
                 OrderBookDelta delta => [delta],
+                // An empty snapshot withdraws all liquidity. It has no row to carry the reset.
+                OrderBookDeltas { IsSnapshot: true, Deltas.Count: 0 } empty =>
+                    [OrderBookDelta.Clear(empty.MarketKey, empty.Sequence, empty.EventTime, empty.CreatedTime)
+                        with { Flags = empty.Flags | RecordFlags.Last }],
                 OrderBookDeltas batch => batch.Deltas,
                 _ => [],
             }),

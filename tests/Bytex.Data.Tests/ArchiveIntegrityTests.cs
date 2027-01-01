@@ -59,6 +59,52 @@ public sealed class ArchiveIntegrityTests
         Assert.Throws<InvalidDataException>(() => archive.Instruments());
     }
 
+    [Theory]
+    [InlineData(BookType.L1, true)]
+    [InlineData(BookType.L2, true)]
+    [InlineData(BookType.L3, true)]
+    [InlineData(BookType.L1, false)]
+    [InlineData(BookType.L2, false)]
+    [InlineData(BookType.L3, false)]
+    public async Task Empty_book_batches_have_the_same_effect_live_and_on_replay(BookType type, bool snapshot)
+    {
+        MarketArchive archive = new(new MemoryObjectStore());
+        var bid = Sample.Delta(10, 1);
+        var ask = Sample.Delta(11, 2, side: OrderSide.Sell, orderId: 2);
+        var empty = new OrderBookDeltas(Sample.Btc, [], snapshot ? RecordFlags.Snapshot | RecordFlags.Last : RecordFlags.None,
+            3, Sample.At(15), Sample.At(20));
+        var live = new OrderBook(Sample.Btc, type);
+        live.Apply(bid);
+        live.Apply(ask);
+        live.Apply(empty);
+        Assert.Equal(snapshot ? 0 : 1, live.BidLevelCount);
+        Assert.Equal(snapshot ? 0 : 1, live.AskLevelCount);
+
+        await archive.WriteAsync([bid, ask, empty]);
+        var replay = new OrderBook(Sample.Btc, type);
+        await foreach (var row in archive.StreamOrderBookDeltasAsync(Sample.Btc))
+        {
+            replay.Apply(row);
+        }
+
+        Assert.Equal(live.Bids(), replay.Bids());
+        Assert.Equal(live.Asks(), replay.Asks());
+        Assert.Equal(live.Sequence, replay.Sequence);
+        Assert.Equal(live.TsLast, replay.TsLast);
+        Assert.Equal(live.UpdateCount, replay.UpdateCount);
+        var rows = await archive.OrderBookDeltasAsync(Sample.Btc, start: empty.CreatedTime);
+        if (snapshot)
+        {
+            var reset = Assert.Single(rows);
+            Assert.Equal(BookAction.Clear, reset.Action);
+            Assert.Equal(empty.Flags, reset.Flags);
+        }
+        else
+        {
+            Assert.Empty(rows);
+        }
+    }
+
     [Fact]
     public async Task A_batch_and_a_standalone_delta_retain_input_order_on_a_tie()
     {

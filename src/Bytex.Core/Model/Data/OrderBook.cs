@@ -87,6 +87,13 @@ public sealed class OrderBook
     {
         ArgumentNullException.ThrowIfNull(deltas);
         RequireMarket(deltas.MarketKey);
+        if (deltas.IsSnapshot && deltas.Deltas.Count == 0)
+        {
+            // An empty snapshot is one clear, just as it is on archive replay.
+            Apply(OrderBookDelta.Clear(MarketKey, deltas.Sequence, deltas.EventTime, deltas.CreatedTime));
+            return;
+        }
+
         // Validate the entire batch before applying a leading clear.
         foreach (OrderBookDelta delta in deltas.Deltas)
         {
