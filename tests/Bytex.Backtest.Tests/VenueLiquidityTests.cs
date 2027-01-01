@@ -94,6 +94,40 @@ public sealed class VenueLiquidityTests
         Assert.Equal(3m, order.LeavesQuantity.Value);
     }
 
+    // The one-level rule belongs to the order's arrival. What rests afterwards is a limit order at that price, and a
+    // later book that crosses it by two levels fills it from both.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_resting_market_to_limit_remainder_fills_from_every_level_that_crosses_it(bool buy)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        Order? order = null;
+        sim.BookSnapshot(1000, 99m, 101m, 2m, 1)
+            .At(1500, s => order = s.Submit(s.Orders.MarketToLimit(sim.Id, buy ? OrderSide.Buy : OrderSide.Sell, sim.Qty(10m))))
+            .BookSnapshot(2000, buy ? 98m : 101.5m, buy ? 100.5m : 103m, 3m, 2)
+            .Run();
+
+        Assert.Equal(sim.Px(buy ? 101m : 99m), order!.Price);
+        Assert.Equal(8m, order.FilledQuantity.Value);
+        Assert.All(sim.Fills(order), fill => Assert.Equal(order.Price, fill.LastPx));
+    }
+
+    [Fact]
+    public void A_market_to_limit_remainder_amended_across_the_book_takes_every_level_it_reaches()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        Order? order = null;
+        sim.BookSnapshot(1000, 99m, 101m, 2m, 1)
+            .At(1500, s => order = s.Submit(s.Orders.MarketToLimit(sim.Id, OrderSide.Buy, sim.Qty(10m))))
+            .BookSnapshot(2000, 99m, 102m, 3m, 2)
+            .At(2500, s => s.Modify(order!, price: sim.Px(103m)))
+            .BookSnapshot(3000, 99m, 110m, 1m, 1)
+            .Run();
+
+        Assert.Equal(8m, order!.FilledQuantity.Value);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

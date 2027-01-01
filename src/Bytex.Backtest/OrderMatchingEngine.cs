@@ -1375,9 +1375,10 @@ internal sealed class OrderMatchingEngine
 
         if (side == LiquiditySide.Taker)
         {
-            // A market-to-limit order takes no further than the price it came to rest at; a market order has no such
-            // bound and eats as deep as the book goes.
-            Take(order, price, order.Type == OrderType.MarketToLimit ? price : null, adjustment);
+            // A market-to-limit order takes one level here to find its price, and what rests after that walks like any
+            // limit; a market order has no such bound and eats as deep as the book goes.
+            bool pricing = order.Type == OrderType.MarketToLimit;
+            Take(order, price, pricing ? price : null, adjustment, pricing: pricing);
             return;
         }
 
@@ -1402,7 +1403,7 @@ internal sealed class OrderMatchingEngine
     /// costs - a size larger than the touch pays for the depth it takes rather than waiting for it, which is the
     /// difference between the touch and a book. Without a book it fills at the touch as it did before.
     /// </summary>
-    private void Take(Order order, decimal touchPrice, decimal? limit, decimal adjustment = 0m, bool maker = false)
+    private void Take(Order order, decimal touchPrice, decimal? limit, decimal adjustment = 0m, bool maker = false, bool pricing = false)
     {
         bool useBook = _book is not null && _fillSizing != FillSizing.WholeFills && (_liveBook || !_fromBar);
         if (!useBook)
@@ -1459,7 +1460,7 @@ internal sealed class OrderMatchingEngine
 
             plan.Add((price, take));
             planned += take;
-            if (order.Type == OrderType.MarketToLimit || planned == target || planned == capacity)
+            if (pricing || planned == target || planned == capacity)
             {
                 break;
             }
