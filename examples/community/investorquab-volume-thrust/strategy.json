@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "2.0",
+  "id": "volume-thrust",
+  "name": "Volume thrust",
+  "description": "Long-only BTCUSDT 4h. Buys a bar that closes unusually far above its recent mean (close z-score) on unusually heavy volume (volume z-score) while the long EMA is rising, and holds for a fixed number of bars. Sizes so a stop-out costs a fixed share of the balance, with an ATR stop below the entry close and an R-multiple target.",
+  "metadata": { "tags": ["momentum", "volume", "z-score", "community"], "marketRegime": "trending" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 4, "aggregation": "hour", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "trendPeriod", "type": "int", "label": "Trend EMA (bars)", "value": "200", "min": "20", "max": "600", "step": "10" },
+    { "name": "trendSlopeBars", "type": "int", "label": "Trend slope lookback (bars)", "value": "20", "min": "1", "max": "200", "step": "1" },
+    { "name": "minTrendSlope", "type": "decimal", "label": "Minimum EMA rise over the lookback (USDT; -1000000 switches the trend filter off)", "value": "0", "min": "-1000000", "max": "100000", "step": "10" },
+    { "name": "volPeriod", "type": "int", "label": "Volume z-score window (bars)", "value": "50", "min": "10", "max": "500", "step": "10" },
+    { "name": "volZ", "type": "decimal", "label": "Volume z-score entry (-10 switches the volume filter off)", "value": "1.5", "min": "-10", "max": "10", "step": "0.5" },
+    { "name": "pricePeriod", "type": "int", "label": "Close z-score window (bars)", "value": "20", "min": "5", "max": "200", "step": "5" },
+    { "name": "priceZ", "type": "decimal", "label": "Close z-score entry", "value": "2", "min": "0", "max": "6", "step": "0.25" },
+    { "name": "atrMult", "type": "decimal", "label": "Stop distance (ATR)", "value": "3", "min": "0.5", "max": "6", "step": "0.5" },
+    { "name": "targetR", "type": "decimal", "label": "Target (R)", "value": "4", "min": "0.5", "max": "10", "step": "0.5" },
+    { "name": "maxBars", "type": "int", "label": "Time stop (bars)", "value": "30", "min": "0", "max": "500", "step": "5" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (% of balance)", "value": "1", "min": "0.1", "max": "3", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "trend", "type": "ind.ema", "params": { "period": { "$param": "trendPeriod" } } },
+    { "id": "trendSlope", "type": "ind.slope", "params": { "lookback": { "$param": "trendSlopeBars" } } },
+    { "id": "volZs", "type": "ind.zscore", "params": { "period": { "$param": "volPeriod" } } },
+    { "id": "pxZs", "type": "ind.zscore", "params": { "period": { "$param": "pricePeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "stopDist", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "atrMult" } } },
+    { "id": "stopPx", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "rising", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "minTrendSlope" } } },
+    { "id": "heavy", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "volZ" } } },
+    { "id": "stretched", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "priceZ" } } },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "95" }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": "0" } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": false },
+        "timeStopBars": { "$param": "maxBars" } } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "trend:bars" },
+    { "from": "trend:value", "to": "trendSlope:value" },
+    { "from": "bars:volume", "to": "volZs:value" },
+    { "from": "bars:close", "to": "pxZs:value" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "atr:value", "to": "stopDist:a" },
+    { "from": "bars:close", "to": "stopPx:a" },
+    { "from": "stopDist:value", "to": "stopPx:b" },
+    { "from": "trendSlope:value", "to": "rising:a" },
+    { "from": "volZs:value", "to": "heavy:a" },
+    { "from": "pxZs:value", "to": "stretched:a" },
+    { "from": "rising:out", "to": "entry:a" },
+    { "from": "heavy:out", "to": "entry:b" },
+    { "from": "stretched:out", "to": "entry:c" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "stopPx:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "stopPx:value", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "flat", "name": "Waiting for a volume thrust", "nodes": ["rising", "heavy", "stretched", "entry", "buy"], "initial": true },
+    { "id": "long", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "flat", "to": "long", "on": "buy:filled" },
+    { "from": "long", "to": "flat", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
