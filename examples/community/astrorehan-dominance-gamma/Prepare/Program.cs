@@ -1,7 +1,8 @@
 // Builds the catalog the backtest reads. Prices, funding and the index price come from Binance's public archive and are checked
-// against data/symbols.csv.
+// against data/symbols.csv. Binance still rewrites old files now and then, so other data is reported and does not stop the run.
 //
 //   dotnet run -c Release --project <this folder> [-- --write-checksums]
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO.Compression;
 using System.Net;
@@ -42,6 +43,7 @@ using HttpClient http = new(new SocketsHttpHandler { MaxConnectionsPerServer = 3
 using SemaphoreSlim downloads = new(32);
 Coin[] coins = [.. File.ReadLines($"{Entry}/data/symbols.csv").Skip(1).Select(Coin.Parse)];
 string[] checksums = new string[coins.Length];
+ConcurrentBag<string> rewritten = [];
 int done = 0;
 int noFunding = 0;
 
@@ -61,7 +63,7 @@ await Parallel.ForEachAsync(Enumerable.Range(0, coins.Length), new ParallelOptio
     checksums[i] = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join('\u0001', [.. candles, .. funding, .. index]))));
     if (!writeChecksums && checksums[i] != coin.Checksum)
     {
-        throw new InvalidDataException($"{coin.Symbol}: Binance's files differ from the ones this entry was run on ({checksums[i]}).");
+        rewritten.Add(coin.Symbol);
     }
 
     Interlocked.Add(ref noFunding, funding.Count(x => x.Length == 0));
@@ -86,6 +88,11 @@ Console.WriteLine();
 if (writeChecksums)
 {
     File.WriteAllText($"{Entry}/data/symbols.csv", "symbol,months,sha256\n" + string.Concat(coins.Select((c, i) => $"{c.Symbol},{c.Spans},{checksums[i]}\n")));
+}
+
+if (!rewritten.IsEmpty)
+{
+    Console.WriteLine($"Binance has changed its data of {string.Join(", ", rewritten.Order(StringComparer.Ordinal))} since this entry was run, so your result may differ. audit.py compares the two.");
 }
 
 Console.WriteLine($"Catalog ready in {catalogPath}. Binance has no funding file for {noFunding} of the coin-months.");

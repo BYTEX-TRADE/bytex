@@ -75,8 +75,8 @@ python examples/community/astrorehan-dominance-gamma/audit.py
 dotnet test -c Release examples/community/astrorehan-dominance-gamma/Tests
 ```
 
-The download took about a minute and the backtest four. Together they need 500 MB in `artifacts/`. Prepare fails if a coin's data does
-not match the SHA-256 in [data/symbols.csv](data/symbols.csv). The audit tells you whether your run equals [result.json](result.json).
+The download took about a minute and the backtest four. Together they need 500 MB in `artifacts/`. Prepare checks each coin against
+the SHA-256 in [data/symbols.csv](data/symbols.csv). Should Binance change old files, it names the coins and goes on. The audit tells you whether your run equals [result.json](result.json).
 
 | Figure to check | Value |
 | --- | ---: |
