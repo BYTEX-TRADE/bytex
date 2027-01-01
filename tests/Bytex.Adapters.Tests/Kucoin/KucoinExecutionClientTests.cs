@@ -468,6 +468,41 @@ public sealed partial class KucoinExecutionClientTests
     }
 
     [Fact]
+    public async Task A_done_update_after_a_spot_match_cancels_the_remainder_without_resizing_the_order()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(50000m),
+            TimeInForce.Ioc, clientOrderId: new ClientOrderId("ioc42"));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "6720da3fa30a360007f5f832");
+        rig.Track(order);
+
+        await rig.Session.SendTextAsync("""
+            {"topic":"/spotMarket/tradeOrdersV2","type":"message","subject":"orderChange","channelType":"private",
+             "data":{"clientOid":"ioc42","orderId":"6720da3fa30a360007f5f832","symbol":"BTC-USDT",
+              "orderType":"limit","side":"buy","price":"50000","orderTime":1730206271588,"ts":1730206271616000000,
+              "type":"match","status":"match","size":"0.5","originSize":"0.5","filledSize":"0.2","canceledSize":"0",
+              "remainSize":"0.3","matchPrice":"49990","matchSize":"0.2","tradeId":"11116472408358913",
+              "liquidity":"taker","feeType":"takerFee"}}
+            """);
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderFilled>());
+        Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
+
+        await rig.Session.SendTextAsync("""
+            {"topic":"/spotMarket/tradeOrdersV2","type":"message","subject":"orderChange","channelType":"private",
+             "data":{"clientOid":"ioc42","orderId":"6720da3fa30a360007f5f832","symbol":"BTC-USDT",
+              "orderType":"limit","side":"buy","price":"50000","orderTime":1730206271588,"ts":1730206271617000000,
+              "type":"update","status":"done","originSize":"0.5","oldSize":"0.5","size":"0.2",
+              "filledSize":"0.2","canceledSize":"0.3","remainSize":"0"}}
+            """);
+
+        order.Apply(Assert.IsType<OrderCanceled>(await rig.Sink.NextOrderEventAsync()));
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+        Assert.Equal(0.5m, order.Quantity.Value);
+        Assert.Equal(0.2m, order.FilledQuantity.Value);
+        Assert.Single(rig.Sink.AllOrderEvents.OfType<OrderFilled>());
+    }
+
+    [Fact]
     public async Task The_order_channel_accepts_fills_once_updates_and_cancels_the_cached_order()
     {
         await using Rig rig = await new Rig().ConnectAsync();
