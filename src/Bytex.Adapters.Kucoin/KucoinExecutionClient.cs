@@ -190,6 +190,14 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                 HandleMatch(o, order, strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
             case "update" when !order.IsClosed:
+                // A terminal V2 update cancels the remaining size after a partial match
+                // or self-trade prevention. The match already accounted for the fill.
+                if (o.Str("status") == "done")
+                {
+                    GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                    break;
+                }
+
                 if ((_instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey)) is { } instrument)
                 {
                     Quantity size = o.Dec("size") > 0m ? instrument.MakeQuantity(o.Dec("size")) : order.Quantity;
