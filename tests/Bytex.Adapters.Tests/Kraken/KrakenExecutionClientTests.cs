@@ -913,6 +913,30 @@ public sealed partial class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task An_amend_that_fills_the_order_is_reported_as_applied()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        rig.Routes.On("POST", "/derivatives/api/v3/editorder", _ => StubResponse.Json(KrakenPayloads.EditOrder("filled")));
+
+        LimitOrder order = rig.Orders.Limit(_perp, OrderSide.Buy, rig.Instrument.MakeQuantity(0.001m), rig.Instrument.MakePrice(49_000m));
+        await rig.SubmitAsync(order);
+        order.Apply(await rig.Sink.NextOrderEventAsync());
+        order.Apply(await rig.Sink.NextOrderEventAsync());
+
+        // The new price crosses the book: the venue applies the edit and the order fills completely.
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                rig.TradingRuntime.Services.ModuleHostId, _strategy, _perp, order.ClientOrderId, order.VenueOrderId,
+                null, rig.Instrument.MakePrice(50_000m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.IsType<OrderPendingUpdate>(await rig.Sink.NextOrderEventAsync());
+        OrderUpdated updated = Assert.IsType<OrderUpdated>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(rig.Instrument.MakePrice(50_000m), updated.Price);
+        Assert.Equal(rig.Instrument.MakeQuantity(0.001m), updated.Quantity);
+    }
+
+    [Fact]
     public async Task A_futures_bid_cancellation_does_not_cancel_the_resting_offer()
     {
         await using FuturesRig rig = await new FuturesRig().ConnectAsync();

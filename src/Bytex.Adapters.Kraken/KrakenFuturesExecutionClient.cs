@@ -731,9 +731,18 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         try
         {
             JsonElement data = await _http.PostSignedAsync(KrakenFuturesVenue.EditOrderPath, form, ct).ConfigureAwait(false);
-            if (data.TryGetProperty("editStatus", out JsonElement status)
-                && status.Str("status") is { Length: > 0 } outcome
-                && outcome != "edited")
+            string outcome = data.TryGetProperty("editStatus", out JsonElement status) ? status.Str("status") : string.Empty;
+            if (outcome == "filled")
+            {
+                // The venue applied the edit and it filled the order, which drops off the open orders feed without
+                // publishing the new terms, so they are published from here. The fills feed closes the order.
+                if (Services.Cache.Order(command.ClientOrderId) is { IsClosed: false } amended)
+                {
+                    GenerateOrderUpdated(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                        command.Quantity ?? amended.Quantity, command.Price ?? amended.Price, command.TriggerPrice ?? amended.TriggerPrice, Clock.Timestamp);
+                }
+            }
+            else if (outcome.Length > 0 && outcome != "edited")
             {
                 // As with an order: the request succeeded and the amend did not, so the refusal is in the body.
                 GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, outcome, Clock.Timestamp);
