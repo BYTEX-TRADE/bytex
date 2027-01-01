@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### OKX
+
+- Name several market data topics in one subscribe or unsubscribe request, both at startup and after a reconnection. With more than 480 topics on one socket, one request per topic exceeded the venue's limit of 480 requests per hour on a connection, and the topics past it stayed silent.
+
 ## [1.0.3]
 
 ### Node control on macOS

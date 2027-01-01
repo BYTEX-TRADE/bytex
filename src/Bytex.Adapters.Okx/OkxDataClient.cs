@@ -64,6 +64,15 @@ public sealed class OkxDataClient : DataClientBase
     /// </summary>
     private const int SmallBookDepth = 5;
 
+    /// <summary>
+    /// Topics named by one subscribe or unsubscribe request. The venue allows 480 of those requests an hour on a
+    /// connection and 64 KB in each; this many topics is a few kilobytes.
+    /// </summary>
+    private const int TopicsPerRequest = 100;
+
+    /// <summary>How long a request waits for the topics asked for right after it, so that one message names them.</summary>
+    private static readonly TimeSpan _requestWindow = TimeSpan.FromMilliseconds(100);
+
     /// <summary>What the venue calls the first message of a deep book subscription, which is the whole book.</summary>
     private const string BookSnapshot = "snapshot";
 
@@ -72,6 +81,8 @@ public sealed class OkxDataClient : DataClientBase
     private readonly OkxInstrumentProvider _instruments;
     private readonly HashSet<(string Channel, string InstId)> _publicTopics = [];
     private readonly HashSet<(string Channel, string InstId)> _businessTopics = [];
+    private readonly List<(bool Subscribe, string Channel, string InstId)> _publicPending = [];
+    private readonly List<(bool Subscribe, string Channel, string InstId)> _businessPending = [];
     private readonly Dictionary<(string Channel, string InstId), CandleSeries> _candleTopics = [];
     private readonly HashSet<(string Index, MarketKey Contract)> _indexConsumers = [];
     private readonly Dictionary<string, long> _deepSequences = new(StringComparer.Ordinal);
@@ -151,11 +162,14 @@ public sealed class OkxDataClient : DataClientBase
                         _awaitingSnapshot.Clear();
                     }
                     replay = [.. topics];
+
+                    // The replay is the whole of what this socket should carry, including anything still waiting to go.
+                    (ReferenceEquals(topics, _publicTopics) ? _publicPending : _businessPending).Clear();
                 }
 
-                foreach ((string channel, string instId) in replay)
+                foreach ((string Channel, string InstId)[] batch in replay.Chunk(TopicsPerRequest))
                 {
-                    Send(channel, instId, subscribe: true);
+                    SocketFor(batch[0].Channel)?.SendText(OkxStream.Request(batch, subscribe: true));
                 }
 
                 if (isReconnect)
@@ -185,6 +199,8 @@ public sealed class OkxDataClient : DataClientBase
         {
             _deepSequences.Clear();
             _awaitingSnapshot.Clear();
+            _publicPending.Clear();
+            _businessPending.Clear();
         }
         _public = null;
         _business = null;
@@ -383,13 +399,47 @@ public sealed class OkxDataClient : DataClientBase
     }
 
     /// <summary>
-    /// Sends a subscription to whichever socket carries that channel. Candles go to the business socket and
-    /// everything else to the public one, which is the whole of the difference between them.
+    /// The socket that carries a channel. Candles go to the business socket and everything else to the public one,
+    /// which is the whole of the difference between them.
     /// </summary>
+    private WebSocketClient? SocketFor(string channel) =>
+        channel.StartsWith(ChannelCandlePrefix, StringComparison.Ordinal) ? _business : _public;
+
+    // The venue counts requests rather than topics, and a node asks for its topics one at a time.
     private void Send(string channel, string instId, bool subscribe)
     {
-        WebSocketClient? socket = channel.StartsWith(ChannelCandlePrefix, StringComparison.Ordinal) ? _business : _public;
-        socket?.SendText(OkxStream.Subscribe(channel, instId, subscribe));
+        bool business = channel.StartsWith(ChannelCandlePrefix, StringComparison.Ordinal);
+        lock (_gate)
+        {
+            List<(bool Subscribe, string Channel, string InstId)> pending = business ? _businessPending : _publicPending;
+            pending.Add((subscribe, channel, instId));
+            if (pending.Count == 1)
+            {
+                _ = FlushAsync(pending, business);
+            }
+        }
+    }
+
+    // Order is kept, and only neighbours with the same operation share a message: a book that has lost its place
+    // unsubscribes and subscribes again, and the venue needs both to send a new snapshot.
+    private async Task FlushAsync(List<(bool Subscribe, string Channel, string InstId)> pending, bool business)
+    {
+        await Task.Delay(_requestWindow).ConfigureAwait(false);
+        lock (_gate)
+        {
+            WebSocketClient? socket = business ? _business : _public;
+            for (int from = 0, to = 1; to <= pending.Count; to++)
+            {
+                if (to == pending.Count || pending[to].Subscribe != pending[from].Subscribe || to - from == TopicsPerRequest)
+                {
+                    socket?.SendText(OkxStream.Request(
+                        pending.GetRange(from, to - from).Select(p => (p.Channel, p.InstId)), pending[from].Subscribe));
+                    from = to;
+                }
+            }
+
+            pending.Clear();
+        }
     }
 
     private static string Raw(MarketKey id) => OkxVenue.ToRawSymbol(id);
