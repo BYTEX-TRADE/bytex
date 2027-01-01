@@ -1,0 +1,45 @@
+{
+  "engine": {
+    "runId": "spread-gated",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "barExecution": "closeOnly",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillSizing": "availableSize",
+      "fillModelSeed": 23
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./out/bytex-spread-gated-breakout/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    },
+    {
+      "catalogPath": "./out/bytex-spread-gated-breakout/catalog",
+      "dataKind": "quotes",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Spread-gated breakout",
+      "payload": {
+        "documentPath": "./examples/community/succinateworld-ux-spread-gated-breakout/strategy.json",
+        "strategyId": "SpreadGate-001"
+      }
+    }
+  ],
+  "outputDirectory": "./out/bytex-spread-gated-breakout/reports"
+}
