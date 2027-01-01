@@ -55,6 +55,85 @@ public sealed class CashAccountTests
         Assert.Equal(accepted ? 0m : 0.01m, sim.Balance(Currencies.BTC));
     }
 
+    [Theory]
+    [InlineData(TimeInForce.Gtc, 1.5, 0, 1.5, 125, OrderStatus.Canceled)]
+    [InlineData(TimeInForce.Gtc, 1.5, .5, 1.5, 125, OrderStatus.Canceled)]
+    [InlineData(TimeInForce.Fok, 1.5, .5, 0, 0, OrderStatus.Canceled)]
+    [InlineData(TimeInForce.Fok, 2, .5, 2, 150, OrderStatus.Filled)]
+    public void Quote_sized_sells_cannot_overdraw_base_inventory_as_bids_get_cheaper(
+        TimeInForce tif, decimal available, decimal held, decimal sold, decimal proceeds, OrderStatus status)
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(available + held, Currencies.BTC), Money.Zero(Currencies.USDT)],
+            FeeModel = new RateFeeModel(0m, 0m),
+        });
+        MarketOrder? order = null;
+        sim.Book(1000, 100m, 110m, 1m).Book(1100, 50m, 120m, 1m)
+            .At(1150, s =>
+            {
+                if (held > 0m) { s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(held), sim.Px(130m))); }
+            })
+            .At(1200, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(150m), tif, quoteQuantity: true)))
+            .Quote(1300, 49m, 50m).Run();
+
+        Assert.Equal(available + held - sold, sim.Balance(Currencies.BTC));
+        Assert.Equal(held, sim.Account.BalanceLocked(Currencies.BTC)?.Amount);
+        Assert.Equal(proceeds, sim.Balance(Currencies.USDT));
+        Assert.Equal(sold, order!.FilledQuantity.Value);
+        Assert.Equal(status, order.Status);
+    }
+
+    [Theory]
+    [InlineData(1.5, 0, FillSizing.AvailableSize, false)]
+    [InlineData(1.51, 0.01, FillSizing.AvailableSize, false)]
+    [InlineData(1.51, 0.01, FillSizing.WholeFills, false)]
+    [InlineData(1.515, 0.01, FillSizing.AvailableSize, true)]
+    public void Quote_sized_sells_cannot_overdraw_base_inventory_as_bids_get_cheaper_after_a_stop_gap(
+        decimal balance, decimal fee, FillSizing sizing, bool perContract)
+    {
+        Money commission = new(fee, Currencies.BTC);
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(balance, Currencies.BTC), Money.Zero(Currencies.USDT)],
+            FeeModel = perContract ? new PerContractFeeModel(commission) : new FixedFeeModel(commission),
+            FillSizing = sizing,
+        });
+        StopMarketOrder? order = null;
+        sim.Quote(1000, 110m, 111m)
+            .At(1100, s => order = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Sell, sim.Qty(150m),
+                sim.Px(100m), quoteQuantity: true)))
+            .Quote(1200, 75m, 76m).Run();
+
+        Assert.Equal(0m, sim.Balance(Currencies.BTC));
+        Assert.Equal(112.5m, sim.Balance(Currencies.USDT));
+        Assert.Equal(1.5m, order!.FilledQuantity.Value);
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+    }
+
+    [Theory]
+    [InlineData(TimeInForce.Fok, 2.01, 0, 2.01, OrderStatus.Canceled)]
+    [InlineData(TimeInForce.Fok, 2.02, 2, 0, OrderStatus.Filled)]
+    [InlineData(TimeInForce.Gtc, 2.01, 1.99, 0, OrderStatus.Canceled)]
+    public void Quote_sized_sell_walk_counts_a_base_fee_at_each_bid(
+        TimeInForce tif, decimal balance, decimal sold, decimal remaining, OrderStatus status)
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(balance, Currencies.BTC), Money.Zero(Currencies.USDT)],
+            FeeModel = new FixedFeeModel(new Money(0.01m, Currencies.BTC)),
+        });
+        MarketOrder? order = null;
+        sim.Book(1000, 100m, 110m, 1m).Book(1100, 50m, 120m, 1m)
+            .At(1200, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(150m), tif, quoteQuantity: true)))
+            .Quote(1300, 49m, 50m).Run();
+
+        Assert.Equal(status, order!.Status);
+        Assert.Equal(sold, order.FilledQuantity.Value);
+        Assert.Equal(remaining, sim.Balance(Currencies.BTC));
+        Assert.Equal(0m, sim.Account.BalanceLocked(Currencies.BTC)?.Amount);
+    }
+
     [Fact]
     public void Stop_buys_are_held_at_the_trigger_including_taker_fees()
     {

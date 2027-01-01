@@ -1248,6 +1248,40 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public void OnCancelRejected(Order order, string reason, UnixNanos ts) => Client.RaiseCancelRejected(order, reason, ts);
 
+    (decimal Quantity, decimal Cost) IMatchingEngineHost.CashSellCapacity(
+        Order order, decimal wanted, Price price, LiquiditySide side, decimal spent)
+    {
+        Instrument instrument = _instruments[order.MarketKey];
+        if (_config.AccountType != AccountType.Cash || instrument.BaseCurrency is not { } asset)
+        {
+            return (wanted, 0m);
+        }
+
+        decimal own = _reserved.GetValueOrDefault(order.ClientOrderId)?.GetValueOrDefault(asset) ?? 0m;
+        decimal available = Math.Max(0m, Free(asset) + own - spent);
+        decimal multiplier = instrument.Multiplier.Value;
+        decimal Cost(decimal size)
+        {
+            if (size == 0m) { return 0m; }
+            Money fee = _feeModel.Commission(instrument, order, instrument.MakeQuantity(size), price, side);
+            return size * multiplier + (fee.Currency == asset ? Math.Max(0m, fee.Amount) : 0m);
+        }
+
+        decimal high = instrument.MakeQuantity(Math.Min(wanted, available / multiplier)).Value;
+        decimal cost = Cost(high);
+        if (cost <= available) { return (high, cost); }
+
+        // A base commission can vary with size. Find the largest affordable whole lot.
+        decimal low = 0m;
+        while (high - low > instrument.SizeIncrement.Value)
+        {
+            decimal mid = instrument.MakeQuantity(low + (high - low) / 2m).Value;
+            if (Cost(mid) <= available) { low = mid; }
+            else { high = mid; }
+        }
+        return (low, Cost(low));
+    }
+
     bool IMatchingEngineHost.CanFundFill(Order order, Quantity quantity, Price price, LiquiditySide side)
     {
         if (_config.AccountType != AccountType.Cash || order.FilledQuantity.IsZero ||
