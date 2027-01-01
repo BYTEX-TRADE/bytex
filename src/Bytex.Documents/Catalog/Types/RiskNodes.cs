@@ -345,6 +345,15 @@ internal static class RiskNodes
             if (stop)
             {
                 Price trigger = _stop is { } wantedStop ? instrument.MakePrice(wantedStop) : order.TriggerPrice ?? instrument.MakePrice(position.AvgPxOpen);
+                // act.moveStop or act.trail may have tightened the resting stop since this node last set it, and that is
+                // not taken back. Re-pricing from the average is the one thing here that may loosen a stop.
+                if (P.Str("anchor", "entry") != "averageEntry" && order.TriggerPrice is { } resting
+                    && (position.IsLong ? resting.Value > trigger.Value : resting.Value < trigger.Value))
+                {
+                    trigger = resting;
+                    _stop = resting.Value;
+                }
+
                 replacement = Services.OrderFactory.StopMarket(instrument.Id, exitSide, position.Quantity, trigger, reduceOnly: true, tags: tags);
             }
             else

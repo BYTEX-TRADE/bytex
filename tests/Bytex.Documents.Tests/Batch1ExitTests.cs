@@ -23,6 +23,59 @@ public sealed class Batch1ExitTests
         ((IOrderEventObserver)exit).OnOrderEvent(new OrderModifyRejected(order.ModuleHostId, order.StrategyId, order.MarketKey,
             order.ClientOrderId, order.VenueOrderId, null, "amend refused", Guid.NewGuid(), default, default));
 
+    // Another node tightens the stop, then the position grows and the venue refuses to resize it.
+    [Theory]
+    [InlineData(2, 98, 99)]
+    [InlineData(-2, 102, 101)]
+    public void A_replaced_stop_keeps_the_price_another_node_tightened_it_to(int size, int placed, int tightened)
+    {
+        using NodeHarness h = Venue();
+        var position = h.Open(size, 100m);
+        var exit = h.Create("risk.exit", new
+        {
+            stop = new { anchor = "percent", offset = new { unit = "percent", value = 2m } },
+            target = new { unit = "none" },
+            trail = new { enabled = false },
+        });
+        Attach(h, exit, position);
+        Order stop = Assert.Single(h.Orders);
+        Assert.Equal(placed, stop.TriggerPrice!.Value.Value);
+
+        // What act.moveStop asked for, as the venue confirms it.
+        stop.Apply(new OrderUpdated(stop.ModuleHostId, stop.StrategyId, stop.MarketKey, stop.ClientOrderId, stop.VenueOrderId,
+            new AccountId("SIM-001"), stop.Quantity, null, h.Market.MakePrice(tightened), Guid.NewGuid(), default, default));
+        h.Store.UpdateOrder(stop);
+
+        h.Change(position, Math.Sign(size), 100m, exit);
+        RefuseAmend(exit, stop);
+
+        Assert.Equal(tightened, h.Orders[^1].TriggerPrice!.Value.Value);
+        Assert.NotEqual(stop.ClientOrderId, h.Orders[^1].ClientOrderId);
+    }
+
+    // Re-pricing from the average loosens the stop on purpose, and a refusal that arrives a frame later must not undo it.
+    [Fact]
+    public void A_late_refusal_keeps_the_stop_priced_from_the_new_average()
+    {
+        using NodeHarness h = Venue();
+        var position = h.Open(1m, 100m);
+        var exit = h.Create("risk.exit", new
+        {
+            stop = new { anchor = "percent", offset = new { unit = "percent", value = 2m } },
+            target = new { unit = "none" },
+            trail = new { enabled = false },
+            anchor = "averageEntry",
+        });
+        Attach(h, exit, position);
+        Order stop = Assert.Single(h.Orders);
+
+        h.Change(position, 1m, 99m, exit);
+        h.Eval(exit, 1, new() { ["position"] = position.Id });
+        RefuseAmend(exit, stop);
+
+        Assert.Equal(h.Market.MakePrice(99.5m * 0.98m), h.Orders[^1].TriggerPrice);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
