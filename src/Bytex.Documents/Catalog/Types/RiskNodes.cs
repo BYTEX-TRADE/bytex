@@ -1023,13 +1023,33 @@ internal static class RiskNodes
 
         private decimal Realized => Services.Portfolio.RealizedPnl(Ctx.MarketKey)?.Amount ?? 0m;
 
-        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
+        public JsonElement SaveState()
         {
-            day = _day,
-            pnl = _restoredPnl is { } restored ? restored + _unheard.GetValueOrDefault(_day.GetValueOrDefault()) : Realized - _baseline,
-            at = Services.Clock.Timestamp.Value,
-            open = Services.Cache.PositionsOpen(marketKey: Ctx.MarketKey).ToDictionary(p => p.Id.Value, p => p.RealizedPnl.Amount, StringComparer.Ordinal),
-        });
+            DateOnly? day = _day;
+            decimal pnl;
+            if (_restoredPnl is { } restored)
+            {
+                // Saved again before anything evaluated: what was found for a later day must not be lost.
+                DateOnly latest = _unheard.Keys.Append(_day!.Value).Max();
+                pnl = (latest == _day ? restored : 0m) + _unheard.GetValueOrDefault(latest);
+                day = latest;
+            }
+            else
+            {
+                pnl = Realized - _baseline;
+            }
+
+            return JsonSerializer.SerializeToElement(new
+            {
+                day,
+                pnl,
+                at = Services.Clock.Timestamp.Value,
+                open = Services.Cache.PositionsOpen(marketKey: Ctx.MarketKey).ToDictionary(
+                    p => p.Id.Value,
+                    p => new { pnl = p.RealizedPnl.Amount, trades = p.TradeIds.Count, last = p.TradeIds[^1].Value },
+                    StringComparer.Ordinal),
+            });
+        }
 
         public void LoadState(JsonElement state)
         {
@@ -1051,9 +1071,12 @@ internal static class RiskNodes
             foreach (Position position in Services.Cache.Positions(marketKey: Ctx.MarketKey))
             {
                 decimal booked;
-                if (openAtSave.TryGetProperty(position.Id.Value, out JsonElement before))
+                // Only the same history carried on: a position rebuilt from the venue's report reuses the id and not the trades.
+                if (openAtSave.TryGetProperty(position.Id.Value, out JsonElement before)
+                    && before.GetProperty("trades").GetInt32() is var trades && position.TradeIds.Count >= trades
+                    && position.TradeIds[trades - 1].Value == before.GetProperty("last").GetString())
                 {
-                    booked = position.RealizedPnl.Amount - before.GetDecimal();
+                    booked = position.RealizedPnl.Amount - before.GetProperty("pnl").GetDecimal();
                 }
                 else if (position.TsOpened > savedAt)
                 {

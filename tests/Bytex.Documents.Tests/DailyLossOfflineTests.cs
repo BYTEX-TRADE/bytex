@@ -60,6 +60,42 @@ public sealed class DailyLossOfflineTests
         Assert.Equal(-10m, outputs["todayPnl"]);
     }
 
+    // Without a persisted cache the venue's report rebuilds the position under the same id with nothing realized.
+    [Fact]
+    public void A_position_rebuilt_under_the_same_id_does_not_forgive_the_saved_loss()
+    {
+        JsonElement saved;
+        using (NodeHarness h = new())
+        {
+            Position position = h.Open(2m, 100m);
+            INodeEvaluator node = h.Create("risk.dailyLoss", Settings);
+            h.Eval(node, 1);
+            h.Change(position, -1m, 94m, node);
+            saved = ((IStatefulNode)node).SaveState();
+        }
+
+        using NodeHarness restarted = new();
+        restarted.Open(1m, 94m, minute: 3);
+
+        Assert.Equal(-6m, restarted.Eval(Restore(restarted, saved), 4)["todayPnl"]);
+    }
+
+    [Fact]
+    public void Saving_again_before_the_first_evaluation_keeps_the_loss_found_for_a_later_day()
+    {
+        using NodeHarness h = new();
+        Position position = h.Open(1m, 100m);
+        INodeEvaluator node = h.Create("risk.dailyLoss", Settings);
+        h.Eval(node, 1);
+        JsonElement saved = ((IStatefulNode)node).SaveState();
+
+        const int tomorrow = 24 * 60;
+        h.Change(position, -1m, 90m, minute: tomorrow + 1);
+        JsonElement again = ((IStatefulNode)Restore(h, saved)).SaveState();
+
+        Assert.Equal(-10m, h.Eval(Restore(h, again), tomorrow + 2)["todayPnl"]);
+    }
+
     private static INodeEvaluator Restore(NodeHarness h, JsonElement state)
     {
         INodeEvaluator fresh = h.Create("risk.dailyLoss", Settings);
