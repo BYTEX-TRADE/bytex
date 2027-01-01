@@ -55,6 +55,10 @@ constants in the adapter rather than inline strings:
 
 The passphrase travels in clear in a header, unlike KuCoin's, which is signed.
 
+Use the sandbox execution client with the OKX data client for paper trading:
+`examples/configs/sandbox-okx-ema-cross.json` is that node, ready to run with
+`bytex run --config`.
+
 ## Hosts
 
 | | Address |
