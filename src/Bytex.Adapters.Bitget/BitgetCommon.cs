@@ -250,7 +250,7 @@ public static class BitgetVenue
     /// The public socket takes 50 subscribe messages in five seconds and answers the rest 30006 "request too many".
     /// A little is left unused for keep-alive pings and for the two clocks not agreeing on where a window starts.
     /// </summary>
-    public static readonly (int Capacity, TimeSpan Interval) SendWindow = (45, TimeSpan.FromSeconds(5));
+    internal static readonly (int Capacity, TimeSpan Interval) SendWindow = (45, TimeSpan.FromSeconds(5));
 
     /// <summary>The answer to <see cref="PingMessage"/>, which is not JSON and must not be parsed as any.</summary>
     public const string PongMessage = "pong";
