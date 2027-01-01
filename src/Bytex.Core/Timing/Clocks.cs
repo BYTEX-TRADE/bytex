@@ -506,14 +506,12 @@ public sealed class LiveClock : IClock, IDisposable
                         continue;
                     }
 
+                    // Task.Delay takes whole milliseconds and counts them on a coarser timer than this clock, so it can
+                    // return ahead of time: round up, and look at the clock again before firing.
                     if (delay > TimeSpan.Zero)
                     {
-                        await Task.Delay(delay, _cts.Token).ConfigureAwait(false);
-                    }
-
-                    if (_cts.IsCancellationRequested)
-                    {
-                        return;
+                        await Task.Delay(TimeSpan.FromMilliseconds(Math.Ceiling(delay.TotalMilliseconds)), _cts.Token).ConfigureAwait(false);
+                        continue;
                     }
 
                     _clock.Fire(this);
