@@ -53,7 +53,8 @@ which do not allow commercial use. For that reason it is downloaded and not part
 
 **The list of coins** covers the months around every day on which a coin was among the first 24.
 `python examples/community/astrorehan-dominance-gamma/check_symbols.py` ranks all 683 coin contracts of the archive again and finds the same 24 in the same order on all
-1,965 days. It takes about a minute. **This list is what keeps other contracts out, the strategy itself does not check.** Some 250 contracts in the archive are not on a
+1,965 days. It takes about a minute. What is not a coin it takes from Binance's API, and
+where that does not answer from [data/not-coins.txt](data/not-coins.txt). **This list is what keeps other contracts out, the strategy itself does not check.** Some 250 contracts in the archive are not on a
 coin by Binance's own classification. Lately many of them trade more than most coins, so with the full list they would take places in
 the 20. Also left out: tokenized gold (PAXG, among the first 20 on 88 days) and three coins whose tickers are not in Latin letters (30, 10 and 5 days).
 
