@@ -323,6 +323,38 @@ public sealed partial class BinanceRecordedTests
     }
 
     [Fact]
+    public async Task An_in_place_amend_of_a_replacement_leg_keeps_what_earlier_legs_filled()
+    {
+        using Fixture f = new();
+        var order = f.Orders.Limit(f.Key, OrderSide.Buy, f.Instrument.MakeQuantity(10), f.Instrument.MakePrice(100),
+            clientOrderId: new ClientOrderId("tracked"));
+        TrackedOrders.Accept(order, f.Client.AccountId, "28");
+        f.Runtime.TradingRuntime.Cache.AddOrder(order);
+        await Admit(f);
+        await f.Account(Partial);
+        order.Apply(await f.Sink.NextOrderEventAsync<OrderFilled>());
+        f.Reply = _ => """{"newOrderResult":"SUCCESS","newOrderResponse":{"orderId":29}}""";
+        await f.Amend(order);
+        order.Apply(await f.Sink.NextOrderEventAsync<OrderPendingUpdate>());
+        order.Apply(await f.Sink.NextOrderEventAsync<OrderUpdated>());
+        f.Runtime.TradingRuntime.Cache.UpdateOrder(order);
+
+        // Somebody else reduces the new leg from 7 to 5; 3 were filled before it.
+        await f.Account("""{"e":"executionReport","c":"by-hand","C":"tracked","x":"REPLACED","X":"NEW","i":29,"q":"5","p":"99","E":1300}""");
+
+        OrderUpdated updated = await f.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal(8m, updated.Quantity.Value);
+        order.Apply(updated);
+
+        f.Reply = _ => """
+            {"symbol":"BTCUSDT","orderId":29,"clientOrderId":"by-hand","side":"BUY","type":"LIMIT","status":"NEW","price":"99","origQty":"5","executedQty":"0","timeInForce":"GTC"}
+            """;
+        var report = await f.Client.GenerateOrderStatusReportAsync(f.Key, null, order.VenueOrderId, default);
+        Assert.NotNull(report);
+        Assert.Equal((8m, 3m), (report.Quantity.Value, report.FilledQuantity.Value));
+    }
+
+    [Fact]
     public async Task Issue3754_BatchTwo_Explicit_cancel_before_failed_replace_is_not_lost()
     {
         using Fixture f = new();
