@@ -23,6 +23,28 @@ public class LiveClockTests
 
         Assert.True(ready(), "nothing was dispatched within the timeout");
     }
+
+    // Why: an alert at a boundary that runs before it reads the clock on the old side of that boundary, so a callback
+    // that schedules "the next one" from the time it sees is given the same one again.
+    [Theory]
+    [InlineData(9_000)]
+    [InlineData(209_000)]
+    public async Task An_alert_never_runs_before_the_clock_has_reached_its_time(long ticksAhead)
+    {
+        using LiveClock clock = new();
+
+        for (int i = 0; i < 25; i++)
+        {
+            UnixNanos due = clock.Timestamp + TimeSpan.FromTicks(ticksAhead);
+            TaskCompletionSource<UnixNanos> ran = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            clock.SetTimeAlert("boundary", due, _ => ran.TrySetResult(clock.Timestamp));
+
+            UnixNanos seen = await ran.Task.WaitAsync(_timeout);
+            Assert.True(seen >= due, $"ran {(due.Value - seen.Value) / 1000} microseconds early");
+        }
+    }
+
     [Fact]
     public void Timestamp_is_the_current_wall_clock_time()
     {
