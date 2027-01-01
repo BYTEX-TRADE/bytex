@@ -3,17 +3,20 @@
 A long-only `act.grid` that only arms in a dual-confirmed chop, works the prior
 24-hour range level by level, flattens every UTC day at the session close, and
 has a distance-based hard kill switch. It is run here over **real Binance
-BTCUSDT 15m bars, 2023-01-01 to 2025-12-31 (105,211 bars)**, engine commit
+BTCUSDT 15m bars, 2023-01-01 to 2025-12-31 opens (105,211 bars, close-stamped
+2023-01-01T00:15Z → 2026-01-01T00:00Z, §6)**, engine commit
 `3019939dab7045b6fc9102ba1a93f1e6407f760e`, .NET `10.0.100`.
 
-**Headline result (honest): it loses money** — 100,000 → **96,361.19 USDT**
-(−3.64%) after 2,453.73 USDT of fees, profit factor 0.51. It loses slightly
-even before fees (−1,185.08 USDT, −1.19%). This entry is submitted for its
+**Headline result (honest): it loses money** — 100,000 → **96,246.10 USDT**
+(−3.75%) after 2,445.55 USDT of fees, profit factor 0.49. It loses before fees
+too (−1,308.35 USDT, −1.31% gross). This entry is submitted for its
 reproducibility, risk structure and measured ablations, not as a profitable
 strategy, and the README says plainly where each part helps, costs, or never
-binds. The regime gate is the one component that clearly pays for itself
-(removing it more than doubles the loss); the kill switch costs 112 USDT on
-this sample while capping the largest single loss; the daily-loss and exposure
+binds. The dual regime gate cuts the aggregate loss and drawdown versus any
+loosening of it (§9), but per position it is slightly *worse* than the loosened
+variants — it trades less, it does not pick better trades. The kill switch
+costs 63 USDT on this sample while capping the largest single loss; the
+cooldown binds occasionally and helps slightly; the daily-loss and exposure
 gates never bind at the chosen sizes.
 
 ## 1. Idea and fee rationale
@@ -26,7 +29,9 @@ a range break that has already become a trend. The design answers both:
   trip pays 0.2%. The profit target is **1.2% per grid** — six times the
   round-trip fee — so a level that takes profit keeps ≈1.0% gross of entry
   notional after fees (worked arithmetic in §8). Earlier grids at 0.1%
-  (#388) and 0.6% (#527, #2739) per level were at or under this line.
+  (#388) per level were *below* this round-trip fee line, and at 0.6%
+  (#527, #2739) were 3× the 0.2% round-trip fee — above the fee line, but
+  still only half this entry's hurdle.
 - **Only grid when it is actually chop.** Arming requires *both* ADX(14) < 20
   *and* 96-bar linear-regression R² < 0.35, held for 4 consecutive bars.
   ADX alone is lagging and noisy at the boundary; R² measures whether the
@@ -37,9 +42,11 @@ a range break that has already become a trend. The design answers both:
   wait for ADX to confirm the trend (ADX thresholds are the stand-down rules
   in #388/#2739).
 - **No overnight inventory.** The UTC session close (`cond.time.session`,
-  phase `close`, last 1 bar) cancels and closes daily. A grid position never
-  crosses midnight in this run (verified in §11), so the worst case per day
-  is bounded by construction rather than by a stop that a gapping bar can jump.
+  phase `close`, last 1 bar) cancels and closes daily. With close-stamped
+  bars (§6) this fires on the bar stamped 23:45 (the 23:30–23:45 bar, whose
+  time-to-session-end is under one bar). A grid position never crosses a UTC
+  midnight in this run (verified in §11), so the worst case per day is
+  bounded by construction rather than by a stop that a gapping bar can jump.
 
 ## 2. Rules, node by node (matching `strategy.json`)
 
@@ -56,14 +63,14 @@ orders cancel) before the market close is submitted.
 | 4 | `chop` (`cond.all` of 2,3), `calmHeld` (`cond.holdFor`, `$calmHoldBars`=4) | Both legs true for 4 consecutive bars before anything arms. Unconnected `cond.all` inputs are `true`; missing indicator values fail closed. |
 | 5 | `range` (`level.range`, lookback 96, `excludeCurrent`=true) | Bounds for the grid and the kill. Current bar excluded, so a breaking close is measured against the *prior* range. |
 | 6 | `atrKill` (`ind.math` atr×`$killAtrMult`=1), `killHigh`/`killLow` (`ind.math` add/subtract), `closeAboveKill`/`closeBelowKill` (`cond.compare` vs `bars:close`), `killAny` (`cond.any`) | Hard kill: close > high + 1×ATR(14) or close < low − 1×ATR(14), on the rolling range. |
-| 7 | `sessionEnd` (`cond.time.session` 00:00–23:59 UTC, phase `close`, `$sessionCloseBars`=1) | True on the last bar of the UTC session (verified semantics in §6). |
+| 7 | `sessionEnd` (`cond.time.session` 00:00–23:59 UTC, phase `close`, `$sessionCloseBars`=1) | True on the bar stamped 23:45 (verified semantics in §6). |
 | 8 | `riskDaily` (`risk.dailyLoss`, limit `$dailyLossPct`=2, unit `percentOfBalance`), `riskExposure` (`risk.exposure`, `$maxExposureNotional`=25,000), `riskCooldown` (`risk.cooldown`, `$cooldownBars`=8, after losing closes only) | Inert predicates; their `ok` outputs are wired into `riskOk`/`riskBreach` below. Risk nodes publish `ok` only — unwired they do nothing. |
-| 9 | `riskMaxPos` (`risk.maxPositions`, max 1, this instrument) | **Observation only.** Its `ok` feeds `cond.not` → `act.note` (724 notes = 724 positions). It deliberately does *not* gate the grid: one filled grid level is already the strategy's one net position, so gating `enable` on it would disarm the grid (cancelling its take-profit exits) the moment a level fills. |
+| 9 | `riskMaxPos` (`risk.maxPositions`, max 1, this instrument) | **Observation only.** Its `ok` feeds `cond.not` → `act.note` (one note per position). It deliberately does *not* gate the grid: one filled grid level is already the strategy's one net position, so gating `enable` on it would disarm the grid (cancelling its take-profit exits) the moment a level fills. |
 | 10 | `dailyBreach`/`exposureBreach` (`cond.not`), `riskBreach` (`cond.any`) | A daily-loss or exposure breach counts as a kill trigger (row 12), so a stranded position is closed market rather than left without exits. |
 | 11 | `gridLatch` (`flow.latch`, set=`calmHeld`, reset=`latchReset`) | Arms the *permission* to grid after 4 calm bars and holds it through brief gate flickers until a reset. An always-on `enable = chop` would be wrong here: `act.grid` with `enable=false` cancels entry **and** take-profit orders but does not close filled positions, so a one-bar ADX flicker would strand inventory without exits. Reset wins ties in `flow.latch`; `latchReset` includes the kill itself, so a kill bar cannot be reset by a simultaneous calm signal. |
 | 12 | `latchReset` (`cond.any` of `killAny`, `sessionEnd`, `riskBreach`), also the trigger of `killCancel` (`act.cancel`, scope `all`) and `killClose` (`act.close`) | On any kill/session/risk-breach bar: grid disarms first (document order), then all remaining orders cancel, then the position closes at market. Rising-edge triggered, so a multi-bar breakout does not re-fire the close. |
 | 13 | `enableAll` (`cond.all` of `gridLatch`, `notSessionEnd`, `riskOk`) → `grid:enable` | The grid stands only while latched-on, not on the session-close bar, and all risk predicates are ok. |
-| 14 | `grid` (`act.grid`, levels `$gridLevels`=8, `profitPerGrid` `$profitPerGrid`=1.2 **percent**, `sizePerLevel` `$sizePerLevel`=0.01 BTC fixed, buy, GTC, post-only; `from=range:low`, `to=range:high`) | 8 equally spaced post-only buy limits across the range snapshot **at arm time** (never repriced while armed; `check.py` proves all 795 arm bounds equal the prior-96 range). Each fill places a reduce-only sell at entry×1.012; a completed round trip re-arms that level. There is no sizing port on `act.grid`, hence the fixed size plus the exposure gate. |
+| 14 | `grid` (`act.grid`, levels `$gridLevels`=8, `profitPerGrid` `$profitPerGrid`=1.2 **percent**, `sizePerLevel` `$sizePerLevel`=0.01 BTC fixed, buy, GTC, post-only; `from=range:low`, `to=range:high`) | 8 equally spaced post-only buy limits across the range snapshot **at arm time** (never repriced while armed; `check.py` proves all 790 arm bounds equal the prior-96 range). Each fill places a reduce-only sell at entry×1.012; a completed round trip re-arms that level. There is no sizing port on `act.grid`, hence the fixed size plus the exposure gate. |
 
 ## 3. Parameters (document defaults; all overridable)
 
@@ -92,24 +99,28 @@ high (126,199.63) that is ≈10,096 USDT notional, below the 25,000 cap.
 
 ## 4. Differentiation from the existing grid PRs
 
-| | This entry | #388 quiet-market grid | #527 regime-gated vol range grid | #2739 range grid regime gate | #2134 neutral grid |
+| | This entry | #388 quiet-market grid | #527 regime-gated vol range grid | #2739 range grid regime gate | #2134 long-only grid |
 | --- | --- | --- | --- | --- | --- |
-| Data | Real BTCUSDT 15m, 2023–2025, 105,211 bars | Synthetic sample catalog, 1m seed 7 | Real AVAXUSDT 1h 2025, 8,760 bars | Synthetic sample, 20,000 bars | Real OKX HYPE perp 1h, 400 bars |
-| Bounds | Prior-96-bar range low→high, snapshotted at arm | Close−3×ATR to close−0.5×ATR (below price only) | `level.channel` linreg ±2σ | Prior-120-bar range low→high | Geometric neutral grid ±16% |
-| Chop gate | ADX(14)<20 **and** linreg R²<0.35, held 4 bars, latched | ADX<20 for 10 bars | ADX + EMA(200) regime | ADX(14)<25, close inside range | None (always-on with stops) |
-| Hard exit | Close beyond rolling range ±1×ATR → cancel-all + market close + latch-off; plus UTC session-end flatten | Stand down at ADX>25 or daily loss, sell at market | Defensive `cond.not → act.close` on regime breakdown | Stand down at ADX≥30: cancel + close | ±16% total-return stop |
-| Profit/level | 1.2% | 0.1% | 0.6% | 0.6% | n/a |
+| Data | Real BTCUSDT 15m, 2023–2025, 105,211 bars | Synthetic sample catalog, 1m seed 7 | Real AVAXUSDT 1h 2025, 8,760 bars | Synthetic sample, 20,000 bars | Real OKX HYPE-USDT-SWAP 1h, 400 bars |
+| Bounds | Prior-96-bar range low→high, snapshotted at arm | Close−3×ATR to close−0.5×ATR (below price only) | `level.channel` linreg ±2σ | Prior-120-bar range low→high | Fixed 57.32–72.95 range, 20 levels |
+| Chop gate | ADX(14)<20 **and** linreg R²<0.35, held 4 bars, latched | ADX<20 for 10 bars | ADX + EMA(200) regime | ADX(14)<25, close inside range | None (long-only; grid enabled while price ≥ range low) |
+| Hard exit | Close beyond rolling range ±1×ATR → cancel-all + market close + latch-off; plus UTC session-end flatten | Stand down at ADX>25 or daily loss, sell at market | Defensive `cond.not → act.close` on regime breakdown | Stand down at ADX≥30: cancel + close | Close below 54.454 (5% under range low) → market close; grid off below range low |
+| Profit/level | 1.2% | 0.1% | 0.6% | 0.6% | 1.2% |
 | Post-only | Yes | Yes | No | Yes | — |
-| Reported net | −3,638.81 USDT (−3.64%), gross −1,185.08 | −186.22 on sample (10 stretches: gross +2,091.11, fees 4,865.41, net −2,774.30) | −838.72 USDT, gross +309.80 | +154.05 USDT on synthetic sample | +16.09% on 400 bars |
+| Reported net | −3,753.90 USDT (−3.75%), gross −1,308.35 | −186.22 on sample (10 stretches: gross +2,091.11, fees 4,865.41, net −2,774.30) | −838.72 USDT, gross +309.80 | +154.05 USDT on synthetic sample | Realised +33.80 USDT; total +46.51 (+4.65%) incl. unrealised, position still open at window end |
+
+(#2134 row as of its current revision on the fork branch:
+`ericttffhh:community-grid-mean-reversion` — a long-only fixed-range grid with
+a 1.2% `profitPerGrid`, no chop gate, and a −5%-from-range-low hard stop.)
 
 The genuinely new pieces are the **R² chop leg** (#527 uses a regression
 *channel* for bounds, not R² as a gate), the **ATR-distance kill** measured
 from the rolling range edge instead of an ADX stand-down threshold, and the
 **UTC session-end close phase** flattening daily (`cond.time.session` close
-— used by none of the four). The 1.2% hurdle is sized against the documented
-0.1%/0.6% fee failures above; §9 shows it still does not rescue the gross edge
-on real 15m data, which is itself a finding the synthetic-sample entries
-cannot make.
+— used by none of the four). The 1.2% hurdle matches #2134's current target
+and is sized against the documented 0.1%/0.6% fee failures of #388/#527/#2739;
+§9 shows it still does not rescue the gross edge on real 15m data, which is
+itself a finding the synthetic-sample entries cannot make.
 
 ## 5. Reproduce
 
@@ -139,6 +150,13 @@ dotnet run --project src/Bytex.Cli -- backtest \
   --output ./reports --document-diagnostics
 
 python examples/community/athmabhiram1-chop-grid-killswitch/check.py
+
+# Determinism: run the same config a second time to ./reports-det, then compare
+dotnet run --project src/Bytex.Cli -- backtest \
+  --config examples/community/athmabhiram1-chop-grid-killswitch/backtest.json \
+  --output ./reports-det --document-diagnostics
+python examples/community/athmabhiram1-chop-grid-killswitch/check.py \
+  --compare reports-det/chop-grid-btc15m-2023-2025-main
 ```
 
 Notes: `--base-url https://data-api.binance.vision` was needed on the author's
@@ -151,11 +169,15 @@ config ids are BINANCE throughout, with explicit custom fees (§8) and
 `barExecution: ohlcPath`. The committed `result.json` is the unedited
 `reports/chop-grid-btc15m-2023-2025-main/result.json` from this exact config.
 Ablations (§9) are `ablations/*.json`, each differing from `backtest.json`
-only in `runId` and the one named change; run them with the same backtest
-command. The 2025 holdout config additionally needs a 2025-only catalog:
-filter the CSV to `timestamp >= 1735689600000`, `fetch-instruments` into
-`./catalog-holdout2025`, import with the same flags, then run
-`ablations/holdout-2025.json`.
+only in `runId` and the one named change (parameter override, or — for
+`ablation-no-session-flatten` / `ablation-no-cooldown`, where a 0 override is
+below the parameters' declared minima and is validator-rejected — a variant
+document in `ablations/variant-*.json` with the one node removed); run them
+with the same backtest command. The 2025 slice config (§10) additionally
+needs a 2025-only catalog: filter the CSV to close stamps
+`>= 1735690500000` (2025-01-01T00:15Z), `fetch-instruments` into
+`./catalog-slice2025`, import with the same flags, then run
+`ablations/slice-2025.json`.
 
 ## 6. Data provenance
 
@@ -163,70 +185,103 @@ filter the CSV to `timestamp >= 1735689600000`, `fetch-instruments` into
   `symbol=BTCUSDT&interval=15m`, `limit=1000`, paged by `startTime`/`endTime`
   in ms (`fetch_data.py`). No key or account; data may be redistributed by
   fetch, and is **not** committed here (9.2 MB CSV; regenerate it above).
-- Window: open times 2023-01-01T00:00:00Z (`1672531200000`) to
+- Window by kline **open** time: 2023-01-01T00:00:00Z (`1672531200000`) to
   2025-12-31T23:45:00Z (`1767224700000`). **105,211 bars** — one gap where
-  Binance published no bars: 2023-03-24 12:30 → 14:00 UTC (5 missing 15m bars).
+  Binance published no bars: opens 2023-03-24 12:30 → 14:00 UTC (5 missing
+  15m bars).
 - CSV columns `timestamp,open,high,low,close,volume`; `timestamp` is the
-  kline **open** time in unix ms (Binance convention), imported with
-  `--timestamp-format unix_ms`.
-- SHA-256 of the generated CSV (author's fetch, 2027-01-01):
-  `d8b517ed2b6b8e734dda60599e311d7e4564c520328fe3cf9ea81521167a31bd`
-  (105,212 lines including header). Binance can revise history rarely; if
-  your regenerated hash differs, the bar count/timestamps above pin what was run.
+  kline **close** time in unix ms (open + 15m), i.e. first stamp
+  `1672532100000` (2023-01-01T00:15Z), last stamp `1767225600000`
+  (2026-01-01T00:00Z), imported with `--timestamp-format unix_ms`.
+  This matches the engine's Binance adapter, which stamps bars at close
+  (`BinanceHistory`: closeTime element + 1 ms == open + 15m;
+  `TimeBarAggregator` defaults to timestamp-on-close). One irregular bar:
+  the 2023-03-24 12:30 bar's Binance closeTime is 12:39:41.646 (exchange
+  halt); it is stamped at the regular 12:45 close to keep the 15m grid
+  aligned (bar-indexed indicators see the same bar sequence either way).
+- SHA-256 of the generated (close-stamped) CSV (author's fetch, 2027-01-01):
+  `6390f64894417cb4e39f27885a5606709d50b380f16f0c86958190d84c7ca25f`
+  (105,212 lines including header). Content check: shifting every stamp back
+  by 15m reproduces the earlier open-stamped CSV byte-for-byte, SHA-256
+  `d8b517ed2b6b8e734dda60599e311d7e4564c520328fe3cf9ea81521167a31bd` — the
+  bar contents are unchanged, only the stamps moved. Binance can revise
+  history rarely; if your regenerated hash differs, the bar count/timestamps
+  above pin what was run.
 - Window extremes: highest high 126,199.63; lowest low 16,499.01.
-- Timestamp-convention verification: engine bar frames are stamped with the
-  bar's open time and evaluated at its close. Evidence: every one of the 795
+- Timestamp-convention verification: with close stamps, every one of the 790
   `grid armed` decisions has `from`/`to` exactly equal to the prior 96 bars'
   low/high excluding the decision bar (`check.py` §5, 0 mismatches), and
-  session-end closes stamp at 23:45 — the final bar *opening* at 23:45 whose
-  close is midnight — with no position ever crossing a UTC midnight.
+  session-end closes stamp at 23:45 — the bar covering 23:30–23:45, whose
+  time-to-session-end (14m) is under one 15m bar so `cond.time.session`
+  phase `close` fires on it — with no position ever crossing a UTC midnight.
 
 ## 7. Results (mapped to `result.json` / `summary.txt`)
 
 Run `chop-grid-btc15m-2023-2025-main`, 105,211 iterations,
-2023-01-01T00:00:00Z → 2025-12-31T23:45:00Z, `closePositionsAtEnd: true`.
+close stamps 2023-01-01T00:15:00Z → 2026-01-01T00:00:00Z,
+`closePositionsAtEnd: true`.
 
 | Figure | Value | `result.json` field |
 | --- | --- | --- |
-| Ending balance (USDT) | **96,361.1936055** | `currencies[USDT].endingBalance` |
-| Total PnL | −3,638.8063945 (−3.6388%) | `currencies[USDT].totalPnl` / `returnPercent` |
-| Realized PnL | −3,638.8063945 | `currencies[USDT].realizedPnl` |
-| Commissions | 2,453.7254945 | `currencies[USDT].totalCommissions` |
-| Max drawdown | 3,751.353201 (3.7501%) | `currencies[USDT].maxDrawdown` / `maxDrawdownPercent` |
-| Sharpe / Sortino | −2.3843 / −2.5394 | `currencies[USDT].sharpeRatio` / `sortinoRatio` |
-| Profit factor | 0.5057 | `currencies[USDT].profitFactor` |
-| Expectancy | −5.0260 USDT/trade | `currencies[USDT].expectancy` |
-| Orders | 9,098 | `totalOrders` (Filled 2,896, Canceled 3,119, Rejected 3,083 in `orders`) |
-| Positions | 724 closed, 0 open (403 winners / 321 losers, win rate 55.66%) | `trades.totalPositions/closedPositions/winners/losers/winRate` |
-| Avg winner / loser | +9.2382 / −22.9339 USDT | `trades.averageWinner` / `averageLoser` |
-| Largest winner / loser | +56.2230 / −190.9044 USDT | `trades.largestWinner` / `largestLoser` |
-| Avg duration | 32,422 s ≈ 9.0 h | `trades.averageDurationSeconds` |
+| Ending balance (USDT) | **96,246.0978709** | `currencies[USDT].endingBalance` |
+| Total PnL | −3,753.9021291 (−3.7539%) | `currencies[USDT].totalPnl` / `returnPercent` |
+| Realized PnL | −3,753.9021291 | `currencies[USDT].realizedPnl` |
+| Commissions | 2,445.5530291 | `currencies[USDT].totalCommissions` |
+| Max drawdown | 3,855.5391628 (3.8542%) | `currencies[USDT].maxDrawdown` / `maxDrawdownPercent` |
+| Sharpe / Sortino | −2.4804 / −2.6355 | `currencies[USDT].sharpeRatio` / `sortinoRatio` |
+| Profit factor | 0.4913 | `currencies[USDT].profitFactor` |
+| Expectancy | −5.1921 USDT/trade | `currencies[USDT].expectancy` |
+| Orders | 9,050 | `totalOrders` (Filled 2,885, Canceled 3,137, Rejected 3,028 in `orders`) |
+| Positions | 723 closed, 0 open (398 winners / 325 losers, win rate 55.05%) | `trades.totalPositions/closedPositions/winners/losers/winRate` |
+| Avg winner / loser | +9.1095 / −22.7061 USDT | `trades.averageWinner` / `averageLoser` |
+| Largest winner / loser | +63.9686 / −190.9044 USDT | `trades.largestWinner` / `largestLoser` |
+| Avg duration | 32,236 s ≈ 9.0 h | `trades.averageDurationSeconds` |
 | Faulted strategies | none | `faultedStrategies: []` |
 
-Three numbers checkable in a minute: `summary.txt` ending balance 96,361.19;
-`fills.csv` has 2,896 rows whose cash replay reproduces the ending balance to
-7 decimals (`check.py` §2); `positions.csv` `RealizedPnl` sums to −3,638.8063945.
+Three numbers checkable in a minute: `summary.txt` ending balance 96,246.10;
+`fills.csv` has 2,885 rows whose cash replay reproduces the ending balance to
+7 decimals (`check.py` §2); `positions.csv` `RealizedPnl` sums to −3,753.9021291.
 
 Behaviour counts (from the `--document-diagnostics` decisions of the same run):
-795 grid arms; 492 `act.close` market closes (349 stamped on the 23:45
-session-end bar, 143 intraday kill/risk closes); 550 maker sell fills
-(take-profits) vs 492 taker sell fills (kill/session closes); only 232 of 724
+790 grid arms; 491 `act.close` market closes (348 stamped on the 23:45
+session-end bar, 143 intraday kill closes); 543 maker sell fills
+(take-profits) vs 491 taker sell fills (kill/session closes); only 232 of 723
 positions ended by a grid limit take-profit (`positions.csv` ExitReason
-`limit`), the other 492 by `close`. Worst realised day −190.90 USDT
-(2025-10-10); 639 trading days, 301 of them down.
+`limit`), the other 491 by `close`. Worst realised day −190.90 USDT
+(2025-10-10); 640 trading days, 302 of them down.
+
+Per-exit-type P&L (derived from `result.json` `positions` by `exitReason`;
+`close` positions split by close-bar stamp — 23:45 = session flatten, any
+other stamp = intraday kill close; daily-loss/exposure breaches never fired,
+§13, so no other market-close trigger is present in this run):
+
+| Exit type | Positions | Realized PnL (USDT) | Avg / position | W / L | Largest loss |
+| --- | ---: | ---: | ---: | --- | ---: |
+| Limit take-profit (`exitReason=limit`) | 232 | +2,528.03 | +10.90 | 232 / 0 | +2.06 (smallest winner) |
+| Session close (close bar stamped 23:45) | 348 | −2,461.97 | −7.07 | 130 / 218 | −184.52 |
+| Intraday kill close (other `close` stamps) | 143 | −3,819.96 | −26.71 | 36 / 107 | −190.90 |
+| **Total** | **723** | **−3,753.90** | **−5.19** | **398 / 325** | **−190.90** |
+
+Buy-and-hold benchmark on the same window, derived from the CSV (not an engine
+run): 100,000 USDT buys BTC at the first bar's open (16,541.77) paying 0.1%,
+sold at the last bar's close (87,648.22) paying 0.1% → **528,800.79 USDT
+(+428.80%)**. The strategy is long-biased intraday inventory in a strongly
+rising market; it captures almost none of the drift, which is the honest
+context for the −3.75% above.
 
 ## 8. Fee arithmetic and break-even
 
 Fees are explicit in `backtest.json`: custom maker = taker = 0.001 (0.1%),
-matching the fetched instrument's Binance spot rates. Every one of the 2,896
+matching the fetched instrument's Binance spot rates. Every one of the 2,885
 fills satisfies `fee = 0.001 × qty × px` exactly (`check.py` §2); implied
-executed notional = 2,453.7254945 / 0.001 ≈ **2,453,725 USDT**.
+executed notional = 2,445.5530291 / 0.001 ≈ **2,445,553 USDT**.
 
 Per level at 0.01 BTC and price P:
 
 - entry notional 0.01P, entry fee 0.001·0.01P;
-- take-profit at 1.012P: gross +0.012·0.01P, exit fee 0.001·0.012124P… i.e.
-  net at target = 0.01P × (0.012 − 0.001 − 0.001012) = 0.01P × 0.009988.
+- take-profit at 1.012P: gross +0.012·0.01P, exit fee 0.001·0.01012P (exit
+  notional 0.01·1.012P = 0.01012P), i.e. net at target =
+  0.01P × (0.012 − 0.001 − 0.001012) = 0.01P × 0.009988.
 - At P = 60,000: gross +7.20, fees 0.60 + 0.6072 = 1.2072, **net +5.9928 USDT**
   per completed level round trip.
 - Break-even fee per side for a target exit: 0.012 = f(1 + 1.012) →
@@ -234,11 +289,14 @@ Per level at 0.01 BTC and price P:
   levels that reach their target*.
 
 But levels usually do not reach target before the session/kill close, and the
-realised mix (avg winner +9.24 vs avg loser −22.93) dominates. Adding fees
-back: gross PnL = −3,638.81 + 2,453.73 = **−1,185.08 USDT (−1.19%)**, so the
-sample break-even fee is **negative (≈ −0.048% per fill)**: no non-negative
-fee makes this sample profitable. Halving fees to 0.05% still loses −2.43%
-(§9). Fees amplify the loss roughly 3×; they are not its cause.
+realised mix (avg winner +9.11 vs avg loser −22.71) dominates. Adding fees
+back: gross PnL = −3,753.90 + 2,445.55 = **−1,308.35 USDT (−1.31%)**, so the
+sample break-even fee is **negative (≈ −0.053% per fill)**: no non-negative
+fee makes this sample profitable. Halving fees to 0.05% still loses −2.57%
+(§9). Fees amplify a losing gross roughly 3× in total-loss terms; they are
+not its cause. Market-close slippage is separately modelled and costs
+**648.25 USDT** on this run (§15) — inside the gross figure above, not
+additional to it.
 
 ## 9. Ablations (one change at a time from `backtest.json`)
 
@@ -246,109 +304,139 @@ All on the same 105,211 bars unless stated. Configs in `ablations/`.
 
 | Run | Change | Ending (USDT) | PnL | Fees | Max DD | PF | Orders | Positions |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Main | — | 96,361.19 | −3,638.81 | 2,453.73 | 3.75% | 0.506 | 9,098 | 724 |
-| No regime gate | `adxMax=100, r2Max=1` | 91,958.88 | −8,041.12 | 5,514.04 | 8.13% | 0.537 | 20,696 | 1,666 |
-| No kill switch | `killAtrMult=20` (≈never) | 96,473.64 | −3,526.36 | 2,584.75 | 3.76% | 0.551 | 9,168 | 745 |
-| Neighbour profit | `profitPerGrid=2` | 96,380.00 | −3,620.00 | 2,275.02 | 3.82% | 0.525 | 8,748 | 675 |
-| Fees half | maker=taker=0.0005 | 97,574.30 | −2,425.70 | 1,229.70 | 2.76% | 0.639 | 9,106 | 727 |
-| Fees double | maker=taker=0.002 | 93,887.78 | −6,112.22 | 4,874.49 | 6.13% | 0.307 | 9,092 | 723 |
-| Intrabar highFirst | `barExecution=highFirst` | 96,361.19 | −3,638.81 | 2,453.73 | 3.75% | 0.506 | 9,098 | 726 |
-| Intrabar lowFirst | `barExecution=lowFirst` | 96,361.19 | −3,638.81 | 2,453.73 | 3.75% | 0.506 | 9,098 | 724 |
+| Main | — | 96,246.10 | −3,753.90 | 2,445.55 | 3.85% | 0.491 | 9,050 | 723 |
+| No regime gate | `adxMax=100, r2Max=1` | 91,408.08 | −8,591.92 | 5,550.54 | 8.66% | 0.516 | 20,718 | 1,677 |
+| ADX only (no R² gate) | `r2Max=1` | 94,822.14 | −5,177.86 | 3,496.65 | 5.28% | 0.520 | 13,029 | 1,045 |
+| R² only (no ADX gate) | `adxMax=100` | 93,741.39 | −6,258.61 | 4,194.35 | 6.30% | 0.509 | 15,449 | 1,272 |
+| No kill switch | `killAtrMult=20` (≈never) | 96,309.05 | −3,690.95 | 2,594.37 | 3.92% | 0.534 | 9,136 | 744 |
+| Neighbour profit | `profitPerGrid=2` | 96,266.07 | −3,733.93 | 2,271.66 | 3.92% | 0.513 | 8,711 | 677 |
+| No session flatten | variant document (session nodes removed) | 95,650.54 | −4,349.46 | 1,809.77 | 4.60% | 0.483 | 5,212 | 480 |
+| No cooldown | variant document (`riskCooldown` removed) | 96,165.65 | −3,834.35 | 2,476.03 | 3.94% | 0.486 | 9,116 | 732 |
+| Fees half | maker=taker=0.0005 | 97,431.25 | −2,568.75 | 1,231.89 | 2.88% | 0.619 | 9,061 | 725 |
+| Fees double | maker=taker=0.002 | 93,824.14 | −6,175.86 | 4,828.25 | 6.19% | 0.298 | 9,024 | 721 |
+| Intrabar highFirst | `barExecution=highFirst` | 96,246.10 | −3,753.90 | 2,445.55 | 3.85% | 0.491 | 9,050 | 725 |
+| Intrabar lowFirst | `barExecution=lowFirst` | 96,246.10 | −3,753.90 | 2,445.55 | 3.85% | 0.491 | 9,050 | 723 |
 
 Readings:
 
-- **Regime gate pays.** Removing it trades 2.3× more, loses 2.2× more, and
-  doubles max drawdown (largest loser −447.84 vs −190.90). It is the only
-  component with a clear positive contribution on this sample.
+- **Regime gate: both legs matter for exposure; neither leg improves
+  per-trade selection.** Loosening either leg alone loses more in aggregate
+  (ADX-only −5,177.86; R²-only −6,258.61) and removing both is worst
+  (−8,591.92, max DD 8.66%, largest loser −447.84). But per position the dual
+  gate is slightly *worse*: expectancy −5.19 USDT/trade vs −5.12 (no gate),
+  −4.95 (ADX-only), −4.92 (R²-only), and PF 0.491 vs 0.509–0.520. The gate's
+  measured benefit is trading less (723 vs 1,045–1,677 positions) and thereby
+  cutting aggregate loss and drawdown — not picking better trades.
 - **Kill switch is net-negative here, and is tail insurance, not alpha.**
-  With the kill effectively disabled it *keeps* 112.44 USDT more, yet its
-  largest single loss grows from −190.90 to −322.08 and its worst features
-  are otherwise similar. The 1×ATR distance closes some positions that would
-  have recovered by the session end. It is retained because its job is
-  bounding the intraday tail (a close beyond the whole prior range plus ATR
-  is exactly the bar shape the grid must not hold through), and the measured
-  cost of that bound on this sample is 0.11% over three years. A reviewer
-  who prefers the no-kill variant should note it still relies on the session
-  close for its bound.
+  With the kill effectively disabled it *keeps* 62.95 USDT more, yet its
+  largest single loss grows from −190.90 to −266.95. The 1×ATR distance
+  closes some positions that would have recovered by the session end. It is
+  retained because its job is bounding the intraday tail (a close beyond the
+  whole prior range plus ATR is exactly the bar shape the grid must not hold
+  through), and the measured cost of that bound on this sample is 0.06% over
+  three years. A reviewer who prefers the no-kill variant should note it
+  still relies on the session close for its bound.
+- **Session flatten pays on this sample.** Removing it loses an extra
+  595.56 USDT despite 635.79 USDT lower fees, holds positions across
+  midnights, and its largest loser grows to −617.82 (§7 per-exit table: the
+  348 session closes it replaces are net −2,461.97, while the positions it
+  would have flattened instead ride to the kill/limit exits and net worse).
+- **Cooldown binds, modestly.** Removing `riskCooldown` changes the result
+  (732 vs 723 positions, 9,116 vs 9,050 orders) and loses 80.45 USDT more —
+  so the 8-bar post-losing-close cooldown does fire and block re-arms on this
+  sample, though its effect is usually dominated by the latch + calm-hold.
 - **Profit neighbour is flat.** 2% vs 1.2% per grid changes the result by
-  +18.81 USDT (0.02%). The default was fixed by the fee rationale in §1 before
+  +19.97 USDT (0.02%). The default was fixed by the fee rationale in §1 before
   these runs and was **not** re-tuned to the neighbour; the flatness itself
   is evidence the outcome is not a knife-edge parameter artefact.
 - **Fees scale the loss, they do not create it** (§8). At half fees the
-  gross is still ≈ −1,196 USDT.
+  gross is still ≈ −1,337 USDT.
 - **Intrabar path does not matter.** `highFirst`/`lowFirst` reproduce the
   main ending balance, fees and drawdown exactly (position counts differ by
   at most 2 through netting splits); the result does not rest on the
   unknown high/low ordering inside bars.
 
-## 10. Holdout
+## 10. 2025 slice (not a holdout)
 
-Parameters were fixed by design rationale (§1) before the full-period runs;
-no parameter was changed after seeing any slice. For the record, with the
-unchanged defaults:
+2025 is **not** a holdout for this entry: the main 2023–2025 run and every
+§9 ablation include 2025 bars, and no parameter was selected on a
+2023–2024-only sample. (A genuine out-of-sample test on 2026 data is reported
+in §16.) For the record, a fresh-start 2025-only slice with the unchanged
+defaults (`ablations/slice-2025.json`, 35,040 bars, 100,000 USDT) gives:
+ending **97,950.99**, PnL **−2,049.01 (−2.05%)**, fees 1,289.05,
+max DD 2.16%, PF 0.473, expectancy −8.61, 3,004 orders, 238 positions
+(123 W / 115 L), largest loser −190.90 (the same 2025-10-10 position).
 
-- Fresh-start 2025-only run (`ablations/holdout-2025.json`, 35,040 bars,
-  100,000 USDT): ending **98,098.19**, PnL **−1,901.81 (−1.90%)**, fees
-  1,285.32, max DD 2.03%, PF 0.499, 3,043 orders, 242 positions
-  (126 W / 116 L), largest loser −190.90 (the same 2025-10-10 position).
-- Continuous main run by year (equity curve): 2023: 100,000 → 99,882.79
-  (−117.21); 2024: → 98,244.39 (−1,638.40 in-year); 2025: → 96,361.19
-  (−1,883.20 in-year, vs −1,901.81 fresh-start; difference is warm-up/start).
-
-The holdout agrees with the design period: the strategy loses in 2024 and
-2025 alike, mildly in 2023. Nothing was re-tuned on 2025.
+Continuous main run by year (equity curve): 2023: 100,000 → 99,873.30
+(−126.70); 2024: → 98,276.50 (−1,596.80 in-year); 2025: → 96,246.10
+(−2,030.40 in-year, vs −2,049.01 fresh-start slice; difference is
+warm-up/start). The slice agrees with the design period: the strategy loses
+in 2024 and 2025 alike, mildly in 2023.
 
 ## 11. Independent check (`check.py`)
 
 `python .../check.py` replays the report from the raw CSV alone (stdlib
 only) and passed every check on the committed run:
 
-- CSV: 105,211 bars, first `1672531200000`, last `1767224700000`, exactly the
-  one documented 2023-03-24 gap.
-- Accounting from `fills.csv` alone: recomputed ending cash 96,361.1936055 and
-  fees 2,453.7254945 — exact matches to `result.json`; 0 per-fill fee
+- CSV: SHA-256 `6390f648…25f` asserted; 105,211 bars, first close stamp
+  `1672532100000`, last `1767225600000`, exactly the one documented
+  2023-03-24 gap (close stamps 12:45 → 14:15).
+- Accounting from `fills.csv` alone: recomputed ending cash 96,246.0978709 and
+  fees 2,445.5530291 — exact matches to `result.json`; 0 per-fill fee
   mismatches; final BTC quantity 0.
-- Every fill price lies inside its raw bar's [low, high] (0 / 2,896 outside).
-- `positions.csv` realised sum −3,638.8063945 matches; max peak quantity
+- Every fill price lies inside its raw bar's [low, high] (0 / 2,885 outside).
+- `positions.csv` realised sum −3,753.9021291 matches; max peak quantity
   0.07 ≤ 0.08; **0 positions cross a UTC midnight**.
-- Arm bounds: all 795 arms' `from`/`to` equal the prior-96-bar range
-  (0 mismatches). 12 of 795 arms (1.5%) have incl-current R² ≥ 0.35 — the
+- Arm bounds: all 790 arms' `from`/`to` equal the prior-96-bar range
+  (0 mismatches). 9 of 790 arms (1.1%) have incl-current R² ≥ 0.35 — the
   latch holding through a brief flicker as designed in §2 row 11, reported
   rather than hidden.
 
 ## 12. Determinism
 
 The main config was run twice (second run to `./reports-det`). Headline
-figures are identical; `--compare` in `check.py` confirms it mechanically:
+figures are identical; `--compare` in `check.py` confirms it mechanically
+(exact commands in §5):
 normalized `result.json` SHA-256 (with `runStarted`/`runFinished`/
-`elapsedSeconds` removed) `46e7da65d2eabd3a…` in both runs, and `fills.csv`
-byte-identical (`ec1ca6d8b62ab6cb…`).
+`elapsedSeconds` removed)
+`4812b26271c78b8185822a61840c74f8a419d6095fb3938341d3af2c966fb9df` in both
+runs, and `fills.csv` byte-identical
+(`5e04d2e7a23ea66b9cdf87a2763e702ede968b2a4d91c541bc355f97e63bcaef`).
 
 ## 13. Honest negatives and rejected orders
 
-- **It loses money**, net (−3.64%) and gross (−1.19%), PF 0.51, in the design
-  period and in the untouched 2025 holdout. Avg loser (−22.93) is 2.5× avg
-  winner (+9.24): dipped buys closed by session/kill at market lose more than
-  target exits make. Only 232/724 positions exit by grid take-profit.
-- **Rejected orders: 3,083 of 9,098 submitted (33.9%)**, all
-  `post-only order would have crossed the book` — levels at/above the market
-  when the snapshot arms are refused and drop out of that arm (the grid never
-  reprices). A further 3,119 orders are cancelled on disarm/session/kill.
-  There are no other rejection reasons and no faulted strategies.
-- **The kill switch costs money on this sample** (§9): −112.44 USDT versus
+- **It loses money**, net (−3.75%) and gross (−1.31%), PF 0.49, in the design
+  period and in the 2025 slice (§10 — not a holdout). Avg loser (−22.71) is
+  2.5× avg winner (+9.11): dipped buys closed by session/kill at market lose
+  more than target exits make (§7 per-exit table). Only 232/723 positions
+  exit by grid take-profit.
+- **Rejected orders: 3,028 of 9,050 submitted (33.5%)** — 3,020 post-only buy
+  limits (`post-only order would have crossed the book`: levels at/above the
+  market when the snapshot arms are refused and drop out of that arm; the
+  grid never reprices) **plus 8 post-only take-profit sells**. In all 8
+  cases the sell price was already below the placing bar's close at
+  placement (verified against the raw CSV), so the post-only sell would have
+  crossed and was refused, leaving that level's position without a
+  take-profit exit until the session/kill close. A further 3,137 orders are
+  cancelled on disarm/session/kill. There are no other rejection reasons and
+  no faulted strategies.
+- **The kill switch costs money on this sample** (§9): −62.95 USDT versus
   no-kill, in exchange for capping the largest loss at −190.90 instead of
-  −322.08. Session-end market closes (349) likewise override the grid thesis
+  −266.95. Session-end market closes (348) likewise override the grid thesis
   daily by design.
 - **Daily-loss and exposure gates never bind** at these sizes: worst realised
   day −190.90 vs a ≈2,000 limit (2% of free balance); maximum possible grid
   notional ≈10,096 vs the 25,000 cap (§3). They are wired catastrophe
   backstops for parameter overrides, and are reported here as non-binding
-  rather than as demonstrated protection. The cooldown (8 bars after a losing
-  flat close) is likewise dominated in practice by the latch + calm-hold.
+  rather than as demonstrated protection.
+- **The cooldown does bind** (§9): removing it changes the trade set
+  (732 vs 723 positions) and costs 80.45 USDT on this sample. Its effect is
+  small because the latch + 4-bar calm-hold usually dominates the re-arm
+  timing, but it is not inert.
 - **Latch persistence:** the chop gate is enforced when the latch sets
   (4 consecutive calm bars) and at resets, not re-checked bar-by-bar while
   armed — deliberately, because disarming mid-trade would cancel take-profit
-  exits (§2 row 11). 12/795 arms therefore occur with current R² ≥ 0.35.
+  exits (§2 row 11). 9/790 arms therefore occur with current R² ≥ 0.35.
 
 ## 14. Validator and tests
 
@@ -363,16 +451,24 @@ $ documents validate --document .../strategy.json --catalog ./catalog --json
 ```
 
 `dotnet test tests/Bytex.Cli.Tests --filter "FullyQualifiedName~ShippedArtifactsTests|FullyQualifiedName~ShippedExampleTests|FullyQualifiedName~ExampleStrategyTests"`
-→ **47 passed, 0 failed** with this folder in place (the shipped-example
-tests load `strategy.json`, every `ablations/*.json` config, and validate the
-saved `result.json` shape).
+→ **53 passed, 0 failed** with this folder in place (47 before this
+correction pass added four ablation configs and two variant documents; the
+shipped-example tests load `strategy.json`, every `ablations/*.json` config
+and variant, and validate the saved `result.json` shape).
 
 ## 15. Limitations
 
 - Bar backtest with `ohlcPath` matching: maker limits fill at their price when
-  the bar path reaches it; no book depth, queue position, spread or slippage
-  is modelled for the market closes. The highFirst/lowFirst runs (§9) bound
-  the intrabar-ordering assumption only.
+  the bar path reaches it; no book depth, queue position or spread is
+  modelled. **Market closes are not filled at the bar close**: a plain market
+  order priced from the candle close executes at a tick-rounded estimate
+  halfway from the close toward the bar low (for sells) or high (for buys) —
+  adverse slippage by construction (`docs/concepts/backtesting.md`, "How a
+  bar is read"). On this run that modelled slippage costs **648.25 USDT**
+  (quantity-weighted sum of per-unit slippage over the 491 market sells,
+  478 of them non-zero; per-order `slippage` in `result.json` is per unit).
+  The highFirst/lowFirst runs (§9) bound the intrabar-ordering assumption
+  only.
 - Fixed `sizePerLevel` in base units: USDT notional per level grows with the
   BTC price (≈165 USDT at the window low, ≈1,262 at the window high), so
   percentage returns are roughly size-invariant but USDT-denominated risk
@@ -391,8 +487,9 @@ saved `result.json` shape).
 ## 16. AI disclosure
 
 Yes — AI assistance was used to draft the strategy document, scripts and this
-README. Everything reported was actually run: the Binance fetch, catalog
-build, both validations, the main backtest twice, all seven ablation runs,
-the 2025 holdout run, `check.py`, and the test suite above were executed
-locally at the pinned engine commit, and every number in this README is taken
-from those engine outputs.
+README, and to prepare this correction pass (close-stamp migration, text
+corrections, new ablations). Everything reported was actually run: the Binance
+fetch, catalog build, both validations, the main backtest twice, all ablation
+and sensitivity runs, the 2025 slice run, `check.py`, and the test suite above
+were executed locally at the pinned engine commit, and every number in this
+README is taken from those engine outputs.
