@@ -223,7 +223,7 @@ public sealed class Position
             PeakQuantity = Quantity;
         }
 
-        RealizedReturn = CalculateReturn();
+        RealizedReturn = ReturnOf(RealizedPnl.Amount);
         Side = _signedQuantity > 0m ? PositionSide.Long : _signedQuantity < 0m ? PositionSide.Short : PositionSide.Flat;
         TsLast = fill.EventTime;
 
@@ -256,7 +256,8 @@ public sealed class Position
         return isLong ? raw : -raw;
     }
 
-    private decimal CalculateReturn()
+    /// <summary>An amount of P&amp;L as a fraction of the entry notional.</summary>
+    internal decimal ReturnOf(decimal pnl)
     {
         if (AvgPxOpen == 0m || PeakQuantity.IsZero)
         {
@@ -265,7 +266,7 @@ public sealed class Position
 
         decimal face = PeakQuantity.Value * Instrument.Multiplier.Value;
         decimal notional = IsInverse ? face / Math.Abs(AvgPxOpen) : face * Math.Abs(AvgPxOpen);
-        return notional == 0m ? 0m : RealizedPnl.Amount / notional;
+        return notional == 0m ? 0m : pnl / notional;
     }
 
     private decimal WeightedAverage(decimal currentAvg, decimal currentQty, decimal newPx, decimal newQty)
