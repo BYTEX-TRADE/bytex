@@ -4,6 +4,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
 using Bytex.Documents.Catalog;
+using Bytex.Documents.Schema;
 
 namespace Bytex.Documents.Runtime;
 
@@ -103,12 +104,29 @@ internal static class WarmupPlan
     public static Dictionary<CandleSeries, int> Needed(EvaluationPlan plan)
     {
         Dictionary<CandleSeries, int> needed = plan.CandleSeriesDefinitions.Values.Distinct().ToDictionary(b => b, _ => 0);
+        // Every series that reaches a node through any of its inputs. SourceCandleSeries names only the first of them.
+        Dictionary<string, HashSet<CandleSeries>> reads = new(StringComparer.Ordinal);
         foreach (PlannedNode node in plan.Nodes)
         {
             NodeParams p = new(node.Node.Params, plan.Parameters, plan.TextParameters);
             CandleSeries candleSeries = node.SourceCandleSeries ?? plan.PrimaryCandleSeries;
             int lookback = Lookback(node.Descriptor, p);
             needed[candleSeries] = Math.Max(needed.GetValueOrDefault(candleSeries), lookback);
+
+            HashSet<CandleSeries> upstream = [];
+            foreach (string input in node.Inputs.Values)
+            {
+                if (reads.TryGetValue(EdgeDef.Split(input).NodeId, out HashSet<CandleSeries>? fed)) { upstream.UnionWith(fed); }
+            }
+
+            if (upstream.Count == 0 && node.SourceCandleSeries is { } own) { upstream.Add(own); }
+            reads[node.Node.Id] = upstream;
+
+            // The window is as long on every other series the node combines: the same span of time, in that series' bars.
+            foreach (CandleSeries other in upstream.Where(other => other != candleSeries && lookback > 0))
+            {
+                needed[other] = Math.Max(needed.GetValueOrDefault(other), Covering(lookback, candleSeries, other));
+            }
 
             // A sampled node consumes a source close only at the next primary evaluation.
             CandleSeries primary = plan.PrimaryCandleSeries;
@@ -120,12 +138,29 @@ internal static class WarmupPlan
             }
         }
 
+        // Conditions are primed on primary frames and read the latest close of every series, so once anything is warmed
+        // the primary and each series a node reads have to be replayed too.
+        bool warming = needed.Values.Any(bars => bars > 0);
+        HashSet<CandleSeries> replayed = [plan.PrimaryCandleSeries, .. reads.Values.SelectMany(series => series)];
         foreach (CandleSeries candleSeries in needed.Keys.ToList())
         {
-            needed[candleSeries] = needed[candleSeries] == 0 ? 0 : needed[candleSeries] + 1;
+            int bars = warming && replayed.Contains(candleSeries) ? Math.Max(1, needed[candleSeries]) : needed[candleSeries];
+            needed[candleSeries] = bars == 0 ? 0 : bars + 1;
         }
 
         return needed;
+    }
+
+    private static int Covering(int lookback, CandleSeries source, CandleSeries other)
+    {
+        if (!source.Spec.IsTimeAggregated || !other.Spec.IsTimeAggregated
+            || source.Spec.IntervalNanos <= 0 || other.Spec.IntervalNanos <= 0)
+        {
+            return lookback;
+        }
+
+        decimal bars = decimal.Ceiling((decimal)lookback * source.Spec.IntervalNanos / other.Spec.IntervalNanos);
+        return (int)Math.Min(int.MaxValue - 1m, bars);
     }
 
     public static int RequestSize(int needed) => needed > MaxRequest ? needed : Math.Min(MaxRequest, needed * ConvergenceFactor);
