@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "idlewonder-zscore-range-reversion-ethusdt-1h-2025h2",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Z-Score Range Reversion to the Mean",
+      "payload": {
+        "documentPath": "examples/community/idlewonder-zscore-range-reversion/strategy.json",
+        "strategyId": "idlewonder-zscore-range-reversion-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
