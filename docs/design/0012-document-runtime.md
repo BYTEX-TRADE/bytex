@@ -27,7 +27,10 @@ At start the document becomes an evaluation plan:
   an indicator node registers its engine indicator against the candle series it
   actually reads and the runtimeModule updates it before the node is evaluated;
 - the warm-up each node needs, taken from its parameters, so history is
-  requested once for the longest lookback rather than per node.
+  requested once for the longest lookback rather than per node. A day-anchored
+  node (`level.session`, `level.vwapBands`, `ind.vwap`) on a time series of one
+  minute or longer asks for a whole day of bars, so that a start during the day
+  reads the day so far when the venue serves that much history.
 
 On every close of the **primary** candle series the plan is evaluated into a frame:
 one value per output port, keyed `nodeId:port`. A node in a phase that is not
