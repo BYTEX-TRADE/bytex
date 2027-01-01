@@ -80,7 +80,7 @@ public sealed partial class WebSocketClientTests
         int attempts = 0;
         WebSocketClientConfig config = Config(server) with
         {
-            ConnectTimeout = TimeSpan.FromSeconds(2),
+            ConnectTimeout = TimeSpan.FromSeconds(5),
             UrlProvider = _ => Task.FromResult(Interlocked.Increment(ref attempts) == 2 ? unanswered : new Uri(server.WsBase + "/stream")),
         };
         await using WebSocketClient client = new(config);
@@ -104,7 +104,10 @@ public sealed partial class WebSocketClientTests
             ConnectTimeout = TimeSpan.FromMilliseconds(200),
         });
 
-        await Assert.ThrowsAsync<TimeoutException>(() => client.ConnectAsync().WaitAsync(_timeout));
+        TimeoutException error = await Assert.ThrowsAsync<TimeoutException>(() => client.ConnectAsync().WaitAsync(_timeout));
+
+        // The client's own deadline carries the cancelled handshake; the test's WaitAsync guard would not.
+        Assert.IsAssignableFrom<OperationCanceledException>(error.InnerException);
 
         Assert.False(client.IsConnected);
     }

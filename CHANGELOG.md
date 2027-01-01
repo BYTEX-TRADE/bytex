@@ -8,7 +8,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - A WebSocket peer that accepts the connection and never answers the upgrade
   no longer stops reconnection for good. Each handshake is abandoned after 30
-  seconds and the next attempt follows; a first connection fails with a
+  seconds and the next attempt follows; a first `ConnectAsync` fails with a
   `TimeoutException`.
 
 ## [1.0.3]
