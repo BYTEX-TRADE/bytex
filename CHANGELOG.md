@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Trade the Hyperliquid subaccount or vault named in `accountAddress`: writes now carry `vaultAddress` and are signed over it, so orders no longer go to the signer's own account while reports and streams read the configured one.
+
 ## [1.0.3]
 
 ### Node control on macOS

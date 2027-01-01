@@ -361,10 +361,12 @@ carrying a name.
 arrive as `xyz:AAPL`, `xyz:BRENTOIL` and so on, in a namespace of their own with
 their own universes. Not declared and not loaded.
 
-**Vaults.** The signature carries a vault byte, and the adapter always writes
-the "no vault" zero. Trading a vault would need the address to be configured
-and the byte to change - which changes the length of what is hashed, so it
-cannot be retrofitted silently.
+**Subaccounts and vaults.** Neither has a key of its own. Put its address in
+`accountAddress` and sign with an API wallet the master account approved; on
+connecting, the execution client asks the venue for the address's role and, for
+a subaccount or a vault, names it in `vaultAddress` on every write and signs
+over it. An answer with no role fails the connection.
+Neither has been exercised against a funded account.
 
 ## What could not be verified without a funded account
 
