@@ -276,13 +276,61 @@ public sealed class BinanceExecutionStreamTests
     public async Task The_margin_in_use_follows_the_account_after_connect(string atConnect, string later, string push, int locked)
     {
         await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
-        static string Balance(string available) => $$"""[{"asset":"USDT","balance":"1000","availableBalance":"{{available}}"}]""";
         WsSession session = await rig.ConnectAsync(Balance(atConnect));
         await rig.Sink.NextAccountStateAsync(); // REST snapshot
         rig.Routes.On("GET", "/fapi/v2/balance", Balance(later));
 
         await session.SendTextAsync(push);
 
+        await LockedBecomesAsync(rig, locked);
+    }
+
+    [Fact]
+    public async Task A_refused_balance_read_is_asked_again_without_another_push()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        WsSession session = await rig.ConnectAsync(Balance("100"));
+        await rig.Sink.NextAccountStateAsync();
+        int reads = 0;
+        rig.Routes.On("GET", "/fapi/v2/balance", _ => Interlocked.Increment(ref reads) == 1
+            ? StubResponse.Error(400, """{"code":-1021,"msg":"Timestamp for this request is outside of the recvWindow."}""")
+            : StubResponse.Json(Balance("1000")));
+
+        await session.SendTextAsync(AccountPush);
+
+        await LockedBecomesAsync(rig, 0);
+    }
+
+    [Fact]
+    public async Task The_margin_in_use_is_read_again_after_the_stream_reconnects()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        WsSession session = await rig.ConnectAsync(Balance("100"));
+        await rig.Sink.NextAccountStateAsync();
+        rig.Routes.On("GET", "/fapi/v2/balance", Balance("1000"));
+
+        session.Drop();
+
+        await LockedBecomesAsync(rig, 0);
+    }
+
+    [Fact]
+    public async Task The_margin_in_use_is_read_again_after_the_listen_key_is_replaced()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        WsSession session = await rig.ConnectAsync(Balance("100"), "listen-key-1", "listen-key-2");
+        await rig.Sink.NextAccountStateAsync();
+        rig.Routes.On("GET", "/fapi/v2/balance", Balance("1000"));
+
+        await session.SendTextAsync("""{"e":"listenKeyExpired","E":1576653824250,"listenKey":"listen-key-1"}""");
+
+        await LockedBecomesAsync(rig, 0);
+    }
+
+    private static string Balance(string available) => $$"""[{"asset":"USDT","balance":"1000","availableBalance":"{{available}}"}]""";
+
+    private static async Task LockedBecomesAsync(BinanceExecRig rig, decimal locked)
+    {
         AccountState state = await rig.Sink.NextAccountStateAsync();
         while (Assert.Single(state.Balances).Locked.Amount != locked)
         {

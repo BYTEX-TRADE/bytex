@@ -190,7 +190,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
     // No futures push states the available balance, and orders and positions both move it. Only the balance read
     // says how much margin is held, so it is asked for again: at once, then at most once an interval while pushes
-    // keep arriving.
+    // keep arriving or the read keeps failing, and after the stream comes back, whatever it missed while it was gone.
     private void RefreshBalance()
     {
         lock (_rotationGate)
@@ -220,13 +220,27 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     _balanceStale = false;
                 }
 
-                await PublishAccountStateAsync(ct).ConfigureAwait(false);
+                bool read;
+                try
+                {
+                    read = await PublishAccountStateAsync(ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    read = false; // The read timed out.
+                }
+
+                if (!read)
+                {
+                    lock (_rotationGate) { _balanceStale = true; }
+                }
+
                 await Task.Delay(BalanceRefreshInterval, ct).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            // Disconnecting, or a read that timed out: the next push asks again.
+            // Disconnecting.
         }
     }
 
@@ -259,6 +273,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             {
                 if (_rotationLifetime is not null && !ct.IsCancellationRequested) { NotifyConnected(); }
             }
+
+            RefreshBalance();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception e)
@@ -339,6 +355,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     {
                         if (_rotationLifetime is not null) { NotifyConnected(); }
                     }
+
+                    RefreshBalance();
                 }
 
                 return Task.CompletedTask;
@@ -633,7 +651,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         GenerateAccountState(balances, [], reported: true, root.Ms("E"), defaultLeverage: _config.Leverage);
     }
 
-    private async Task PublishAccountStateAsync(CancellationToken ct)
+    private async Task<bool> PublishAccountStateAsync(CancellationToken ct)
     {
         try
         {
@@ -664,10 +682,12 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             }
 
             GenerateAccountState(balances, [], reported: true, Clock.Timestamp, defaultLeverage: _futures ? _config.Leverage : null);
+            return true;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             Log.LogError(e, "Failed to load Binance account state");
+            return false;
         }
     }
 
