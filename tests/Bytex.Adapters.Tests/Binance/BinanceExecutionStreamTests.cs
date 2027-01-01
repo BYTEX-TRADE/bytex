@@ -119,6 +119,25 @@ public sealed class BinanceExecutionStreamTests
     }
 
     [Fact]
+    public async Task A_REPLACED_execution_report_updates_the_quantity_of_a_spot_order_amended_in_place()
+    {
+        // An amend that keeps queue priority leaves the order id alone, reduces the quantity and, by default,
+        // gives the order a new client order id, with the old one in "C".
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        WsSession session = await rig.ConnectAsync(SpotAccount);
+        rig.Placed("O-1");
+
+        await session.SendTextAsync(ExecutionReport("amended-by-hand", "O-1", "REPLACED", "NEW")
+            .Replace("\"q\":\"1.00000000\"", "\"q\":\"0.60000000\"", StringComparison.Ordinal));
+
+        OrderUpdated updated = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal(new ClientOrderId("O-1"), updated.ClientOrderId);
+        Assert.Equal(new VenueOrderId("4293153"), updated.VenueOrderId);
+        Assert.Equal(new Quantity(0.6m, 5), updated.Quantity);
+        Assert.Equal(new Price(25_000.10m, 2), updated.Price);
+    }
+
+    [Fact]
     public async Task A_TRADE_execution_report_becomes_a_fill_with_last_quantity_price_commission_and_liquidity()
     {
         await using BinanceExecRig rig = new(BinanceAccountType.Spot);

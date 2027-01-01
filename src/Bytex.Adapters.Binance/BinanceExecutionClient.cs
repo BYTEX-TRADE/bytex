@@ -533,12 +533,16 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     break;
                 }
 
+            // Spot names an amend that kept its queue place REPLACED; futures names its amends AMENDMENT.
+            case "REPLACED":
             case "AMENDMENT":
                 {
                     Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
                     if (instrument is not null)
                     {
-                        GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, instrument.MakeQuantity(o.Dec("q")),
+                        // On spot "q" is the current leg alone.
+                        decimal quantity = o.Dec("q") + (_futures ? 0m : EarlierLegs(order, venueOrderId).Filled);
+                        GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, instrument.MakeQuantity(quantity),
                             o.Has("p") && o.Dec("p") > 0m ? instrument.MakePrice(o.Dec("p")) : null,
                             o.Has("sp") && o.Dec("sp") > 0m ? instrument.MakePrice(o.Dec("sp")) : null, ts);
                     }
@@ -1215,23 +1219,14 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         VenueOrderId venueId = new(o.Long("orderId").ToString(CultureInfo.InvariantCulture));
         decimal original = o.Dec("origQty");
         if (!_futures && original == 0m && executed > 0m) { original = executed; }
-        if (!_futures && clientId.Length > 0 && Services.Cache.Order(EngineId(clientId)) is { } order
+        // An amend made outside this node gives the order a new client id, so the venue id is tried as well.
+        if (!_futures && clientId.Length > 0
+            && (Services.Cache.Order(EngineId(clientId)) ?? Services.Cache.OrderForVenueId(venueId)) is { } order
             && order.MarketKey == marketKey && order.AccountId == AccountId)
         {
             // Binance returns quantities for this leg alone. Retain the previous legs'
             // fills once, even when the stream has already applied a fill on this leg.
-            (decimal Filled, decimal? Average) previous = default;
-            lock (_replaceGate)
-            {
-                if (_history.TryGetValue(order, out var saved)) { saved.Previous.TryGetValue(venueId, out previous); }
-            }
-            if (order.VenueOrderId == venueId && order.VenueOrderIds.Count > 1)
-            {
-                var earlier = order.Events.OfType<OrderFilled>().Where(e => e.VenueOrderId is { } id && id != venueId).ToArray();
-                decimal volume = earlier.Sum(e => e.LastQty.Value);
-                // The old leg can receive one last fill while the request is in flight.
-                if (volume > previous.Filled) { previous = (volume, earlier.Sum(e => e.LastQty.Value * e.LastPx.Value) / volume); }
-            }
+            (decimal Filled, decimal? Average) previous = EarlierLegs(order, venueId);
             if (previous.Filled > 0)
             {
                 avgPx = previous.Average is { } prior && (executed == 0 || avgPx > 0)
@@ -1305,6 +1300,25 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         }
 
         return fills;
+    }
+
+    // What the legs before this one filled, for an order that was cancel-replaced.
+    private (decimal Filled, decimal? Average) EarlierLegs(Order order, VenueOrderId venueId)
+    {
+        (decimal Filled, decimal? Average) previous = default;
+        lock (_replaceGate)
+        {
+            if (_history.TryGetValue(order, out var saved)) { saved.Previous.TryGetValue(venueId, out previous); }
+        }
+        if (order.VenueOrderId == venueId && order.VenueOrderIds.Count > 1)
+        {
+            var earlier = order.Events.OfType<OrderFilled>().Where(e => e.VenueOrderId is { } id && id != venueId).ToArray();
+            decimal volume = earlier.Sum(e => e.LastQty.Value);
+            // The old leg can receive one last fill while the request is in flight.
+            if (volume > previous.Filled) { previous = (volume, earlier.Sum(e => e.LastQty.Value * e.LastPx.Value) / volume); }
+        }
+
+        return previous;
     }
 
     private static Currency CommissionCurrency(string? code, Instrument instrument) =>
