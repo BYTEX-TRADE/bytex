@@ -455,7 +455,8 @@ internal static class DataNodes
             }
 
             ctx.Set("rate", f.Rate * 100m);
-            if (f.NextFundingTime is { } next)
+            // Once the stored settlement has passed, the next one is unknown until the venue sends it.
+            if (f.NextFundingTime is { } next && next >= ctx.EventTime)
             {
                 decimal hours = ((decimal)next.Value - ctx.EventTime.Value) / 3_600_000_000_000m;
                 ctx.Set("hoursToNext", hours);
