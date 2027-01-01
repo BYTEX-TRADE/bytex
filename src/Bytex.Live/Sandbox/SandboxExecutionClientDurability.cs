@@ -19,7 +19,7 @@ public sealed partial class SandboxExecutionClient
     private Action? _durableHalt;
     private Func<bool>? _durableIsHalted;
     private long _checkpointRevision;
-    private long _savedCheckpointRevision;
+    private (long Events, long Matching) _savedCheckpointRevision;
     private bool _restoredCheckpoint;
     private Bytex.Core.Model.Commands.SubmitOrder? _approvedReduction;
     internal bool RecoveryCloseOnly { get; private set; }
@@ -149,7 +149,7 @@ public sealed partial class SandboxExecutionClient
     private void SaveCheckpoint()
     {
         if (_durable == null || !_durableReady) { return; }
-        long revision = _checkpointRevision;
+        var revision = (_checkpointRevision, _exchange.MatchingRevision);
         try
         {
             var orders = Services.Cache.Orders(Venue).Select(order => (IReadOnlyList<SimulatedEventSnapshot>)order.Events.Select(e =>
@@ -164,9 +164,8 @@ public sealed partial class SandboxExecutionClient
 
     private void SaveChangedCheckpoint()
     {
-        // Market prices and order-book depth are transient. A simulated fill, order update or
-        // account change still has to be durable before its market-data handler returns.
-        if (_checkpointRevision != _savedCheckpointRevision) { SaveCheckpoint(); }
+        // A price alone is transient, but a change in a remainder's liquidity role is durable.
+        if ((_checkpointRevision, _exchange.MatchingRevision) != _savedCheckpointRevision) { SaveCheckpoint(); }
     }
     internal bool VerifyCleanup(bool closePositions)
     {
