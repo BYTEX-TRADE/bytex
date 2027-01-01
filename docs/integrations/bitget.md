@@ -40,6 +40,14 @@ placement, cancel, amend and stream channel, all confirmed to exist. **Trigger o
 refused with a named reason** rather than emulated: a stop that is placed and cannot be
 cancelled is worse than one that was never accepted. This is the largest deliberate gap.
 
+**Stock tokens stream quotes only.** Spot lists about 3,000 tokenized stocks, spelled with
+a leading `r` (`rNVDA`). The v2 socket this adapter uses acknowledges their `trade`, candle
+and book channels and sends no data on them; only `ticker` delivers (measured 2027-01-01, a
+US market holiday, while REST fills kept showing trades). Subscribing to trades, bars or the
+book of one is refused rather than left silent. The venue's v3 API carries candles and a book
+for these pairs and no public trades; this adapter does not use v3. Their v2 REST depth was
+withdrawn on 2026-10-17.
+
 ## Configuration
 
 Three key parts, all required:

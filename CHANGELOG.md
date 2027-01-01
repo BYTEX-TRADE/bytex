@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Bitget stock tokens
+
+- Refuse trade, bar and order book subscriptions for stock tokens (`rNVDA` and the like). The v2 socket acknowledges them and sends no data, so a strategy waited on a subscription that looked live. Quote subscriptions and history requests are unchanged.
+
 ## [1.0.3]
 
 ### Node control on macOS
