@@ -166,6 +166,49 @@ public sealed partial class BinanceRecordedTests
     }
 
     [Theory]
+    [InlineData(Spot, 1000, 2)]
+    [InlineData(Usd, 99, 1)]
+    [InlineData(Usd, 499, 2)]
+    [InlineData(Usd, 1000, 5)]
+    [InlineData(Usd, 1500, 10)]
+    [InlineData(Coin, 1500, 10)]
+    public async Task A_page_of_klines_is_charged_the_weight_the_venue_charges_for_its_size(BinanceAccountType type, int limit, int cost)
+    {
+        using Fixture f = new(type);
+        var spent = Spent(f);
+        f.Reply = _ => "[]";
+        CandleSeries series = new(f.Key, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last), CandleOrigin.Provider);
+
+        await BinanceHistory.FetchBarsAsync(f.Http, f.Instrument, series, null, null, limit, _now);
+
+        Assert.Single(f.Calls);
+        Assert.Equal(cost, spent.Count);
+    }
+
+    [Theory]
+    [InlineData(Spot, false, 25)]
+    [InlineData(Spot, true, 4)]
+    [InlineData(Usd, false, 5)]
+    [InlineData(Usd, true, 20)]
+    [InlineData(Coin, true, 20)]
+    public async Task A_page_of_trades_is_charged_the_weight_the_venue_charges_for_it(BinanceAccountType type, bool aggregate, int cost)
+    {
+        using Fixture f = new(type, aggregate);
+        var spent = Spent(f);
+        f.Reply = _ => "[]";
+
+        await f.Feed.RequestAsync(Commands.RequestTrades(f.Key, null, null, null), default);
+        await f.Data.NextResponseAsync();
+
+        Assert.Single(f.Calls);
+        Assert.Equal(cost, spent.Count);
+    }
+
+    // The limiter keeps one entry per unit of weight it has been charged.
+    private static Queue<DateTime> Spent(Fixture f) => OfflineVenue.Read<Queue<DateTime>>(
+        OfflineVenue.Read<RateLimiter>(OfflineVenue.Read<HttpClientWrapper>(f.Http, "_http"), "_limiter"), "_timestamps");
+
+    [Theory]
     [InlineData(Spot)]
     [InlineData(Usd)]
     public async Task Issue4517_BatchTwo_Empty_change_does_not_replace(BinanceAccountType type)
