@@ -360,7 +360,11 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             {
                 Quantity quantity = GateFuturesVenue.MarketQuantity(instrument, Math.Abs(o.Dec("size")));
                 Price? price = o.Dec("price") > 0m ? instrument.MakePrice(o.Dec("price")) : order.Price;
-                if (order.Status == OrderStatus.PendingUpdate || order.Quantity != quantity || order.Price != price)
+                // A partial fill can change only the remainder while an edit is in flight.
+                // The execution arrives on usertrades. Wait for the new terms on orders.
+                bool partiallyFilled = o.Has("left") && Math.Abs(o.Dec("left")) < Math.Abs(o.Dec("size"));
+                if (order.Quantity != quantity || order.Price != price
+                    || (order.Status == OrderStatus.PendingUpdate && !partiallyFilled))
                 {
                     GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, quantity, price, null, ts);
                 }
