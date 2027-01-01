@@ -203,7 +203,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
             }
             else if (topic.StartsWith("/contract/position", StringComparison.Ordinal))
             {
-                HandlePosition(data);
+                return HandlePositionAsync(data);
             }
             else if (topic.StartsWith("/contractMarket/advancedOrders", StringComparison.Ordinal))
             {
@@ -378,17 +378,11 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         Log.LogDebug("KuCoin futures wallet {Subject}: {Currency} {Total}", subject, currency.Code, total);
     }
 
-    private void HandlePosition(JsonElement p)
+    private Task HandlePositionAsync(JsonElement p)
     {
-        if (!p.Has("symbol"))
+        if (!p.Has("symbol") || FindByRaw(p.Str("symbol")) is not { } instrument)
         {
-            return;
-        }
-
-        Instrument? instrument = FindByRaw(p.Str("symbol"));
-        if (instrument is null)
-        {
-            return;
+            return Task.CompletedTask;
         }
 
         decimal contracts = p.Has("currentQty") ? p.Dec("currentQty") : 0m;
@@ -396,20 +390,27 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
             "KuCoin futures position {Instrument}: {Quantity}",
             instrument.Id,
             KucoinFuturesVenue.ToQuantity(instrument, Math.Abs(contracts)));
+
+        // posMargin covers only this position. The overview also accounts for other positions,
+        // working orders and frozen funds sharing its collateral.
+        return p.Str("changeReason") == "marginChange"
+            ? PublishAccountStateAsync(CancellationToken.None, instrument.SettlementCurrency.Code)
+            : Task.CompletedTask;
     }
 
-    private async Task PublishAccountStateAsync(CancellationToken ct)
+    private async Task PublishAccountStateAsync(CancellationToken ct, string? settlement = null)
     {
         try
         {
             List<AccountBalance> all = new();
-            lock (_gate)
+            if (settlement is null)
             {
-                _balances.Clear();
+                lock (_gate) { _balances.Clear(); }
             }
 
             foreach (string currency in KucoinFuturesVenue.SettlementCurrencies)
             {
+                if (settlement is not null && currency != settlement) { continue; }
                 JsonElement data = await _http
                     .GetSignedAsync("/api/v1/account-overview", new Dictionary<string, string> { ["currency"] = currency }, ct)
                     .ConfigureAwait(false);
@@ -429,9 +430,10 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                 }
             }
 
+            if (settlement is not null && all.Count == 0) { return; }
             GenerateAccountState(all, [], reported: true, Clock.Timestamp, leverages: _leverages);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             Log.LogError(e, "Failed to load KuCoin futures account state");
         }
