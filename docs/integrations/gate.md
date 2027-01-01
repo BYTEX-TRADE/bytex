@@ -64,7 +64,8 @@ and no more** - there is no passphrase and no key version, unlike the three
 venues either side of this one. `bytex verify-keys --venue GATE` checks it.
 
 Requests are signed with five lines joined by newlines: the method, the path
-*including* its `/api/v4` prefix, the query string exactly as sent, the hex
+*including* its `/api/v4` prefix, the query string before percent-encoding (it
+is sent encoded, and some pairs have non-ASCII names), the hex
 SHA-512 of the body, and the timestamp **in seconds**. The body's hash is the
 hash of the empty string when there is no body, not an empty field.
 

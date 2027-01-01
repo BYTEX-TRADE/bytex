@@ -502,4 +502,27 @@ public sealed class GateVenueTests
         Assert.Equal("open", sent.Query("status"));
         Assert.Equal("/api/v4", GateVenue.ApiPrefix);
     }
+
+    // Why: the venue signs the query before percent-encoding, and it lists pairs whose names are not ASCII. Signed over
+    // the encoded text, every order lookup and cancel naming such a pair carries a signature the venue cannot match.
+    [Fact]
+    public async Task A_query_naming_a_non_ascii_pair_is_signed_before_it_is_encoded()
+    {
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", "/api/v4/spot/orders", "[]")
+            .Handle);
+
+        using GateHttp http = new(new GateDataClientConfig { ApiKey = "k", ApiSecret = "s", BaseUrlHttp = server.HttpBase }, requireCredentials: true);
+        await http.GetSignedAsync(
+            "/spot/orders",
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["currency_pair"] = "龙虾_USDT", ["status"] = "open" },
+            CancellationToken.None);
+
+        RecordedRequest sent = Assert.Single(server.RequestsTo("/api/v4/spot/orders"));
+        Assert.Equal("龙虾_USDT", sent.Query("currency_pair"));
+        string emptyBody = Convert.ToHexStringLower(System.Security.Cryptography.SHA512.HashData([]));
+        string signed = $"GET\n/api/v4/spot/orders\ncurrency_pair=龙虾_USDT&status=open\n{emptyBody}\n{sent.Header("Timestamp")}";
+        byte[] mac = System.Security.Cryptography.HMACSHA512.HashData("s"u8, System.Text.Encoding.UTF8.GetBytes(signed));
+        Assert.Equal(Convert.ToHexStringLower(mac), sent.Header("SIGN"));
+    }
 }
