@@ -854,6 +854,33 @@ public class OrderCoordinatorReconciliationTests
         Assert.Equal(1, h.Engine.ReconciledDifferences);
     }
 
+    // Two netting strategies can hold opposite positions that the venue sees only as their sum. A sum that grew
+    // took nothing away from either of them, so all of the new size is adopted and neither position is touched.
+    [Theory]
+    [InlineData(OrderSide.Buy, "2.000", PositionSide.Long, "3.000", 2, OmsType.Netting)]
+    [InlineData(OrderSide.Sell, "2.000", PositionSide.Short, "3.000", -2, OmsType.Netting)]
+    [InlineData(OrderSide.Buy, "1.000", PositionSide.Long, "1.000", 1, OmsType.Netting)]
+    [InlineData(OrderSide.Buy, "2.000", PositionSide.Long, "3.000", 2, OmsType.Hedging)]
+    public void A_venue_net_that_grew_leaves_an_opposing_strategys_position_open(
+        OrderSide side, string size, PositionSide venueSide, string venueSize, int adopted, OmsType strategyOms)
+    {
+        ExecHarness h = new();
+        h.Engine.RegisterOmsType(TestIds.Strategy, strategyOms);
+        h.Engine.RegisterOmsType(TestIds.OtherStrategy, strategyOms);
+        MarketOrder first = h.FillMarket("A", side, size, "50000.00");
+        MarketOrder second = h.FillMarket("B", side == OrderSide.Buy ? OrderSide.Sell : OrderSide.Buy, "1.000", "50500.00",
+            strategyId: TestIds.OtherStrategy);
+
+        h.Engine.ReconcileMassStatus(PositionsOnly(h, PositionReport(venueSide, venueSize)));
+
+        Assert.Empty(h.PositionEvents.Of<PositionClosed>());
+        Assert.True(h.Cache.Position(first.PositionId!.Value)!.IsOpen);
+        Assert.True(h.Cache.Position(second.PositionId!.Value)!.IsOpen);
+        Assert.Equal(1m, h.Cache.Position(second.PositionId.Value)!.Quantity.Value);
+        Position external = Assert.Single(h.Cache.PositionsOpen(strategyId: StrategyId.External));
+        Assert.Equal(adopted, external.SignedQuantity);
+    }
+
     [Fact]
     public void Hedged_venue_reports_reconcile_only_the_named_leg()
     {
