@@ -523,6 +523,8 @@ internal static class RiskNodes
                 _timeStopSent = false;
                 _closingAfterRefusal = false;
             }
+            // A checkpoint from before the side was saved learns it here, so the next one carries it.
+            _managedLong = position.IsLong;
             if (_closingAfterRefusal)
             {
                 ctx.Emit("exit", $"Position {position.Id} is unprotected after a refused stop. Awaiting closure.");

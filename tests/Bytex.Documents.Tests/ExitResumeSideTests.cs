@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Positions;
@@ -53,5 +55,28 @@ public sealed class ExitResumeSideTests
         Assert.Equal(2, h.Orders.Count);
         Assert.Equal(false, outputs["managing"]);
         Assert.Same(h.Orders[1], Assert.Single(h.Canceled));
+    }
+
+    [Fact]
+    public void A_checkpoint_without_the_side_learns_it_when_it_is_resumed()
+    {
+        using NodeHarness h = new();
+        h.OnSubmit = order => Batch1NodeServices.Accept(h, order);
+        Position position = h.Open(1m, 100m);
+        INodeEvaluator exit = h.Create("risk.exit");
+        h.Eval(exit, 0, new() { ["position"] = position.Id });
+        JsonObject saved = JsonNode.Parse(((IStatefulNode)exit).SaveState().GetRawText())!.AsObject();
+        Assert.True(saved.Remove("managedLong"));
+        INodeEvaluator restored = h.Create("risk.exit");
+        ((IStatefulNode)restored).LoadState(JsonSerializer.SerializeToElement(saved));
+        h.Eval(restored, 1);
+
+        INodeEvaluator again = h.Restart(restored, "risk.exit");
+        h.Cancel(restored, h.Orders[0]);
+        h.Change(position, -3m, 98m);
+        var outputs = h.Eval(again, 4);
+
+        Assert.Equal(false, outputs["managing"]);
+        Assert.Equal(2, h.Orders.Count);
     }
 }
