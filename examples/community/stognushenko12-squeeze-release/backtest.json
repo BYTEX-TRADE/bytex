@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "squeeze-release", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "BINANCE", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./examples/community/stognushenko12-squeeze-release/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Squeeze release (document)",
+      "payload": { "documentPath": "./examples/community/stognushenko12-squeeze-release/strategy.json", "strategyId": "SqueezeRelease-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
