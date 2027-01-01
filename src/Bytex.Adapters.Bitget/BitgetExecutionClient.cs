@@ -116,6 +116,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private readonly BitgetCredentials _credentials;
     private readonly HashSet<string> _seenTrades = new(StringComparer.Ordinal);
     private readonly Dictionary<ClientOrderId, string> _spotIds = [];
+    private readonly Dictionary<ClientOrderId, int> _spotRevisions = [];
     private readonly Dictionary<ClientOrderId, Replacement> _replacing = [];
 
     // A canceled event for the previous leg can arrive before the HTTP acknowledgement.
@@ -379,7 +380,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         // Preserve exact ids (including a native id ending in "-R") before trying a known
         // replacement. An adopted order may be identified solely by the venue.
         Order? order = OrderPlacedHere(clientOid, venueId);
-        if (!IsFutures && order is null && clientOid.EndsWith(ReplacementSuffix, StringComparison.Ordinal))
+        if (!IsFutures && order is null && clientOid.Contains(ReplacementSuffix, StringComparison.Ordinal))
         {
             order = OrderPlacedHere(Engine(clientOid), venueId);
         }
@@ -939,18 +940,33 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 return;
             }
 
+            string refusal = "The previous spot replacement is still pending.";
             lock (_gate)
             {
                 string previous = ActiveId(command.ClientOrderId);
                 AddOrderReference(body, command.ClientOrderId, command.VenueOrderId);
-                replacement = new Replacement(previous, previous + ReplacementSuffix);
-                if (!_replacing.TryAdd(command.ClientOrderId, replacement)) { replacement = null; }
+                int revision = _spotRevisions.GetValueOrDefault(command.ClientOrderId) + 1;
+                string next = ReplacementId(command.ClientOrderId, revision);
+                if (next.Length >= 50)
+                {
+                    refusal = "Bitget spot replacement clientOid must be shorter than 50 characters.";
+                }
+                else if (Services.Cache.Order(new ClientOrderId(next)) is not null)
+                {
+                    refusal = "The Bitget replacement clientOid is already in use.";
+                }
+                else if (!_replacing.ContainsKey(command.ClientOrderId))
+                {
+                    replacement = new Replacement(previous, next);
+                    _replacing.Add(command.ClientOrderId, replacement);
+                    _spotRevisions[command.ClientOrderId] = revision;
+                }
             }
 
             if (replacement is null)
             {
                 GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
-                    "The previous spot replacement is still pending.", Clock.Timestamp);
+                    refusal, Clock.Timestamp);
                 return;
             }
 
@@ -1031,6 +1047,11 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     /// that reuses the id being cancelled. It is read back off an id so that the engine's order is still found.
     /// </summary>
     public const string ReplacementSuffix = "-R";
+
+    // Keep the first wire ID compatible and number subsequent edits from the engine ID.
+    private static string ReplacementId(ClientOrderId id, int revision) => revision == 1
+        ? id.Value + ReplacementSuffix
+        : FormattableString.Invariant($"{id.Value}{ReplacementSuffix}{revision}");
 
     public override Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
         => base.CancelAllOrdersAsync(command, ct);
@@ -1449,6 +1470,21 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     /// <summary>The engine's own client order id behind one this client gave the venue for a replacement.</summary>
     private string Engine(string clientOid)
     {
+        // Match a numbered alias only if this client issued it. Native IDs have priority.
+        if (!IsFutures && clientOid.LastIndexOf(ReplacementSuffix, StringComparison.Ordinal) is > 0 and var marker
+            && int.TryParse(clientOid.AsSpan(marker + ReplacementSuffix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out int revision)
+            && revision > 1 && Services.Cache.Order(new ClientOrderId(clientOid)) is null)
+        {
+            ClientOrderId root = new(clientOid[..marker]);
+            lock (_gate)
+            {
+                if (revision <= _spotRevisions.GetValueOrDefault(root) && clientOid == ReplacementId(root, revision))
+                {
+                    return root.Value;
+                }
+            }
+        }
+
         while (!IsFutures && clientOid.Length > ReplacementSuffix.Length
             && clientOid.EndsWith(ReplacementSuffix, StringComparison.Ordinal)
             && Services.Cache.Order(new ClientOrderId(clientOid)) is null)
