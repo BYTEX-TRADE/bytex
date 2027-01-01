@@ -78,4 +78,28 @@ public sealed partial class BybitExecutionClientTests
         }
         Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderRejected && e.ClientOrderId == order.ClientOrderId);
     }
+
+    [Theory]
+    [InlineData(BybitProductType.Linear, 10000, "Server Timeout")]
+    [InlineData(BybitProductType.Linear, 10016, "Server error.")]
+    [InlineData(BybitProductType.Spot, 170001, "Internal error.")]
+    [InlineData(BybitProductType.Spot, 170007, "Timeout waiting for response from backend server.")]
+    [InlineData(BybitProductType.Spot, 170032, "Network error. Please try again later")]
+    [InlineData(BybitProductType.Spot, 170146, "Order creation timeout")]
+    public async Task A_placement_the_venue_failed_inside_is_not_reported_as_rejected(BybitProductType product, int code, string message)
+    {
+        await using BybitExecRig rig = new(product);
+        rig.Routes.On("POST", "/v5/order/create", _ => StubResponse.Json(
+                JsonSerializer.Serialize(new { retCode = code, retMsg = message, result = new { } })))
+            .On("GET", "/v5/order/realtime", BybitPayloads.Envelope("""{"list":[]}"""))
+            .On("GET", "/v5/order/history", BybitPayloads.Envelope("""{"list":[]}"""))
+            .On("GET", "/v5/execution/list", BybitPayloads.Envelope("""{"list":[]}"""));
+        var order = Build(rig, "limit-gtc");
+
+        await rig.SubmitAsync(order);
+
+        Assert.IsType<OrderSubmitted>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Single(rig.Server.RequestsTo("/v5/order/create"));
+        Assert.Equal(order.ClientOrderId.Value, Assert.Single(rig.Server.RequestsTo("/v5/order/realtime")).Query("orderLinkId"));
+    }
 }

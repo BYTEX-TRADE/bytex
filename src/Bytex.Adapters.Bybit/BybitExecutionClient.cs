@@ -505,11 +505,11 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         {
             await _http.PostSignedAsync("/v5/order/create", body, ct, retry: false).ConfigureAwait(false);
         }
-        catch (BybitApiException e)
+        catch (BybitApiException e) when (!IsUnknownOutcomeCode(e.Code))
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.RetMsg, Clock.Timestamp);
         }
-        catch (Exception e) when (e is HttpRequestException or JsonException || (e is OperationCanceledException && !ct.IsCancellationRequested)
+        catch (Exception e) when (e is HttpRequestException or JsonException or BybitApiException || (e is OperationCanceledException && !ct.IsCancellationRequested)
             || e is VenueHttpException transport && (int)transport.StatusCode >= 500)
         {
             Log.LogWarning("Bybit placement outcome for {Order} is unknown. Checking order status", order.ClientOrderId);
@@ -528,6 +528,11 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.Message, Clock.Timestamp);
         }
     }
+
+    // The venue failed or gave up waiting inside: server timeout (10000), server error (10016), and on spot internal
+    // error (170001), backend timeout (170007), network error (170032) and order creation timeout (170146). None of
+    // them says the order was not created.
+    private static bool IsUnknownOutcomeCode(int code) => code is 10000 or 10016 or 170001 or 170007 or 170032 or 170146;
 
     private void AddTrigger(Dictionary<string, object> body, Order order, Instrument instrument)
     {

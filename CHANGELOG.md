@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Look a Bybit order up, instead of reporting it rejected, when the venue answers its placement with a server timeout or internal error (10000, 10016, 170001, 170007, 170032, 170146)
+
 ## [1.0.3]
 
 ### Node control on macOS
