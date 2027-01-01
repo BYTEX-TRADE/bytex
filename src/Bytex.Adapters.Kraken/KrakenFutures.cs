@@ -69,14 +69,28 @@ public static class KrakenFuturesVenue
     public const int CandlePage = 2000;
 
     /// <summary>
-    /// Requests this adapter allows itself in <see cref="RequestWindow"/>. The platform publishes a cost-based
-    /// budget per endpoint group that nothing unauthenticated can read, so this is a conservative rate rather than
-    /// the measured ceiling.
+    /// Limiter slots available in <see cref="RequestWindow"/>. Public requests take one slot.
+    /// Signed derivatives requests reserve at least their share of the venue's credit budget.
     /// </summary>
     public const int RequestsPerWindow = 100;
 
     /// <summary>The window <see cref="RequestsPerWindow"/> is counted over.</summary>
     public static readonly TimeSpan RequestWindow = TimeSpan.FromSeconds(10);
+
+    internal static int RequestWeight(HttpMethod method, string path, IReadOnlyDictionary<string, string>? parameters)
+    {
+        // Kraken allows 500 credits per ten seconds on /derivatives. Round up to whole local slots.
+        const int creditsPerWindow = 500;
+        int cost = path switch
+        {
+            FillsPath when parameters?.ContainsKey("lastFillTime") == true => 25,
+            CancelAllOrdersPath => 25,
+            SendOrderPath or EditOrderPath or CancelOrderPath => 10,
+            LeveragePreferencesPath when method == HttpMethod.Put => 10,
+            _ => 2, // accounts, open positions, open orders and the first page of fills
+        };
+        return (cost * RequestsPerWindow + creditsPerWindow - 1) / creditsPerWindow;
+    }
 
     /// <summary>
     /// The contract type the venue gives its USD-quoted, multi-collateral contracts - what it calls flexible

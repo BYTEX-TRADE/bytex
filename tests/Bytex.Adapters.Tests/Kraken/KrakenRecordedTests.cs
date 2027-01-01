@@ -391,6 +391,50 @@ public sealed partial class KrakenRecordedTests
     }
 
     [Fact]
+    public async Task Futures_fill_paging_and_a_following_cancel_reserve_their_endpoint_costs()
+    {
+        using Fixture f = new(true);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        var order = f.Add("660c6b23-8007-48c1-a7c9-4893f4572e8c");
+        var http = OfflineVenue.Read<KrakenHttp>(f.Client, "_http");
+        var transport = OfflineVenue.Read<HttpClientWrapper>(http, "_http");
+        var limiter = OfflineVenue.Read<RateLimiter>(transport, "_limiter");
+        var charges = OfflineVenue.Read<Queue<DateTime>>(limiter, "_timestamps");
+        charges.Clear(); // Exclude the public instrument catalog.
+        List<int> reservations = [];
+        string firstPage = JsonSerializer.Serialize(new
+        {
+            result = "success",
+            fills = Enumerable.Range(0, 100).Select(i => new
+            {
+                symbol = "PF_XBTUSD", fill_id = $"F-{i}", order_id = "59302619-41d2-4f0b-941f-7e7914760ad3",
+                side = "buy", size = .001m, price = 50000,
+                fillTime = DateTimeOffset.FromUnixTimeSeconds(1700000000 - i).ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+            }),
+        });
+        f.Reply = (uri, _) =>
+        {
+            // Record each reservation independently of how long the previous page took.
+            reservations.Add(charges.Count);
+            charges.Clear();
+            if (uri.AbsolutePath == KrakenFuturesVenue.CancelOrderPath)
+            {
+                return """{"result":"success","cancelStatus":{"status":"cancelled"}}""";
+            }
+            return uri.Query.Contains("lastFillTime=", StringComparison.Ordinal)
+                ? """{"result":"success","fills":[]}""" : firstPage;
+        };
+
+        var rows = await f.Client.GenerateFillReportsAsync(_perp, null, null, TestTradingRuntime.Now, CancellationToken.None);
+        Assert.Equal(100, rows.Count);
+        await f.Client.CancelOrderAsync(new CancelOrder(order.ModuleHostId, _strategy, _perp, order.ClientOrderId,
+            order.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+        // The 100 local slots represent 500 venue credits. Round 2, 25 and 10 credits up to slots.
+        Assert.Equal([1, 5, 2], reservations);
+    }
+
+    [Fact]
     public async Task Futures_fill_history_follows_the_oldest_timestamp_including_a_duplicate_boundary()
     {
         using Fixture f = new(true);
