@@ -24,6 +24,9 @@ public sealed class BybitDataClient : DataClientBase
     private readonly HashSet<(MarketKey Id, Type Kind)> _tickerConsumers = [];
     private readonly HashSet<string> _topics = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CandleSeries> _klineTopics = new(StringComparer.Ordinal);
+    // Whether the socket is up and replayed. While it is not, the next replay carries a new topic: a request queued
+    // now would go out ahead of it and name that topic twice.
+    private bool _online;
     private readonly Dictionary<MarketKey, UnixNanos> _nextFunding = new();
     private readonly Dictionary<MarketKey, (decimal Bid, decimal Ask, decimal BidSize, decimal AskSize)> _bookTops = new();
 
@@ -65,6 +68,8 @@ public sealed class BybitDataClient : DataClientBase
                     {
                         Send(new { op = "subscribe", args = group });
                     }
+
+                    _online = true;
                 }
 
                 // The drop marked the client disconnected and the socket reconnects by itself: say so, or the mark stays for good while data flows.
@@ -77,6 +82,7 @@ public sealed class BybitDataClient : DataClientBase
             },
             OnDisconnected = reason =>
             {
+                lock (_subscriptions) { _online = false; }
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
@@ -322,7 +328,7 @@ public sealed class BybitDataClient : DataClientBase
     {
         lock (_subscriptions)
         {
-            if (_topics.Add(topic))
+            if (_topics.Add(topic) && _online)
             {
                 Send(new { op = "subscribe", args = new[] { topic } });
             }
