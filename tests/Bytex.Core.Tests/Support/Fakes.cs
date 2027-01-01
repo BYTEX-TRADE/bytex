@@ -84,6 +84,9 @@ internal sealed class RecordingExecutionClient : ExecutionClientBase
     public void EmitAccepted(Order order, string venueOrderId) =>
         GenerateOrderAccepted(order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId(venueOrderId), Clock.Timestamp);
 
+    public void EmitPendingUpdate(Order order) =>
+        GenerateOrderPendingUpdate(order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, Clock.Timestamp);
+
     public void EmitCanceled(Order order) => GenerateOrderCanceled(order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, Clock.Timestamp);
 
     public void EmitExpired(Order order) => GenerateOrderExpired(order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, Clock.Timestamp);
