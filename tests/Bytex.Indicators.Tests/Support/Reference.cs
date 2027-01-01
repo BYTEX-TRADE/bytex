@@ -362,6 +362,31 @@ internal static class Reference
         return (upValues, downValues);
     }
 
+    /// <summary>
+    /// Chaikin money flow: sum of volume * ((2 * close - high - low) / (high - low)) divided by total volume
+    /// over the rolling window. Zero-range bars add zero signed volume; zero-volume windows read 0.
+    /// </summary>
+    public static decimal?[] Cmf(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] result = new decimal?[bars.Count];
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            decimal signedSum = 0m;
+            decimal volumeSum = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                decimal range = bars[j].High - bars[j].Low;
+                decimal mfm = range == 0m ? 0m : (2m * bars[j].Close - bars[j].High - bars[j].Low) / range;
+                signedSum += mfm * bars[j].Volume;
+                volumeSum += bars[j].Volume;
+            }
+
+            result[i] = volumeSum == 0m ? 0m : signedSum / volumeSum;
+        }
+
+        return result;
+    }
+
     /// <summary>Square root by interval halving; slow, but obviously correct and independent of the engine's Newton iteration.</summary>
     public static decimal SqrtByBisection(decimal value)
     {
