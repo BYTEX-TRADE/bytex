@@ -248,6 +248,31 @@ public sealed partial class KrakenRecordedTests
     }
 
     [Fact]
+    public async Task A_missing_edit_target_does_not_cancel_a_futures_order_before_its_fill()
+    {
+        using Fixture f = new(true);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        const string id = "660c6b23-8007-48c1-a7c9-4893f4572e8c";
+        var order = f.Add(id);
+        order.Apply(new OrderPendingUpdate(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            order.VenueOrderId, f.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+
+        // The edit missed a working order. The fills feed has yet to deliver its execution.
+        await f.Account($$"""
+            {"feed":"open_orders","order_id":"{{id}}","is_cancel":true,"reason":"order_for_edit_not_found"}
+            """);
+        await f.Account($$"""
+            {"feed":"fills","fills":[{"instrument":"PF_XBTUSD","order_id":"{{id}}",
+              "fill_id":"2c57b5db-4903-40ab-a63c-11e8a246b0ce","time":1700000001000,
+              "qty":0.5,"price":50000,"buy":true,"fill_type":"maker","fee_paid":5,"fee_currency":"USD"}]}
+            """);
+
+        var fill = Assert.IsType<OrderFilled>(Assert.Single(f.Sink.AllOrderEvents));
+        order.Apply(fill);
+        Assert.Equal(OrderStatus.Filled, order.Status);
+    }
+
+    [Fact]
     public async Task An_edited_order_updates_total_size_and_prices()
     {
         using Fixture f = new(true);

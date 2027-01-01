@@ -386,6 +386,10 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         }
 
         string reason = root.Str("reason");
+        // The edit response reports this refusal. It says nothing about how the original order
+        // left the book, and a fill may still be in flight on the separate fills feed.
+        if (reason == "order_for_edit_not_found") { return; }
+
         bool nested = root.TryGetProperty("order", out var single) && single.ValueKind == JsonValueKind.Object;
         JsonElement entry = nested ? single : root;
         if (!root.Bool("is_cancel"))
