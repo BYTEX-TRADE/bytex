@@ -1076,9 +1076,19 @@ public sealed class OrderPolicy : Component
             return $"POSITION_CAP: {here} open on {instrument.Id} reaches the cap of {perInstrument}";
         }
 
+        var workingOrders = WorkingOrders().ToList();
+        if (_limits.MaxOpenPositionsPerInstrument is { } positionsHere)
+        {
+            int reserved = ReservedPositions(instrument, order, workingOrders, clientId);
+            if (here + reserved >= positionsHere)
+            {
+                CapDeniedCount++;
+                return $"POSITION_CAP: {here} open and {reserved} on the way on {instrument.Id} reaches the cap of {positionsHere}";
+            }
+        }
+
         // Adding to a position the account already holds opens nothing new, so only an instrument it is flat on can
         // take the total past its cap.
-        var workingOrders = WorkingOrders().ToList();
         var reservedMarkets = workingOrders.Where(o => !o.IsReduceOnly && _cache.PositionsOpenCount(marketKey: o.MarketKey) == 0)
             .Select(o => o.MarketKey).ToHashSet();
         if (pending is not null) { reservedMarkets.UnionWith(pending.NewMarkets); }
@@ -1106,6 +1116,35 @@ public sealed class OrderPolicy : Component
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The positions on one instrument that working entries will open besides the one this order would. A strategy
+    /// that nets has one position there however many entries it works; one that hedges opens one with each entry.
+    /// </summary>
+    private int ReservedPositions(Instrument instrument, Order order, List<Order> workingOrders, ClientId? clientId)
+    {
+        int hedged = 0;
+        HashSet<StrategyId> netted = new();
+        foreach (Order working in workingOrders)
+        {
+            if (working.MarketKey != instrument.Id || working.IsReduceOnly || working.IsChildOrder || !working.FilledQuantity.IsZero)
+            {
+                continue;
+            }
+
+            if (ResolveOrderOms?.Invoke(working.StrategyId, clientId, instrument.Id.Venue) == OmsType.Hedging)
+            {
+                hedged += WouldReduce(working, clientId) ? 0 : 1;
+            }
+            else if (working.StrategyId != order.StrategyId
+                && _cache.PositionsOpenCount(marketKey: instrument.Id, strategyId: working.StrategyId) == 0)
+            {
+                netted.Add(working.StrategyId);
+            }
+        }
+
+        return hedged + netted.Count;
     }
 
     /// <summary>
