@@ -20,19 +20,19 @@ depends on which trades happened to find a free place. I therefore show every re
 
 | 1 September 2020 to 30 November 2026, 20,000 USDT | All days | Without 10 and 11 October 2025 |
 | --- | ---: | ---: |
-| **Engine, after fees, slippage and funding** | **+71.1%** | **+31.6%** |
+| **Engine, after fees, slippage and funding** | **+71.2%** | **+31.6%** |
 | Sharpe ratio (365 days) | 0.71 | 1.19 |
-| Largest drawdown, marked every minute | 10.3% | 2.5% |
+| Largest drawdown, marked every minute | 10.2% | 2.5% |
 | **The same trades at prices really paid**, 10 seconds after the signal | **+89.1%** | **+49.1%** |
 | Sharpe ratio | 0.91 | 1.93 |
 | Largest drawdown | 8.8% | 2.3% |
-| Engine, since January 2025 | +41.6% | +2.1% |
+| Engine, since January 2025 | +41.7% | +2.1% |
 | At prices really paid, since January 2025 | +44.8% | +4.8% |
 
 All figures come from the audit described below, which repeats the Engine's fills exactly and marks open trades every minute. Returns and drawdowns are on the
-starting balance, because the size of a trade never grows. The Engine prints the same drawdown as 7.83%, of the highest balance, and a Sharpe ratio of 0.62 over 252 days.
+starting balance, because the size of a trade never grows. The Engine prints the same drawdown as 7.77%, of the highest balance, and a Sharpe ratio of 0.62 over 252 days.
 
-There were 734 trades on 191 days. 68% of them won, and 46 of 53 coins made money. Both legs of ten trades add up to the starting balance.
+There were 733 trades on 191 days. 68% of them won, and 46 of 53 coins made money. Both legs of ten trades add up to the starting balance.
 
 This page has what you need to understand, run and judge the strategy. [evidence.md](evidence.md) has every further test in full.
 
@@ -75,21 +75,22 @@ dotnet test -c Release examples/community/astrorehan-thin-book/Tests
 The download takes about two minutes, the backtest two minutes (nine on a slower drive of the same computer) and the audit ten seconds. Together they need 1 GB in `artifacts/`. Prepare checks each pair against the SHA-256 in
 [data/days.csv](data/days.csv).
 
-**Binance still rewrites old files now and then.** Prepare names the pairs concerned and goes on. On 1 January 2027 that was ETC: Binance replaced 20 minutes of 29 January 2025 that had been
-empty or incomplete in the dollar-margined contract. The strategy had no trade in ETC on that day, and the result with the new file is identical.
+**Binance still rewrites old files now and then.** Prepare names the pairs concerned and goes on. On 1 January 2027 it replaced 20 minutes of 29 January 2025 that
+had been empty or incomplete in many dollar-margined contracts. Two of these files, ETC and WLD, matter here. I ran the unchanged strategy again, and every figure on this page is from the new files. With the old ones it had opened
+one more trade, in WLD, because one price stood still. That trade lost 17 USDT, and the run ended with 34,216.25 USDT.
 
 | Figure to check | Value |
 | --- | ---: |
-| Ending balance | 34,216.24858083 USDT |
-| Closed positions | 1,465 (751 winners), none left open |
-| Orders | 16,947, none rejected. 14,040 expired, most because nothing traded in their minute, and were sent again. 11,085 of these belong to [one leg](#when-it-fails) |
-| Fees and slippage | 12,117.23 USDT |
-| Maximum drawdown, as the Engine prints it | 7.83% |
+| Ending balance | 34,233.13391056 USDT |
+| Closed positions | 1,463 (751 winners), none left open |
+| Orders | 16,937, none rejected. 14,034 expired, most because nothing traded in their minute, and were sent again. 11,085 of these belong to [one leg](#when-it-fails) |
+| Fees and slippage | 12,104.29 USDT |
+| Maximum drawdown, as the Engine prints it | 7.77% |
 
 **If the APIs do not answer in your country,** add `-- --binance-only` to the Prepare command, use `backtest-binance.json`, and add `--binance-only` to the audit. That needs
-only Binance's public archive. The run ends with 31,563.96517381 USDT (+57.8%). It lacks the coin-margined funding before July 2022, which the archive does not have and which came to 29 USDT.
+only Binance's public archive. The run ends with 31,580.85050354 USDT (+57.9%). It lacks the coin-margined funding before July 2022, which the archive does not have and which came to 29 USDT.
 
-**The audit** is a second calculation in Python that shares no code with the strategy. It starts from the raw candles and finds **all 3,904 fills of the Engine in the same minute and
+**The audit** is a second calculation in Python that shares no code with the strategy. It starts from the raw candles and finds **all 3,899 fills of the Engine in the same minute and
 contract, at the same price and size, and the same ending balance**. The tables here come from it: `audit.py` and `audit.py --stress`. On Linux (GitHub Actions) the Binance-only run and its audit gave the same result to the last digit.
 The full run was not possible there, because the APIs refuse that network.
 
@@ -102,16 +103,16 @@ downloaded and not part of this entry ([more](evidence.md#the-data)).
 ## Are these prices real?
 
 This is the weak point of any backtest like this one: in a crash the opening price of a minute may be gone a second later. So I compared every fill with the exchanges' public record of trades.
-`prices.py` takes each of the 3,904 orders, waits some seconds, and lets it pay what the next buyers (or sellers) paid until 1,000 dollars are done.
+`prices.py` takes each of the 3,899 orders, waits some seconds, and lets it pay what the next buyers (or sellers) paid until 1,000 dollars are done.
 
 | Order arrives after the minute's end | Return | Without 10 and 11 October 2025 | Sharpe without them |
 | --- | ---: | ---: | ---: |
 | 1 second | +100.2% | +60.5% | 1.78 |
-| 3 seconds | +99.6% | +59.6% | 1.65 |
+| 3 seconds | +99.7% | +59.6% | 1.65 |
 | **10 seconds** | **+89.1%** | **+49.1%** | **1.93** |
-| 30 seconds | +83.1% | +42.3% | 1.84 |
+| 30 seconds | +83.1% | +42.3% | 1.85 |
 | 60 seconds | +75.1% | +33.6% | 2.14 |
-| Engine, candles with the costs above | +71.1% | +31.6% | 1.19 |
+| Engine, candles with the costs above | +71.2% | +31.6% | 1.19 |
 
 The costs in the Engine are higher than the ones measured this way. With every fill halfway between the next minute's opening and worst price, and only the fee added,
 the same trades lose 21% (44% without 10 and 11 October 2025, [details](evidence.md#how-the-prices-were-checked)).
@@ -147,7 +148,7 @@ python examples/community/astrorehan-thin-book/dated.py    # three minutes, with
 | 2022 | +13.6% | 1.45 | 2.5% | 207 on 45 days | +16.1% |
 | 2023 | +1.5% | 1.55 | 1.5% | 52 on 16 days | +2.8% |
 | 2024 | +1.5% | 0.78 | 1.8% | 85 on 22 days | +4.9% |
-| 2025 | +39.7% (+0.2% without 10 and 11 October) | 1.03 | 9.7% | 99 on 14 days | +41.8% |
+| 2025 | +39.8% (+0.3% without 10 and 11 October) | 1.03 | 9.7% | 98 on 14 days | +41.8% |
 | 2026, to November | +1.8% | 1.56 | 1.0% | 30 on 18 days | +3.0% |
 
 No year lost money, but quiet years bring little.
@@ -158,16 +159,16 @@ Every line is a full recalculation by `audit.py --stress`. [The full table](evid
 
 | | Return | Without 10 and 11 Oct. 2025 | Sharpe without them | Since 2025, without them |
 | --- | ---: | ---: | ---: | ---: |
-| **As submitted** | **+71.1%** | **+31.6%** | **1.19** | **+2.1%** |
-| Fee tripled | +56.1% | +18.0% | 0.83 | +0.9% |
-| Fee and slippage 1.5 times | +40.8% | +4.6% | 0.27 | -0.9% |
-| Fee and slippage doubled | +10.5% | -22.3% | -1.76 | -3.9% |
-| Every order a full minute later, with the same slippage on top | +23.4% | -2.3% | -0.25 | -1.0% |
-| Seven other settings: median of 19 hours, earlier and later closing, 12 and 48 hours, 16,000 and 24,000 dollars | +60.6% to +72.8% | +30.5% to +34.7% | 1.09 to 1.36 | +1.6% to +3.6% |
-| Every fill halfway between the opening and the worst price of its minute, fee only | -21.0% | -44.3% | -0.94 | -0.9% |
-| Control: the trade reversed | -192.3% | -139.3% | -1.96 | -13.9% |
+| **As submitted** | **+71.2%** | **+31.6%** | **1.19** | **+2.1%** |
+| Fee tripled | +56.2% | +18.1% | 0.84 | +1.0% |
+| Fee and slippage 1.5 times | +40.9% | +4.7% | 0.28 | -0.8% |
+| Fee and slippage doubled | +10.6% | -22.2% | -1.75 | -3.7% |
+| Every order a full minute later, with the same slippage on top | +23.5% | -2.2% | -0.24 | -0.9% |
+| Seven other settings: median of 19 hours, earlier and later closing, 12 and 48 hours, 16,000 and 24,000 dollars | +60.7% to +72.9% | +30.6% to +34.8% | 1.10 to 1.37 | +1.7% to +3.7% |
+| Every fill halfway between the opening and the worst price of its minute, fee only | -20.9% | -44.2% | -0.93 | -0.8% |
+| Control: the trade reversed | -192.2% | -139.2% | -1.96 | -13.9% |
 
-Without the best coin (AVAX) +60.1%, without the ten best trades +41.2%, without the ten best days +10.2%.
+Without the best coin (AVAX) +60.2%, without the ten best trades +41.3%, without the ten best days +10.3%.
 
 **The edge is as large as it is fast.** The two lines with more slippage show where it ends. The line with a minute's delay pays the slippage of an urgent order although the rush is over. The
 table of real prices shows the same delay without that.
@@ -197,7 +198,7 @@ the tests on Bybit, on OKX and on the dated futures, each with marks written dow
 - **In quiet years.** Signals came on 23 to 53 days a year up to 2022 and on 14 to 22 since. If the coin-margined contracts go on losing users, or more people trade the gap, little is left.
 - **In the next crash, for practical reasons.** The profit comes from the hours in which exchanges are slow, refuse orders or go down. The backtest assumes that both orders arrive.
 - **When the exchange takes one leg away.** In a crash exchanges close winning positions to cover bankrupt ones (auto-deleveraging). Then the other leg stands alone.
-- **When one leg closes and the other cannot.** Then the strategy holds a plain bet on the coin. In 91 trades one leg was ahead of the other for more than two minutes. The worst case: in November 2020 nobody traded
+- **When one leg closes and the other cannot.** Then the strategy holds a plain bet on the coin. In 90 trades one leg was ahead of the other for more than two minutes. The worst case: in November 2020 nobody traded
   Binance's coin-margined BCH contract for two weeks, and a long position of 1,000 dollars stayed open for 16 days. It gained 318 USDT because BCH rose. It could as well have lost that.
 - **The gap can widen first.** The drawdown of 10% comes from ten open trades on 10 October 2025.
 - **The coin-margined leg needs collateral.** In the coin itself, the collateral falls with the market. It has to be small, or hedged, or the account has to accept dollars for both contracts. The backtest books everything in

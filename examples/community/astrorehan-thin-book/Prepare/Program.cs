@@ -1,6 +1,6 @@
 // Builds the catalog the backtest reads: one-minute candles and funding of both contracts on the days listed in data/days.csv.
 // Binance's candles and most of its funding come from its public archive, the rest from the public market data APIs of Binance and Bybit.
-// They are checked against data/days.csv. Binance still rewrites old files (ETCUSDT on 1 January 2027), so other data is reported and does not stop the run.
+// They are checked against data/days.csv. Binance still rewrites old files (ETCUSDT and WLDUSDT on 1 January 2027), so other data is reported and does not stop the run.
 //
 //   dotnet run -c Release --project <this folder> [-- --binance-only] [-- --write-checksums]
 using System.Collections.Concurrent;
