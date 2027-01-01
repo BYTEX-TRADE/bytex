@@ -1,0 +1,78 @@
+{
+  "engine": {
+    "runId": "zoe-leaf-efficiency-regime-scaleout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "1 BTC"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1.0,
+      "probSlippage": 0.0,
+      "fillModelSeed": 42,
+      "rejectStopOrdersAtMarket": true
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "ZoeLeaf.EfficiencyRegime.EfficiencyRegimeStrategy",
+      "payload": {
+        "strategyId": "EfficiencyRegime-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "efficiencyPeriod": 48,
+        "fastHmaPeriod": 48,
+        "slowHmaPeriod": 144,
+        "atrPeriod": 48,
+        "bollingerPeriod": 72,
+        "bollingerStdDev": 2.0,
+        "rsiPeriod": 24,
+        "trendEfficiencyThreshold": 0.36,
+        "rangeEfficiencyThreshold": 0.16,
+        "minAtrFraction": 0.0005,
+        "minRewardToFeeMultiple": 2.2,
+        "trendRsiMin": 52,
+        "trendRsiMax": 76,
+        "rangeRsiMax": 38,
+        "trendStopAtrMultiple": 4.2,
+        "trendPartialTargetR": 1.0,
+        "trendTrailAtrMultiple": 3.5,
+        "trendMinHoldBars": 36,
+        "rangeStopAtrMultiple": 3.5,
+        "rangePartialTargetR": 1.0,
+        "rangeMinRewardAtrMultiple": 2.0,
+        "rangeMaxHoldBars": 120,
+        "partialTakeProfitFraction": 0.50,
+        "breakevenBufferFraction": 0.0025,
+        "riskPerTradeFraction": 0.01,
+        "maxQuoteFraction": 0.25,
+        "maxOrderQuantity": 0.50,
+        "lossCooldownBars": 30,
+        "baseCooldownBars": 10
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
