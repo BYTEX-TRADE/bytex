@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "2.0",
+  "id": "astrorehan-panic-bids-ada",
+  "name": "Panic Bids ADA",
+  "description": "Rests one limit buy far below the market, moves it every four hours, and sells one candle after a fill. It is paid for buying from forced sellers and holds cash almost all of the time.",
+  "metadata": {"tags": ["liquidity-provision", "limit-orders", "mean-reversion", "multi-asset", "spot"], "createdWith": "hand-written", "difficulty": "intermediate", "runMode": "constant", "marketRegime": "volatile"},
+  "instruments": [
+    {"ref": "coin", "marketKey": "bx-market:v2/BINANCE/ADAUSDT"}
+  ],
+  "candleSeriesDefinitions": [
+    {"ref": "fourHours", "instrument": "coin", "step": 4, "aggregation": "hour", "priceType": "last", "source": "provider"}
+  ],
+  "parameters": [
+    {"name": "distance", "type": "decimal", "label": "Bid distance below the close (x ATR)", "value": "3", "min": "1", "max": "10", "step": "0.1"},
+    {"name": "atrCandles", "type": "int", "label": "ATR length (four-hour candles)", "value": "180", "min": "20", "max": "720", "step": "10"},
+    {"name": "holdCandles", "type": "int", "label": "Candles to hold after the one that filled", "value": "1", "min": "1", "max": "12", "step": "1"},
+    {"name": "slot", "type": "decimal", "label": "USDT per bid", "value": "800", "min": "10", "max": "1000000", "step": "10"}
+  ],
+  "nodes": [
+    {"id": "candles", "type": "data.bars", "params": {"candleSeries": "fourHours"}},
+    {"id": "atr", "type": "ind.atr", "params": {"period": {"$param": "atrCandles"}}},
+    {"id": "held", "type": "data.position", "params": {}},
+    {"id": "oddCandles", "type": "flow.timer", "params": {"everyBars": 2, "fireImmediately": true}},
+    {"id": "evenCandles", "type": "flow.timer", "params": {"everyBars": 2}},
+    {"id": "due", "type": "cond.compare", "params": {"op": "gte", "value": {"$param": "holdCandles"}}},
+    {"id": "sell", "type": "act.order", "params": {"side": "sell", "orderType": "limit", "sizing": {"mode": "fixed", "value": "1"}, "offset": {"unit": "percent", "value": "-1"}, "tif": "ioc", "onlyWhenFlat": false, "tag": "exit"}},
+    {"id": "overdue", "type": "cond.compare", "params": {"op": "gt", "value": {"$param": "holdCandles"}}},
+    {"id": "overdueOdd", "type": "flow.gate", "params": {}},
+    {"id": "overdueEven", "type": "flow.gate", "params": {}},
+    {"id": "closeOdd", "type": "act.close", "params": {}},
+    {"id": "closeEven", "type": "act.close", "params": {}},
+    {"id": "bidOdd", "type": "act.order", "params": {"side": "buy", "orderType": "limit", "sizing": {"mode": "notional", "value": {"$param": "slot"}}, "offset": {"unit": "atr", "value": {"$param": "distance"}}, "tif": "gtc", "onlyWhenFlat": true, "cancelAfterBars": 1, "tag": "panic-bid"}},
+    {"id": "bidEven", "type": "act.order", "params": {"side": "buy", "orderType": "limit", "sizing": {"mode": "notional", "value": {"$param": "slot"}}, "offset": {"unit": "atr", "value": {"$param": "distance"}}, "tif": "gtc", "onlyWhenFlat": true, "cancelAfterBars": 1, "tag": "panic-bid"}}
+  ],
+  "edges": [
+    {"from": "candles:bars", "to": "atr:bars"},
+    {"from": "held:barsHeld", "to": "due:a"},
+    {"from": "due:out", "to": "sell:trigger"},
+    {"from": "candles:close", "to": "sell:price"},
+    {"from": "held:quantity", "to": "sell:quantity"},
+    {"from": "held:barsHeld", "to": "overdue:a"},
+    {"from": "oddCandles:tick", "to": "overdueOdd:in"},
+    {"from": "overdue:out", "to": "overdueOdd:enable"},
+    {"from": "overdueOdd:out", "to": "closeOdd:trigger"},
+    {"from": "evenCandles:tick", "to": "overdueEven:in"},
+    {"from": "overdue:out", "to": "overdueEven:enable"},
+    {"from": "overdueEven:out", "to": "closeEven:trigger"},
+    {"from": "candles:close", "to": "bidOdd:price"},
+    {"from": "atr:value", "to": "bidOdd:atr"},
+    {"from": "oddCandles:tick", "to": "bidOdd:trigger"},
+    {"from": "candles:close", "to": "bidEven:price"},
+    {"from": "atr:value", "to": "bidEven:atr"},
+    {"from": "evenCandles:tick", "to": "bidEven:trigger"}
+  ]
+}

@@ -1,0 +1,392 @@
+{
+  "runId": "panic-bids",
+  "moduleHostId": "BACKTESTER-001",
+  "runStarted": 1798760556063259000,
+  "runFinished": 1798760568344215200,
+  "backtestStart": 1588305600000000000,
+  "backtestEnd": 1796083200000000000,
+  "closePositionsAtEnd": true,
+  "elapsedSeconds": 12.2810174,
+  "iterations": 140977,
+  "totalEvents": 695936,
+  "totalOrders": 139187,
+  "totalPositions": 1165,
+  "faultedStrategies": [],
+  "currencies": [
+    {
+      "currency": "USDT",
+      "startingBalance": 10000,
+      "endingBalance": 23430.82064138,
+      "realizedPnl": 13430.82064138,
+      "unrealizedPnl": 0,
+      "totalPnl": 13430.82064138,
+      "totalCommissions": 2353.30803882,
+      "returnPercent": 134.3082064138,
+      "maxDrawdown": 640.43988609,
+      "maxDrawdownPercent": 4.927317458026737,
+      "sharpeRatio": 1.698316349356636,
+      "sortinoRatio": 3.079505131685886,
+      "profitFactor": 2.511934676235482,
+      "expectancy": 11.528601408909871,
+      "custom": {}
+    }
+  ],
+  "trades": {
+    "totalPositions": 1165,
+    "closedPositions": 1165,
+    "openPositions": 0,
+    "winners": 788,
+    "losers": 377,
+    "breakeven": 0,
+    "winRate": 0.6763948497854078,
+    "averageWinner": 28.317287197614213,
+    "averageLoser": -23.56286915209549,
+    "largestWinner": 205.9538822,
+    "largestLoser": -197.74512496,
+    "averageReturn": 0.014412986775857776,
+    "averageDurationSeconds": 14400,
+    "longPositions": 1165,
+    "shortPositions": 0
+  },
+  "equityCurves": {
+    "USDT": [
+      {
+        "timestamp": 1590969600000000000,
+        "equity": 10024.67742102
+      },
+      {
+        "timestamp": 1593561600000000000,
+        "equity": 10264.61580847
+      },
+      {
+        "timestamp": 1596240000000000000,
+        "equity": 10861.29632602
+      },
+      {
+        "timestamp": 1598918400000000000,
+        "equity": 10953.45532804
+      },
+      {
+        "timestamp": 1601510400000000000,
+        "equity": 11397.55029104
+      },
+      {
+        "timestamp": 1604188800000000000,
+        "equity": 11469.17521838
+      },
+      {
+        "timestamp": 1606780800000000000,
+        "equity": 11798.91972812
+      },
+      {
+        "timestamp": 1609459200000000000,
+        "equity": 12511.93501519
+      },
+      {
+        "timestamp": 1612137600000000000,
+        "equity": 13480.95733534
+      },
+      {
+        "timestamp": 1614556800000000000,
+        "equity": 15451.83303895
+      },
+      {
+        "timestamp": 1617235200000000000,
+        "equity": 15478.48227045
+      },
+      {
+        "timestamp": 1619827200000000000,
+        "equity": 16302.81352581
+      },
+      {
+        "timestamp": 1622505600000000000,
+        "equity": 17480.8163227
+      },
+      {
+        "timestamp": 1625097600000000000,
+        "equity": 17480.8163227
+      },
+      {
+        "timestamp": 1627776000000000000,
+        "equity": 17480.8163227
+      },
+      {
+        "timestamp": 1630454400000000000,
+        "equity": 17508.71327887
+      },
+      {
+        "timestamp": 1633046400000000000,
+        "equity": 17137.29313805
+      },
+      {
+        "timestamp": 1635724800000000000,
+        "equity": 17365.62213774
+      },
+      {
+        "timestamp": 1638316800000000000,
+        "equity": 17835.89586919
+      },
+      {
+        "timestamp": 1640995200000000000,
+        "equity": 17720.97138184
+      },
+      {
+        "timestamp": 1643673600000000000,
+        "equity": 17828.77400007
+      },
+      {
+        "timestamp": 1646092800000000000,
+        "equity": 17837.09181774
+      },
+      {
+        "timestamp": 1648771200000000000,
+        "equity": 17889.80690722
+      },
+      {
+        "timestamp": 1651363200000000000,
+        "equity": 18004.67583762
+      },
+      {
+        "timestamp": 1654041600000000000,
+        "equity": 18207.7175367
+      },
+      {
+        "timestamp": 1656633600000000000,
+        "equity": 18211.7493005
+      },
+      {
+        "timestamp": 1659312000000000000,
+        "equity": 18212.76992595
+      },
+      {
+        "timestamp": 1661990400000000000,
+        "equity": 18259.81584787
+      },
+      {
+        "timestamp": 1664582400000000000,
+        "equity": 18192.17420654
+      },
+      {
+        "timestamp": 1667260800000000000,
+        "equity": 18233.17724347
+      },
+      {
+        "timestamp": 1669852800000000000,
+        "equity": 18766.5661802
+      },
+      {
+        "timestamp": 1672531200000000000,
+        "equity": 18794.93435706
+      },
+      {
+        "timestamp": 1675209600000000000,
+        "equity": 19052.29775686
+      },
+      {
+        "timestamp": 1677628800000000000,
+        "equity": 19064.74401087
+      },
+      {
+        "timestamp": 1680307200000000000,
+        "equity": 19216.07715906
+      },
+      {
+        "timestamp": 1682899200000000000,
+        "equity": 19383.05221653
+      },
+      {
+        "timestamp": 1685577600000000000,
+        "equity": 19492.32236641
+      },
+      {
+        "timestamp": 1688169600000000000,
+        "equity": 19492.38836981
+      },
+      {
+        "timestamp": 1690848000000000000,
+        "equity": 19560.08156891
+      },
+      {
+        "timestamp": 1693526400000000000,
+        "equity": 19413.14082248
+      },
+      {
+        "timestamp": 1696118400000000000,
+        "equity": 19469.20421427
+      },
+      {
+        "timestamp": 1698796800000000000,
+        "equity": 19632.2739787
+      },
+      {
+        "timestamp": 1701388800000000000,
+        "equity": 20078.25045646
+      },
+      {
+        "timestamp": 1704067200000000000,
+        "equity": 20096.26892287
+      },
+      {
+        "timestamp": 1706745600000000000,
+        "equity": 20161.12605093
+      },
+      {
+        "timestamp": 1709251200000000000,
+        "equity": 20568.86437534
+      },
+      {
+        "timestamp": 1711929600000000000,
+        "equity": 21204.52602295
+      },
+      {
+        "timestamp": 1714521600000000000,
+        "equity": 21005.76801436
+      },
+      {
+        "timestamp": 1717200000000000000,
+        "equity": 21062.84115258
+      },
+      {
+        "timestamp": 1719792000000000000,
+        "equity": 21191.81304581
+      },
+      {
+        "timestamp": 1722470400000000000,
+        "equity": 21067.64896298
+      },
+      {
+        "timestamp": 1725148800000000000,
+        "equity": 20845.63863016
+      },
+      {
+        "timestamp": 1727740800000000000,
+        "equity": 20845.63863016
+      },
+      {
+        "timestamp": 1730419200000000000,
+        "equity": 20944.67579272
+      },
+      {
+        "timestamp": 1733011200000000000,
+        "equity": 21345.02879771
+      },
+      {
+        "timestamp": 1735689600000000000,
+        "equity": 22183.15009877
+      },
+      {
+        "timestamp": 1738368000000000000,
+        "equity": 22341.26520504
+      },
+      {
+        "timestamp": 1740787200000000000,
+        "equity": 22503.80512948
+      },
+      {
+        "timestamp": 1743465600000000000,
+        "equity": 22535.02628917
+      },
+      {
+        "timestamp": 1746057600000000000,
+        "equity": 22527.45648771
+      },
+      {
+        "timestamp": 1748736000000000000,
+        "equity": 22549.9692813
+      },
+      {
+        "timestamp": 1751328000000000000,
+        "equity": 22622.51840573
+      },
+      {
+        "timestamp": 1754006400000000000,
+        "equity": 22743.44549549
+      },
+      {
+        "timestamp": 1756684800000000000,
+        "equity": 22781.91423345
+      },
+      {
+        "timestamp": 1759276800000000000,
+        "equity": 22901.15903262
+      },
+      {
+        "timestamp": 1761955200000000000,
+        "equity": 22512.53687771
+      },
+      {
+        "timestamp": 1764547200000000000,
+        "equity": 22524.28667481
+      },
+      {
+        "timestamp": 1767225600000000000,
+        "equity": 22524.28667481
+      },
+      {
+        "timestamp": 1769904000000000000,
+        "equity": 23034.59832111
+      },
+      {
+        "timestamp": 1772323200000000000,
+        "equity": 23285.08817188
+      },
+      {
+        "timestamp": 1775001600000000000,
+        "equity": 23285.08817188
+      },
+      {
+        "timestamp": 1777593600000000000,
+        "equity": 23285.08817188
+      },
+      {
+        "timestamp": 1780272000000000000,
+        "equity": 23226.84977187
+      },
+      {
+        "timestamp": 1782864000000000000,
+        "equity": 23359.63634873
+      },
+      {
+        "timestamp": 1785542400000000000,
+        "equity": 23359.63634873
+      },
+      {
+        "timestamp": 1788220800000000000,
+        "equity": 23263.91331463
+      },
+      {
+        "timestamp": 1790812800000000000,
+        "equity": 23397.36324809
+      },
+      {
+        "timestamp": 1793491200000000000,
+        "equity": 23455.9620802
+      },
+      {
+        "timestamp": 1796083200000000000,
+        "equity": 23430.82064138
+      }
+    ]
+  },
+  "orders": [],
+  "fills": [],
+  "positions": [],
+  "accounts": [],
+  "funding": [],
+  "liquidations": [],
+  "moduleCharges": [],
+  "simulation": [
+    "bookDepth",
+    "partialFills"
+  ],
+  "applied": [],
+  "marginSources": [
+    "unrecorded"
+  ],
+  "leverages": [],
+  "participation": {
+    "barVolumeShare": 0.1,
+    "boundedFills": 0,
+    "boundedQuantity": 0
+  }
+}

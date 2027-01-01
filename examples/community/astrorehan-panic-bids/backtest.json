@@ -1,0 +1,155 @@
+{
+  "engine": {
+    "runId": "panic-bids",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BCHUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/EOSUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ADAUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./artifacts/panic-bids/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Panic Bids BTC",
+      "payload": {
+        "documentPath": "examples/community/astrorehan-panic-bids/strategy.json",
+        "strategyId": "PANIC-BTC"
+      }
+    },
+    {
+      "providerId": "bytex.document",
+      "name": "Panic Bids ETH",
+      "payload": {
+        "documentPath": "examples/community/astrorehan-panic-bids/coins/ETH.json",
+        "strategyId": "PANIC-ETH"
+      }
+    },
+    {
+      "providerId": "bytex.document",
+      "name": "Panic Bids BNB",
+      "payload": {
+        "documentPath": "examples/community/astrorehan-panic-bids/coins/BNB.json",
+        "strategyId": "PANIC-BNB"
+      }
+    },
+    {
+      "providerId": "bytex.document",
+      "name": "Panic Bids BCH",
+      "payload": {
+        "documentPath": "examples/community/astrorehan-panic-bids/coins/BCH.json",
+        "strategyId": "PANIC-BCH"
+      }
+    },
+    {
+      "providerId": "bytex.document",
+      "name": "Panic Bids LINK",
+      "payload": {
+        "documentPath": "examples/community/astrorehan-panic-bids/coins/LINK.json",
+        "strategyId": "PANIC-LINK"
+      }
+    },
+    {
+      "providerId": "bytex.document",
+      "name": "Panic Bids XRP",
+      "payload": {
+        "documentPath": "examples/community/astrorehan-panic-bids/coins/XRP.json",
+        "strategyId": "PANIC-XRP"
+      }
+    },
+    {
+      "providerId": "bytex.document",
+      "name": "Panic Bids EOS",
+      "payload": {
+        "documentPath": "examples/community/astrorehan-panic-bids/coins/EOS.json",
+        "strategyId": "PANIC-EOS"
+      }
+    },
+    {
+      "providerId": "bytex.document",
+      "name": "Panic Bids ADA",
+      "payload": {
+        "documentPath": "examples/community/astrorehan-panic-bids/coins/ADA.json",
+        "strategyId": "PANIC-ADA"
+      }
+    },
+    {
+      "providerId": "bytex.document",
+      "name": "Panic Bids LTC",
+      "payload": {
+        "documentPath": "examples/community/astrorehan-panic-bids/coins/LTC.json",
+        "strategyId": "PANIC-LTC"
+      }
+    },
+    {
+      "providerId": "bytex.document",
+      "name": "Panic Bids ETC",
+      "payload": {
+        "documentPath": "examples/community/astrorehan-panic-bids/coins/ETC.json",
+        "strategyId": "PANIC-ETC"
+      }
+    }
+  ],
+  "closePositionsAtEnd": true,
+  "outputDirectory": "./artifacts/reports"
+}
