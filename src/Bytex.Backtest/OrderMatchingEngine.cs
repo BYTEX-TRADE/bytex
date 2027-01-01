@@ -66,6 +66,8 @@ internal sealed class OrderMatchingEngine
     // between the last step and this one. Between bars, and on a quote or a trade, it jumps, so a trigger in between
     // was never traded at.
     private bool _continuousMove;
+    // A held leg being worked as its parent releases it, and where that parent filled.
+    private (Order Leg, decimal Price)? _released;
     private readonly Dictionary<ClientOrderId, decimal> _trailingTriggers = new();
     private readonly Dictionary<ClientOrderId, decimal> _pendingActivation = new();
     // A participation budget can defer a candle-close order until a later market event.
@@ -646,16 +648,20 @@ internal sealed class OrderMatchingEngine
     /// <summary>
     /// Works an order. <c>announcedAs</c> is the venue order id an order was already announced under, for one that was
     /// accepted while it waited for something else - an OTO child holding for its parent. Such an order keeps that id
-    /// and is not announced as accepted a second time.
+    /// and is not announced as accepted a second time. <c>releasedAt</c> is the price its parent filled at: a stop that
+    /// price had already passed cannot be filled at its trigger.
     /// </summary>
-    public void ProcessOrder(Order order, UnixNanos ts, VenueOrderId? announcedAs = null)
+    public void ProcessOrder(Order order, UnixNanos ts, VenueOrderId? announcedAs = null, decimal? releasedAt = null)
     {
+        (Order, decimal)? outer = _released;
+        _released = releasedAt is { } parentPrice ? (order, parentPrice) : null;
         try
         {
             SubmitOrder(order, ts, announcedAs);
         }
         finally
         {
+            _released = outer;
             ReconcileQueue();
         }
     }
@@ -1199,7 +1205,7 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        decimal trigger = CurrentTrigger(order);
+        decimal trigger = TouchedAt(order);
         if (order.IsBuy ? price >= trigger : price <= trigger)
         {
             if (order.IsPostOnly)
@@ -1384,6 +1390,14 @@ internal sealed class OrderMatchingEngine
         Fill(order, price, side);
     }
 
+    // Where a continuous move meets a trigger: the trigger itself, unless the leg was only released further along.
+    private decimal TouchedAt(Order order)
+    {
+        decimal trigger = CurrentTrigger(order);
+        return _released is not { } released || !ReferenceEquals(released.Leg, order) || order.Type is OrderType.LimitIfTouched ? trigger
+            : order.IsBuy ? Math.Max(trigger, released.Price) : Math.Min(trigger, released.Price);
+    }
+
     private void FillStopMarket(Order order)
     {
         decimal? opposite = order.IsBuy ? _ask : _bid;
@@ -1392,7 +1406,7 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        decimal price = _continuousMove ? CurrentTrigger(order) : opposite.Value;
+        decimal price = _continuousMove ? TouchedAt(order) : opposite.Value;
         decimal adjustment = _fillModel.IsStopFilled() ? 0m : (order.IsBuy ? Tick : -Tick);
         Take(order, price + adjustment, null, adjustment);
     }

@@ -1018,7 +1018,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 // so that a stop crossed during insert latency can also cancel its waiting sibling.
                 if (first.Status == OrderStatus.Filled)
                 {
-                    HandleContingencyOnFill(first, ts);
+                    HandleContingencyOnFill(first, ts, first.Events.OfType<OrderFilled>().LastOrDefault()?.LastPx.Value);
                 }
                 else if (first.IsClosed)
                 {
@@ -1306,13 +1306,13 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         // Activate entry children after their parent fill has been applied by the coordinator.
         if (remaining <= 0m && order.Contingency == ContingencyType.Oto)
         {
-            HandleContingencyOnFill(order, ts);
+            HandleContingencyOnFill(order, ts, lastPx.Value);
         }
     }
 
     // ----- Contingencies -----
 
-    private void HandleContingencyOnFill(Order filled, UnixNanos ts)
+    private void HandleContingencyOnFill(Order filled, UnixNanos ts, decimal? filledAt = null)
     {
         // Order-list submission always parks exits here, even when sibling management
         // belongs to the strategy. Only the venue can put these parked orders to work.
@@ -1339,7 +1339,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                     PublishHolds(Reserve(child, child.LeavesQuantity, converted: child.QuantityInBase), ts);
                     if (!child.IsClosed)
                     {
-                        engine.ProcessOrder(child, ts, announced);
+                        // Only a child on the parent's own market can be compared with the parent's price.
+                        engine.ProcessOrder(child, ts, announced, child.MarketKey == filled.MarketKey ? filledAt : null);
                     }
                 }
             }
