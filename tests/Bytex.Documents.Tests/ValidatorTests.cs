@@ -531,6 +531,18 @@ public class ValidatorTests
         Assert.DoesNotContain(Check(doc).Findings, f => f.Code == Codes.EdgeInactive);
     }
 
+    // The engine feeds an indicator its series whichever phase is current, so this wire works across phases.
+    [Fact]
+    public void A_bars_wire_that_names_a_series_is_not_refused_across_phases()
+    {
+        StrategyDocument doc = Sound() with
+        {
+            Phases = [new PhaseDef { Id = "hunting", Initial = true, Nodes = ["bars"] }, new PhaseDef { Id = "holding", Nodes = ["avg"] }],
+        };
+
+        Assert.DoesNotContain(Check(doc).Findings, f => f.Code == Codes.EdgeInactive);
+    }
+
     [Fact]
     public void Sizing_by_risk_needs_a_stop_to_measure_the_risk_against()
     {

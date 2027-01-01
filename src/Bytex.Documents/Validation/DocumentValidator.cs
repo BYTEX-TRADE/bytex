@@ -461,7 +461,10 @@ public sealed class DocumentValidator
             }
 
             // A value lasts one frame and only the current phase's nodes are walked, so both ends have to share a phase.
-            if (phasesOf[fromNode].Any() && phasesOf[toNode].Any() && !phasesOf[fromNode].Intersect(phasesOf[toNode], StringComparer.Ordinal).Any())
+            // A bars wire also names the series a node is computed on, which holds in every phase; only the pin bar
+            // reads the bar itself.
+            if ((input.Kind != ValueKind.Bars || toDesc.Type == "cond.pattern.pinBar")
+                && phasesOf[fromNode].Any() && phasesOf[toNode].Any() && !phasesOf[fromNode].Intersect(phasesOf[toNode], StringComparer.Ordinal).Any())
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.EdgeInactive, $"Edge {e.From} → {e.To} never carries a value: '{fromNode}' and '{toNode}' are never active in the same phase.", toNode, toPort, $"Add '{fromNode}' to a phase of '{toNode}', or leave one of them outside every phase."));
             }

@@ -6,7 +6,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Strategy documents
 
-- A wire between two nodes that are never active in the same phase validated, although nothing travels along it: an action was never triggered, and a `risk.exit` listed in a later phase never saw its position and placed no stop. Validation now refuses such a document with `EDGE_INACTIVE`.
+- A wire between two nodes that are never active in the same phase validated, although nothing travels along it: an action was never triggered, and a `risk.exit` listed in a later phase never saw its position and placed no stop. Validation now refuses such a document with `EDGE_INACTIVE`, also where the dead wire feeds an optional input.
 
 ## [1.0.3]
 
