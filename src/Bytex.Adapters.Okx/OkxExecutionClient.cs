@@ -942,10 +942,9 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 return ParseOrder(o);
             }
         }
-        catch (OkxApiException)
+        catch (OkxApiException e) when (e.Code == "51603")
         {
-            // The venue refuses a question about an order it has never heard of. That is an answer, and the caller's
-            // question was "what became of this" - so it is answered with nothing rather than with a venue string.
+            // Only "Order does not exist" answers the lookup. A throttled or failed read must reach reconciliation.
             return null;
         }
 

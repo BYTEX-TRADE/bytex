@@ -760,6 +760,29 @@ public sealed partial class OkxExecutionClientTests
     // ----- reports -----
 
     [Fact]
+    public async Task A_throttled_order_lookup_is_not_a_missing_order()
+    {
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        var order = rig.Orders.Limit(_pair, OrderSide.Buy, rig.Instrument(_pair).MakeQuantity(0.01m),
+            rig.Instrument(_pair).MakePrice(60000m));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "312269865356374016");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        int reads = 0;
+        rig.Routes.On("GET", OrderPath, _ => StubResponse.Json(++reads == 1
+            ? OkxPayloads.Error("51603", "Order does not exist.")
+            : OkxPayloads.Error("50011", "Rate limit reached.")));
+
+        Task<OrderStatusReport?> Lookup() => rig.Client.GenerateOrderStatusReportAsync(
+            _pair, order.ClientOrderId, order.VenueOrderId, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Null(await Lookup());
+        var error = await Assert.ThrowsAsync<OkxApiException>(Lookup);
+        Assert.Equal("50011", error.Code);
+    }
+
+    [Fact]
     public async Task An_open_order_is_reported_from_the_pending_endpoint_with_the_market_named()
     {
         await using Rig rig = new();
