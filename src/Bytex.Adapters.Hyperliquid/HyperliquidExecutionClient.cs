@@ -1221,11 +1221,22 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         };
 
         UnixNanos created = o.Long(HyperliquidChannels.Timestamp) > 0 ? o.Ms(HyperliquidChannels.Timestamp) : Clock.Timestamp;
+        VenueOrderId venueId = new(o.Str(HyperliquidChannels.Oid));
+        string cloid = o.Str(HyperliquidChannels.Cloid);
+        ClientOrderId? clientId = Resolve(cloid);
+        // An adopted order may never have had a cloid. Match its fills and order
+        // reports to the same cached identity without claiming unrelated orders.
+        if (cloid.Length == 0 && Services.Cache.OrderForVenueId(venueId) is { } known
+            && known.AccountId == AccountId && known.MarketKey == instrument.Id)
+        {
+            clientId = known.ClientOrderId;
+        }
+
         return new OrderStatusReport(
             AccountId,
             instrument.Id,
-            Resolve(o.Str(HyperliquidChannels.Cloid)),
-            new VenueOrderId(o.Str(HyperliquidChannels.Oid)),
+            clientId,
+            venueId,
             o.Str(HyperliquidChannels.Side) == HyperliquidChannels.BuyAggressor ? OrderSide.Buy : OrderSide.Sell,
             type,
 

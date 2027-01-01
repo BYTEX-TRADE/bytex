@@ -749,6 +749,51 @@ public sealed partial class HyperliquidExecutionClientTests
     // ----- reports -----
 
     [Fact]
+    public async Task An_adopted_order_without_a_cloid_keeps_the_same_identity_in_open_fill_and_terminal_reports()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83650m));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "556696349186");
+        rig.Track(order);
+
+        static string Row(long oid, string remaining) => $$"""
+            {"coin":"BTC","side":"B","limitPx":"83650.0","sz":"{{remaining}}","origSz":"0.01","oid":{{oid}},
+             "timestamp":1790358500000,"orderType":"Limit","isTrigger":false,"triggerPx":"0.0","triggerCondition":"N/A",
+             "isPositionTpsl":false,"children":[],"reduceOnly":false,"tif":"Gtc","cloid":null}
+            """;
+        rig.Server.Handler = request =>
+        {
+            using var body = JsonDocument.Parse(request.Body);
+            return body.RootElement.GetProperty("type").GetString() switch
+            {
+                "frontendOpenOrders" => StubResponse.Json($"[{Row(556696349186, "0.01")},{Row(556696349187, "0.01")}]"),
+                "userFills" => StubResponse.Json("""
+                    [{"coin":"BTC","px":"83650.0","sz":"0.01","side":"B","time":1790358500500,"startPosition":"0.0",
+                      "dir":"Open Long","closedPnl":"0.0","hash":"0xa166e3fa63c25663024b03f2e0da011a00307e4017465df020210d3d432e7cb8",
+                      "oid":556696349186,"crossed":false,"fee":"0.125475","tid":118906512037719,"feeToken":"USDC"}]
+                    """),
+                "orderStatus" => StubResponse.Json(JsonSerializer.Serialize(new
+                {
+                    status = "order",
+                    order = new { order = JsonSerializer.Deserialize<JsonElement>(Row(556696349186, "0.0")), status = "filled", statusTimestamp = 1790358500500L },
+                })),
+                _ => throw new InvalidDataException(request.Body),
+            };
+        };
+
+        var open = await rig.Client.GenerateOrderStatusReportsAsync(rig.Btc.Id, null, null, true, default);
+        var fill = Assert.Single(await rig.Client.GenerateFillReportsAsync(rig.Btc.Id, order.VenueOrderId, null, null, default));
+        var closed = await rig.Client.GenerateOrderStatusReportAsync(rig.Btc.Id, order.ClientOrderId, null, default);
+
+        Assert.NotNull(closed);
+        Assert.Equal(OrderStatus.Filled, closed.OrderStatus);
+        Assert.Equal(order.ClientOrderId, fill.ClientOrderId);
+        Assert.Null(Assert.Single(open, r => r.VenueOrderId != order.VenueOrderId).ClientOrderId);
+        Assert.Equal(fill.ClientOrderId, Assert.Single(open, r => r.VenueOrderId == order.VenueOrderId).ClientOrderId);
+        Assert.Equal(fill.ClientOrderId, closed.ClientOrderId);
+    }
+
+    [Fact]
     public async Task Resting_orders_are_read_from_the_endpoint_that_carries_the_trigger_fields()
     {
         // The plain openOrders read leaves the trigger out, so a stop guarding a position would come back looking
