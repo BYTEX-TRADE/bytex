@@ -539,6 +539,41 @@ public sealed partial class GateDataClientTests
     }
 
     [Fact]
+    public async Task A_week_the_venue_states_in_two_rows_is_one_bar()
+    {
+        // Recorded from delivery BTC_USDT_20270108 at interval 7d: two rows carry one open time, each covering part
+        // of the week. The 4h candles of that week give the merged figures.
+        await using Rig rig = await ConnectAsync(GateProductType.Delivery);
+        rig.Server.Handler = new Routes()
+            .On("GET", "/api/v4/delivery/usdt/contracts", GatePayloads.DeliveryContracts)
+            .On("GET", "/api/v4/delivery/usdt/candlesticks",
+                """
+                [{"t":1795651200,"o":"54665.6","v":4915,"h":"61059","c":"57071.3","l":"47754.9"},
+                 {"t":1795651200,"o":"61744.2","v":34359,"h":"70104.2","c":"58653.7","l":"46800"}]
+                """)
+            .Handle;
+        rig.TradingRuntime.Clock.SetTime(UnixNanos.FromSeconds(1795651200 + 700000));
+
+        CandleSeries candleSeries = new(MarketKey.Parse("bx-market:v2/GATE/BTC_USDT_20261009"),
+            new SamplingRule(1, SamplingMethod.Week, PriceType.Last), CandleOrigin.Provider);
+        await Client(rig).RequestAsync(
+            Commands.RequestBars(candleSeries, UnixNanos.FromSeconds(1795651200), UnixNanos.FromSeconds(1795651200 + 604800), null),
+            CancellationToken.None);
+
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        Assert.Null(response.Error);
+        Bar bar = Assert.IsType<Bar>(Assert.Single(response.Data));
+        Assert.Equal(UnixNanos.FromSeconds(1795651200 + 604800), bar.EventTime);
+        Assert.Equal(54665.6m, bar.Open.Value);
+        Assert.Equal(70104.2m, bar.High.Value);
+        Assert.Equal(46800m, bar.Low.Value);
+        Assert.Equal(58653.7m, bar.Close.Value);
+
+        // 39274 contracts of 0.0001 BTC.
+        Assert.Equal(3.9274m, bar.Volume.Value);
+    }
+
+    [Fact]
     public async Task Bar_history_over_the_data_client_is_the_same_helper_a_catalog_download_calls()
     {
         await using Rig rig = await ConnectAsync(GateProductType.Futures);
