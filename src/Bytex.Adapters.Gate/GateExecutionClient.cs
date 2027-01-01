@@ -27,6 +27,7 @@ namespace Bytex.Adapters.Gate;
 /// </summary>
 public sealed class GateExecutionClient : ExecutionClientBase
 {
+    private CancellationTokenSource _rereadLifetime = new();
     private readonly GateExecutionClientConfig _config;
     private readonly GateHttp _http;
     private readonly GateInstrumentProvider _instruments;
@@ -64,6 +65,8 @@ public sealed class GateExecutionClient : ExecutionClientBase
 
     public override async Task ConnectAsync(CancellationToken ct)
     {
+        _rereadLifetime = new CancellationTokenSource();
+
         // The venue's clock, measured once here rather than on the first order: a signed request is
         // refused outright when this machine has drifted, and ordinary desktop drift is enough to do it.
         await _http.MeasureClockAsync(ct).ConfigureAwait(false);
@@ -86,7 +89,8 @@ public sealed class GateExecutionClient : ExecutionClientBase
             HandleMessageAsync,
             NotifyConnected,
             NotifyDisconnected,
-            _http.NowSeconds);
+            _http.NowSeconds,
+            onResubscribed: RereadAccountAsync);
 
         await _ws.ConnectAsync(ct).ConfigureAwait(false);
         NotifyConnected();
@@ -94,6 +98,7 @@ public sealed class GateExecutionClient : ExecutionClientBase
 
     public override async Task DisconnectAsync(CancellationToken ct)
     {
+        await _rereadLifetime.CancelAsync().ConfigureAwait(false);
         if (_ws is not null)
         {
             await _ws.DisposeAsync().ConfigureAwait(false);
@@ -105,6 +110,7 @@ public sealed class GateExecutionClient : ExecutionClientBase
 
     protected override void OnDispose()
     {
+        _rereadLifetime.Cancel();
         _ws?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _http.Dispose();
     }
@@ -298,6 +304,24 @@ public sealed class GateExecutionClient : ExecutionClientBase
         }
 
         GenerateAccountState(all, [], reported: true, b.Has("timestamp_ms") ? b.Ms("timestamp_ms") : Clock.Timestamp);
+    }
+
+    // The private stream states nothing about the account when it is subscribed again, so whatever changed while it
+    // was down is only known by reading it.
+    private async Task RereadAccountAsync()
+    {
+        // Short, because order and fill messages wait behind this read so that a slow answer cannot overwrite a newer
+        // balance push; cancelled by a disconnect.
+        using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(_rereadLifetime.Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        try
+        {
+            await PublishAccountStateAsync(deadline.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException e)
+        {
+            Log.LogWarning(e, "Reading the Gate account state did not finish");
+        }
     }
 
     private async Task PublishAccountStateAsync(CancellationToken ct)
@@ -792,7 +816,8 @@ internal static class GateUserStream
         // must sign with the time THEN - which is the whole point of measuring the venue's clock.
         Func<long> nowSeconds,
         IReadOnlyList<string>? channels = null,
-        string payloadJson = "[\"" + Everything + "\"]")
+        string payloadJson = "[\"" + Everything + "\"]",
+        Func<Task>? onResubscribed = null)
     {
         IReadOnlyList<string> wanted = channels ?? [Orders, UserTrades, Balances];
         WebSocketClient? client = null;
@@ -818,6 +843,7 @@ internal static class GateUserStream
                     // The drop marked the client disconnected and the socket reconnects by itself: say so, or the
                     // mark stays for good while orders and fills flow.
                     notifyConnected();
+                    return onResubscribed?.Invoke() ?? Task.CompletedTask;
                 }
 
                 return Task.CompletedTask;

@@ -588,4 +588,51 @@ public sealed partial class BybitExecutionClientTests
         Assert.Empty(rig.Server.Requests);
         Assert.Equal(AccountType.Cash, rig.Client.AccountType);
     }
+
+    [Fact]
+    public async Task The_wallet_is_read_again_after_the_private_stream_reconnects()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        (WsSession session, _, _) = await rig.ConnectAsync(Wallet);
+        await rig.Sink.NextAccountStateAsync();
+        rig.Routes.On("GET", "/v5/account/wallet-balance", BybitPayloads.Envelope(Wallet.Replace("\"locked\":\"0.1\"", "\"locked\":\"0\"", StringComparison.Ordinal)));
+
+        session.Drop();
+        WsSession next = await rig.Server.NextSessionAsync();
+        await next.ReceiveTextAsync();
+        await next.SendTextAsync("""{"success":true,"ret_msg":"","op":"auth","conn_id":"second"}""");
+        Assert.Contains("wallet", await next.ReceiveTextAsync(), StringComparison.Ordinal);
+
+        AccountState state = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(0m, state.Balances.Single(b => b.Currency.Code == "BTC").Locked.Amount);
+    }
+
+
+    [Fact]
+    public async Task A_wallet_read_still_in_flight_after_a_reconnect_is_dropped_by_a_disconnect()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        (WsSession session, _, _) = await rig.ConnectAsync(Wallet);
+        await rig.Sink.NextAccountStateAsync();
+        using ManualResetEventSlim asked = new();
+        using ManualResetEventSlim answer = new();
+        rig.Routes.On("GET", "/v5/account/wallet-balance", _ =>
+        {
+            asked.Set();
+            answer.Wait(Wait.Timeout);
+            return StubResponse.Json(BybitPayloads.Envelope(Wallet));
+        });
+
+        session.Drop();
+        WsSession next = await rig.Server.NextSessionAsync();
+        await next.ReceiveTextAsync();
+        await next.SendTextAsync("""{"success":true,"ret_msg":"","op":"auth","conn_id":"second"}""");
+        Assert.True(asked.Wait(Wait.Timeout));
+        await rig.Client.DisconnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        answer.Set();
+
+        Task<AccountState> published = rig.Sink.NextAccountStateAsync();
+        Assert.NotSame(published, await Task.WhenAny(published, Task.Delay(500)));
+    }
+
 }

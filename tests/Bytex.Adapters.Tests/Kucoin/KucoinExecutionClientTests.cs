@@ -869,4 +869,20 @@ public sealed partial class KucoinExecutionClientTests
         Assert.Equal(expected, report.ExpireTime?.Value);
         Assert.Equal(tif == "GTT" ? TimeInForce.Gtd : TimeInForce.Gtc, report.TimeInForce);
     }
+
+    [Fact]
+    public async Task The_account_is_read_again_after_the_private_stream_reconnects()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Sink.NextAccountStateAsync();
+        rig.Routes.On("GET", "/api/v1/accounts", KucoinPayloads.Envelope("""
+            [{"id":"548674591753","currency":"USDT","type":"trade","balance":"26.66759503","available":"26.66759503","holds":"0"}]
+            """));
+
+        rig.Session.Drop();
+
+        AccountState state = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(0m, state.Balances.Single(b => b.Currency.Code == "USDT").Locked.Amount);
+    }
+
 }

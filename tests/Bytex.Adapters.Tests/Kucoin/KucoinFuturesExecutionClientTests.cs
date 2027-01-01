@@ -692,4 +692,20 @@ public sealed partial class KucoinFuturesExecutionClientTests
 
         Assert.Equal(KucoinFuturesVenue.PrivateTopics.Order(StringComparer.Ordinal), topics.Order(StringComparer.Ordinal));
     }
+
+    [Fact]
+    public async Task The_account_is_read_again_after_the_private_stream_reconnects()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Sink.NextAccountStateAsync();
+        rig.Routes.On("GET", "/api/v1/account-overview", KucoinPayloads.Envelope("""
+            {"accountEquity":100000.0,"availableBalance":100000.0,"currency":"USDT"}
+            """));
+
+        rig.Session.Drop();
+
+        AccountState state = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(0m, Assert.Single(state.Balances, b => b.Total.Currency == Currencies.USDT).Locked.Amount);
+    }
+
 }
