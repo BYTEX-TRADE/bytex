@@ -306,7 +306,18 @@ public abstract class Strategy : RuntimeModule
             throw new ArgumentException($"Order {order.ClientOrderId} belongs to {order.StrategyId}, not {StrategyId}.", nameof(order));
         }
 
-        if (!Cache.OrderExists(order.ClientOrderId))
+        if (Cache.Order(order.ClientOrderId) is { } existing)
+        {
+            if (!ReferenceEquals(existing, order))
+            {
+                // Two orders cannot share a client order id: every event is routed by that id, so submitting the
+                // second would land its rejection on the first and leave the venue holding an order its owner
+                // believes is dead. Refuse it here, where nothing has been sent yet.
+                Log.LogWarning("SubmitOrder ignored: client order id {ClientOrderId} already belongs to another order", order.ClientOrderId);
+                return;
+            }
+        }
+        else
         {
             ((Cache)Cache).AddOrder(order, positionId);
         }
@@ -323,6 +334,59 @@ public abstract class Strategy : RuntimeModule
             (o.StrategyId != StrategyId && o.StrategyId.Value != OrderFactory.StrategyId.Value)))
         {
             throw new ArgumentException("All orders in a list must belong to this strategy.", nameof(list));
+        }
+
+        HashSet<ClientOrderId> seen = new();
+        HashSet<ClientOrderId> duplicated = new();
+        foreach (Order order in list.Orders)
+        {
+            // Legs of one list are not in the cache yet, so the cache check below cannot see two legs sharing an
+            // id. Across instruments nothing downstream would catch it either - duplicate detection is per
+            // instrument - and the second leg's events and reservation would land on the first.
+            if (!seen.Add(order.ClientOrderId))
+            {
+                duplicated.Add(order.ClientOrderId);
+            }
+            else if (Cache.Order(order.ClientOrderId) is { } existing && !ReferenceEquals(existing, order))
+            {
+                duplicated.Add(order.ClientOrderId);
+            }
+        }
+
+        if (duplicated.Count > 0)
+        {
+            // The whole list is refused, but silently dropping the clean legs leaves the strategy believing
+            // they may still go out. Deny every leg whose id is uniquely its own; a leg sharing an id gets
+            // no event, because that event would land on the order that already owns the id.
+            Log.LogWarning(
+                "SubmitOrderList refused: client order id(s) {ClientOrderIds} already in use",
+                string.Join(", ", duplicated.Select(id => id.Value)));
+            List<OrderDenied> denials = new();
+            foreach (Order order in list.Orders)
+            {
+                if (duplicated.Contains(order.ClientOrderId) || Cache.OrderExists(order.ClientOrderId))
+                {
+                    continue;
+                }
+
+                ((Cache)Cache).AddOrder(order, positionId);
+                HandleOrderEvent(order.InitEvent);
+                OrderDenied denied = new(
+                    ModuleHostId, StrategyId, order.MarketKey, order.ClientOrderId,
+                    "Order list refused: another leg's client order id is already in use",
+                    Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp);
+                order.Apply(denied);
+                denials.Add(denied);
+            }
+
+            // Deliver after every clean leg is closed, so contingency handling cannot try to cancel a
+            // sibling that was never sent.
+            foreach (OrderDenied denied in denials)
+            {
+                HandleOrderEvent(denied);
+            }
+
+            return;
         }
 
         foreach (Order order in list.Orders)
