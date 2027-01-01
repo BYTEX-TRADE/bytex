@@ -397,7 +397,7 @@ public sealed partial class OkxRecordedTests
         Assert.Null(state.DefaultLeverage);
         Assert.NotNull(state.Leverages);
         Assert.Equal(10m, state.Leverages[_swap]);
-        Assert.False(state.Leverages.ContainsKey(MarketKey.Parse("bx-market:v2/OKX/ETH-USDT-SWAP")));
+        Assert.Equal(1m, state.Leverages[MarketKey.Parse("bx-market:v2/OKX/ETH-USDT-SWAP")]);
     }
 
     [Fact]

@@ -251,7 +251,7 @@ public sealed class LeverageTests
         Assert.Null(state.DefaultLeverage);
         Assert.NotNull(state.Leverages);
         Assert.Equal(10m, state.Leverages[rig.Instrument.Id]);
-        Assert.False(state.Leverages.ContainsKey(refused.Id));
+        Assert.Equal(1m, state.Leverages[refused.Id]);
     }
 
     [Fact]
@@ -264,7 +264,8 @@ public sealed class LeverageTests
         AccountState state = await rig.Sink.NextAccountStateAsync();
 
         Assert.Null(state.DefaultLeverage);
-        Assert.False(state.Leverages?.ContainsKey(rig.Instrument.Id) ?? false);
+        Assert.NotNull(state.Leverages);
+        Assert.Equal(1m, state.Leverages[rig.Instrument.Id]);
     }
 
     [Fact]

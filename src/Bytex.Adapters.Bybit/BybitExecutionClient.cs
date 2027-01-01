@@ -103,7 +103,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
     }
 
     // The configured leverage as far as the venue acknowledged it. One refusal means the figure no longer holds for
-    // every instrument, so it is then stated per instrument and the refused ones are left unsaid.
+    // every instrument, so it is then stated per instrument, with each refused one as unlevered.
     private readonly Dictionary<MarketKey, decimal> _grantedLeverages = new();
     private volatile bool _leverageRefused;
 
@@ -161,6 +161,8 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         // Before anything is sent. This venue publishes its ceiling per symbol in the same response the instruments
         // came from, so there is never a reason to find out by having a lower one silently granted instead.
         LeverageGuard.EnsureGranted(leverage, tradable, BybitVenue.Venue.Value);
+        lock (_grantedLeverages) { _grantedLeverages.Clear(); }
+        _leverageRefused = false;
 
         foreach (Instrument instrument in tradable)
         {
@@ -189,6 +191,8 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 _leverageRefused = true;
+                // Stated as unlevered, so a figure this account was told before does not stand for a refused one.
+                lock (_grantedLeverages) { _grantedLeverages[instrument.Id] = 1m; }
                 Log.LogError(
                     e,
                     "Bybit refused {Leverage}x on {Instrument}; it will trade at whatever the account is set to",

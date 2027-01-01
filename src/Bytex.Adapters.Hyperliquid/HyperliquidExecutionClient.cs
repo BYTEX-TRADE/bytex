@@ -298,7 +298,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     }
 
     // The configured leverage as far as the venue acknowledged it. One refusal means the figure no longer holds for
-    // every instrument, so it is then stated per instrument and the refused ones are left unsaid.
+    // every instrument, so it is then stated per instrument, with each refused one as unlevered.
     private readonly Dictionary<MarketKey, decimal> _grantedLeverages = new();
     private volatile bool _leverageRefused;
 
@@ -334,6 +334,8 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         Instrument[] contracts = _instruments.GetAll().Concat(Services.Cache.Instruments(Venue))
             .Where(i => i.InstrumentClass == InstrumentClass.Swap).DistinctBy(i => i.Id).ToArray();
         LeverageGuard.EnsureGranted(configured, contracts, HyperliquidVenue.Venue.Value);
+        lock (_grantedLeverages) { _grantedLeverages.Clear(); }
+        _leverageRefused = false;
 
         var assets = contracts.Select(instrument => (instrument, asset: HyperliquidAsset.Of(instrument))).ToArray();
         int leverage = (int)configured;
@@ -351,6 +353,8 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             catch (HyperliquidApiException e)
             {
                 _leverageRefused = true;
+                // Stated as unlevered, so a figure this account was told before does not stand for a refused one.
+                lock (_grantedLeverages) { _grantedLeverages[instrument.Id] = 1m; }
                 Log.LogWarning("Hyperliquid refused {Leverage}x on {Instrument}: {Reason}", leverage, instrument.Id, e.Detail);
             }
         }

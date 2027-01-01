@@ -194,7 +194,7 @@ public sealed partial class HyperliquidExecutionClientTests
         Assert.Null(state.DefaultLeverage);
         Assert.NotNull(state.Leverages);
         Assert.Equal(3m, state.Leverages[rig.Btc.Id]);
-        Assert.False(state.Leverages.ContainsKey(rig.Sol.Id));
+        Assert.Equal(1m, state.Leverages[rig.Sol.Id]);
     }
 
     [Fact]
