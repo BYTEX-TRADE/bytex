@@ -1030,6 +1030,12 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             Guid.NewGuid(),
             Price: limit > 0m ? instrument.MakePrice(limit) : null,
             TriggerPrice: trigger && descr.Dec("price") > 0m ? instrument.MakePrice(descr.Dec("price")) : null,
+            TriggerType: trigger ? o.Str("trigger") switch
+            {
+                "index" => TriggerType.IndexPrice,
+                "last" => TriggerType.LastPrice,
+                _ => TriggerType.Default,
+            } : TriggerType.Default,
             PostOnly: o.Str("oflags").Split(',', StringSplitOptions.TrimEntries).Contains(KrakenSpot.PostOnlyFlag, StringComparer.Ordinal),
             ExpireTime: expiry > 0m ? new UnixNanos((long)(expiry * UnixNanos.NanosPerSecond)) : null,
             DisplayQuantity: o.Dec("displayvol") > 0m ? instrument.MakeQuantity(o.Dec("displayvol")) : null,
