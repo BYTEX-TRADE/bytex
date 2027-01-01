@@ -2,7 +2,9 @@ using System.Threading.Channels;
 using System.Text;
 using System.Text.Json;
 using Bytex.Core.Messaging;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Serialization;
+using Bytex.Data;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -201,7 +203,11 @@ public sealed class RedisBusStream : IAsyncDisposable
                 topic,
                 message.GetType().FullName ?? message.GetType().Name,
                 JsonEncoding,
-                JsonSerializer.SerializeToUtf8Bytes(message, message.GetType(), BytexJson.Options));
+                // Instrument definitions need their kind and currency metadata to be readable
+                // by another engine. The runtime object also exposes derived, read-only fields.
+                message is Instrument instrument
+                    ? Encoding.UTF8.GetBytes(InstrumentJson.Serialize(instrument))
+                    : JsonSerializer.SerializeToUtf8Bytes(message, message.GetType(), BytexJson.Options));
         }
         catch (Exception e) when (e is JsonException or NotSupportedException)
         {
