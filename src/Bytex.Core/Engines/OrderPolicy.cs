@@ -302,6 +302,10 @@ public sealed class OrderPolicy : Component
     /// <summary>The period in which the engine last stopped its own trading: it does that once per period, not once per price.</summary>
     private long? _stoppedPeriod;
 
+    /// <summary>When the windows of those two periods opened: a new window or reset time numbers periods anew.</summary>
+    private Int128? _startedSince;
+    private Int128? _stoppedSince;
+
     public OrderPolicy(IMessageBus bus, Cache cache, IPortfolio portfolio, OrderPolicyConfig? config = null)
         : base(new ComponentId("OrderPolicy"))
     {
@@ -386,6 +390,7 @@ public sealed class OrderPolicy : Component
         }
 
         _startedPeriod = PeriodOf(Clock.Timestamp);
+        _startedSince = WindowStart();
         foreach (Venue venue in _cache.Accounts().Select(a => a.Id.Venue)
             .Concat(_cache.Positions().Select(p => p.MarketKey.Venue)).Distinct())
         {
@@ -412,8 +417,10 @@ public sealed class OrderPolicy : Component
         _observedPeriod = null;
         LastLossStopReason = null;
         _startedPeriod = null;
+        _startedSince = null;
         _lastWatch = null;
         _stoppedPeriod = null;
+        _stoppedSince = null;
         LossLimitStoppedCount = 0;
         LossLimitFlattenedCount = 0;
         LossWatchCount = 0;
@@ -1324,12 +1331,20 @@ public sealed class OrderPolicy : Component
     private void StopTrading(string reason)
     {
         long period = PeriodOf(Clock.Timestamp);
+        Int128 window = WindowStart();
         if (_limits.OnLossLimit == LossLimitBreach.DenyAdds || TradingState != TradingState.Active || _stoppedPeriod == period)
         {
             return;
         }
 
+        if (_stoppedSince >= window)
+        {
+            _stoppedPeriod = period;
+            return;
+        }
+
         _stoppedPeriod = period;
+        _stoppedSince = window;
         LossLimitStoppedCount++;
         LastLossStopReason = reason;
         Log.LogWarning("Trading stopped: {Reason}. Nothing that adds will be sent until a host resumes the node", reason);
@@ -1481,6 +1496,19 @@ public sealed class OrderPolicy : Component
         return (long)(adjusted / span - (adjusted % span < 0 ? 1 : 0));
     }
 
+    /// <summary>When the loss window now in force opened. A window with no length has been open for ever.</summary>
+    private Int128 WindowStart()
+    {
+        Int128 span = (Int128)_limits.LossPeriod.Ticks * UnixNanos.NanosPerTick;
+        if (span <= 0)
+        {
+            return Int128.MinValue;
+        }
+
+        Int128 shift = (Int128)Math.Max(0L, _limits.LossReset.Ticks) * UnixNanos.NanosPerTick % span;
+        return PeriodOf(Clock.Timestamp) * span + shift;
+    }
+
     /// <summary>
     /// A drawdown breach, or null. The close-positions switch is the same one daily loss uses.
     /// </summary>
@@ -1573,16 +1601,22 @@ public sealed class OrderPolicy : Component
     private PeriodMark MarkFor(Venue venue, bool restored = false)
     {
         long period = PeriodOf(Clock.Timestamp);
+        Int128 window = WindowStart();
         _startedPeriod ??= period;
-        if (_marks.TryGetValue(venue, out PeriodMark? mark) && mark.Period == period)
+        _startedSince ??= window;
+        // A mark stands for the period with its number. It also stands when a host has moved the window while the node
+        // runs and it was cut from a window that opened no earlier than the one now in force: what it counts lies inside.
+        if (_marks.TryGetValue(venue, out PeriodMark? mark) && (mark.Period == period || mark.Since >= window))
         {
+            mark.Period = period;
             mark.Observe(_cache.AccountForVenue(venue), this);
             return mark;
         }
 
-        bool openedFlat = !restored && mark is null && period == _startedPeriod;
+        bool openedFlat = !restored && mark is null && (period == _startedPeriod || _startedSince >= window);
         mark = new PeriodMark(
             period,
+            window,
             openedFlat ? EmptyMoney : _portfolio.RealizedPnls(venue),
             openedFlat ? EmptyMoney : _portfolio.UnrealizedPnls(venue));
         if (restored)
@@ -1642,10 +1676,12 @@ public sealed class OrderPolicy : Component
 
         public PeriodMark(
             long period,
+            Int128 since,
             IReadOnlyDictionary<Currency, Money> realized,
             IReadOnlyDictionary<Currency, Money> unrealized)
         {
             Period = period;
+            Since = since;
             _realized = realized;
             _unrealized = new Dictionary<Currency, Money>(unrealized);
         }
@@ -1697,7 +1733,9 @@ public sealed class OrderPolicy : Component
             }
         }
 
-        public long Period { get; }
+        public long Period { get; set; }
+
+        public Int128 Since { get; }
 
         public decimal Realized(Currency currency) => _realized.TryGetValue(currency, out Money money) ? money.Amount : 0m;
 
