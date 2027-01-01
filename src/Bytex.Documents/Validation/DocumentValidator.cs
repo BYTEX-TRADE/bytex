@@ -149,7 +149,8 @@ public static class Codes
 public sealed class DocumentValidator
 {
     private static readonly HashSet<string> EntryTypes = new(StringComparer.Ordinal) { "act.order", "act.bracket", "act.ladder", "act.grid" };
-    private static readonly HashSet<string> ExitTypes = new(StringComparer.Ordinal) { "risk.exit", "act.bracket", "act.close", "act.trail", "act.moveStop", "act.grid", "flow.completeRun" };
+    private static readonly HashSet<string> ExitTypes = new(StringComparer.Ordinal) { "risk.exit", "act.bracket", "act.close", "act.grid" };
+    private static readonly HashSet<string> StopAmendingTypes = new(StringComparer.Ordinal) { "act.trail", "act.moveStop" };
 
     private readonly NodeCatalog _catalog;
     private readonly ValidatorOptions _options;
@@ -858,6 +859,9 @@ public sealed class DocumentValidator
 
     // ----- Semantic -----
 
+    private static bool IsReduceOnlyStop(NodeParams order) =>
+        order.Bool("reduceOnly", false) && order.Str("orderType", "market") is "stopMarket" or "stopLimit";
+
     private void Semantic(StrategyDocument doc, IValidationContext context, List<Finding> f)
     {
         List<NodeDef> active = doc.Nodes.Where(n => !n.Disabled).ToList();
@@ -869,7 +873,9 @@ public sealed class DocumentValidator
             f.Add(new Finding(FindingLevel.Block, Codes.NoEntry, "The strategy never places an order.", Fix: "Add a Place order, Bracket, Ladder, or Grid node."));
         }
 
-        if (!active.Any(n => ExitTypes.Contains(n.Type)))
+        // A trail or a move amends a reduce-only stop that already rests. It is an exit only where the document places one.
+        bool placesStop = active.Any(n => n.Type == "act.order" && IsReduceOnlyStop(new NodeParams(n.Params, ResolveParameters(doc, null), ResolveTextParameters(doc))));
+        if (!active.Any(n => ExitTypes.Contains(n.Type) || (placesStop && StopAmendingTypes.Contains(n.Type))))
         {
             f.Add(new Finding(FindingLevel.Warning, Codes.NoExit, "No stop-loss or exit rule protects a position. The run can start only with explicit consent.", Fix: "Add an Exit & risk node fed by the order's position output."));
         }
