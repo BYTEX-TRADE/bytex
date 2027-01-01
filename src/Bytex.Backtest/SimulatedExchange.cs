@@ -335,6 +335,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         _orders.Clear();
         _inserting.Clear();
         _withdrawn.Clear();
+        _admitting.Clear();
         _restoredLinks.Clear();
         _inflight.Clear();
         _venueOrderCount = 0;
@@ -978,6 +979,11 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                     return;
                 }
 
+                foreach (Order child in command.OrderList.Orders.Skip(1))
+                {
+                    _admitting[child.ClientOrderId] = [];
+                }
+
                 _engines[first.MarketKey].ProcessOrder(first, ts);
                 foreach (Order child in command.OrderList.Orders.Skip(1))
                 {
@@ -1012,6 +1018,18 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                     _announcedChildren[child.ClientOrderId] = childId;
                     Client.RaiseAccepted(child, childId, ts);
                     PublishHolds(held, ts);
+                }
+
+                // The exits are in their places, so what was sent for them can be applied before any is released.
+                foreach (Order child in command.OrderList.Orders.Skip(1))
+                {
+                    if (_admitting.Remove(child.ClientOrderId, out List<ModifyOrder>? amendments))
+                    {
+                        foreach (ModifyOrder amendment in amendments)
+                        {
+                            Amend(amendment, ts);
+                        }
+                    }
                 }
 
                 // The entry can complete synchronously at admission. Release its exits together
@@ -1049,70 +1067,79 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     private readonly List<Order> _pendingChildren = new();
     private readonly Dictionary<ClientOrderId, VenueOrderId> _announcedChildren = new();
+    // Exits of a list whose entry is being worked, with the amendments sent for them before they could be parked.
+    private readonly Dictionary<ClientOrderId, List<ModifyOrder>> _admitting = new();
 
-    internal void Modify(ModifyOrder command)
+    internal void Modify(ModifyOrder command) => Enqueue(_latency.UpdateLatency, ts => Amend(command, ts));
+
+    private void Amend(ModifyOrder command, UnixNanos ts)
     {
-        Enqueue(_latency.UpdateLatency, ts =>
+        // A parked exit with nothing held before it takes the change at once, as any parked exit does.
+        if (_admitting.TryGetValue(command.ClientOrderId, out List<ModifyOrder>? waiting) &&
+            (waiting.Count > 0 || !_pendingChildren.Exists(c => c.ClientOrderId == command.ClientOrderId)))
         {
-            if (!_orders.TryGetValue(command.ClientOrderId, out Order? order) || !_engines.TryGetValue(order.MarketKey, out OrderMatchingEngine? engine))
+            waiting.Add(command);
+            return;
+        }
+
+        if (!_orders.TryGetValue(command.ClientOrderId, out Order? order) || !_engines.TryGetValue(order.MarketKey, out OrderMatchingEngine? engine))
+        {
+            Client.RaiseModifyRejectedById(command, "order not found at venue", ts);
+            return;
+        }
+
+        if (_forcedCloses.ContainsValue(order))
+        {
+            OnModifyRejected(order, "liquidation order is controlled by the venue", ts);
+            return;
+        }
+
+        if (engine.Deadline(order) is { } deadline && ts >= deadline)
+        {
+            if (_pendingChildren.Remove(order))
             {
-                Client.RaiseModifyRejectedById(command, "order not found at venue", ts);
+                OnExpired(order, ts);
+            }
+            else
+            {
+                engine.ProcessModify(order, command.Quantity, command.Price, command.TriggerPrice, ts);
+            }
+
+            return;
+        }
+
+        if (_config.RefusesOrderAmends)
+        {
+            Client.RaiseModifyRejectedById(command, "this venue cannot change an order once it is placed; cancel it and submit a new one", ts);
+            return;
+        }
+
+        Quantity total = command.Quantity ?? order.Quantity;
+        if (total.Value > order.FilledQuantity.Value)
+        {
+            Quantity remaining = new(total.Value - order.FilledQuantity.Value, total.Precision);
+            if (Unaffordable(order, remaining, command.Price, command.TriggerPrice) is { } why)
+            {
+                OnModifyRejected(order, why, ts);
                 return;
             }
+        }
 
-            if (_forcedCloses.ContainsValue(order))
+        if (_pendingChildren.Contains(order))
+        {
+            if (total <= order.FilledQuantity)
             {
-                OnModifyRejected(order, "liquidation order is controlled by the venue", ts);
-                return;
+                OnModifyRejected(order, "new quantity does not exceed filled quantity", ts);
+            }
+            else
+            {
+                OnUpdated(order, total, command.Price ?? order.Price, command.TriggerPrice ?? order.TriggerPrice, ts);
             }
 
-            if (engine.Deadline(order) is { } deadline && ts >= deadline)
-            {
-                if (_pendingChildren.Remove(order))
-                {
-                    OnExpired(order, ts);
-                }
-                else
-                {
-                    engine.ProcessModify(order, command.Quantity, command.Price, command.TriggerPrice, ts);
-                }
+            return;
+        }
 
-                return;
-            }
-
-            if (_config.RefusesOrderAmends)
-            {
-                Client.RaiseModifyRejectedById(command, "this venue cannot change an order once it is placed; cancel it and submit a new one", ts);
-                return;
-            }
-
-            Quantity total = command.Quantity ?? order.Quantity;
-            if (total.Value > order.FilledQuantity.Value)
-            {
-                Quantity remaining = new(total.Value - order.FilledQuantity.Value, total.Precision);
-                if (Unaffordable(order, remaining, command.Price, command.TriggerPrice) is { } why)
-                {
-                    OnModifyRejected(order, why, ts);
-                    return;
-                }
-            }
-
-            if (_pendingChildren.Contains(order))
-            {
-                if (total <= order.FilledQuantity)
-                {
-                    OnModifyRejected(order, "new quantity does not exceed filled quantity", ts);
-                }
-                else
-                {
-                    OnUpdated(order, total, command.Price ?? order.Price, command.TriggerPrice ?? order.TriggerPrice, ts);
-                }
-
-                return;
-            }
-
-            engine.ProcessModify(order, command.Quantity, command.Price, command.TriggerPrice, ts);
-        });
+        engine.ProcessModify(order, command.Quantity, command.Price, command.TriggerPrice, ts);
     }
 
     internal void Cancel(CancelOrder command)
