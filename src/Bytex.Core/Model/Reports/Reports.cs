@@ -37,7 +37,8 @@ public sealed record OrderStatusReport(
     UnixNanos? TsTriggered = null,
     IReadOnlyList<string>? Tags = null)
 {
-    public Quantity LeavesQuantity => new(Math.Max(0m, Quantity.Value - FilledQuantity.Value), Quantity.Precision);
+    public Quantity LeavesQuantity => new(Math.Max(0m, Quantity.Value - FilledQuantity.Value),
+        Math.Max(Quantity.Precision, FilledQuantity.Precision));
 
     public bool IsOpen => OrderStatus is OrderStatus.Accepted or OrderStatus.Triggered or OrderStatus.PendingUpdate or OrderStatus.PendingCancel or OrderStatus.PartiallyFilled;
 }
@@ -75,7 +76,13 @@ public sealed record PositionStatusReport(
     PositionId? VenuePositionId = null,
     decimal? AvgPxOpen = null)
 {
-    public decimal SignedQuantity => PositionSide == PositionSide.Short ? -Quantity.Value : Quantity.Value;
+    public decimal SignedQuantity => PositionSide switch
+    {
+        PositionSide.Long => Quantity.Value,
+        PositionSide.Short => -Quantity.Value,
+        PositionSide.Flat => 0m,
+        _ => throw new InvalidOperationException($"Unknown position side {PositionSide}."),
+    };
 }
 
 /// <summary>

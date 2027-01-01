@@ -112,10 +112,17 @@ public abstract class OrderSchedule : RuntimeModule
     private ClientOrderId SpawnId(Order primary)
     {
         var (previous, compact) = _spawnCounts.GetValueOrDefault(primary.ClientOrderId);
-        int count = checked(previous + 1);
-        _spawnCounts[primary.ClientOrderId] = (count, compact);
         string separator = compact ? "" : "-";
-        return new ClientOrderId($"{primary.ClientOrderId}{separator}E{count}");
+        ClientOrderId next;
+        do
+        {
+            previous = checked(previous + 1);
+            next = new ClientOrderId($"{primary.ClientOrderId}{separator}E{previous}");
+        }
+        while (Cache.OrderExists(next));
+
+        _spawnCounts[primary.ClientOrderId] = (previous, compact);
+        return next;
     }
 
     private OrderParams SpawnParams(Order primary, Quantity quantity, TimeInForce tif, bool reduceOnly, IReadOnlyList<string>? tags) => new()

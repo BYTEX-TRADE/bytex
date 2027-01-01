@@ -25,13 +25,18 @@ public sealed class ClientOrderIdGenerator
         _moduleHostId = moduleHostId;
         _strategyId = strategyId;
         _clock = clock;
+        ArgumentOutOfRangeException.ThrowIfNegative(initialCount);
         _count = initialCount;
         _useHyphens = useHyphens;
     }
 
     public int Count => _count;
 
-    public void SetCount(int count) => _count = count;
+    public void SetCount(int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        _count = count;
+    }
 
     public void Reset() => _count = 0;
 
@@ -57,12 +62,17 @@ public sealed class OrderListIdGenerator
         _moduleHostId = moduleHostId;
         _strategyId = strategyId;
         _clock = clock;
+        ArgumentOutOfRangeException.ThrowIfNegative(initialCount);
         _count = initialCount;
     }
 
     public int Count => _count;
 
-    public void SetCount(int count) => _count = count;
+    public void SetCount(int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        _count = count;
+    }
 
     public void Reset() => _count = 0;
 
@@ -245,7 +255,14 @@ public sealed class OrderFactory
 
         OrderList Build()
         {
+            if (quoteQuantity)
+            {
+                throw new ArgumentException("Bracket exits require a known base quantity.", nameof(quoteQuantity));
+            }
+
             OrderListId listId = GenerateOrderListId();
+            if (entryType is OrderType.Market or OrderType.MarketIfTouched) { entryPostOnly = false; }
+            if (takeProfitType == OrderType.MarketIfTouched) { takeProfitPostOnly = false; }
             ClientOrderId entryId = GenerateClientOrderId();
             ClientOrderId slId = GenerateClientOrderId();
             ClientOrderId tpId = GenerateClientOrderId();
@@ -276,6 +293,11 @@ public sealed class OrderFactory
                 OrderType.TrailingStopMarket => TrailingStopMarketOrder.Create(slParams, 0m, TrailingOffsetType.Price, stopLossTrigger, null, TriggerType.Default, expireTime),
                 _ => throw new ArgumentException($"Stop-loss order type {stopLossType} is not supported for bracket orders.", nameof(stopLossType)),
             };
+
+            if (takeProfitType == OrderType.LimitIfTouched && takeProfitPostOnly)
+            {
+                throw new ArgumentException("A limit-if-touched bracket target uses its trigger as its limit and cannot be post-only.", nameof(takeProfitPostOnly));
+            }
 
             OrderParams tpParams = Params(marketKey, exitSide, quantity, exitTime, takeProfitPostOnly, true, quoteQuantity, emulationTrigger, null, ContingencyType.Ouo, listId, [slId], entryId, null, null, null, takeProfitTags, tpId);
             Order takeProfit = takeProfitType switch

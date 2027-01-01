@@ -216,15 +216,26 @@ public static class InstrumentJson
     private static Instrument Decode(string json, JsonSerializerOptions options)
     {
         Dto dto = JsonSerializer.Deserialize<Dto>(json, options) ?? throw new FormatException("Invalid instrument JSON.");
+        if (!Enum.IsDefined(dto.AssetClass) || !Enum.IsDefined(dto.InstrumentClass) || !Enum.IsDefined(dto.MarginSource)
+            || (dto.OptionKind is { } option && !Enum.IsDefined(option)))
+        {
+            throw new FormatException("Invalid instrument enum value.");
+        }
+        if (dto.CurrencyDefinitions is not null)
+        {
+            foreach (var (code, entry) in dto.CurrencyDefinitions)
+            {
+                if (string.IsNullOrWhiteSpace(code) || entry is null || entry.Precision > Currency.MaxPrecision
+                    || string.IsNullOrWhiteSpace(entry.Name) || !Enum.IsDefined(entry.Type))
+                {
+                    throw new FormatException($"Invalid currency definition for {code}.");
+                }
+            }
+        }
         Currency Resolve(string code)
         {
             if (dto.CurrencyDefinitions is not null && dto.CurrencyDefinitions.TryGetValue(code, out Definition? definition))
             {
-                if (definition is null || string.IsNullOrWhiteSpace(definition.Name) || !Enum.IsDefined(definition.Type))
-                {
-                    throw new FormatException($"Invalid currency definition for {code}.");
-                }
-
                 return new Currency(code, definition.Precision, definition.IsoCode, definition.Name, definition.Type);
             }
 

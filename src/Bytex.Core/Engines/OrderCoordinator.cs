@@ -52,6 +52,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     private readonly Dictionary<OrderScheduleId, Action<object>> _orderSchedules = new();
     private IExecutionClient? _defaultClient;
     private int _positionSequence;
+    private volatile bool _shuttingDown;
+
+    /// <summary>Stops entry dispatch during shutdown, while permitting bounded position closes.</summary>
+    internal void BeginShutdown() => _shuttingDown = true;
 
     public OrderCoordinator(IMessageBus bus, Cache cache, OrderCoordinatorConfig? config = null)
         : base(new ComponentId("OrderCoordinator"))
@@ -62,12 +66,24 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         _cache = cache;
         _config = config ?? new OrderCoordinatorConfig();
         RegisterEndpoint(_bus, Endpoints.OrderCoordinatorExecute, Execute);
-        RegisterEndpoint(_bus, Endpoints.OrderCoordinatorProcess, Process);
+        RegisterEndpoint(_bus, Endpoints.OrderCoordinatorProcess, message =>
+        {
+            if (message is QueryOrderAnswer && Post is { } enqueue)
+            {
+                enqueue(() => Process(message));
+            }
+            else
+            {
+                Process(message);
+            }
+        });
         foreach (string topic in EmulationTopics)
         {
             _bus.Subscribe(topic, OnPriceForEmulation);
         }
     }
+
+    internal Action<Action>? Post { get; init; }
 
     public OrderCoordinatorConfig Config => _config;
 
@@ -206,9 +222,9 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     public IExecutionClient? ClientFor(ClientId? clientId, Venue venue)
     {
-        if (clientId is { } id && _clients.TryGetValue(id, out IExecutionClient? byId))
+        if (clientId is { } id)
         {
-            return byId;
+            return _clients.GetValueOrDefault(id);
         }
 
         if (_routing.TryGetValue(venue, out IExecutionClient? byVenue))
@@ -226,6 +242,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     protected override void OnStart()
     {
+        _shuttingDown = false;
         foreach (IExecutionClient client in _clients.Values)
         {
             if (client.State is ComponentState.Ready or ComponentState.Stopped)
@@ -247,6 +264,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     protected override void OnStop()
     {
+        ClearHeldTimers();
         foreach (IExecutionClient client in _clients.Values)
         {
             if (client.State is ComponentState.Running or ComponentState.Degraded)
@@ -268,15 +286,27 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         ReconciliationFailures = 0;
         LastReconciliationError = null;
         LastReconciliationFailure = null;
+        ClearHeldTimers();
         _emulated.Clear();
         _cancelOnArrival.Clear();
         _scheduledEntries.Clear();
         _routed.Clear();
+        _owners.Clear();
         _reconciledPositions = 0;
+    }
+
+    private void ClearHeldTimers()
+    {
+        foreach (Order held in _cache.OrdersEmulated())
+        {
+            string timer = HeldExpiryTimer(held);
+            if (Clock.TimerNames.Contains(timer)) { Clock.CancelTimer(timer); }
+        }
     }
 
     internal override void DisposeOwnedState()
     {
+        ClearHeldTimers();
         foreach (string topic in EmulationTopics)
         {
             _bus.Unsubscribe(topic, OnPriceForEmulation);
@@ -285,6 +315,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     protected override void OnDispose()
     {
+        _defaultClient = null;
         foreach (IExecutionClient client in _clients.Values)
         {
             client.Dispose();
@@ -336,6 +367,28 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     /// cancelled locally: the venue is about to work it, and a local cancel would leave the two sides disagreeing.
     /// </summary>
     private readonly HashSet<ClientOrderId> _routed = new();
+    private readonly Dictionary<ClientOrderId, ClientId> _owners = new();
+
+    // Restored orders can predate the routing map. Only a client for the exact account may own them.
+    private ClientId? Owner(Order order) =>
+        _owners.TryGetValue(order.ClientOrderId, out ClientId routed) ? routed :
+        order.AccountId is { } account ? AccountClient(account, order.MarketKey.Venue)?.ClientId : null;
+
+    private IExecutionClient? AccountClient(AccountId account, Venue venue)
+    {
+        if (ClientFor(null, venue) is { } routed && routed.AccountId == account)
+        {
+            return routed;
+        }
+
+        IExecutionClient[] candidates = _clients.Values.Where(c => c.AccountId == account).Take(2).ToArray();
+        return candidates is [var only] ? only : null;
+    }
+
+    private CancelOrder WithOwner(CancelOrder command) =>
+        command.ClientId is null && _cache.Order(command.ClientOrderId) is { } order &&
+        Owner(order) is { } owner && owner != ClientFor(null, command.MarketKey.Venue)?.ClientId
+            ? command with { ClientId = owner } : command;
 
     /// <summary>
     /// Orders whose cancel the venue refused because it did not hold the order yet. The cancel is sent again the moment
@@ -353,6 +406,14 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             _cache.AddOrder(order, command.PositionId);
         }
 
+        if (_shuttingDown && (!order.IsReduceOnly || command.PositionId is not { } closingId ||
+            _cache.Position(closingId) is not { IsOpen: true } closing || !closing.IsOppositeSide(order.Side) ||
+            order.IsQuoteQuantity || order.Quantity > closing.Quantity))
+        {
+            Deny(order, "NODE_STOPPING");
+            return;
+        }
+
         if (command.PositionId is { } positionId && order.ParentOrderId is not null &&
             order.PositionId is null && _cache.PositionIdFor(order.ClientOrderId) != positionId)
         {
@@ -363,6 +424,22 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         {
             Deny(order, $"Instrument {order.MarketKey} not found in cache");
             return;
+        }
+
+        if (command.PositionId is { } target && _cache.Position(target) is { } lot)
+        {
+            IExecutionClient? owner = command.ClientId is { } selected
+                ? ClientFor(selected, command.MarketKey.Venue) : AccountClient(lot.AccountId, command.MarketKey.Venue);
+            if (owner is null || owner.AccountId != lot.AccountId || lot.MarketKey != command.MarketKey || lot.StrategyId != command.StrategyId)
+            {
+                Deny(order, $"Cannot route {target} to its owning account");
+                return;
+            }
+
+            if (command.ClientId is null && owner != ClientFor(null, command.MarketKey.Venue))
+            {
+                command = command with { ClientId = owner.ClientId };
+            }
         }
 
         if (command.OrderScheduleId is { } algId && order.ExecSpawnId is null)
@@ -394,6 +471,16 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             {
                 _cache.AddOrder(order, command.PositionId);
             }
+        }
+
+        if (_shuttingDown)
+        {
+            foreach (Order order in command.OrderList.Orders)
+            {
+                Deny(order, "NODE_STOPPING");
+            }
+
+            return;
         }
 
         if (!_config.AllowUnknownInstruments && command.OrderList.Orders.Any(o => _cache.Instrument(o.MarketKey) is null))
@@ -460,8 +547,30 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     private void HandleModifyOrder(ModifyOrder command)
     {
-        if (_cache.Order(command.ClientOrderId) is not { IsEmulated: true } held)
+        Order? existing = _cache.Order(command.ClientOrderId);
+        if (existing is null)
         {
+            // This reply belongs to the command. A reused venue ID must never resolve it to another order.
+            EventCount++;
+            _bus.Publish(Topics.OrderEvents(command.StrategyId), new OrderModifyRejected(command.ModuleHostId, command.StrategyId, command.MarketKey,
+                command.ClientOrderId, command.VenueOrderId, null, "order not found", Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
+            return;
+        }
+
+        if (existing.ModuleHostId != command.ModuleHostId || existing.StrategyId != command.StrategyId ||
+            existing.MarketKey != command.MarketKey)
+        {
+            Log.LogWarning("Cannot amend {Order}: owner or market mismatch", command.ClientOrderId);
+            return;
+        }
+
+        if (existing is not { IsEmulated: true } held)
+        {
+            if (command.ClientId is null && Owner(existing) is { } id && id != ClientFor(null, command.MarketKey.Venue)?.ClientId)
+            {
+                command = command with { ClientId = id };
+            }
+
             Route(command, (c, ct) => c.ModifyOrderAsync(command, ct));
             return;
         }
@@ -482,6 +591,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     private void HandleCancelOrder(CancelOrder command)
     {
+        command = WithOwner(command);
         if (PrepareCancel(command))
         {
             Route(command, (c, ct) => c.CancelOrderAsync(command, ct));
@@ -523,6 +633,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         var groups = command.Cancels
             .Where(c => c.StrategyId == command.StrategyId && c.ModuleHostId == command.ModuleHostId)
             .Select(c => c.ClientId is null && command.ClientId is not null ? c with { ClientId = command.ClientId } : c)
+            .Select(WithOwner)
             .Where(PrepareCancel)
             .GroupBy(c => (c.MarketKey, c.ClientId));
         foreach (var group in groups)
@@ -534,22 +645,42 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     private void HandleCancelAll(CancelAllOrders command)
     {
-        foreach (Order order in _cache.Orders(marketKey: command.MarketKey, strategyId: command.StrategyId, side: command.OrderSide))
+        bool individual = _clients.Count > 1 || command.ClientId is not null;
+        foreach (Order order in _cache.Orders(marketKey: command.MarketKey, strategyId: command.StrategyId, side: command.OrderSide).ToArray())
         {
-            if (order.IsActiveLocal && !_routed.Contains(order.ClientOrderId))
+            if (individual)
+            {
+                ClientId? id = Owner(order);
+                if (command.ClientId is null || command.ClientId == (id ?? ClientFor(null, command.MarketKey.Venue)?.ClientId))
+                {
+                    HandleCancelOrder(new CancelOrder(command.ModuleHostId, command.StrategyId, command.MarketKey,
+                        order.ClientOrderId, order.VenueOrderId, id, Guid.NewGuid(), Clock.Timestamp));
+                }
+
+                continue;
+            }
+
+            if (_routed.Contains(order.ClientOrderId) && !order.IsOpen && !order.IsClosed)
+            {
+                _cancelOnArrival.Add(order.ClientOrderId);
+            }
+            else if (order.IsActiveLocal && !_routed.Contains(order.ClientOrderId))
             {
                 Process(new OrderCanceled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, order.AccountId, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
             }
         }
 
-        Route(command, (c, ct) => c.CancelAllOrdersAsync(command, ct));
+        if (!individual)
+        {
+            Route(command, (c, ct) => c.CancelAllOrdersAsync(command, ct));
+        }
     }
 
     // ----- Order emulation -----
 
     /// <summary>What the emulator listens to: everything that carries a price a local trigger can be judged against.</summary>
     private static readonly string[] EmulationTopics =
-        [Topics.AllQuotes, Topics.AllTrades, Topics.AllBars, Topics.AllMarkPrices, Topics.AllIndexPrices];
+        [Topics.AllQuotes, Topics.AllTrades, Topics.AllBars, Topics.AllMarkPrices, Topics.AllIndexPrices, "data.book.*"];
 
     /// <summary>The orders held here instead of at the venue, by the instrument whose price will release them.</summary>
     private readonly Dictionary<MarketKey, HashSet<ClientOrderId>> _emulated = new();
@@ -612,10 +743,36 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         held.Add(order.ClientOrderId);
+        if (order.TimeInForce == TimeInForce.Gtd && order.ExpireTime is { } deadline && deadline > Clock.Timestamp)
+        {
+            string timer = HeldExpiryTimer(order);
+            if (!Clock.TimerNames.Contains(timer))
+            {
+                Clock.SetTimeAlert(timer, deadline, e =>
+                {
+                    if (Post is { } enqueue) { enqueue(Expire); } else { Expire(); }
+
+                    void Expire()
+                    {
+                        if (_cache.Order(order.ClientOrderId) is { IsEmulated: true } current && current.ExpireTime == deadline)
+                        {
+                            Process(new OrderExpired(current.ModuleHostId, current.StrategyId, current.MarketKey, current.ClientOrderId,
+                                current.VenueOrderId, current.AccountId, Guid.NewGuid(), e.EventTime, Clock.Timestamp));
+                        }
+                    }
+                });
+            }
+        }
     }
+
+    private static string HeldExpiryTimer(Order order) => "emulated-expiry-" + order.ClientOrderId.Value;
 
     private void NoLongerHeld(Order order)
     {
+        if (order.TimeInForce == TimeInForce.Gtd && Clock.TimerNames.Contains(HeldExpiryTimer(order)))
+        {
+            Clock.CancelTimer(HeldExpiryTimer(order));
+        }
         MarketKey key = order.TriggerMarketKey ?? order.MarketKey;
         if (_emulated.TryGetValue(key, out HashSet<ClientOrderId>? held) && held.Remove(order.ClientOrderId) && held.Count == 0)
         {
@@ -638,12 +795,14 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             Bar bar => bar.CandleSeries.MarketKey,
             MarkPriceUpdate mark => mark.MarketKey,
             IndexPriceUpdate index => index.MarketKey,
+            OrderBook book => book.MarketKey,
+            OrderBookDeltas deltas => deltas.MarketKey,
             _ => null,
         };
 
         if (marketKey is { } id)
         {
-            Review(id);
+            Review(id, message);
         }
     }
 
@@ -652,7 +811,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     /// time has passed, and forgotten if it is no longer this engine's to release - a cancelled order leaves through
     /// the cancel path, which needs no venue because nothing was ever sent.
     /// </summary>
-    private void Review(MarketKey marketKey)
+    private void Review(MarketKey marketKey, object? update = null)
     {
         if (!_emulated.TryGetValue(marketKey, out HashSet<ClientOrderId>? held) || held.Count == 0)
         {
@@ -670,14 +829,15 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 continue;
             }
 
-            if (order.ExpireTime is { } expiry && Clock.Timestamp >= expiry)
+            if ((order.ExpireTime is { } expiry && Clock.Timestamp >= expiry) ||
+                (order.TimeInForce == TimeInForce.Day && Clock.Timestamp.ToDateTimeUtc().Date > order.CreatedTime.ToDateTimeUtc().Date))
             {
-                Log.LogInformation("{ClientOrderId} expired here at {Expiry} without its trigger being reached", id, expiry);
+                Log.LogInformation("{ClientOrderId} expired here at {Expiry} without its trigger being reached", id, Clock.Timestamp);
                 Process(new OrderExpired(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, order.AccountId, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
                 continue;
             }
 
-            if (Touched(order) is { } price)
+            if (Touched(order, update) is { } price)
             {
                 ClientId? selected = order.Events.OfType<OrderEmulated>().LastOrDefault()?.ExecutionClient;
                 if (selected is { } client && !_clients.ContainsKey(client))
@@ -697,7 +857,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     /// through it; an if-touched order is the mirror, reached when the market comes back to it. Which price counts is
     /// what the order asked for: the last trade, the side of the book it would have to cross, the mark, or the index.
     /// </summary>
-    private Price? Touched(Order order)
+    private Price? Touched(Order order, object? update)
     {
         if (order.TriggerPrice is not { } trigger)
         {
@@ -705,9 +865,18 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         MarketKey id = order.TriggerMarketKey ?? order.MarketKey;
+        bool rising = order.Type is OrderType.StopMarket or OrderType.StopLimit ? order.IsBuy : !order.IsBuy;
         Price? seen = order.EmulationTrigger switch
         {
-            TriggerType.LastPrice => _cache.Price(id, PriceType.Last),
+            TriggerType.LastPrice when update is Bar bar => bar.CandleSeries.Spec.PriceType == PriceType.Last &&
+                !bar.IsRevision && bar.EventTime >= order.CreatedTime ? rising ? bar.High : bar.Low : null,
+            TriggerType.LastPrice => _cache.TradeTick(id)?.Price ?? _cache.CandleSeriesDefinitions(id)
+                .Where(s => s.Spec.PriceType == PriceType.Last).Select(s => _cache.Bar(s))
+                .OfType<Bar>().OrderByDescending(b => b.EventTime).Select(b => (Price?)b.Close).FirstOrDefault(),
+            TriggerType.BidAsk when _cache.OrderBook(id) is { } book &&
+                (_cache.QuoteTick(id) is not { } latest || book.TsLast > latest.EventTime ||
+                (book.TsLast == latest.EventTime && update is OrderBook or OrderBookDeltas)) =>
+                order.IsBuy ? book.BestAskPrice : book.BestBidPrice,
             TriggerType.BidAsk => _cache.QuoteTick(id)?.ExtractPrice(order.IsBuy ? PriceType.Ask : PriceType.Bid),
             TriggerType.MarkPrice => _cache.MarkPrice(id)?.Value,
             TriggerType.IndexPrice => _cache.IndexPrice(id)?.Value,
@@ -719,9 +888,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return null;
         }
 
-        bool reached = order.Type is OrderType.StopMarket or OrderType.StopLimit
-            ? order.IsBuy ? price.Value >= trigger.Value : price.Value <= trigger.Value
-            : order.IsBuy ? price.Value <= trigger.Value : price.Value >= trigger.Value;
+        bool reached = rising ? price.Value >= trigger.Value : price.Value <= trigger.Value;
         return reached ? price : null;
     }
 
@@ -734,7 +901,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     /// </summary>
     private void Release(Order held, Price at, ClientId? clientId)
     {
-        OrderReleased released = new(held.ModuleHostId, held.StrategyId, held.MarketKey, held.ClientOrderId, at, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp);
+        OrderReleased released = new(held.ModuleHostId, held.StrategyId, held.MarketKey, held.ClientOrderId, at, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp)
+        { OriginType = held.Type };
         Process(released);
         if (held.Status != OrderStatus.Released)
         {
@@ -786,7 +954,19 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         // rather than on the order, because that is where it was put when the order was first submitted.
         PositionId? positionId = _cache.PositionIdFor(replacement.ClientOrderId) ?? replacement.PositionId;
         SubmitOrder submit = new(replacement.ModuleHostId, replacement.StrategyId, replacement, positionId, null, clientId, Guid.NewGuid(), Clock.Timestamp);
-        Route(submit, (c, ct) => c.SubmitOrderAsync(submit, ct));
+        RecheckRelease(submit);
+    }
+
+    private void RecheckRelease(SubmitOrder submit)
+    {
+        if (_bus.IsRegistered(Endpoints.OrderPolicyExecute))
+        {
+            _bus.Send(Endpoints.OrderPolicyExecute, new ReleaseHeldOrder(submit));
+        }
+        else
+        {
+            HandleSubmitOrder(submit);
+        }
     }
 
     private void Route(TradingCommand command, Func<IExecutionClient, CancellationToken, Task> action)
@@ -813,12 +993,17 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         switch (command)
         {
             case SubmitOrder submitted:
+                _owners[submitted.Order.ClientOrderId] = client.ClientId;
                 _routed.Add(submitted.Order.ClientOrderId);
                 break;
             case SubmitOrderList list:
                 foreach (Order order in list.OrderList.Orders)
                 {
-                    _routed.Add(order.ClientOrderId);
+                    _owners[order.ClientOrderId] = client.ClientId;
+                    if (order.ParentOrderId is null || !list.OrderList.Orders.Any(o => o.Contingency == ContingencyType.Oto))
+                    {
+                        _routed.Add(order.ClientOrderId);
+                    }
                 }
 
                 break;
@@ -879,10 +1064,24 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         if (order is null && e.VenueOrderId is { } venueOrderId)
         {
             order = _cache.OrderForVenueId(venueOrderId);
+            // A venue can echo a foreign client ID. Only a matching pending amendment can own this rejection.
+            if (e is OrderModifyRejected && order is not null &&
+                (order.Status != OrderStatus.PendingUpdate || order.ModuleHostId != e.ModuleHostId ||
+                 order.StrategyId != e.StrategyId || order.MarketKey != e.MarketKey ||
+                 (e.AccountId is { } account && order.AccountId != account)))
+            {
+                order = null;
+            }
         }
 
         if (order is null)
         {
+            if (e is OrderModifyRejected)
+            {
+                _bus.Publish(Topics.OrderEvents(e.StrategyId), e);
+                return;
+            }
+
             Log.LogWarning("{EventType} for unknown order {ClientOrderId} (venue id {VenueOrderId})", e.GetType().Name, e.ClientOrderId, e.VenueOrderId);
             return;
         }
@@ -897,8 +1096,6 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             e = e with { ClientOrderId = order.ClientOrderId };
         }
 
-        // The venue has answered for this order, so it is no longer the engine's to cancel on its own.
-        _routed.Remove(order.ClientOrderId);
         if (e is OrderCancelRejected && !order.IsOpen && !order.IsClosed && _cache.IsOrderPendingCancelLocal(order.ClientOrderId))
         {
             // The cancel overtook the order it belongs to: the venue refused it because it had nothing under that id
@@ -906,10 +1103,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             _cancelOnArrival.Add(order.ClientOrderId);
         }
 
-        bool retry = e is OrderAccepted && _cancelOnArrival.Contains(order.ClientOrderId);
         if (e is OrderFilled fill)
         {
             HandleFill(order, fill);
+            RetryEarlyCancel(order);
             return;
         }
 
@@ -933,7 +1130,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             CancelHeldExits(order, e.EventTime);
         }
 
-        if (retry && _cancelOnArrival.Remove(order.ClientOrderId) && order.IsOpen)
+        RetryEarlyCancel(order);
+    }
+
+    private void RetryEarlyCancel(Order order)
+    {
+        if (order.IsOpen && _cancelOnArrival.Remove(order.ClientOrderId))
         {
             HandleCancelOrder(new CancelOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
                 order.VenueOrderId, null, Guid.NewGuid(), Clock.Timestamp));
@@ -949,6 +1151,16 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         try
         {
             order.Apply(e);
+            if (!order.IsActiveLocal)
+            {
+                _routed.Remove(order.ClientOrderId);
+            }
+
+            if (order.IsClosed)
+            {
+                _owners.Remove(order.ClientOrderId);
+            }
+
             return true;
         }
         catch (InvalidOrderTransitionException ex)
@@ -1011,7 +1223,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return;
         }
 
-        OmsType oms = ResolveOms(order.StrategyId, fill.MarketKey.Venue);
+        if (!order.QuantityInBase)
+        {
+            fill = fill with { QuotePerUnit = instrument.Multiplier.Value * (instrument.IsInverse ? 1m : fill.LastPx.Value) };
+        }
+
+        OmsType oms = ResolveOms(order.StrategyId, Owner(order) ?? AccountClient(fill.AccountId.Value, fill.MarketKey.Venue)?.ClientId, fill.MarketKey.Venue);
         PositionId positionId = ResolvePositionId(order, fill, oms);
         Position? position = _cache.Position(positionId);
         if ((oms == OmsType.Hedging && fill.PositionId is { } supplied && supplied != positionId) ||
@@ -1031,14 +1248,14 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             Money openCommission = fill.Commission - closeCommission;
 
             OrderFilled closeFill = fill with { LastQty = closeQty, Commission = closeCommission, PositionId = positionId, TradeId = new TradeId(fill.TradeId.Value + SplitCloseSuffix), EventId = Guid.NewGuid() };
-            if (!ApplyFill(order, instrument, closeFill, position))
+            if (!ApplyFill(order, instrument, closeFill, position, closingSplit: true))
             {
                 return;
             }
 
             PositionId newId = NextNettingPositionId(order);
             OrderFilled openFill = fill with { LastQty = openQty, Commission = openCommission, PositionId = newId, TradeId = new TradeId(fill.TradeId.Value + SplitOpenSuffix), EventId = Guid.NewGuid() };
-            ApplyFill(order, instrument, openFill, null, flip: true);
+            ApplyFill(order, instrument, openFill, null, flip: true, openingSplit: true);
             return;
         }
 
@@ -1052,9 +1269,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             flip: oms == OmsType.Netting && order.PositionId is { } previous && previous != positionId);
     }
 
-    private bool ApplyFill(Order order, Instrument instrument, OrderFilled fill, Position? position, bool flip = false)
+    private bool ApplyFill(Order order, Instrument instrument, OrderFilled fill, Position? position, bool flip = false,
+        bool closingSplit = false, bool openingSplit = false)
     {
-        bool firstEntryFill = order.Contingency == ContingencyType.Oto && order.FilledQuantity.Value == 0m;
+        bool firstEntryFill = order.Contingency == ContingencyType.Oto && (order.FilledQuantity.Value == 0m || openingSplit);
         if (!ApplyEvent(order, fill))
         {
             return false;
@@ -1109,21 +1327,33 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             _cancelOnArrival.Remove(order.ClientOrderId);
         }
 
+        if (order.ExecSpawnId is { } spawn && _cache.Order(spawn) is { } instruction &&
+            instruction.StrategyId == order.StrategyId && instruction.MarketKey == order.MarketKey && !closingSplit)
+        {
+            _cache.BindPosition(instruction, position.Id);
+        }
+
         Publish(order, fill);
         _bus.Publish(Topics.PositionEvents(position.StrategyId), positionEvent);
+        // A single reversal has two accounting legs. Only its new exposure needs the attached exits.
+        if (closingSplit)
+        {
+            return true;
+        }
+
         ClientOrderId root = order.ExecSpawnId ?? order.ClientOrderId;
         if (_scheduledEntries.Remove(root, out SubmitOrderList? scheduled))
         {
-            if (order.ExecSpawnId is not null && _cache.Order(root) is { } parent)
-            {
-                _cache.BindPosition(parent, position.Id);
-            }
-
             foreach (Order exit in scheduled.OrderList.Orders)
             {
                 if (exit.ParentOrderId == root && exit.Status == OrderStatus.Initialized)
                 {
-                    HandleSubmitOrder(new SubmitOrder(exit.ModuleHostId, exit.StrategyId, exit, position.Id,
+                    if (openingSplit && exit.IsReduceOnly && !exit.IsQuoteQuantity)
+                    {
+                        exit.TrimQuantity(position.Quantity);
+                    }
+
+                    RecheckRelease(new SubmitOrder(exit.ModuleHostId, exit.StrategyId, exit, position.Id,
                         exit.OrderScheduleId, scheduled.ClientId, Guid.NewGuid(), Clock.Timestamp));
                 }
             }
@@ -1132,22 +1362,35 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         {
             // Startup reconciliation precedes OnStart. Restore a missing hold at the first
             // accepted fill so streamed, queried and startup fills take the same path.
-            ExecutionClientBase[] owners = _clients.Values.OfType<ExecutionClientBase>()
-                .Where(c => c.Venue == fill.MarketKey.Venue && c.AccountId == fill.AccountId).ToArray();
+            var owners = _clients.Values.OfType<ExecutionClientBase>()
+                .Where(c => c.AccountId == fill.AccountId && c.HasHeldChildren(root)).ToArray();
+            if (owners.Length == 0 && AccountClient(position.AccountId, order.MarketKey.Venue) is ExecutionClientBase restored)
+            {
+                owners = [restored];
+            }
+
             if (order.OrderListId is { } id && _cache.OrderList(id) is { } list &&
                 list.Orders.Any(o => o.ParentOrderId == order.ClientOrderId && o.Status == OrderStatus.Initialized))
             {
                 if (owners is [var owner])
                 {
+                    if (openingSplit)
+                    {
+                        foreach (Order exit in list.Orders.Where(o => o.ParentOrderId == root && o.IsReduceOnly && !o.IsQuoteQuantity))
+                        {
+                            exit.TrimQuantity(position.Quantity);
+                        }
+                    }
+
                     owner.RestoreHeldChildren(order, list, order.PositionId);
                 }
-                else if (!owners.Any(c => c.HasHeldChildren(order.ClientOrderId)))
+                else
                 {
                     RecordReconciliationFailure($"No unique client to restore protective orders for {order.ClientOrderId}.");
                 }
             }
 
-            foreach (ExecutionClientBase client in owners)
+            if (owners is [var client])
             {
                 client.ReleaseHeldChildren(order.ClientOrderId, fill.EventTime, position.Id);
             }
@@ -1156,14 +1399,14 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         return true;
     }
 
-    private OmsType ResolveOms(StrategyId strategyId, Venue venue)
+    internal OmsType ResolveOms(StrategyId strategyId, ClientId? clientId, Venue venue)
     {
         if (_omsTypes.TryGetValue(strategyId, out OmsType strategyOms) && strategyOms != OmsType.Unspecified)
         {
             return strategyOms;
         }
 
-        IExecutionClient? client = ClientFor(null, venue);
+        IExecutionClient? client = ClientFor(clientId, venue);
         if (client is not null && client.OmsType != OmsType.Unspecified)
         {
             return client.OmsType;
@@ -1176,6 +1419,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     {
         // The position an order was submitted against is kept by the cache until the first fill assigns it to the order.
         PositionId? assigned = order.PositionId ?? _cache.PositionIdFor(order.ClientOrderId);
+        if (oms == OmsType.Hedging && assigned is null && order.ExecSpawnId is { } root &&
+            _cache.Order(root) is { } instruction && instruction.StrategyId == order.StrategyId && instruction.MarketKey == order.MarketKey)
+        {
+            assigned = _cache.PositionIdFor(root);
+        }
         if (oms == OmsType.Hedging && assigned is null && order.ParentOrderId is { } parent &&
             _cache.Order(parent) is { Contingency: ContingencyType.Oto } entry &&
             entry.StrategyId == order.StrategyId && entry.MarketKey == order.MarketKey)
@@ -1195,11 +1443,18 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 return venuePositionId;
             }
 
-            return new PositionId($"P-{Clock.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}-{++_positionSequence:000}");
+            PositionId candidate;
+            do
+            {
+                candidate = new PositionId($"P-{Clock.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}-{++_positionSequence:000}");
+            }
+            while (_cache.PositionExists(candidate));
+            return candidate;
         }
 
         // Netting: the open position for this instrument and strategy, if any.
-        Position? open = _cache.PositionsOpen(marketKey: order.MarketKey, strategyId: order.StrategyId).FirstOrDefault();
+        Position? open = _cache.PositionsOpen(marketKey: order.MarketKey, strategyId: order.StrategyId)
+            .FirstOrDefault(p => p.AccountId == fill.AccountId);
         if (open is not null)
         {
             return open.Id;
@@ -1279,9 +1534,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         long differencesBefore = ReconciledDifferences;
         Log.LogInformation("Reconciling {Venue}: {Orders} orders, {Fills} fills, {Positions} positions", status.Venue, status.OrderReports.Count, status.FillReports.Count, status.PositionReports.Count);
 
+        // Prepare identities and acknowledgements first. Actual trades from all orders then
+        // share one chronology, including fills whose orders have left the venue's open list.
+        List<(UnixNanos At, Action Apply)> timeline = new();
         foreach (OrderStatusReport report in status.OrderReports)
         {
-            ReconcileOrderReport(report, status.FillsForOrder(report.VenueOrderId));
+            PrepareReport(report, status.FillsForOrder(report.VenueOrderId), timeline);
         }
 
         // Closed orders can disappear from open-order snapshots before their
@@ -1299,9 +1557,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             cached ??= _cache.OrderForVenueId(trade.VenueOrderId);
             if (cached is not null && (cached.SyntheticThrough is not { } through || trade.EventTime > through))
             {
-                ReconcileTrade(cached, trade);
+                timeline.Add((trade.EventTime, () => ReconcileTrade(cached, trade)));
             }
         }
+
+        Replay(timeline);
 
         foreach (PositionStatusReport report in status.PositionReports)
         {
@@ -1319,10 +1579,16 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     {
         if (fill.MarketKey != order.MarketKey || fill.OrderSide != order.Side ||
             (order.AccountId is { } account && account != fill.AccountId) ||
-            (order.VenueOrderId is { } venue && venue != fill.VenueOrderId) ||
+            (order.VenueOrderId is { } venue && venue != fill.VenueOrderId && !order.VenueOrderIds.Contains(fill.VenueOrderId)) ||
             AlreadyApplied(order, fill.TradeId))
         {
             return;
+        }
+
+        if (order.Status == OrderStatus.Released)
+        {
+            Process(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+                fill.AccountId, Guid.NewGuid(), fill.EventTime, Clock.Timestamp));
         }
 
         Currency quote = _cache.Instrument(order.MarketKey)?.QuoteCurrency ?? fill.Commission.Currency;
@@ -1336,6 +1602,31 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     }
 
     public void ReconcileOrderReport(OrderStatusReport report, IReadOnlyList<FillReport> fills)
+    {
+        ArgumentNullException.ThrowIfNull(fills);
+        // Materialize the complete input before the first irreversible change to the order cache.
+        var snapshot = fills.ToArray();
+        // A zero-size trade cannot be applied by Order.Apply. Ignoring it here would let the
+        // cumulative report synthesize the missing quantity and suppress a corrected trade on retry.
+        if (Array.Exists(snapshot, fill => fill is null || fill.LastQty.Value <= 0m))
+        {
+            throw new ArgumentException("Each fill report must be present and have positive size.", nameof(fills));
+        }
+
+        List<(UnixNanos At, Action Apply)> timeline = new();
+        PrepareReport(report, snapshot, timeline);
+        Replay(timeline);
+    }
+
+    private static void Replay(List<(UnixNanos At, Action Apply)> timeline)
+    {
+        foreach (var item in timeline.OrderBy(item => item.At))
+        {
+            item.Apply();
+        }
+    }
+
+    private void PrepareReport(OrderStatusReport report, IReadOnlyList<FillReport> fills, List<(UnixNanos At, Action Apply)> timeline)
     {
         ArgumentNullException.ThrowIfNull(report);
         Order? order = report.ClientOrderId is { } clientOrderId ? _cache.Order(clientOrderId) : null;
@@ -1421,11 +1712,21 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             unseen = recent;
         }
 
+        UnixNanos completeAt = report.TsLast;
         foreach (FillReport fill in unseen)
         {
-            ReconcileTrade(order, fill);
+            timeline.Add((fill.EventTime, () => ReconcileTrade(order, fill)));
+            if (fill.EventTime > completeAt)
+            {
+                completeAt = fill.EventTime;
+            }
         }
 
+        timeline.Add((completeAt, () => FinishReport(order, report, ApplyReported)));
+    }
+
+    private void FinishReport(Order order, OrderStatusReport report, Action<OrderEvent> applyReported)
+    {
         if (report.FilledQuantity > order.FilledQuantity)
         {
             Quantity missing = report.FilledQuantity - order.FilledQuantity;
@@ -1459,10 +1760,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         switch (report.OrderStatus)
         {
             case OrderStatus.Canceled when !order.IsClosed:
-                ApplyReported(new OrderCanceled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
+                applyReported(new OrderCanceled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
                 break;
             case OrderStatus.Expired when !order.IsClosed:
-                ApplyReported(new OrderExpired(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
+                applyReported(new OrderExpired(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
                 break;
         }
     }
@@ -1493,7 +1794,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         Instrument? instrument = _cache.Instrument(report.MarketKey);
         if (instrument is null)
         {
-            Log.LogWarning("Cannot reconcile external order {VenueOrderId}: instrument {MarketKey} not in cache", report.VenueOrderId, report.MarketKey);
+            RecordReconciliationFailure($"Cannot reconcile external order {report.VenueOrderId}: instrument {report.MarketKey} not in cache.");
             return null;
         }
 
@@ -1564,7 +1865,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         Instrument? instrument = _cache.Instrument(report.MarketKey);
         if (instrument is null)
         {
-            Log.LogError("Cannot adopt the reported position on {MarketKey}: the instrument is not in the cache", report.MarketKey);
+            RecordReconciliationFailure($"Cannot adopt position on {report.MarketKey}: missing instrument.");
             return;
         }
 
@@ -1572,7 +1873,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             _cache.QuoteTick(report.MarketKey)?.Mid.Value ?? _cache.TradeTick(report.MarketKey)?.Price.Value;
         if (price is not > 0m)
         {
-            Log.LogError("Cannot reconcile {MarketKey} without a price", report.MarketKey);
+            RecordReconciliationFailure($"Cannot reconcile {report.MarketKey} without a price.");
             return;
         }
 
@@ -1602,6 +1903,19 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             if (report.VenuePositionId is not null && positions is [var named])
             {
                 strategy = named.StrategyId;
+                if (report.AvgPxOpen is > 0m && Math.Sign(named.SignedQuantity) == Math.Sign(difference))
+                {
+                    decimal total = Math.Abs(report.SignedQuantity), held = Math.Abs(named.SignedQuantity);
+                    decimal residual = instrument.IsInverse
+                        ? total / report.AvgPxOpen.Value - held / named.AvgPxOpen
+                        : total * report.AvgPxOpen.Value - held * named.AvgPxOpen;
+                    if (residual <= 0m)
+                    {
+                        RecordReconciliationFailure($"Reported cost basis for {named.Id} is incompatible with its open quantity.");
+                        return;
+                    }
+                    price = instrument.IsInverse ? Math.Abs(difference) / residual : residual / Math.Abs(difference);
+                }
             }
 
             if (!BookPositionDelta(report, instrument, price.Value, difference, strategy, report.VenuePositionId))
@@ -1642,7 +1956,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         Process(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, report.AccountId, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
         Process(new OrderFilled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, report.AccountId,
-            new TradeId($"RECON-POS-{clientOrderId.Value}"), target, side, OrderType.Market, quantity, instrument.MakePrice(price),
+            new TradeId($"RECON-POS-{clientOrderId.Value}"), target, side, OrderType.Market, quantity,
+            new Price(price, Math.Max(instrument.PricePrecision, Price.InferPrecision(price))),
             instrument.QuoteCurrency, Money.Zero(instrument.QuoteCurrency), LiquiditySide.None, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true,
             "Adopted from the venue's position report"));
         if (order.Status != OrderStatus.Filled)

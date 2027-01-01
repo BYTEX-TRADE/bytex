@@ -13,7 +13,7 @@ namespace Bytex.Adapters.Tests.Binance;
 // Why: these are the messages a live strategy trades on. Each documented stream payload must become the right
 // engine type with the right side, price, size and venue timestamp, and subscriptions must survive a reconnect.
 // The venue is a stub on 127.0.0.1 that speaks the combined-stream protocol; payloads follow the Binance docs.
-public sealed class BinanceDataClientStreamTests
+public sealed partial class BinanceDataClientStreamTests
 {
     private static readonly MarketKey _spotBtc = MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT");
     private static readonly MarketKey _perpBtc = MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT-PERP");
@@ -216,7 +216,8 @@ public sealed class BinanceDataClientStreamTests
         Assert.Equal(_coinMBtc, snapshot.MarketKey);
         Assert.Equal(new Quantity(5078m, 0), snapshot.Deltas[1].Order.Size);
 
-        await rig.Session.SendTextAsync(BinancePayloads.CoinMDepthUpdate);
+        await rig.Session.SendTextAsync(BinancePayloads.CoinMDepthUpdate
+            .Replace("11660059838224", "11660051107935", StringComparison.Ordinal));
 
         OrderBookDeltas update = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
         Assert.Equal(new Quantity(1382m, 0), update.Deltas[0].Order.Size);

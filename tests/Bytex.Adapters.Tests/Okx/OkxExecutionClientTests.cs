@@ -29,7 +29,7 @@ namespace Bytex.Adapters.Tests.Okx;
 //
 // What could NOT be measured is stated rather than implied: every endpoint below needs a key, so the private shapes
 // are the venue's specification and the fixtures say so.
-public sealed class OkxExecutionClientTests
+public sealed partial class OkxExecutionClientTests
 {
     private const string InstrumentsPath = "/api/v5/public/instruments";
     private const string TiersPath = "/api/v5/public/position-tiers";
@@ -923,6 +923,10 @@ public sealed class OkxExecutionClientTests
         // the only thing left at the venue.
         await using Rig rig = new();
         await rig.LoggedInAsync();
+        var owned = rig.Orders.Limit(_pair, OrderSide.Buy, rig.Instrument(_pair).MakeQuantity(0.1m),
+            rig.Instrument(_pair).MakePrice(100m), clientOrderId: new ClientOrderId("O1"));
+        TrackedOrders.Accept(owned, rig.Client.AccountId, "312269865356374016");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(owned);
         rig.Routes
             .On("GET", PendingPath, _ => StubResponse.Json(OkxPayloads.PendingOrders("O1")))
             .On("POST", CancelBatchPath, OkxPayloads.Envelope("""[{"clOrdId":"O1","ordId":"312269865356374016","sCode":"0","sMsg":""}]"""));
@@ -942,6 +946,10 @@ public sealed class OkxExecutionClientTests
     {
         await using Rig rig = new();
         await rig.LoggedInAsync();
+        var owned = rig.Orders.Limit(_pair, OrderSide.Buy, rig.Instrument(_pair).MakeQuantity(0.1m),
+            rig.Instrument(_pair).MakePrice(100m), clientOrderId: new ClientOrderId("Buy1"));
+        TrackedOrders.Accept(owned, rig.Client.AccountId, "312269865356374016");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(owned);
         using JsonDocument pending = JsonDocument.Parse(OkxPayloads.PendingOrders("Buy1"));
         string buy = pending.RootElement.GetProperty("data")[0].GetRawText();
         string sell = buy.Replace("Buy1", "Sell1", StringComparison.Ordinal)

@@ -936,7 +936,7 @@ public sealed class NodeControlTests
         if (!ControlTransport.UseNamedPipes)
         {
             // Both ends agree on the shortened address, and it fits.
-            Assert.True(ControlTransport.SocketPath(channel).Length <= 104, ControlTransport.SocketPath(channel));
+            Assert.True(System.Text.Encoding.UTF8.GetByteCount(ControlTransport.SocketPath(channel)) < (OperatingSystem.IsLinux() ? 108 : 104), ControlTransport.SocketPath(channel));
             Assert.Equal(ControlTransport.SocketPath(channel), ControlTransport.SocketPath(channel));
         }
     }

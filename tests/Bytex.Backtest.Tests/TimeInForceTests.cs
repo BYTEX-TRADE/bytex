@@ -181,7 +181,7 @@ public sealed class TimeInForceTests
     }
 
     [Fact]
-    public void Day_order_expires_at_the_first_bar_of_the_next_day_and_not_before()
+    public void Day_order_expires_at_the_session_boundary_before_the_next_update()
     {
         using SimHarness sim = SimHarness.Spot();
         LimitOrder? order = null;
@@ -193,7 +193,7 @@ public sealed class TimeInForceTests
 
         Assert.Empty(sim.Fills(order!));
         Assert.Equal(OrderStatus.Expired, order!.Status);
-        Assert.Equal(Scripted.Ms(86_400_500), order.TsClosed);
+        Assert.Equal(Scripted.Ms(86_400_000), order.TsClosed);
     }
 
     [Fact]

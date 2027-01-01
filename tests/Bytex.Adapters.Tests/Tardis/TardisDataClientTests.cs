@@ -14,7 +14,7 @@ namespace Bytex.Adapters.Tests.Tardis;
 // Why: Tardis files feed backtests. Column order (ask before bid in quotes!), microsecond timestamps, the
 // per-day file layout and the exchange naming must all be right or the backtest silently runs on wrong data.
 // Files follow the documented datasets CSV format and are served gzip-compressed by a stub on 127.0.0.1.
-public sealed class TardisDataClientTests : IDisposable
+public sealed partial class TardisDataClientTests : IDisposable
 {
     private const string TradesCsv =
         "exchange,symbol,timestamp,local_timestamp,id,side,price,amount\n" +

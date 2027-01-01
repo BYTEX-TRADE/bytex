@@ -125,6 +125,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             }
         }
 
+        await _http.MeasureClockAsync(ct).ConfigureAwait(false);
         await ApplyLeverageAsync(ct).ConfigureAwait(false);
         await PublishAccountStateAsync(ct).ConfigureAwait(false);
 
@@ -137,12 +138,13 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         }, Log)
         {
             OnText = HandleMessageAsync,
-            OnConnected = isReconnect =>
+            OnConnected = async isReconnect =>
             {
                 // The private socket is subscribed to only after a login, and the login is answered asynchronously,
                 // so the subscriptions go out when that answer arrives rather than here. Sending them now would have
                 // them refused for not being authenticated - on the first connection and on every reconnection.
-                _ws?.SendText(OkxStream.Login(credentials, DateTimeOffset.UtcNow));
+                if (isReconnect) { await _http.MeasureClockAsync(CancellationToken.None).ConfigureAwait(false); }
+                _ws?.SendText(OkxStream.Login(credentials, _http.VenueTime));
 
                 if (isReconnect)
                 {
@@ -150,8 +152,6 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                     // mark stays for good while orders and fills flow.
                     NotifyConnected();
                 }
-
-                return Task.CompletedTask;
             },
             OnDisconnected = reason =>
             {
@@ -332,15 +332,14 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             return;
         }
 
-        if (!string.Equals(e, OkxStream.OpLogin, StringComparison.Ordinal))
+        if (!string.Equals(e, OkxStream.OpLogin, StringComparison.Ordinal) || root.Str("code") != OkxVenue.Ok)
         {
             return;
         }
 
-        // The orders and positions channels are per market and the balance channel is account-wide, which is why one
-        // of the three subscriptions carries no instType at all.
+        // Only derivative products have positions. Balances are account-wide.
         _ws?.SendText(OkxStream.SubscribePrivate(ChannelOrders, _http.InstType));
-        _ws?.SendText(OkxStream.SubscribePrivate(ChannelPositions, _http.InstType));
+        if (!IsSpot) { _ws?.SendText(OkxStream.SubscribePrivate(ChannelPositions, _http.InstType)); }
         _ws?.SendText(OkxStream.SubscribePrivate(ChannelAccount, null));
     }
 
@@ -368,18 +367,18 @@ public sealed class OkxExecutionClient : ExecutionClientBase
 
         StrategyId strategyId = order.StrategyId;
         VenueOrderId venueOrderId = new(o.Str("ordId"));
-        UnixNanos ts = o.Filled("uTime") ? o.Ms("uTime") : o.Filled("cTime") ? o.Ms("cTime") : Clock.Timestamp;
+        UnixNanos ts = o.Long("uTime") > 0 ? o.Ms("uTime") : o.Long("cTime") > 0 ? o.Ms("cTime") : Clock.Timestamp;
         string state = o.Str("state");
 
         // The trade first, where there is one, so that a fill is reported before the terminal state that follows it.
         if (o.Filled("tradeId") && o.Dec("fillSz") > 0m)
         {
-            HandleFill(o, order, strategyId, marketKey, clientOrderId, venueOrderId, instrument, o.Filled("fillTime") ? o.Ms("fillTime") : ts);
+            HandleFill(o, order, strategyId, marketKey, clientOrderId, venueOrderId, instrument, o.Long("fillTime") > 0 ? o.Ms("fillTime") : ts);
         }
 
         switch (state)
         {
-            case "live" when !o.Filled("amendResult"):
+            case "live" when !o.Filled("amendResult") && !order.IsOpen && !order.IsClosed:
                 GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
 
@@ -490,7 +489,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
 
         if (all.Count > 0)
         {
-            GenerateAccountState(all, [], reported: true, account.Filled("uTime") ? account.Ms("uTime") : Clock.Timestamp,
+            GenerateAccountState(all, [], reported: true, account.Long("uTime") > 0 ? account.Ms("uTime") : Clock.Timestamp,
                 defaultLeverage: IsSpot ? null : _config.Leverage);
         }
     }
@@ -556,6 +555,18 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.DisplayQuantity is not null)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "This OKX order cannot represent a display quantity.", Clock.Timestamp);
+            return;
+        }
+
+        if (order.IsPostOnly && order.TimeInForce is (TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "A post-only OKX order cannot use an immediate lifetime.", Clock.Timestamp);
+            return;
+        }
+
         if (!OkxVenue.IsAcceptableClientOrderId(order.ClientOrderId.Value))
         {
             GenerateOrderRejected(
@@ -592,6 +603,12 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (IsSpot && order.IsReduceOnly && CashReductionError(order, command.PositionId, order.Quantity.Value) is { } reason)
+        {
+            RefuseSize(order, reason);
+            return;
+        }
+
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
@@ -602,14 +619,10 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             // order was taken. Reading only the envelope would report every refused order as accepted.
             foreach (JsonElement row in Rows(data))
             {
-                string code = row.Str("sCode");
-                if (code.Length > 0 && code != OkxVenue.Ok)
-                {
-                    GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, row.Str("sMsg").Length > 0 ? row.Str("sMsg") : "OKX refused the order with code " + code, Clock.Timestamp);
-                }
-
+                VerifyAction(row);
                 return;
             }
+            throw new InvalidDataException("OKX did not acknowledge the order. Reconcile before resubmitting.");
         }
         catch (OkxApiException e)
         {
@@ -619,6 +632,54 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.Message, Clock.Timestamp);
         }
+    }
+
+    // Cash Spot has no venue-side reduction flag. Before sending a regular sell, verify
+    // that its base quantity can only draw on this strategy's remaining long position.
+    private string? CashReductionError(Order order, PositionId? target, decimal amount)
+    {
+        if (!order.IsSell || order.IsQuoteQuantity || amount <= 0m)
+        {
+            return "OKX cash reductions require a positive base-quantity sell.";
+        }
+
+        var cache = Services.Cache;
+        target ??= cache.PositionIdFor(order.ClientOrderId) ?? order.PositionId;
+        var holdings = cache.PositionsOpen(marketKey: order.MarketKey, strategyId: order.StrategyId)
+            .Where(p => p.AccountId == AccountId && p.ModuleHostId == order.ModuleHostId && (target is null || p.Id == target))
+            .Take(2).ToArray();
+        if (holdings is not [var holding] || holding.SignedQuantity < amount)
+        {
+            return "OKX cash reduction requires a matching long position covering the requested size.";
+        }
+
+        // Position already accounts for fees paid in the base currency. An order awaiting
+        // cancellation can still fill and can also appear in both cache indexes.
+        decimal spare = holding.SignedQuantity - amount;
+        var working = cache.OrdersOpen(marketKey: order.MarketKey, strategyId: order.StrategyId, side: OrderSide.Sell);
+        var pending = cache.OrdersInflight(marketKey: order.MarketKey, strategyId: order.StrategyId, side: OrderSide.Sell);
+        foreach (var other in working.Concat(pending).DistinctBy(o => o.ClientOrderId))
+        {
+            if (other.ClientOrderId == order.ClientOrderId || other.AccountId is { } account && account != AccountId ||
+                cache.PositionIdFor(other.ClientOrderId) is { } id && id != holding.Id)
+            {
+                continue;
+            }
+
+            // An amendment can increase the outstanding sale before the cache learns its new size.
+            if (other.Status == OrderStatus.PendingUpdate)
+            {
+                return "Wait for the pending OKX cash sell amendment before reducing the position.";
+            }
+
+            if (other.IsQuoteQuantity || other.LeavesQuantity.Value > spare)
+            {
+                return "Other OKX cash sells already reserve the requested position size.";
+            }
+            spare -= other.LeavesQuantity.Value;
+        }
+
+        return null;
     }
 
     private void RefuseSize(Order order, string reason)
@@ -663,7 +724,8 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             body["tgtCcy"] = order.IsQuoteQuantity ? OkxVenue.SizeInQuoteCurrency : OkxVenue.SizeInBaseCurrency;
         }
 
-        if (order.IsReduceOnly)
+        // Keep the original reduction intent in the cache. Only derivatives accept the wire flag.
+        if (!IsSpot && order.IsReduceOnly)
         {
             body["reduceOnly"] = true;
         }
@@ -696,23 +758,38 @@ public sealed class OkxExecutionClient : ExecutionClientBase
     {
         ArgumentNullException.ThrowIfNull(command);
         Order? order = Services.Cache.Order(command.ClientOrderId);
-        StrategyId strategyId = order?.StrategyId ?? new StrategyId("EXTERNAL");
+        StrategyId strategyId = order?.StrategyId ?? command.StrategyId;
+        VenueOrderId? venueId = command.VenueOrderId ?? order?.VenueOrderId;
         Instrument? instrument = Find(command.MarketKey);
         if (instrument is null)
         {
-            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, $"instrument {command.MarketKey} unknown to the OKX client", Clock.Timestamp);
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, venueId, $"instrument {command.MarketKey} unknown to the OKX client", Clock.Timestamp);
+            return;
+        }
+
+        if (command.TriggerPrice is not null)
+        {
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, venueId,
+                "The OKX regular-order endpoint cannot amend a trigger price.", Clock.Timestamp);
             return;
         }
 
         if (command.Quantity is null && command.Price is null)
         {
-            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, "OKX refuses an amendment that changes neither the size nor the price", Clock.Timestamp);
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, venueId, "OKX refuses an amendment that changes neither the size nor the price", Clock.Timestamp);
+            return;
+        }
+
+        if (IsSpot && order is { IsReduceOnly: true } &&
+            CashReductionError(order, order.PositionId, (command.Quantity ?? order.Quantity).Value - order.FilledQuantity.Value) is { } reason)
+        {
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, venueId, reason, Clock.Timestamp);
             return;
         }
 
         if (OrderIdentity(command.ClientOrderId, command.VenueOrderId) is not { } identity)
         {
-            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, "No OKX order identity", Clock.Timestamp);
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, venueId, "No OKX order identity", Clock.Timestamp);
             return;
         }
         Dictionary<string, object> body = new(StringComparer.Ordinal)
@@ -731,7 +808,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             body["newPx"] = Json.Fmt(price.Value);
         }
 
-        GenerateOrderPendingUpdate(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+        GenerateOrderPendingUpdate(strategyId, command.MarketKey, command.ClientOrderId, venueId, Clock.Timestamp);
         try
         {
             JsonElement data = await _http.PostSignedAsync(OkxVenue.AmendOrderPath, body, ct).ConfigureAwait(false);
@@ -744,7 +821,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Failure(e), Clock.Timestamp);
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, venueId, Failure(e), Clock.Timestamp);
         }
     }
 
@@ -772,7 +849,8 @@ public sealed class OkxExecutionClient : ExecutionClientBase
     {
         ArgumentNullException.ThrowIfNull(command);
         ct.ThrowIfCancellationRequested();
-        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+        VenueOrderId? venueId = command.VenueOrderId ?? Services.Cache.Order(command.ClientOrderId)?.VenueOrderId;
+        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, Clock.Timestamp);
         try
         {
             var identity = OrderIdentity(command.ClientOrderId, command.VenueOrderId)
@@ -791,7 +869,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Failure(e), Clock.Timestamp);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, Failure(e), Clock.Timestamp);
         }
     }
 
@@ -803,22 +881,26 @@ public sealed class OkxExecutionClient : ExecutionClientBase
     public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
-        IReadOnlyList<OrderStatusReport> open = await GenerateOrderStatusReportsAsync(command.MarketKey, null, null, openOnly: true, ct).ConfigureAwait(false);
+        IReadOnlyList<OrderStatusReport> open = await ReadOrderReportsAsync(command.MarketKey, null, null, openOnly: true, requireMode: true, ct).ConfigureAwait(false);
         List<object> pending = [];
         foreach (OrderStatusReport report in open)
         {
-            if (report.MarketKey != command.MarketKey || (command.OrderSide is { } side && report.OrderSide != side))
+            if (report.MarketKey != command.MarketKey || (command.OrderSide is { } side && report.OrderSide != side)
+                || OrderPlacedHere(report.ClientOrderId?.Value, report.VenueOrderId.Value) is not { } owned
+                || owned.StrategyId != command.StrategyId || owned.MarketKey != command.MarketKey
+                || (owned.AccountId is { } account && account != AccountId)
+                || (owned.VenueOrderId is { } venueId && venueId != report.VenueOrderId))
             {
                 continue;
             }
 
-            if (report.ClientOrderId is { } clientOrderId)
+            if (OrderIdentity(report.ClientOrderId, report.VenueOrderId) is { } identity)
             {
-                pending.Add(new { instId = Raw(report.MarketKey), clOrdId = clientOrderId.Value });
-            }
-            else
-            {
-                pending.Add(new { instId = Raw(report.MarketKey), ordId = report.VenueOrderId.Value });
+                pending.Add(new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["instId"] = Raw(report.MarketKey),
+                    [identity.Key] = identity.Value,
+                });
             }
         }
 
@@ -870,7 +952,11 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         return null;
     }
 
-    public override async Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
+    public override Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
+        => ReadOrderReportsAsync(marketKey, start, end, openOnly, requireMode: false, ct);
+
+    private async Task<IReadOnlyList<OrderStatusReport>> ReadOrderReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end,
+        bool openOnly, bool requireMode, CancellationToken ct)
     {
         Dictionary<string, string> query = new(StringComparer.Ordinal) { ["instType"] = _http.InstType };
         if (marketKey is { } id)
@@ -902,10 +988,21 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             NeedsHistory(start, end, 7) ? OrderHistoryPath + "-archive" : OrderHistoryPath;
         await foreach (JsonElement o in ReportRows(path, query, "ordId", ct).ConfigureAwait(false))
         {
-            if (ParseOrder(o) is { } report)
+            string mode = o.Str("tdMode");
+            if ((mode == TradeMode || (!requireMode && mode.Length == 0)) && ParseOrder(o) is { } report
+                && (openOnly || !(report.TsAccepted < start || report.TsAccepted > end)))
             {
                 reports.Add(report);
             }
+        }
+
+        if (!openOnly)
+        {
+            // The archive contains terminal orders. A pending order can overlap that read during a transition.
+            var known = reports.Select(r => r.VenueOrderId).ToHashSet();
+            var active = await ReadOrderReportsAsync(marketKey, null, null, true, requireMode, ct).ConfigureAwait(false);
+            reports.AddRange(active.Where(r => r.IsOpen && !(r.TsAccepted < start || r.TsAccepted > end)
+                && known.Add(r.VenueOrderId)));
         }
 
         return reports;
@@ -995,7 +1092,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             }
 
             decimal contracts = p.Dec("pos");
-            UnixNanos ts = p.Filled("uTime") ? p.Ms("uTime") : Clock.Timestamp;
+            UnixNanos ts = p.Long("uTime") > 0 ? p.Ms("uTime") : Clock.Timestamp;
             if (contracts == 0m)
             {
                 // Flat is still a position the venue lists, and reporting it keeps reconciliation able to close one
@@ -1025,7 +1122,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 Clock.Timestamp,
                 Guid.NewGuid(),
                 null,
-                p.Filled("avgPx") ? p.Dec("avgPx") : null));
+                p.Dec("avgPx") is > 0m and var average ? average : null));
         }
 
         return reports;
@@ -1088,7 +1185,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             _ => filled.Value > 0m ? OrderStatus.PartiallyFilled : OrderStatus.Accepted,
         };
 
-        UnixNanos created = o.Filled("cTime") ? o.Ms("cTime") : Clock.Timestamp;
+        UnixNanos created = o.Long("cTime") > 0 ? o.Ms("cTime") : Clock.Timestamp;
         return new OrderStatusReport(
             AccountId,
             instrument.Id,
@@ -1110,7 +1207,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             size,
             filled,
             created,
-            o.Filled("uTime") ? o.Ms("uTime") : created,
+            o.Long("uTime") > 0 ? o.Ms("uTime") : created,
             Clock.Timestamp,
             Guid.NewGuid(),
             ordType != "market" && price > 0m ? instrument.MakePrice(price) : null,
