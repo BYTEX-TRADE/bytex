@@ -222,6 +222,28 @@ public class OrderEmulationTests
         Assert.Equal(0, h.Engine.OrdersHeldLocally);
     }
 
+    // Why: a schedule sends the slices itself, and a slice carries no emulation trigger. An order that cannot be held
+    // must be refused before it reaches one, or the venue is sent what its owner asked to have held back.
+    [Theory]
+    [InlineData(OrderType.Market)]
+    [InlineData(OrderType.Limit)]
+    public void An_order_that_cannot_be_held_is_denied_before_an_order_schedule_works_it(OrderType type)
+    {
+        ExecHarness h = new();
+        List<object> worked = new();
+        OrderScheduleId twap = new("TWAP");
+        h.Engine.RegisterOrderSchedule(twap, worked.Add);
+        OrderParams p = Emulated("O-1", OrderSide.Buy) with { OrderScheduleId = twap };
+        Order order = type == OrderType.Market ? MarketOrder.Create(p) : LimitOrder.Create(p, Price.Parse("50000.00"));
+
+        h.Submit(order, orderScheduleId: twap);
+
+        OrderDenied denied = Assert.Single(h.OrderEvents.Messages.OfType<OrderDenied>());
+        Assert.StartsWith("EMULATION_UNSUPPORTED", denied.Reason, StringComparison.Ordinal);
+        Assert.Empty(worked);
+        Assert.Empty(h.Client.Commands);
+    }
+
     [Fact]
     public void An_order_list_carrying_one_is_refused_whole_rather_than_half_sent()
     {
