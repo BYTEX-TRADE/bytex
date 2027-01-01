@@ -1,7 +1,12 @@
 using System.Text.Json;
+using Bytex.Adapters.Kraken;
 using Bytex.Backtest;
+using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Serialization;
+using Bytex.Examples.Strategies;
 using Bytex.Live;
+using Bytex.Live.Sandbox;
 
 namespace Bytex.Cli.Tests;
 
@@ -62,6 +67,36 @@ public sealed class ShippedExampleTests
     {
         // A folder that quietly emptied would turn every test below into a pass.
         Assert.NotEmpty(ConfigFiles());
+    }
+
+    [Fact]
+    public void Kraken_spot_example_feeds_the_strategy_from_the_public_market_and_executes_only_in_sandbox()
+    {
+        string path = Path.Combine(Examples().FullName, "configs", "sandbox-kraken-ema-cross.json");
+        var node = JsonSerializer.Deserialize<TradingNodeConfig>(File.ReadAllText(path), BytexJson.Options)!;
+        Assert.Equal(TradingEnvironment.Sandbox, node.TradingRuntime.Environment);
+
+        var execution = Assert.Single(node.ExecutionClients);
+        Assert.Equal("SANDBOX", execution.Factory);
+        var paper = Assert.IsType<JsonElement>(execution.Config).Deserialize<SandboxExecutionClientConfig>(BytexJson.Options)!;
+        Assert.Equal("KRAKEN", paper.Venue);
+        Assert.Equal(AccountType.Cash, paper.AccountType);
+
+        var data = Assert.Single(node.DataClients);
+        Assert.Equal("KRAKEN", data.Factory);
+        var spot = Assert.IsType<JsonElement>(data.Config).Deserialize<KrakenDataClientConfig>(BytexJson.Options)!;
+        Assert.Equal(KrakenProductType.Spot, spot.ProductType);
+        Assert.Null(spot.ApiKey);
+        Assert.Null(spot.ApiSecret);
+        Assert.False(spot.InstrumentProvider.LoadAll);
+        var market = Assert.Single(spot.InstrumentProvider.LoadIds);
+
+        var strategy = Assert.Single(node.Strategies);
+        Assert.Equal(typeof(EmaCross).FullName, strategy.Name);
+        var ema = strategy.Payload.Deserialize<EmaCrossConfig>(BytexJson.Options)!;
+        Assert.Equal(market, ema.MarketKey);
+        Assert.Equal(CandleSeries.Parse("bx-candle:v2/KRAKEN/BTC-USD/minute/1/last/computed"), ema.CandleSeries);
+        Assert.Equal(market, ema.CandleSeries.MarketKey);
     }
 
     [Theory]

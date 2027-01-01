@@ -97,8 +97,29 @@ may do: Kraken publishes no endpoint for a key's permissions, its withdrawal
 rights or its address restrictions, so those facts come back null and a check
 says so rather than claiming a key is safe that nothing checked.
 
-Use the sandbox execution client with either Kraken data client for paper
-trading.
+## Run the BTC/USD spot sandbox
+
+The [Kraken spot example](../../examples/configs/sandbox-kraken-ema-cross.json)
+reads public trades and the BTC/USD book. Only the local `SANDBOX` client can
+execute orders. Its cash account starts with 100,000 USD and 1 BTC. You do
+not need exchange credentials.
+
+From the repository root, build the example plugin and start a bounded run.
+
+```sh
+dotnet build examples/Bytex.Examples -c Release -o ./plugins
+dotnet run -c Release --project src/Bytex.Cli -- --plugins ./plugins run \
+  --config examples/configs/sandbox-kraken-ema-cross.json --duration 00:10:00
+```
+
+Check for `KRAKEN-SANDBOX` as the execution client and a rising `data` count
+in successive minute heartbeats. The first partial minute is discarded.
+The strategy needs three complete one-minute trade candles before it can act.
+It buys 0.01 BTC when the two-bar EMA is above the three-bar EMA and the
+strategy is flat. It closes a long when the fast EMA falls below the slow
+one. The short periods keep this example quick to warm up. A healthy feed
+can produce no fills during a short run. The strategy also requests a close
+on shutdown, so check the timestamps before attributing a sale to the EMAs.
 
 ## Spot
 
