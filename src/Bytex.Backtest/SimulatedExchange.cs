@@ -1248,15 +1248,49 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public void OnCancelRejected(Order order, string reason, UnixNanos ts) => Client.RaiseCancelRejected(order, reason, ts);
 
-    bool IMatchingEngineHost.CanFundFill(Order order, Quantity quantity, Price price, LiquiditySide side)
+    private static bool IsBuyStop(Order order) =>
+        order.IsBuy && order.Type is OrderType.StopMarket or OrderType.TrailingStopMarket;
+
+    bool IMatchingEngineHost.TryReserveBuyStop(Order order, IReadOnlyList<(decimal Price, decimal Size)> plan, decimal adjustment)
     {
-        if (_config.AccountType != AccountType.Cash || order.FilledQuantity.IsZero ||
-            _feeModel is not (FixedFeeModel or FixedQuoteFeeModel))
+        if (_config.AccountType != AccountType.Cash || order.TimeInForce != TimeInForce.Fok)
         {
             return true;
         }
 
-        return Unaffordable(order, quantity, price, converted: true) is null;
+        // A gap can make a stop cost more than its trigger hold. A FOK needs the
+        // funds for the complete walk before its first execution is published.
+        Instrument instrument = _instruments[order.MarketKey];
+        Dictionary<Currency, decimal> total = new();
+        foreach (var (price, size) in plan)
+        {
+            var cost = Requirement(order, instrument.MakeQuantity(size), instrument.MakePrice(price + adjustment), null, converted: true);
+            if (cost is null) { continue; }
+            foreach (var (currency, amount) in cost)
+            {
+                total[currency] = total.GetValueOrDefault(currency) + amount;
+            }
+        }
+
+        if (total.Any(item => item.Value > Free(item.Key) +
+            (_reserved.GetValueOrDefault(order.ClientOrderId)?.GetValueOrDefault(item.Key) ?? 0m)))
+        {
+            return false;
+        }
+
+        if (total.Count > 0)
+        {
+            Release(order);
+            Hold(order, total);
+        }
+        return true;
+    }
+
+    bool IMatchingEngineHost.CanFundFill(Order order, Quantity quantity, Price price, LiquiditySide side)
+    {
+        if (_config.AccountType != AccountType.Cash) { return true; }
+        bool repeatFee = !order.FilledQuantity.IsZero && _feeModel is FixedFeeModel or FixedQuoteFeeModel;
+        return !(IsBuyStop(order) || repeatFee) || Unaffordable(order, quantity, price, converted: true) is null;
     }
 
     public void OnFilled(Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide, UnixNanos ts) =>
@@ -1278,7 +1312,16 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         // order from another strategy, must never take ownership of an existing exposure.
         _owners[order.MarketKey] = (order.ModuleHostId, order.StrategyId);
         ApplyFillToAccount(instrument, order, lastQty, lastPx, commission);
-        if (remaining > 0m)
+        if (remaining > 0m && _config.AccountType == AccountType.Cash && order.TimeInForce == TimeInForce.Fok && IsBuyStop(order) &&
+            _reserved.TryGetValue(order.ClientOrderId, out var held) &&
+            Requirement(order, lastQty, lastPx, null, converted: true) is { } cost)
+        {
+            // Only release the executed level. Later asks and their fees still belong to this FOK.
+            Release(order);
+            foreach (var (currency, amount) in cost) { held[currency] -= amount; }
+            Hold(order, held);
+        }
+        else if (remaining > 0m)
         {
             Reserve(order, new Quantity(remaining, Math.Max(order.LeavesQuantity.Precision, lastQty.Precision)), converted: true);
         }
@@ -1647,13 +1690,17 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             return changed;
         }
 
+        Hold(order, required);
+        return true;
+    }
+
+    private void Hold(Order order, Dictionary<Currency, decimal> required)
+    {
         _reserved[order.ClientOrderId] = required;
         foreach ((Currency currency, decimal amount) in required)
         {
             _locked[currency] = _locked.GetValueOrDefault(currency) + Math.Max(0m, amount - SharedHold(order, currency));
         }
-
-        return true;
     }
 
     private bool Release(Order order)
