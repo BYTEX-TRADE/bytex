@@ -107,11 +107,17 @@ public sealed class OrderBook
             return;
         }
 
-        // The batch itself can carry the snapshot marker. Discard displaced
-        // levels and L3 order IDs only after every replacement row has validated.
-        if (deltas.IsSnapshot)
+        // Replay can wrap each snapshot level in a separate batch. Only a
+        // complete image replaces the book; a leading Clear still applies normally.
+        if (deltas.IsSnapshot && (deltas.Flags & RecordFlags.Last) != 0)
         {
             Clear();
+            if (deltas.Deltas.Count == 0)
+            {
+                Sequence = deltas.Sequence;
+                TsLast = deltas.EventTime;
+                UpdateCount++;
+            }
         }
 
         foreach (OrderBookDelta delta in deltas.Deltas)

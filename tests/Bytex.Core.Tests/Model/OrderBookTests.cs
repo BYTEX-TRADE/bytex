@@ -315,6 +315,47 @@ public class OrderBookTests
         Assert.Equal(2m, Assert.Single(book.Asks()).Size.Value);
     }
 
+    [Theory]
+    [InlineData(BookType.L2)]
+    [InlineData(BookType.L3)]
+    public void Snapshot_levels_replayed_as_separate_batches_build_one_ladder(BookType type)
+    {
+        OrderBook book = new(_btc, type);
+        void Replay(OrderSide side, string price, ulong sequence)
+        {
+            var level = new BookOrder(side, Price.Parse(price), Quantity.Parse("1"), sequence);
+            var row = new OrderBookDelta(_btc, BookAction.Add, level, RecordFlags.Snapshot, sequence, At(1), At(1));
+            book.Apply(new OrderBookDeltas(_btc, [row], RecordFlags.Snapshot, sequence, At(1), At(1)));
+        }
+
+        Replay(OrderSide.Buy, "99.00", 1);
+        Replay(OrderSide.Buy, "98.00", 2);
+        Replay(OrderSide.Sell, "101.00", 3);
+
+        Assert.Equal(2, book.BidLevelCount);
+        Assert.Equal(99m, book.BestBidPrice!.Value.Value);
+        Assert.Equal(101m, book.BestAskPrice!.Value.Value);
+        Assert.Equal(3UL, book.Sequence);
+    }
+
+    [Theory]
+    [InlineData(BookType.L2)]
+    [InlineData(BookType.L3)]
+    public void A_complete_empty_snapshot_clears_depth_and_advances_the_book(BookType type)
+    {
+        OrderBook book = new(_btc, type);
+        book.Apply(Delta(BookAction.Add, OrderSide.Buy, "99.00", "2", 10));
+        book.Apply(Delta(BookAction.Add, OrderSide.Sell, "100.00", "1", 11));
+
+        book.Apply(new OrderBookDeltas(_btc, [], RecordFlags.Snapshot | RecordFlags.Last, 7, At(5), At(6)));
+
+        Assert.Empty(book.Bids());
+        Assert.Empty(book.Asks());
+        Assert.Equal(7UL, book.Sequence);
+        Assert.Equal(At(5), book.TsLast);
+        Assert.Equal(3, book.UpdateCount);
+    }
+
     [Fact]
     public void A_depth_snapshot_replaces_the_whole_book()
     {
