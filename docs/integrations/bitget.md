@@ -84,6 +84,12 @@ refuses every demo subscription** with `30001 ... doesn't exist`. It is not used
 `40034`. The clients refuse that combination at construction rather than connecting to
 something that cannot work.
 
+For paper trading on spot, use the sandbox execution client with the Bitget data client
+instead: `examples/configs/sandbox-bitget-ema-cross.json` is that node (live public
+BTCUSDT spot data, simulated cash account, no key needed). Its EMA cross
+strategy is in the examples plugin, so build that into `./plugins` and run it with
+`bytex --plugins ./plugins run --config`.
+
 ## Candles
 
 The recent and historical endpoints are genuinely different, and only one is usable:
