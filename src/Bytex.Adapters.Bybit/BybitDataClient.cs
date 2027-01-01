@@ -55,6 +55,8 @@ public sealed class BybitDataClient : DataClientBase
             HandleInstrument(instrument);
         }
 
+        // An explicit disconnect reports no drop, and the new socket has not replayed yet.
+        lock (_subscriptions) { _online = false; }
         _ws = new WebSocketClient(new WebSocketClientConfig { Url = new Uri(BybitVenue.WsPublic(_config)), PingMessage = "{\"op\":\"ping\"}", PingInterval = BybitVenue.PingInterval }, Log)
         {
             OnText = HandleMessageAsync,
