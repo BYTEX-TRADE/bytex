@@ -5,6 +5,7 @@ using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Serialization;
 
 namespace Bytex.Backtest.Tests;
 
@@ -64,6 +65,37 @@ public sealed class BatchTwoRecoveryTests
         var actual = fresh.Fills(restored).Last();
         Assert.Equal((100m, LiquiditySide.Taker), (expected.LastPx.Value, expected.LiquiditySide));
         Assert.Equal((expected.LastPx, expected.LiquiditySide), (actual.LastPx, actual.LiquiditySide));
+    }
+
+    [Fact]
+    public void A_deferred_candle_fill_keeps_its_slippage_reference_across_a_checkpoint()
+    {
+        var options = new SimOptions { BarVolumeShare = .1m };
+        static void QueueBuy(SimHarness sim)
+        {
+            sim.Bar(60000, 100m, 100m, 100m, 100m, 0m)
+                .At(61000, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))));
+        }
+
+        using var control = SimHarness.Spot(options);
+        QueueBuy(control);
+        control.Bar(120000, 103m, 104m, 102m, 103m, 20m).Run();
+        var original = Assert.Single(control.Engine.Cache.Orders());
+        Assert.Equal(3m, original.Slippage);
+
+        using var interrupted = SimHarness.Spot(options);
+        QueueBuy(interrupted);
+        interrupted.Engine.Run(end: Scripted.Ms(62000));
+        Assert.True(Assert.Single(interrupted.Engine.Cache.OrdersOpen()).FilledQuantity.IsZero);
+        string json = BytexJson.Serialize(interrupted.Exchange.CaptureDurableState());
+
+        using var resumed = SimHarness.Spot(options);
+        var restored = Assert.Single(Recover(resumed, BytexJson.Deserialize<SimulatedVenueSnapshot>(json)!));
+        resumed.Bar(120000, 103m, 104m, 102m, 103m, 20m).Run();
+
+        Assert.Equal(control.SingleFill(original).LastPx, resumed.SingleFill(restored).LastPx);
+        Assert.Equal(100m, resumed.SingleFill(restored).FillReferencePrice);
+        Assert.Equal(original.Slippage, OrderUnpacker.FromEvents(restored.Events).Slippage);
     }
 
     [Fact]

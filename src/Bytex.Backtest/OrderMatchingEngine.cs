@@ -760,7 +760,8 @@ internal sealed class OrderMatchingEngine
     internal SimulatedMatchingSnapshot CaptureMatching(Order order) => new(
         _displayLeft.TryGetValue(order.ClientOrderId, out var visible) ? visible : null,
         _takingLimits.Contains(order.ClientOrderId), order.Type == OrderType.Market && !Auction(order) && _barVolumeShare is not null,
-        _quoteBudgets.TryGetValue(order.ClientOrderId, out var budget) ? budget : null);
+        _quoteBudgets.TryGetValue(order.ClientOrderId, out var budget) ? budget : null,
+        _pendingFillReferences.TryGetValue(order.ClientOrderId, out var reference) ? reference : null);
 
     public void RestoreOrder(Order order, VenueOrderId venueOrderId) => RestoreOrder(order, venueOrderId, null);
 
@@ -794,7 +795,8 @@ internal sealed class OrderMatchingEngine
         }
 
         if (state?.DisplayLeft is { } visible && (order.DisplayQuantity is not { } display || visible <= 0m || visible > display.Value) ||
-            state?.QuoteBudget is { } budget && (!order.IsQuoteQuantity || budget < Spent(order)))
+            state?.QuoteBudget is { } budget && (!order.IsQuoteQuantity || budget < Spent(order)) ||
+            state?.PendingFillReference is not null && !participating)
         { throw new InvalidDataException("Recovered matching state is inconsistent with its order."); }
     }
 
@@ -816,6 +818,7 @@ internal sealed class OrderMatchingEngine
         if (state?.DisplayLeft is { } visible) { _displayLeft[order.ClientOrderId] = visible; }
         if (state?.Taking == true) { _takingLimits.Add(order.ClientOrderId); }
         if (state?.QuoteBudget is { } quoteBudget) { _quoteBudgets[order.ClientOrderId] = quoteBudget; }
+        if (state?.PendingFillReference is { } reference) { _pendingFillReferences[order.ClientOrderId] = reference; }
         if (order.Type is OrderType.TrailingStopMarket or OrderType.TrailingStopLimit)
         {
             _trailingTriggers[order.ClientOrderId] = order.TriggerPrice!.Value.Value;
