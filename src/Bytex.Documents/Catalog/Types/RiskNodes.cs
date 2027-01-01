@@ -1088,13 +1088,29 @@ internal static class RiskNodes
     {
         private long? _until;
         private bool _pendingTrigger;
+        private bool _resumed;
+        private readonly HashSet<PositionId> _open = [];
 
-        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new { until = _until, pending = _pendingTrigger });
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
+        {
+            until = _until,
+            pending = _pendingTrigger,
+            // The cache as well as what was heard: a position adopted at a restart never raised an event here.
+            open = _open.Union(Services.Cache.PositionsOpen(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId).Select(p => p.Id))
+                .Select(id => id.Value).Order(StringComparer.Ordinal).ToArray(),
+        });
 
         public void LoadState(JsonElement state)
         {
             _until = state.GetProperty("until").Deserialize<long?>();
             _pendingTrigger = state.GetProperty("pending").GetBoolean();
+            _open.Clear();
+            if (state.TryGetProperty("open", out JsonElement open))
+            {
+                _open.UnionWith(open.EnumerateArray().Select(id => new PositionId(id.GetString()!)));
+            }
+
+            _resumed = true;
         }
 
         public CooldownNode(NodeBuildContext ctx)
@@ -1104,22 +1120,58 @@ internal static class RiskNodes
 
         public void OnPositionEvent(PositionEvent e)
         {
-            if (e is PositionClosed closed && closed.MarketKey == Ctx.MarketKey && (P.Bool("afterAnyClose", false) || closed.RealizedPnl.Amount < 0m))
+            if (e.MarketKey != Ctx.MarketKey)
             {
-                if (Services is IBarProgress progress)
+                return;
+            }
+
+            if (e is not PositionClosed closed)
+            {
+                _open.Add(e.PositionId);
+                return;
+            }
+
+            _open.Remove(closed.PositionId);
+            if (!Counts(closed.RealizedPnl))
+            {
+                return;
+            }
+
+            if (Services is IBarProgress progress)
+            {
+                _until = progress.NextBarIndex + P.Int("bars", 12);
+                _pendingTrigger = false;
+            }
+            else
+            {
+                _pendingTrigger = true;
+            }
+        }
+
+        private bool Counts(Money pnl) => P.Bool("afterAnyClose", false) || pnl.Amount < 0m;
+
+        // A position that closed while the node was down was applied to the cache before the strategy ran again, so its
+        // close was never heard.
+        private void Resume()
+        {
+            _resumed = false;
+            foreach (PositionId id in _open.ToArray())
+            {
+                if (Services.Cache.Position(id) is { IsClosed: true } position)
                 {
-                    _until = progress.NextBarIndex + P.Int("bars", 12);
-                    _pendingTrigger = false;
-                }
-                else
-                {
-                    _pendingTrigger = true;
+                    _open.Remove(id);
+                    _pendingTrigger |= Counts(position.RealizedPnl);
                 }
             }
         }
 
         public override void Evaluate(EvalContext ctx)
         {
+            if (_resumed)
+            {
+                Resume();
+            }
+
             if (_pendingTrigger)
             {
                 _until = ctx.Index + (ctx.IsBarClose ? 0 : 1) + P.Int("bars", 12);
