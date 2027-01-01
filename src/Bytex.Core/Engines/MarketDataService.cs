@@ -127,6 +127,14 @@ public sealed class MarketDataService : Component, IDataClientSink
         foreach (Venue venue in _routing.Where(kv => ReferenceEquals(kv.Value, client)).Select(kv => kv.Key).ToList())
         {
             _routing.Remove(venue);
+
+            // The first client registered for a venue holds its routing, so taking that one away must hand the
+            // venue to the next client still registered for it - otherwise subscriptions for the venue go
+            // nowhere while a client for it sits registered and reachable only by its explicit id.
+            if (_clients.Values.FirstOrDefault(c => c.Venue == venue) is { } next)
+            {
+                _routing[venue] = next;
+            }
         }
 
         if (ReferenceEquals(_defaultClient, client))

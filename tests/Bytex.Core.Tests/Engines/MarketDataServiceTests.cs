@@ -360,6 +360,18 @@ public class MarketDataServiceTests
     }
 
     [Fact]
+    public void Deregistering_the_routed_client_hands_the_venue_to_the_next_registered_client()
+    {
+        Harness h = new();
+        RecordingDataClient second = new(h.Services, TestIds.Binance, "BINANCE-ALT");
+        h.Engine.RegisterClient(second);
+
+        h.Engine.DeregisterClient(h.Client);
+
+        Assert.Same(second, h.Engine.ClientFor(null, TestIds.Binance));
+    }
+
+    [Fact]
     public void Quote_is_cached_before_it_is_published_on_its_topic()
     {
         Harness h = new();

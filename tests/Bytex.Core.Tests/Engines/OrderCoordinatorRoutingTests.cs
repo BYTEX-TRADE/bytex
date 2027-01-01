@@ -151,6 +151,22 @@ public class OrderCoordinatorRoutingTests
     }
 
     [Fact]
+    public void Deregistering_the_routed_client_hands_the_venue_to_the_next_registered_client()
+    {
+        ExecHarness h = new();
+        RecordingExecutionClient second = new(h.Services, TestIds.Binance, clientId: "BINANCE-ALT");
+        h.Engine.RegisterClient(second);
+
+        h.Engine.DeregisterClient(h.Client);
+        LimitOrder order = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        h.Submit(order);
+
+        Assert.Empty(h.Client.Commands);
+        Assert.Single(second.Commands);
+        Assert.NotEqual(OrderStatus.Denied, order.Status);
+    }
+
+    [Fact]
     public void Modify_and_query_are_passed_to_the_client_as_they_are()
     {
         ExecHarness h = new();
