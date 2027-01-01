@@ -599,6 +599,12 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
     private void OnMarketData(IData data)
     {
         if (_durable != null && !_durableReady) { return; }
+        // Local non-time bars are emitted by the tick handler, just before it publishes
+        // the closing tick. Replaying their range can fill orders placed after an extreme.
+        if (data is Bar { CandleSeries: { IsComputed: true, Spec: { IsTimeAggregated: false, PriceType: not PriceType.Mark } } })
+        {
+            return;
+        }
         if (_marketAfter is { } cutoff)
         {
             if (data.EventTime <= cutoff) { return; }

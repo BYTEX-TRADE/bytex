@@ -244,6 +244,40 @@ public sealed partial class SandboxExecutionClientTests
         Assert.Equal(100m, Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>()).LastPx.Value);
     }
 
+    [Theory]
+    [InlineData(SamplingMethod.Tick, 3)]
+    [InlineData(SamplingMethod.Volume, 3)]
+    [InlineData(SamplingMethod.Value, 290)]
+    public async Task A_computed_bar_cannot_fill_a_limit_at_a_trade_that_preceded_submission(SamplingMethod method, int step)
+    {
+        using Harness h = new();
+        await h.ConnectAsync();
+        var market = h.Instrument;
+        var data = h.TradingRuntime.MarketDataService;
+        CandleSeries series = new(market.Id, new SamplingRule(step, method, PriceType.Last), CandleOrigin.Computed);
+        data.Execute(new SubscribeBars(series, null, Guid.NewGuid(), _t0));
+
+        void Trade(int second, decimal price)
+        {
+            var time = _t0.Add(TimeSpan.FromSeconds(second));
+            h.Clock.SetTime(time);
+            data.OnData(new TradeTick(market.Id, market.MakePrice(price), market.MakeQuantity(1m),
+                AggressorSide.Seller, new TradeId($"T-{second}"), time, time));
+        }
+
+        Trade(1, 90m);
+        Trade(2, 100m);
+        var order = h.Strategy.Orders.Limit(market.Id, OrderSide.Buy, market.MakeQuantity(1m), market.MakePrice(95m));
+        h.Strategy.Submit(order);
+        Assert.True(order.IsOpen);
+
+        Trade(3, 101m); // Publishes a bar whose low was traded before the order existed.
+        Assert.Equal(90m, h.TradingRuntime.Cache.Bar(series)!.Value.Low.Value);
+        Assert.Empty(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        Trade(4, 94m);
+        Assert.Equal(h.Clock.Timestamp, Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>()).EventTime);
+    }
+
     [Fact]
     public async Task Native_provider_candles_fill_only_on_the_exact_sandbox_venue()
     {
