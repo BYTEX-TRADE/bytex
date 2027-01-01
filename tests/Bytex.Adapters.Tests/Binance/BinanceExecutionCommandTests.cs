@@ -162,6 +162,26 @@ public sealed partial class BinanceExecutionCommandTests
         Assert.Equal(only.Query("newClientOrderId"), query.Query("origClientOrderId"));
     }
 
+    [Theory]
+    [InlineData(BinanceAccountType.Spot, "/api/v3/order", 408, -1007)]
+    [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/order", 408, -1007)]
+    [InlineData(BinanceAccountType.CoinMFutures, "/dapi/v1/order", 400, -1006)]
+    public async Task A_placement_the_venue_timed_out_on_is_not_reported_as_rejected(BinanceAccountType type, string path, int status, int code)
+    {
+        await using BinanceExecRig rig = new(type);
+        rig.Routes.On("POST", path, _ => StubResponse.Error(status,
+            $$"""{"code":{{code}},"msg":"Send status unknown; execution status unknown."}"""));
+        Order order = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(1m), rig.Px(25000m));
+
+        await rig.SubmitAsync(order);
+
+        RecordedRequest only = Assert.Single(rig.Server.RequestsTo(path), r => r.Method == "POST");
+        order.Apply(Assert.IsType<OrderSubmitted>(Assert.Single(rig.Sink.AllOrderEvents)));
+        Assert.Equal(OrderStatus.Submitted, order.Status);
+        RecordedRequest query = Assert.Single(rig.Server.RequestsTo(path), r => r.Method == "GET");
+        Assert.Equal(only.Query("newClientOrderId"), query.Query("origClientOrderId"));
+    }
+
     [Fact]
     public async Task An_uncertain_placement_can_be_confirmed_by_matching_status_and_fills()
     {
