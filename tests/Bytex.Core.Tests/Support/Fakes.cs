@@ -94,6 +94,9 @@ internal sealed class RecordingExecutionClient : ExecutionClientBase
         GenerateOrderFilled(order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId ?? new VenueOrderId("V-" + order.ClientOrderId.Value), null,
             new TradeId(tradeId), order.Side, order.Type, Quantity.Parse(lastQty), Price.Parse(lastPx), Currencies.USDT, Money.Parse($"{commission} USDT"), LiquiditySide.Taker, Clock.Timestamp);
 
+    public void EmitUpdated(Order order, string quantity, Price? price = null) =>
+        GenerateOrderUpdated(order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, Quantity.Parse(quantity), price, null, Clock.Timestamp);
+
     public void EmitAccountState(params AccountBalance[] balances) => GenerateAccountState(balances, [], true, Clock.Timestamp);
 
     public void SignalConnected() => NotifyConnected();

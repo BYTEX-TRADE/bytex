@@ -261,12 +261,18 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
             return;
         }
 
+        Order? entry = Services.Cache.Order(parent);
         foreach (Order order in list.OrderList.Orders)
         {
             if (order.ParentOrderId != parent || order.Status != OrderStatus.Initialized ||
                 order.StrategyId != list.StrategyId || order.MarketKey != list.MarketKey)
             {
                 continue;
+            }
+
+            if (entry is not null)
+            {
+                order.FollowEntry(entry);
             }
 
             Log.LogInformation("Releasing {ClientOrderId} at {Venue}: {Parent} has filled", order.ClientOrderId, Venue, parent);

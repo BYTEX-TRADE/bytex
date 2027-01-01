@@ -113,9 +113,30 @@ public abstract class Order
             return false;
         }
 
+        Resize(next);
+        return true;
+    }
+
+    private bool _resized;
+
+    /// <summary>
+    /// A reduce-only exit built to cover its whole entry follows an amendment made to that entry while the exit was
+    /// still held. A size chosen or trimmed since it was built is left as it is.
+    /// </summary>
+    internal void FollowEntry(Order entry)
+    {
+        if (!_resized && Status == OrderStatus.Initialized && IsReduceOnly && !IsQuoteQuantity && !entry.IsQuoteQuantity &&
+            Quantity.Value == entry.InitEvent.Quantity.Value && entry.Quantity.Value != Quantity.Value)
+        {
+            Resize(entry.Quantity);
+        }
+    }
+
+    private void Resize(Quantity next)
+    {
         Quantity = next;
         LeavesQuantity = new Quantity(Math.Max(0m, next.Value - FilledQuantity.Value), Quantity.Precision);
-        return true;
+        _resized = true;
     }
 
     public Quantity FilledQuantity { get; private set; }
