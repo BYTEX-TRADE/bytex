@@ -67,9 +67,19 @@ def months(a, b):
         a = (a.replace(day=1) + dt.timedelta(days=32)).replace(day=1)
 
 
+def other_contracts():
+    """Contracts that are not perpetuals on a coin: data/not-coins.txt, and what Binance lists now if it answers in this country."""
+    known = set((DATA / "not-coins.txt").read_text().split())
+    try:
+        with urllib.request.urlopen("https://fapi.binance.com/fapi/v1/exchangeInfo", timeout=60) as response:
+            return known | {x["symbol"] for x in json.load(response)["symbols"] if x["underlyingType"] != "COIN" or x["contractType"] != "PERPETUAL"}
+    except OSError as error:
+        print(f"Binance's list of contracts does not answer here ({error}). data/not-coins.txt, its copy of 1 January 2027, is enough.", flush=True)
+        return known
+
+
 def rebuild():
-    with urllib.request.urlopen("https://fapi.binance.com/fapi/v1/exchangeInfo", timeout=60) as response:
-        other = {x["symbol"] for x in json.load(response)["symbols"] if x["underlyingType"] != "COIN" or x["contractType"] != "PERPETUAL"}
+    other = other_contracts()
     symbols = [s for s in listing("data/futures/um/monthly/klines/") if s.endswith("USDT") and s not in other]
     left_out = {s for s in symbols if s in NOT_COINS or not s.isascii()}
     files = [(s, m) for s in symbols for m in months(dt.date(2021, 3, 1), END)]
