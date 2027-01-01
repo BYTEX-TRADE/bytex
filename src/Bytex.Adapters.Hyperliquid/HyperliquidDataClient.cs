@@ -35,6 +35,7 @@ public sealed class HyperliquidDataClient : DataClientBase
     private readonly HyperliquidHttp _http;
     private readonly HyperliquidInstrumentProvider _instruments;
     private readonly HashSet<string> _subscriptions = new(StringComparer.Ordinal);
+    private readonly HashSet<MarketKey> _directQuotes = [];
     private readonly Dictionary<string, CandleSeries> _candleSubscriptions = new(StringComparer.Ordinal);
     // A reconnect may refresh the current candle, but it must never reopen a closed one.
     private readonly Dictionary<CandleSeries, long> _minimumOpenMs = new();
@@ -183,7 +184,11 @@ public sealed class HyperliquidDataClient : DataClientBase
             // The best bid and ask on their own. The book channel carries the same two at the top of twenty levels,
             // so subscribing to both would publish every quote twice.
             case SubscribeQuoteTicks q:
-                Subscribe(HyperliquidChannels.Bbo, HyperliquidVenue.ToCoin(q.MarketKey));
+                lock (_gate)
+                {
+                    _directQuotes.Add(q.MarketKey);
+                    Subscribe(HyperliquidChannels.Bbo, HyperliquidVenue.ToCoin(q.MarketKey));
+                }
                 break;
 
             case SubscribeTradeTicks t:
@@ -270,6 +275,7 @@ public sealed class HyperliquidDataClient : DataClientBase
             }
 
             removed = _subscriptions.Remove(subscribed);
+            if (command is UnsubscribeQuoteTicks quotes) { _directQuotes.Remove(quotes.MarketKey); }
             if (command is UnsubscribeTradeTicks trades) { _lastTrades.Remove(trades.MarketKey); }
             if (command is UnsubscribeBars ub && _candleSubscriptions.Remove(CandleKey(ub.CandleSeries), out CandleSeries candleSeries))
             {
@@ -499,7 +505,11 @@ public sealed class HyperliquidDataClient : DataClientBase
 
         BookOrder? bid = Side(bids, OrderSide.Buy);
         BookOrder? ask = Side(asks, OrderSide.Sell);
-        if (bid is { } buy && ask is { } sell)
+        // While both feeds are subscribed, BBO owns quote publication. Depth-only
+        // subscribers still receive the top of every snapshot.
+        bool direct;
+        lock (_gate) { direct = _directQuotes.Contains(instrument.Id); }
+        if (!direct && bid is { } buy && ask is { } sell)
         {
             HandleData(new QuoteTick(instrument.Id, buy.Price, sell.Price, buy.Size, sell.Size, time, received));
         }

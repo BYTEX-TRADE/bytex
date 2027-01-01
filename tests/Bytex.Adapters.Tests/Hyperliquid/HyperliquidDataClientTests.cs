@@ -225,6 +225,45 @@ public sealed partial class HyperliquidDataClientTests
     }
 
     [Fact]
+    public async Task Overlapping_BBO_and_depth_subscriptions_emit_one_quote_per_change_after_reconnect()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Book(rig.Btc), CancellationToken.None);
+        await rig.NextSubscriptionAsync();
+        await rig.Client.SubscribeAsync(Commands.Quotes(rig.Btc), CancellationToken.None);
+        await rig.NextSubscriptionAsync();
+
+        rig.Session.Drop();
+        WsSession resumed = await rig.Server.NextSessionAsync();
+        using var first = JsonDocument.Parse(await resumed.ReceiveTextAsync());
+        using var second = JsonDocument.Parse(await resumed.ReceiveTextAsync());
+        Assert.Equal(["bbo", "l2Book"], new[] { first, second }
+            .Select(d => d.RootElement.GetProperty("subscription").GetProperty("type").GetString()).Order());
+
+        const string depth = """
+            {"channel":"l2Book","data":{"coin":"BTC","time":1790358575700,"levels":[
+              [{"px":"83757","sz":"1.5","n":2},{"px":"83756","sz":"0.2","n":1}],
+              [{"px":"83758","sz":"2.1","n":3},{"px":"83759","sz":"0.4","n":1}]]}}
+            """;
+        await resumed.SendTextAsync("""
+            {"channel":"bbo","data":{"coin":"BTC","time":1790358575700,
+             "bbo":[{"px":"83757","sz":"1.5","n":2},{"px":"83758","sz":"2.1","n":3}]}}
+            """);
+        await resumed.SendTextAsync(depth);
+        Assert.Equal(83757m, Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync()).Bid.Value);
+        Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeQuoteTicks(rig.Btc, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+        using var removed = JsonDocument.Parse(await resumed.ReceiveTextAsync());
+        Assert.Equal("bbo", removed.RootElement.GetProperty("subscription").GetProperty("type").GetString());
+        await resumed.SendTextAsync(depth.Replace("1790358575700", "1790358576000", StringComparison.Ordinal)
+            .Replace("1.5", "1.4", StringComparison.Ordinal));
+        Assert.Equal(1.4m, Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync()).BidSize.Value);
+        Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+    }
+
+    [Fact]
     public async Task The_book_arrives_as_a_complete_snapshot_and_its_top_becomes_a_quote()
     {
         // Twenty levels a side, every time it changes, with no deltas to apply - so nothing here keeps a book of
