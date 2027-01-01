@@ -60,7 +60,10 @@ The passphrase travels in clear in a header, unlike KuCoin's, which is signed.
 | | Address |
 |---|---|
 | REST | `https://www.okx.com` — one host for all three families |
-| Socket | `wss://ws.okx.com:8443`, paths `/ws/v5/public`, `/ws/v5/private`, `/ws/v5/business` |
+| Socket | `wss://ws.okx.com`, paths `/ws/v5/public`, `/ws/v5/private`, `/ws/v5/business` |
+
+The socket is on port 443. The venue stops accepting connections on port 8443 on 11 January 2027,
+so a `baseUrlWs` that still names `:8443` has to drop it.
 
 **The data client opens two sockets.** `candle1m` is refused on the public path with
 `60018 "wrong URL or channel"` and served on `/ws/v5/business`; quotes and trades are the
@@ -73,7 +76,7 @@ JSON.
 ### Demo trading
 
 The demo environment is the **same REST host** with the header
-`x-simulated-trading: 1`, and a **different socket host**, `wss://wspap.okx.com:8443`.
+`x-simulated-trading: 1`, and a **different socket host**, `wss://wspap.okx.com`.
 Confirmed by connecting and subscribing there.
 
 A family declares one socket base, so the demo socket address has nowhere to live in the
