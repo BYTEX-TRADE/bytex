@@ -87,10 +87,15 @@ against the public spot book fed by this adapter's data client.
 `examples/configs/sandbox-okx-ema-cross.json` is that node for BTC-USDT spot —
 `instrumentType: spot`, one-minute bars computed from public trades
 (`bx-candle:v2/OKX/BTC-USDT/minute/1/last/computed`), EMA 5/13 cross, size 0.01 BTC —
-ready to run with:
+ready to run with (the examples plugin provides the `EmaCross` strategy type, so it
+must be built and passed with `--plugins`, as in the sandbox guide):
 
 ```sh
-bytex run --config examples/configs/sandbox-okx-ema-cross.json
+dotnet build src/Bytex.Cli
+dotnet build examples/Bytex.Examples
+dotnet src/Bytex.Cli/bin/Debug/net10.0/bytex.dll \
+  --plugins examples/Bytex.Examples/bin/Debug/net10.0 \
+  run --config examples/configs/sandbox-okx-ema-cross.json
 ```
 
 ## Candles
