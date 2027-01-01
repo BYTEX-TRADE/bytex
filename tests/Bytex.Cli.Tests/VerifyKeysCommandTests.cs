@@ -533,6 +533,111 @@ public sealed partial class VerifyKeysCommandTests
         Assert.DoesNotContain(Secret, cli.AllOutput, StringComparison.Ordinal);
     }
 
+    // ----- a market that was not answered is unknown, not refused -----
+
+    [Theory]
+    [InlineData(503)]
+    [InlineData(429)]
+    public async Task A_Bitget_market_probe_with_no_answer_leaves_the_market_unknown(int status)
+    {
+        const string env = $"BITGET_API_KEY={Key}\nBITGET_API_SECRET={Secret}\nBITGET_API_PASSPHRASE=open-sesame\n";
+        Run run = await VerifyAsync("BITGET", env, r => r.Path switch
+        {
+            "/api/v2/public/time" => StubResponse.Json("""{"code":"00000","msg":"success","data":{"serverTime":"1700000000000"}}"""),
+            "/api/v2/spot/account/info" => StubResponse.Json("""{"code":"00000","msg":"success","data":{"userId":"1","ips":"203.0.113.7","authorities":["spot_trade","futures_trade"]}}"""),
+            _ => StubResponse.Error(status, "unavailable"),
+        });
+
+        Assert.Equal(0, run.Cli.ExitCode);
+        Assert.Null(Fact(run.Json, "markets", "spot"));
+        Assert.Null(Fact(run.Json, "markets", "futures"));
+        Assert.Null(Fact(run.Json, "canTrade"));
+    }
+
+    [Theory]
+    [InlineData(502)]
+    [InlineData(429)]
+    public async Task A_Gate_market_probe_with_no_answer_leaves_the_market_unknown(int status)
+    {
+        const string env = $"GATE_API_KEY={Key}\nGATE_API_SECRET={Secret}\n";
+        Run run = await VerifyAsync("GATE", env, r => r.Path switch
+        {
+            "/api/v4/account/detail" => StubResponse.Json("""{"user_id":1,"ip_whitelist":["203.0.113.7"]}"""),
+            "/api/v4/spot/accounts" => StubResponse.Json("[]"),
+            "/api/v4/futures/usdt/accounts" => new StubResponse(status, "<html>Bad Gateway</html>", "text/html"),
+            _ => StubResponse.Json("""{"server_time":1700000000000}"""),
+        });
+
+        Assert.Equal(0, run.Cli.ExitCode);
+        Assert.True(Fact(run.Json, "markets", "spot"));
+        Assert.Null(Fact(run.Json, "markets", "futures"));
+    }
+
+    [Theory]
+    [InlineData("/derivatives/api/v3/accounts")]
+    [InlineData("/0/private/BalanceEx")]
+    public async Task A_Kraken_platform_that_is_rate_limited_is_unknown_when_the_other_takes_the_key(string limited)
+    {
+        const string env = $"KRAKEN_API_KEY={Key}\nKRAKEN_API_SECRET={Secret}\n";
+        Run run = await VerifyAsync("KRAKEN", env, r => r.Path == limited
+            ? StubResponse.Json(limited.StartsWith("/0/", StringComparison.Ordinal) ? """{"error":["EAPI:Rate limit exceeded"]}""" : """{"result":"error","error":"apiLimitExceeded"}""")
+            : r.Path switch
+            {
+                "/0/private/BalanceEx" => StubResponse.Json(KrakenBalance),
+                "/0/private/GetWebSocketsToken" => StubResponse.Json(KrakenToken),
+                "/derivatives/api/v3/accounts" => StubResponse.Json("""{"result":"success","accounts":{}}"""),
+                _ => StubResponse.Error(404, "{}"),
+            });
+
+        Assert.Equal(0, run.Cli.ExitCode);
+        bool spotLimited = limited.StartsWith("/0/", StringComparison.Ordinal);
+        Assert.Equal(spotLimited ? null : true, Fact(run.Json, "markets", "spot"));
+        Assert.Equal(spotLimited ? true : null, Fact(run.Json, "markets", "futures"));
+    }
+
+    [Theory]
+    [InlineData("EService:Unavailable")]
+    [InlineData("EGeneral:Internal error")]
+    public async Task A_Kraken_spot_outage_with_no_answer_leaves_spot_unknown(string error)
+    {
+        const string env = $"KRAKEN_API_KEY={Key}\nKRAKEN_API_SECRET={Secret}\n";
+        Run run = await VerifyAsync("KRAKEN", env, r => r.Path == "/derivatives/api/v3/accounts"
+            ? StubResponse.Json("""{"result":"success","accounts":{}}""")
+            : StubResponse.Json($$"""{"error":["{{error}}"]}"""));
+
+        Assert.Equal(0, run.Cli.ExitCode);
+        Assert.Null(Fact(run.Json, "markets", "spot"));
+    }
+
+    [Fact]
+    public async Task A_rate_limited_Kraken_futures_platform_with_no_answer_does_not_make_the_key_a_bad_one()
+    {
+        const string env = $"KRAKEN_API_KEY={Key}\nKRAKEN_API_SECRET={Secret}\n";
+        Run run = await VerifyAsync("KRAKEN", env, r => r.Path == "/derivatives/api/v3/accounts"
+            ? StubResponse.Json("""{"result":"error","error":"apiLimitExceeded"}""")
+            : StubResponse.Json("""{"error":["EAPI:Invalid key"]}"""));
+
+        Assert.Equal("rate_limited", run.Json.GetProperty("failure").GetProperty("code").GetString());
+        Assert.Equal(JsonValueKind.Null, run.Json.GetProperty("facts").ValueKind);
+    }
+
+    [Theory]
+    [InlineData(400, "USER_NOT_FOUND")]
+    [InlineData(403, "FORBIDDEN")]
+    public async Task A_Gate_market_the_venue_refuses_is_still_reported_as_no(int status, string label)
+    {
+        const string env = $"GATE_API_KEY={Key}\nGATE_API_SECRET={Secret}\n";
+        Run run = await VerifyAsync("GATE", env, r => r.Path switch
+        {
+            "/api/v4/account/detail" => StubResponse.Json("""{"user_id":1,"ip_whitelist":["203.0.113.7"]}"""),
+            "/api/v4/spot/accounts" => StubResponse.Json("[]"),
+            "/api/v4/futures/usdt/accounts" => StubResponse.Error(status, $$"""{"label":"{{label}}","message":"no"}"""),
+            _ => StubResponse.Json("""{"server_time":1700000000000}"""),
+        });
+
+        Assert.False(Fact(run.Json, "markets", "futures"));
+    }
+
     // ----- KuCoin: a key has three parts, and a version the venue wants to be told -----
 
     private const string KucoinEnv = $"KUCOIN_API_KEY={Key}\nKUCOIN_API_SECRET={Secret}\nKUCOIN_API_PASSPHRASE=open-sesame\n";
