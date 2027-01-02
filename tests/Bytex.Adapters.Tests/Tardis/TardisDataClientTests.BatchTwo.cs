@@ -36,6 +36,29 @@ public sealed partial class TardisDataClientTests
         }
 
         [Fact]
+        public async Task An_update_that_shrinks_a_level_below_one_size_step_takes_it_off_the_book()
+        {
+            var book = await Deltas(Row(10, "true,bid,50,2") + Row(11, "true,ask,60,1") + Row(20, "false,bid,50,0.0004"));
+            Assert.Equal(new[] { BookAction.Add, BookAction.Add, BookAction.Delete }, book.Select(delta => delta.Action));
+            Assert.Equal(50m, book[^1].Order.Price.Value);
+        }
+
+        [Fact]
+        public async Task A_level_shrunk_below_one_size_step_before_the_window_is_not_in_the_opening_book()
+        {
+            var book = await Deltas(Row(10, "true,bid,50,2") + Row(11, "true,ask,60,1")
+                + Row(20, "false,bid,50,0.0004") + Row(90, "false,ask,60,3"), from: 50);
+            Assert.DoesNotContain(book, delta => delta.Order.Price.Value == 50m);
+        }
+
+        [Fact]
+        public async Task A_snapshot_level_below_one_size_step_is_left_out()
+        {
+            var book = await Deltas(Row(10, "true,bid,50,2") + Row(11, "true,bid,49,0.0004") + Row(12, "true,ask,60,1"));
+            Assert.Equal(new[] { 50m, 60m }, book.Select(delta => delta.Order.Price.Value));
+        }
+
+        [Fact]
         public async Task Issue4699_Unknown_book_tokens_and_blank_lines_leave_valid_levels_intact()
         {
             var data = await Deltas(Row(10, "true,bid,50,1") + Row(12, "invalid,ask,60,1")
