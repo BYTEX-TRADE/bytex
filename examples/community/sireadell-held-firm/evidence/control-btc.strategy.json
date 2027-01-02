@@ -1,0 +1,251 @@
+{
+  "schemaVersion": "2.0",
+  "id": "held-firm-control",
+  "name": "Held firm",
+  "description": "Buys a coin that held its ground while its large partner fell hard.",
+  "metadata": {
+    "tags": [
+      "community"
+    ],
+    "runMode": "constant"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    },
+    {
+      "ref": "other",
+      "marketKey": "bx-market:v2/BINANCE/ETHUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "ref",
+      "instrument": "other",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "obars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "ref"
+      }
+    },
+    {
+      "id": "oroc",
+      "type": "ind.roc",
+      "params": {
+        "period": 24
+      }
+    },
+    {
+      "id": "oz",
+      "type": "ind.zscore",
+      "params": {
+        "period": 720
+      }
+    },
+    {
+      "id": "ofell",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": "-2"
+      }
+    },
+    {
+      "id": "roc",
+      "type": "ind.roc",
+      "params": {
+        "period": 24
+      }
+    },
+    {
+      "id": "z",
+      "type": "ind.zscore",
+      "params": {
+        "period": 720
+      }
+    },
+    {
+      "id": "mine",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": "-1"
+      }
+    },
+    {
+      "id": "wait",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 24,
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "atrS",
+      "type": "ind.atr",
+      "params": {
+        "period": 24
+      }
+    },
+    {
+      "id": "gap",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "8"
+      }
+    },
+    {
+      "id": "stopAt",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": "1",
+          "maxPercentOfBalance": "50"
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": "8"
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false
+        },
+        "anchor": "entry",
+        "timeStopBars": 72
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "obars:bars",
+      "to": "oroc:bars"
+    },
+    {
+      "from": "oroc:value",
+      "to": "oz:value"
+    },
+    {
+      "from": "oz:value",
+      "to": "ofell:a"
+    },
+    {
+      "from": "bars:bars",
+      "to": "roc:bars"
+    },
+    {
+      "from": "roc:value",
+      "to": "z:value"
+    },
+    {
+      "from": "z:value",
+      "to": "mine:a"
+    },
+    {
+      "from": "ofell:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "mine:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "wait:ok",
+      "to": "setup:c"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atrS:bars"
+    },
+    {
+      "from": "atrS:value",
+      "to": "gap:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopAt:a"
+    },
+    {
+      "from": "gap:value",
+      "to": "stopAt:b"
+    },
+    {
+      "from": "atrS:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "bars:close",
+      "to": "buy:price"
+    },
+    {
+      "from": "stopAt:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atrS:value",
+      "to": "protect:atr"
+    }
+  ]
+}
