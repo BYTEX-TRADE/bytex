@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
@@ -432,9 +433,24 @@ internal static class DataNodes
         public override void Evaluate(EvalContext ctx)
         {
             MarkPriceUpdate? m = Services.Cache.MarkPrice(Ctx.MarketKey);
-            if (m is not null)
+            decimal? mark = m?.Value.Value;
+            UnixNanos? time = m?.EventTime;
+
+            // A venue can publish its mark as mark candles rather than mark ticks, and the simulated venue triggers
+            // mark-price orders on those candles, so the newest settled mark candle is the mark too.
+            foreach (CandleSeries series in Services.Cache.CandleSeriesDefinitions(Ctx.MarketKey))
             {
-                ctx.Set("mark", m.Value.Value);
+                if (series.Spec.PriceType == PriceType.Mark && Services.Cache.Bar(series) is { IsRevision: false } bar &&
+                    bar.EventTime <= ctx.EventTime && (time is null || bar.EventTime > time.Value))
+                {
+                    mark = bar.Close.Value;
+                    time = bar.EventTime;
+                }
+            }
+
+            if (mark is { } value)
+            {
+                ctx.Set("mark", value);
             }
         }
     }
