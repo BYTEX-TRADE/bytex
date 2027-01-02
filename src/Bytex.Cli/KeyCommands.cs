@@ -684,10 +684,7 @@ internal static class KeyCommands
         report.Checks.Add(new Check("ok", "permissions", (readOnly ? "read-only" : "trade") + (authorities.Count > 0 ? " - " + string.Join(", ", authorities) : string.Empty)));
         report.Checks.Add(new Check(withdraw ? "warn" : "ok", "withdraw", withdraw ? "withdrawal permission PRESENT; create a key without it" : "withdrawal permission absent"));
 
-        string ips = IpList(info, "ips");
-        bool restricted = ips.Length > 0;
-        report.IpRestricted = restricted;
-        report.Checks.Add(new Check(restricted ? "ok" : "warn", "ip-allow-list", restricted ? ips : "no IP restriction; restrict the key to this machine"));
+        AddAddressCheck(report, info, "ips");
 
         bool spot = await BitgetMarketWorksAsync(http, BitgetSpotAssetsPath, null, ct).ConfigureAwait(false);
         report.Spot = spot && rights.Spot;
@@ -764,13 +761,7 @@ internal static class KeyCommands
         report.KeyAccepted = true;
         report.Checks.Add(new Check("ok", "auth", $"user {Mask(Field(detail, "user_id"))}"));
 
-        string allowList = IpList(detail, "ip_whitelist");
-        bool restricted = allowList.Length > 0;
-        report.IpRestricted = restricted;
-        report.Checks.Add(new Check(
-            restricted ? "ok" : "warn",
-            "ip-allow-list",
-            restricted ? allowList : "no IP restriction; restrict the key to this machine"));
+        AddAddressCheck(report, detail, "ip_whitelist");
 
         // Gate publishes no endpoint that lists a key's permissions, so trading rights cannot be reported as a fact.
         // Reading the spot account is the nearest thing the venue offers: it succeeds on a read-only key and fails on
