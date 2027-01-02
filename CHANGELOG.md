@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Indicators
+
+- Add TRIX (`Trix(period)`, factory name `TRIX`): the one-bar percent rate of change of a triple-smoothed EMA, following the engine EMA convention.
+
 ## [1.0.3]
 
 ### Node control on macOS
