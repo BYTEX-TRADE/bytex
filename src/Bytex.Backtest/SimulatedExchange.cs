@@ -432,6 +432,9 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         {
             engine.ProcessReference(type, price, time);
         }
+
+        // A mark or index price can trigger a stop that fills; the account it changes is checked as after any fill.
+        CheckMargin(time);
     }
 
     public void ProcessQuoteTick(QuoteTick quote)
@@ -466,6 +469,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             if (bar.CandleSeries.Spec.PriceType == PriceType.Mark)
             {
                 engine.ProcessReference(TriggerType.MarkPrice, bar.Close, bar.EventTime);
+                CheckMargin(bar.EventTime);
                 return;
             }
 
