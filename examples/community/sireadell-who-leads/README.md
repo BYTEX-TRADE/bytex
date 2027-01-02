@@ -1,6 +1,7 @@
 # Who leads
 
-**Not run yet.** This version holds the rule, the controls and the pass marks.
+**Result: the entry FAILS, with 3 of 7 pass marks met. From 2021 to November 2026 it made +13.8 % after costs. Listening to the leaders beat
+listening to everybody (-32.2 %) and to BTC alone (-29.1 %), but holding all twelve coins without any timing made +165.0 %.**
 
 Google once ranked web pages by a simple thought: a page matters when pages that matter link to it. I do the same with coins. Coin A
 "links" to coin B when A tends to do today what B did yesterday. A coin ranks high when many coins follow it, and higher still when
@@ -47,7 +48,40 @@ Pass marks, all needed:
 
 ## Results
 
-Not run yet. The rules, the controls and the pass marks above were committed first.
+| Run | Return | First half | Second half | Deepest fall | Sharpe | Fills | Fees, USDT |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| rule: the leaders decide | +13.8 % | +216.6 % | -64.0 % | 78.2 % | +0.29 | 2033 | 62,382 |
+| control: all have the same say | -32.2 % | +221.6 % | -78.9 % | 87.2 % | +0.11 | 2083 | 56,835 |
+| control: BTC decides | -29.1 % | +144.6 % | -71.0 % | 81.9 % | +0.11 | 1886 | 36,613 |
+| control: all twelve, always | +165.0 % | +294.2 % | -32.8 % | 73.8 % | +0.59 | 230 | 3,693 |
+| rule at double cost | -11.3 % | +181.2 % | -68.4 % | 82.6 % | +0.20 | 2032 | 111,507 |
+| BTC bought and held | +102.9 % |  |  | 76.6 % | +0.49 |  |  |
+
+The first half is 2021 to 2023. Sharpe is daily, times the square root of 365, with no interest on idle dollars.
+
+The entry fails: 4 of 7 marks not met:
+
+- PASS 1 ends ahead after costs: +13.8 %
+- PASS 2 earns more than the plain average: +13.8 % vs -32.2 %
+- FAIL 3 earns more than the plain average in both halves: +216.6 % vs +221.6 %; -64.0 % vs -78.9 %
+- PASS 4 earns more than BTC alone deciding: +13.8 % vs -29.1 %
+- FAIL 5 better Sharpe than all twelve coins: +0.29 vs +0.59
+- FAIL 6 smaller deepest fall than all twelve coins: 78.2 % vs 73.8 %
+- FAIL 7 still ahead at double cost: -11.3 %
+
+What I take from it:
+
+- The ranking did help the timing: 46 points better than the plain average. All of that lead comes from the second half, where it only
+  lost less (-64.0 % against -78.9 %). In the first half the plain average was five points ahead.
+- The timing itself is the problem. Going in and out on one week's move cost 62,000 USDT in fees and missed rebounds. No choice of leaders
+  repairs that.
+- It did not even protect: its deepest fall, 78.2 %, was worse than holding everything.
+- At double cost it loses money.
+
+`result.json` is the engine's own export of the rule's run. It starts with 100,000 USDT on 1 January 2020 and waits until the test begins.
+It shows `endingBalance` 113,841.32, which counts dollars only and leaves out the coins still held, `totalCommissions`
+62,382.39 and `maxDrawdownPercent` 78.15. The returns above come from the engine's daily account curve, coins
+at their last price. `score.py` also rebuilds each account from the fills alone, and the two agree.
 
 ## Nearest entries
 
