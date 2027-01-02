@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
 using Bytex.Core.Model;
@@ -394,6 +395,13 @@ public sealed class DocumentValidator
                     ? new Finding(FindingLevel.Block, Codes.NodeTypeUnknown, $"Node '{n.Id}' has unknown type '{n.Type}'.", n.Id, Fix: "Pick a type from the catalog, or load the plugin that provides it and declare it under 'requires'.")
                     : new Finding(FindingLevel.Block, Codes.NodeProviderMissing, $"Node '{n.Id}' needs {declared}, which is not loaded.", n.Id, Fix: $"Load the plugin that provides '{declared.Prefix}.' types, or remove the node."));
                 continue;
+            }
+
+            if (Requirement(doc, n.Type) is { MinVersion: { } least } needed
+                && _catalog.ProviderVersion(needed.Prefix) is { } loaded
+                && IsOlder(loaded, least))
+            {
+                f.Add(new Finding(FindingLevel.Block, Codes.NodeProviderMissing, $"Node '{n.Id}' needs {needed}, and the version loaded is {loaded}.", n.Id, Fix: $"Load {least} or later of the plugin that provides '{needed.Prefix}.' types, or remove the node."));
             }
 
             if (d.Factory is null)
@@ -1321,5 +1329,25 @@ public sealed class DocumentValidator
 
         string prefix = type[..dot];
         return doc.Requires.FirstOrDefault(r => string.Equals(r.Prefix, prefix, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Whether a loaded version comes before the least one a document asks for. A text that is not a version number
+    /// cannot be ordered, so it refuses nothing.
+    /// </summary>
+    private static bool IsOlder(string loaded, string least) =>
+        TryVersion(loaded, out Version? have) && TryVersion(least, out Version? need) && have < need;
+
+    /// <summary>Reads 1, 1.2, 1.2.0 and 1.2.0-beta+build, with the parts left out as zero so 1.2 equals 1.2.0.</summary>
+    private static bool TryVersion(string text, [NotNullWhen(true)] out Version? version)
+    {
+        string numbers = text.Split('-', '+')[0].Trim();
+        if (!Version.TryParse(numbers.Contains('.', StringComparison.Ordinal) ? numbers : numbers + ".0", out version))
+        {
+            return false;
+        }
+
+        version = new Version(version.Major, version.Minor, Math.Max(version.Build, 0), Math.Max(version.Revision, 0));
+        return true;
     }
 }
