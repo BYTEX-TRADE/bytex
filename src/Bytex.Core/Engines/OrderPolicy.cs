@@ -1788,7 +1788,8 @@ public sealed class OrderPolicy : Component
 
     private bool FitsPosition(Instrument instrument, Order order, decimal quantity)
     {
-        if (!order.IsQuoteQuantity)
+        // A quote order the venue has already converted states its size in base units.
+        if (order.QuantityInBase)
         {
             return order.Quantity.Value <= quantity;
         }
@@ -1836,7 +1837,7 @@ public sealed class OrderPolicy : Component
             return false;
         }
 
-        if (order.IsQuoteQuantity)
+        if (!order.QuantityInBase)
         {
             return instrument is not null && FitsPosition(instrument, order, Math.Abs(net));
         }
