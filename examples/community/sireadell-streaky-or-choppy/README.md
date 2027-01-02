@@ -1,6 +1,7 @@
 # Streaky or choppy
 
-**Not run yet.** This version holds the rule, the controls and the pass marks.
+**Result: the entry FAILS, with none of its 7 pass marks met. From 2021 to November 2026 it lost 8.9 % after costs while holding the four coins made
++483.7 %. The same rule with its two sides swapped made +424.6 %, so the test was not just useless here. It pointed the wrong way.**
 
 After a good week, should you stay in or get out? Trend traders say stay, and bounce traders say get out. Both can be right about different coins
 at different times. This rule doesn't choose a side. It looks at how the coin has been behaving and lets that decide.
@@ -26,8 +27,12 @@ Binance spot, daily candles, for BTC, ETH, BNB and XRP. They had the most USDT v
 2020 only fills the history.
 
 The test runs from 1 January 2021 to 30 November 2026: 100,000 USDT, no loan, 0.15 % per fill (0.1 % fee and 0.05 % slippage). The rule
-sees finished days only and its orders fill at the next daily open. Sales go first, and purchases that need their money follow one
-day later. Changes below 2 % of the account are left out.
+sees finished days only and its orders fill at the next daily open. `result.json` stamps such a fill with the end of that day. Sales go
+first, and purchases that need their money follow one day later. Changes below 2 % of the account are left out, unless a coin is sold
+entirely, and so are orders below 10 USDT.
+
+The weekly decision is taken at the close of Tuesday, UTC. The part a coin gets is a part of 98 % of the account, and purchases use at most 98 % of the dollars at
+hand. The rest stays in dollars, so that a higher opening price can't leave an order unpaid.
 
 These coins and years are not new to me. I have run other ideas on them (see my other entries), so a pass here could partly be luck.
 
@@ -55,7 +60,42 @@ test knows anything, the rule must beat it.
 
 ## Results
 
-Not run yet. The rules, the controls and the pass marks above were committed first.
+| Run | Return | First half | Second half | Deepest fall | Sharpe | Fills | Fees, USDT |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| rule: follow streaky, fade choppy | -8.9 % | -0.7 % | -8.3 % | 66.5 % | +0.15 | 710 | 32,443 |
+| control: the wrong way round | +424.6 % | +275.0 % | +39.9 % | 52.2 % | +0.89 | 733 | 97,327 |
+| control: always follow | +47.1 % | +203.8 % | -51.6 % | 64.9 % | +0.36 | 737 | 59,857 |
+| control: always against | +189.7 % | +13.2 % | +156.0 % | 64.5 % | +0.63 | 688 | 49,802 |
+| control: all four | +483.7 % | +277.1 % | +54.8 % | 72.6 % | +0.78 | 248 | 5,032 |
+| rule at double cost | -28.9 % | -11.7 % | -19.5 % | 68.0 % | +0.04 | 710 | 57,314 |
+| BTC bought and held | +102.9 % |  |  | 76.6 % | +0.49 |  |  |
+
+The first half is 2021 to 2023. Sharpe is daily, times the square root of 365, with no interest on idle dollars.
+
+The entry fails: 7 of 7 marks not met:
+
+- FAIL 1 ends ahead after costs: -8.9 %
+- FAIL 2 earns more than the wrong way round: -8.9 % vs +424.6 %
+- FAIL 3 earns more than the wrong way round in both halves: -0.7 % vs +275.0 %; -8.3 % vs +39.9 %
+- FAIL 4 earns more than always following: -8.9 % vs +47.1 %
+- FAIL 5 earns more than always betting against: -8.9 % vs +189.7 %
+- FAIL 6 better Sharpe than all four coins: +0.15 vs +0.78
+- FAIL 7 still ahead at double cost: -28.9 %
+
+What I take from it:
+
+- A coin with long streaks in its last 60 days was not a coin to follow for the next week, and one that flipped back and forth was not one to bet
+  against.
+- It's tempting to post the swapped version instead. It was a control, I see its result only now, and it still earned less than holding
+  the four coins. I leave it as a control.
+- The test looks at single days and the bet is on a whole week. A coin can have streaky days and weeks that turn around. I should have thought of that
+  before.
+- It traded 710 times and paid 32,443 USDT in fees.
+
+`result.json` is the engine's own export of the rule's run. It starts with 100,000 USDT on 1 January 2020 and waits until the test begins.
+It shows `endingBalance` 3,470.38, which counts dollars only and leaves out the coins still held, `totalCommissions`
+32,442.67 and `maxDrawdownPercent` 66.48. The returns above come from the engine's daily account curve, coins
+at their last price. `score.py` also rebuilds each account from the fills alone, and the two agree.
 
 ## Nearest entries
 
