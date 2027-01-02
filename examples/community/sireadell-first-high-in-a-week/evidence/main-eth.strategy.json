@@ -1,0 +1,218 @@
+{
+  "schemaVersion": "2.0",
+  "id": "first-high-in-a-week",
+  "name": "First high in a week",
+  "description": "Buys a new 30-day high only when no 30-day high had been made in the past week.",
+  "metadata": {
+    "tags": [
+      "community"
+    ],
+    "runMode": "constant"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/ETHUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "long",
+      "type": "level.range",
+      "params": {
+        "lookback": 720,
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "short",
+      "type": "level.range",
+      "params": {
+        "lookback": 168,
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "broke",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "fresh",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "wait",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 24,
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "atrS",
+      "type": "ind.atr",
+      "params": {
+        "period": 24
+      }
+    },
+    {
+      "id": "gap",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "8"
+      }
+    },
+    {
+      "id": "stopAt",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": "1",
+          "maxPercentOfBalance": "50"
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": "8"
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false
+        },
+        "anchor": "entry",
+        "timeStopBars": 168
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "long:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "short:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "broke:a"
+    },
+    {
+      "from": "long:high",
+      "to": "broke:b"
+    },
+    {
+      "from": "short:high",
+      "to": "fresh:a"
+    },
+    {
+      "from": "long:high",
+      "to": "fresh:b"
+    },
+    {
+      "from": "broke:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "fresh:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "wait:ok",
+      "to": "setup:c"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atrS:bars"
+    },
+    {
+      "from": "atrS:value",
+      "to": "gap:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopAt:a"
+    },
+    {
+      "from": "gap:value",
+      "to": "stopAt:b"
+    },
+    {
+      "from": "atrS:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "bars:close",
+      "to": "buy:price"
+    },
+    {
+      "from": "stopAt:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atrS:value",
+      "to": "protect:atr"
+    }
+  ]
+}
