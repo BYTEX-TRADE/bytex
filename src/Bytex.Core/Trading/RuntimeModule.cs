@@ -424,21 +424,25 @@ public abstract class RuntimeModule : Component
             return;
         }
 
-        // Identical non-time bars can be legitimate siblings of the same volume split.
-        int live = window.Live.GetValueOrDefault(bar), history = window.History.GetValueOrDefault(bar);
+        // Identical non-time bars can be legitimate siblings of the same volume split. The same candle is stamped
+        // when it arrived live and at its close from history, so the arrival stamp is not part of what is matched.
+        Bar key = Matched(bar);
+        int live = window.Live.GetValueOrDefault(key), history = window.History.GetValueOrDefault(key);
         if (historyOccurrence is { } count)
         {
             if (count <= history) { return; }
-            window.History[bar] = count;
+            window.History[key] = count;
             if (count <= live) { return; }
         }
         else
         {
-            window.Live[bar] = live + 1;
+            window.Live[key] = live + 1;
             if (live + 1 <= history) { return; }
         }
         foreach (IIndicator indicator in indicators) { indicator.Update(bar); }
     }
+
+    private static Bar Matched(Bar bar) => bar with { CreatedTime = default };
 
     private void DeliverHistory(DataResponse response)
     {
@@ -448,7 +452,8 @@ public abstract class RuntimeModule : Component
             switch (item)
             {
                 case Bar bar:
-                    int count = occurrences[bar] = occurrences.GetValueOrDefault(bar) + 1;
+                    Bar key = Matched(bar);
+                    int count = occurrences[key] = occurrences.GetValueOrDefault(key) + 1;
                     UpdateBarIndicators(bar, count);
                     break;
                 case QuoteTick quote when _quoteIndicators.TryGetValue(quote.MarketKey, out List<IIndicator>? qi):

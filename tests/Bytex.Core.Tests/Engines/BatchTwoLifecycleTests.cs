@@ -168,4 +168,23 @@ public sealed class BatchTwoLifecycleTests
         module.HandleBar(Candle(4));
         Assert.Equal(3, indicator.Count);
     }
+    [Fact]
+    public void LateHistoryDoesNotRecountALiveCandleStampedWhenItArrived()
+    {
+        using var h = new TradingRuntimeHarness();
+        var module = new ProbeRuntimeModule();
+        h.TradingRuntime.ModuleHost.AddRuntimeModule(module);
+        h.TradingRuntime.Start();
+        var series = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider");
+        var indicator = new CountingIndicator("test");
+        module.DoRegisterForBars(series, indicator);
+        // A live candle is stamped when it arrives; the same candle read from history is stamped at its close.
+        Bar Candle(int minutes, TimeSpan received) => new(series, Price.Parse("10"), Price.Parse("10"), Price.Parse("10"), Price.Parse("10"),
+            Quantity.Parse("1"), TestOrders.T0 + TimeSpan.FromMinutes(minutes), TestOrders.T0 + TimeSpan.FromMinutes(minutes) + received);
+        module.HandleBar(Candle(2, TimeSpan.FromMilliseconds(250)));
+        module.HandleDataResponse(new DataResponse(Guid.NewGuid(), h.Client.ClientId, TestIds.Binance, typeof(Bar),
+            [Candle(1, TimeSpan.Zero), Candle(2, TimeSpan.Zero), Candle(3, TimeSpan.Zero)], h.Clock.Timestamp, module.RuntimeModuleId));
+        module.HandleBar(Candle(4, TimeSpan.FromMilliseconds(250)));
+        Assert.Equal(3, indicator.Count);
+    }
 }
