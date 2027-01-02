@@ -20,8 +20,8 @@ namespace Bytex.Adapters.Hyperliquid;
 /// <para>
 /// The socket is one address for everything - no per-topic path, no connection token, no address handed out per
 /// connection - and a subscription is a JSON message naming a type and a coin. A subscription is ACKNOWLEDGED, on a
-/// channel of its own, which is worth knowing because a subscription to a coin the venue does not list is refused
-/// there rather than by silence.
+/// channel of its own. One to a coin the venue does not list is refused only on the asset context channel. On every
+/// other the venue closes the connection, and with it every other stream. So a market is looked up first.
 /// </para>
 /// <para>
 /// Two channels are snapshots rather than deltas. The book arrives complete, twenty levels a side, every time it
@@ -157,6 +157,12 @@ public sealed class HyperliquidDataClient : DataClientBase
     public override async Task SubscribeAsync(SubscribeCommand command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
+        if (StreamedMarket(command) is { } market && !await IsListedAsync(market, ct).ConfigureAwait(false))
+        {
+            Sink.OnSubscriptionFailed(ClientId, command, $"Hyperliquid does not list {market}.");
+            return;
+        }
+
         switch (command)
         {
             case SubscribeInstruments:
@@ -227,6 +233,40 @@ public sealed class HyperliquidDataClient : DataClientBase
                 Sink.OnSubscriptionFailed(ClientId, command, $"{command.GetType().Name} is not supported by the Hyperliquid data client");
                 break;
         }
+    }
+
+    /// <summary>The market a command would open a stream for; null for one that opens none.</summary>
+    private static MarketKey? StreamedMarket(SubscribeCommand command) => command switch
+    {
+        SubscribeQuoteTicks q => q.MarketKey,
+        SubscribeTradeTicks t => t.MarketKey,
+        SubscribeOrderBookDeltas d => d.MarketKey,
+        SubscribeBars b => b.CandleSeries.MarketKey,
+        SubscribeIndexPrices i => i.MarketKey,
+        SubscribeMarkPrices m => m.MarketKey,
+        SubscribeFundingRates f => f.MarketKey,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Whether the venue has this market. One that is not loaded yet is looked up, because asking the socket for a
+    /// coin that does not exist closes it, and sending the same subscription on reconnect closes it again.
+    /// </summary>
+    private async Task<bool> IsListedAsync(MarketKey market, CancellationToken ct)
+    {
+        if (_ws is null || _instruments.Find(market) is not null || Services.Cache.Instrument(market) is not null)
+        {
+            return true;
+        }
+
+        await _instruments.LoadAsync(market, ct).ConfigureAwait(false);
+        if (_instruments.Find(market) is not { } loaded)
+        {
+            return false;
+        }
+
+        HandleInstrument(loaded);
+        return true;
     }
 
     public override Task UnsubscribeAsync(UnsubscribeCommand command, CancellationToken ct)
@@ -359,9 +399,8 @@ public sealed class HyperliquidDataClient : DataClientBase
                     HandleAssetContext(data);
                     break;
 
-                // The venue echoes back every subscription it accepted. Not noise: a subscription to something the
-                // venue does not list is refused on the error channel instead, so seeing the echo is the only
-                // confirmation there is that a stream will ever arrive.
+                // The venue echoes back every subscription it accepted. Seeing the echo is the only confirmation
+                // there is that a stream will ever arrive.
                 case HyperliquidChannels.SubscriptionResponse:
                     Log.LogDebug("Hyperliquid accepted a subscription: {Data}", data.GetRawText());
                     break;
