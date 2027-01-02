@@ -1,0 +1,81 @@
+{
+  "engine": {
+    "runId": "sireadell-paid-to-wait-perpetual",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "margin",
+      "omsType": "netting",
+      "defaultLeverage": 5,
+      "startingBalances": [
+        "1.00000000 BTC",
+        "18.53000000 ETH"
+      ],
+      "fees": {
+        "mode": "custom",
+        "maker": 0.0007,
+        "taker": 0.0007,
+        "note": "coin-margined futures 0.05 % and 0.02 % slippage"
+      }
+    }
+  ],
+  "start": "2023-06-01T00:00:00Z",
+  "end": "2026-07-01T00:00:00Z",
+  "data": [
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSD_PERP/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSD_PERP"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSD_PERP/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/ETHUSD_PERP"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.PaidToWait.PaidToWaitStrategy",
+      "payload": {
+        "strategyId": "PaidToWait-001",
+        "venue": "BINANCE",
+        "coins": [
+          "BTC",
+          "ETH"
+        ],
+        "wait": "perpetual",
+        "tradeFrom": "2024-01-01",
+        "trendDays": 200,
+        "minDays": 30,
+        "cushion": 0.001,
+        "band": 0.0025
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

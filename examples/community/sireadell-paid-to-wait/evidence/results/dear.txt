@@ -1,0 +1,20 @@
+sireadell-paid-to-wait-dear, 2024-01-01 00:00 to 2026-12-01 00:00
+in dollars     start     84566.63  end    131535.30  return    55.54 %, maximum drawdown  30.57 %
+  BTC          start     42283.58  end     68002.80  return    60.83 %, maximum drawdown  34.09 %
+  BTC  in coins start       1.0000  end       1.1407  return    14.07 %, maximum drawdown  48.75 %  (what result.json shows)
+  BTC  held       start     42283.58  end     59612.76  return    40.98 %, maximum drawdown  55.72 %
+  ETH          start     42283.05  end     63532.51  return    50.26 %, maximum drawdown  42.46 %
+  ETH  in coins start      18.5300  end      38.1464  return   105.86 %, maximum drawdown  54.51 %  (what result.json shows)
+  ETH  held       start     42283.05  end     30861.53  return   -27.01 %, maximum drawdown  69.15 %
+  2024  return    68.40 %, maximum drawdown  25.90 %
+  2025  return    -7.78 %, maximum drawdown  29.90 %
+  2026  return     0.15 %, maximum drawdown  20.76 %
+PASS the Engine's BTC curve: 25560 of 25560 hours compared, largest difference 0.00000003 BTC
+PASS the Engine's ETH curve: 25560 of 25560 hours compared, largest difference 0.00000004 ETH
+PASS fills at the open of their candle: 133 of 133
+PASS fees at the stated rates: 133 of 133
+PASS liquidations: 0
+PASS in or out as the average of the daily closes says: 51085 of 51120 hours, and in 35 an order was waiting for a candle or for volume, or no future was trading
+PASS the future sold had the best yearly premium: 30 of 30 sales with a choice; sales with under 30 days left, for want of another: 0
+hours with a future sold: 23579; still filling: 70; in the others the account at the future's price was -0.135 % to 0.256 % off the ticket
+orders: 133, of which not filled in full: 73

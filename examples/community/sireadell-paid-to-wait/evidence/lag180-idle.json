@@ -1,0 +1,61 @@
+{
+  "engine": {
+    "runId": "sireadell-paid-to-wait-lag180-idle",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "85253.29 USDT"
+      ],
+      "fees": {
+        "mode": "custom",
+        "maker": 0.0012,
+        "taker": 0.0012,
+        "note": "spot 0.10 % and 0.02 % slippage"
+      }
+    }
+  ],
+  "start": "2022-09-01T00:00:00Z",
+  "end": "2026-12-01T00:00:00Z",
+  "data": [
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.PaidToWait.PaidToWaitStrategy",
+      "payload": {
+        "strategyId": "PaidToWait-001",
+        "venue": "BINANCE",
+        "coins": [
+          "BTC",
+          "ETH"
+        ],
+        "wait": "usdt",
+        "tradeFrom": "2024-01-01",
+        "trendDays": 200,
+        "startCoins": [
+          1.0,
+          18.53
+        ],
+        "signalLagDays": 180
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

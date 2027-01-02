@@ -1,0 +1,83 @@
+sireadell-paid-to-wait-march, 2024-01-01 00:00 to 2026-12-01 00:00
+in dollars     start     84566.63  end    132198.47  return    56.32 %, maximum drawdown  30.41 %
+  BTC          start     42283.58  end     68828.94  return    62.78 %, maximum drawdown  33.82 %
+  BTC  in coins start       1.0000  end       1.1546  return    15.46 %, maximum drawdown  48.28 %  (what result.json shows)
+  BTC  held       start     42283.58  end     59612.76  return    40.98 %, maximum drawdown  55.72 %
+  ETH          start     42283.05  end     63369.52  return    49.87 %, maximum drawdown  42.84 %
+  ETH  in coins start      18.5300  end      38.0486  return   105.34 %, maximum drawdown  54.28 %  (what result.json shows)
+  ETH  held       start     42283.05  end     30861.53  return   -27.01 %, maximum drawdown  69.15 %
+  2024  return    68.96 %, maximum drawdown  25.90 %
+  2025  return    -7.23 %, maximum drawdown  29.69 %
+  2026  return    -0.27 %, maximum drawdown  21.34 %
+PASS the Engine's BTC curve: 25560 of 25560 hours compared, largest difference 0.00000002 BTC
+PASS the Engine's ETH curve: 25560 of 25560 hours compared, largest difference 0.00000002 ETH
+PASS fills at the open of their candle: 140 of 140
+PASS fees at the stated rates: 140 of 140
+PASS liquidations: 0
+PASS in or out as the average of the daily closes says: 51085 of 51120 hours, and in 35 an order was waiting for a candle or for volume, or no future was trading
+PASS the future sold had the best yearly premium: 30 of 30 sales with a choice; sales with under 30 days left, for want of another: 0
+hours with a future sold: 23579; still filling: 78; in the others the account at the future's price was -0.053 % to 0.215 % off the ticket
+orders: 140, of which not filled in full: 81
+
+| Sold | Future | Days | Premium a year | Worth before | On the ticket | Delivered | Earned | Gap | Fees | Not covered | Premium left | Ended by |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 2024-07-05 | BTCUSD_241227 | 9 | 10.1 % | 57050 | 59700 | 56919 | -131 | -2781 | -81 | 104 | -2803 | trend up |
+| 2024-07-05 | ETHUSD_241227 | 8 | 10.3 % | 56696 | 59470 | 56829 | 133 | -2641 | -80 | 22 | -2582 | trend up |
+| 2024-07-26 | ETHUSD_241227 | 1 | 11.5 % | 57588 | 60330 | 57341 | -247 | -2989 | -81 | 65 | -2973 | trend up |
+| 2024-08-02 | ETHUSD_241227 | 99 | 9.1 % | 56606 | 58580 | 57637 | 1031 | -943 | -77 | 96 | -962 | trend up |
+| 2024-08-04 | BTCUSD_241227 | 20 | 8.4 % | 58356 | 60200 | 58504 | 148 | -1696 | -84 | 119 | -1731 | trend up |
+| 2024-08-27 | BTCUSD_241227 | 29 | 8.7 % | 57405 | 59000 | 57973 | 568 | -1027 | -82 | 84 | -1030 | trend up |
+| 2024-09-26 | BTCUSD_241227 | 1 | 7.5 % | 56971 | 57900 | 57064 | 94 | -836 | -81 | 153 | -908 | trend up |
+| 2024-10-01 | BTCUSD_250328 | 14 | 7.4 % | 55448 | 57300 | 55037 | -411 | -2263 | -79 | 156 | -2340 | trend up |
+| 2025-02-03 | ETHUSD_250627 | 127 | 10.6 % | 55845 | 58120 | 57937 | 2092 | -183 | -77 | 55 | -162 | trend up |
+| 2025-03-10 | BTCUSD_250627 | 3 | 6.6 % | 67238 | 68400 | 67152 | -86 | -1248 | -96 | 169 | -1321 | trend up |
+| 2025-03-14 | BTCUSD_250627 | 1 | 6.5 % | 65094 | 66300 | 65208 | 113 | -1092 | -93 | 13 | -1013 | trend up |
+| 2025-03-17 | BTCUSD_250627 | 3 | 6.5 % | 63875 | 64900 | 63940 | 65 | -960 | -92 | 136 | -1004 | trend up |
+| 2025-03-21 | BTCUSD_250627 | 3 | 5.2 % | 62009 | 62800 | 61921 | -88 | -879 | -88 | 79 | -870 | trend up |
+| 2025-03-29 | BTCUSD_250926 | 25 | 5.7 % | 60728 | 62300 | 60630 | -98 | -1670 | -89 | 164 | -1744 | trend up |
+| 2025-06-13 | ETHUSD_250926 | 20 | 5.6 % | 57127 | 57990 | 57312 | 185 | -678 | -79 | 53 | -652 | trend up |
+| 2025-07-05 | ETHUSD_251226 | 2 | 5.9 % | 55921 | 57400 | 56120 | 199 | -1280 | -78 | 101 | -1302 | trend up |
+| 2025-10-18 | BTCUSD_260327 | 2 | 6.2 % | 69058 | 70800 | 68714 | -344 | -2086 | -97 | 152 | -2140 | trend up |
+| 2025-10-23 | BTCUSD_260327 | 1 | 7.0 % | 68034 | 69900 | 68009 | -25 | -1891 | -96 | 161 | -1956 | trend up |
+| 2025-10-31 | BTCUSD_260327 | 1 | 6.2 % | 66925 | 68500 | 66942 | 17 | -1558 | -94 | 90 | -1554 | trend up |
+| 2025-11-04 | BTCUSD_260327 | 143 | 5.3 % | 65020 | 66300 | 66328 | 1308 | 28 | -76 | 53 | 51 | switch |
+| 2025-11-05 | ETHUSD_260327 | 1 | 2.3 % | 73315 | 73850 | 72877 | -438 | -973 | -104 | 119 | -988 | trend up |
+| 2025-11-07 | ETHUSD_260327 | 1 | 4.6 % | 70598 | 71780 | 71157 | 559 | -623 | -101 | 81 | -603 | trend up |
+| 2025-11-09 | ETHUSD_260327 | 1 | 1.9 % | 70072 | 70450 | 69577 | -495 | -873 | -100 | 131 | -904 | trend up |
+| 2025-11-12 | ETHUSD_260327 | 135 | 4.1 % | 66360 | 67260 | 67282 | 922 | 22 | -75 | 59 | 38 | switch |
+| 2026-03-27 | BTCUSD_260626 | 91 | 1.8 % | 66364 | 66500 | 66672 | 307 | 172 | -87 | 146 | 113 | switch |
+| 2026-03-27 | ETHUSD_260626 | 91 | 2.3 % | 67282 | 67590 | 67547 | 266 | -43 | -83 | 61 | -21 | switch |
+| 2026-06-26 | BTCUSD_260925 | 55 | 2.2 % | 66670 | 66900 | 66688 | 19 | -212 | -101 | 163 | -274 | trend up |
+| 2026-06-26 | ETHUSD_260925 | 55 | -1.4 % | 67641 | 67520 | 66993 | -648 | -527 | -115 | -178 | -234 | trend up |
+| 2026-11-09 | ETHUSD_270326 |  | 2.4 % | 63618 | 64130 | 63370 | -248 | -760 | -35 | 45 | -770 | still sold |
+| 2026-11-13 | BTCUSD_270326 |  | 4.3 % | 68733 | 69700 | 68829 | 96 | -871 | -40 | 94 | -925 | still sold |
+
+held to the switch: 4, average shortfall 0.052 % of the ticket, worst 0.154 %
+left early, trend up: 24, average shortfall 2.267 % of the ticket, worst 5.063 %
+earned over the spot value before the sale: 17 of 28 tickets, 8.64 % in all
+
+sireadell-paid-to-wait-march against sireadell-paid-to-wait-idle, gap in % (difference of logarithms)
+  BTC     5.44  of it lower fees  1.17  deepest fall  1.07  against USDT at 4 % a year   0.94  years out 1.15
+  ETH     9.54  of it lower fees  0.77  deepest fall  1.10  against USDT at 4 % a year   3.51  years out 1.54
+  BTC     5.44  = 2.39 earned on tickets + 3.48 fees the USDT account paid + -0.42 timing of fills
+  ETH     9.54  = 5.86 earned on tickets + 2.52 fees the USDT account paid + 1.16 timing of fills
+  mean    7.49  of it lower fees  0.97                       against USDT at 4 % a year   2.22  coins ahead 2 of 2
+sireadell-paid-to-wait-march-dear against sireadell-paid-to-wait-dear-idle, gap in % (difference of logarithms)
+  BTC     5.23  of it lower fees  1.01  deepest fall  1.08  against USDT at 4 % a year   0.73  years out 1.15
+  ETH     9.43  of it lower fees  0.61  deepest fall  1.15  against USDT at 4 % a year   3.39  years out 1.54
+  BTC     5.23  = 1.02 earned on tickets + 4.63 fees the USDT account paid + -0.43 timing of fills
+  ETH     9.43  = 4.93 earned on tickets + 3.36 fees the USDT account paid + 1.15 timing of fills
+  mean    7.33  of it lower fees  0.81                       against USDT at 4 % a year   2.06  coins ahead 2 of 2
+sireadell-paid-to-wait-march-late against sireadell-paid-to-wait-late-idle, gap in % (difference of logarithms)
+  BTC     5.20  of it lower fees  1.17  deepest fall  1.07  against USDT at 4 % a year   0.70  years out 1.15
+  ETH     7.20  of it lower fees  0.77  deepest fall  1.61  against USDT at 4 % a year   1.16  years out 1.54
+  BTC     5.20  = 1.77 earned on tickets + 3.48 fees the USDT account paid + -0.04 timing of fills
+  ETH     7.20  = 5.54 earned on tickets + 2.52 fees the USDT account paid + -0.86 timing of fills
+  mean    6.20  of it lower fees  0.97                       against USDT at 4 % a year   0.93  coins ahead 2 of 2
+PASS mark 1: mean gap over the same rule in idle USDT is 7.49 %, at least 1.50 % wanted
+PASS mark 2: worst coin 5.44 %, not below -1.00 % wanted
+PASS mark 3: mean gap 7.33 % with three times the slippage and 6.20 % one hour late, both above 0 wanted
+PASS mark 4: with the future sold the account was never more than 0.215 % off the ticket, at most 0.500 % wanted; 0.33 % of these hours were still filling, at most 1 % wanted
+PASS mark 5: 4 tickets held to the switch fell short by 0.052 % on average, at most 0.400 % wanted
+PASS mark 6: 0 liquidations, and the gap never fell more than 1.10 % from its best, at most 6.00 % wanted
+6 of 6 marks met

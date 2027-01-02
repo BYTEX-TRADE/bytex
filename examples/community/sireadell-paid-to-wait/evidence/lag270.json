@@ -1,0 +1,182 @@
+{
+  "engine": {
+    "runId": "sireadell-paid-to-wait-lag270",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "margin",
+      "omsType": "netting",
+      "defaultLeverage": 5,
+      "startingBalances": [
+        "1.00000000 BTC",
+        "18.53000000 ETH"
+      ],
+      "fees": {
+        "mode": "custom",
+        "maker": 0.0007,
+        "taker": 0.0007,
+        "note": "coin-margined futures 0.05 % and 0.02 % slippage"
+      }
+    }
+  ],
+  "start": "2022-09-01T00:00:00Z",
+  "end": "2026-12-01T00:00:00Z",
+  "data": [
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSD_240329/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSD_240628/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSD_240927/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSD_241227/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSD_250328/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSD_250627/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSD_250926/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSD_251226/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSD_260327/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSD_260626/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSD_260925/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSD_261225/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSD_240329/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSD_240628/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSD_240927/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSD_241227/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSD_250328/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSD_250627/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSD_250926/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSD_251226/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSD_260327/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSD_260626/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSD_260925/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSD_261225/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.PaidToWait.PaidToWaitStrategy",
+      "payload": {
+        "strategyId": "PaidToWait-001",
+        "venue": "BINANCE",
+        "coins": [
+          "BTC",
+          "ETH"
+        ],
+        "wait": "quarterly",
+        "tradeFrom": "2024-01-01",
+        "trendDays": 200,
+        "minDays": 30,
+        "cushion": 0.001,
+        "band": 0.0025,
+        "signalLagDays": 270
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
