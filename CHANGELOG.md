@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the Choppiness Index (`CHOP`) to `Bytex.Indicators` with a default period of 14. It supports bars and single-price updates.
+
 ## [1.0.3]
 
 ### Node control on macOS

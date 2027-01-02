@@ -16,7 +16,7 @@ public class BuiltinIndicatorFactoryTests
         string[] documented =
         [
             "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
-            "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "BOOKIMB",
+            "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "BOOKIMB", "CHOP",
         ];
 
         Assert.Equal(documented.Order(StringComparer.Ordinal), _factory.Names.Order(StringComparer.Ordinal));
@@ -47,6 +47,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("STOCH", typeof(Stochastics), "STOCH(14,3)")]
     [InlineData("OBV", typeof(OnBalanceVolume), "OBV")]
     [InlineData("ATR", typeof(AverageTrueRange), "ATR(14)")]
+    [InlineData("CHOP", typeof(ChoppinessIndex), "CHOP(14)")]
     [InlineData("BB", typeof(BollingerBands), "BB(20,2)")]
     [InlineData("KC", typeof(KeltnerChannel), "KC(20,2,10)")]
     [InlineData("DC", typeof(DonchianChannel), "DC(20)")]
@@ -74,6 +75,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("ROC", "period=1", "ROC(1)")]
     [InlineData("STOCH", "k=5;d=2", "STOCH(5,2)")]
     [InlineData("ATR", "period=21", "ATR(21)")]
+    [InlineData("cHoP", "period=7", "CHOP(7)")]
     [InlineData("BB", "period=10;k=2.5", "BB(10,2.5)")]
     [InlineData("KC", "period=10;k=1.5;atr=7", "KC(10,1.5,7)")]
     [InlineData("DC", "period=55", "DC(55)")]
@@ -157,6 +159,13 @@ public class BuiltinIndicatorFactoryTests
     public void An_out_of_range_parameter_surfaces_the_constructor_error()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => _factory.Create("EMA", Parameters("period=0")));
+    }
+
+    [Fact]
+    public void Choppiness_rejects_invalid_periods_instead_of_using_the_default()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => _factory.Create("CHOP", Parameters("period=1")));
+        Assert.Throws<ArgumentException>(() => _factory.Create("CHOP", Parameters("period=2.5")));
     }
 
     private static Dictionary<string, string> Parameters(string text) =>
