@@ -42,6 +42,39 @@ public class StrategyContingencyTests
         Assert.All(bracket.Orders.Skip(1), order => Assert.True(order.IsOpen));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Ending_a_partially_filled_parent_shrinks_its_exits_to_the_filled_quantity(bool expired)
+    {
+        // The simulated venue's native OTO handling sizes reduce-only exits down to what the entry filled
+        // (SimulatedExchange.HandleContingencyOnFill). Managed locally, the exits released at the first fill must
+        // not stay sized for a remainder that will never fill.
+        using TradingRuntimeHarness h = new();
+        ProbeStrategy strategy = h.StartWithStrategy(Managing());
+        OrderList bracket = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"),
+            Price.Parse("45000.00"), Price.Parse("55000.00"), entryPrice: Price.Parse("50000.00"), entryType: OrderType.Limit);
+        strategy.DoSubmitList(bracket);
+        h.Accept(bracket.First);
+        h.Client.EmitFilled(bracket.First, "trade", "0.400", "50000.00");
+        h.Accept(bracket.Orders[1]);
+        h.Accept(bracket.Orders[2]);
+        h.Client.Commands.Clear();
+        if (expired)
+        {
+            h.Client.EmitExpired(bracket.First);
+        }
+        else
+        {
+            h.Client.EmitCanceled(bracket.First);
+        }
+
+        Assert.Empty(h.Client.Received<CancelOrder>());
+        Assert.Equal(
+            [(bracket.Orders[1].ClientOrderId, Quantity.Parse("0.400")), (bracket.Orders[2].ClientOrderId, Quantity.Parse("0.400"))],
+            h.Client.Received<ModifyOrder>().Select(m => (m.ClientOrderId, m.Quantity!.Value)));
+    }
+
     private static StrategyConfig Managing(bool manage = true) => new() { StrategyId = TestIds.Strategy, ManageContingentOrders = manage };
 
     private static (LimitOrder A, LimitOrder B) LinkedPair(ContingencyType contingency)
