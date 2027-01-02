@@ -123,6 +123,7 @@ public abstract class RuntimeModule : Component
         // Reset clears the data service's stream counts. A subsequent start needs fresh
         // market subscriptions while the module's order and position topics remain attached.
         ReleaseStreams();
+        CancelOwnedTimers();
         _pendingRequests.Clear();
         _startupResponses.Clear();
         _indicatorWindows.Clear();
@@ -142,6 +143,16 @@ public abstract class RuntimeModule : Component
                 MessageBus.Send(Endpoints.MarketDataServiceExecute, Release(command, Guid.NewGuid(), Clock.Timestamp));
             }
         }
+    }
+
+    private void CancelOwnedTimers()
+    {
+        foreach (string timer in _ownedTimers)
+        {
+            Clock.CancelTimer(timer);
+        }
+
+        _ownedTimers.Clear();
     }
 
     private static UnsubscribeCommand Release(SubscribeCommand source, Guid id, UnixNanos time) => source switch
@@ -170,12 +181,7 @@ public abstract class RuntimeModule : Component
         // A module may override OnDispose without calling base. Stream counts,
         // handlers and timers are framework resources, independent of user hooks.
         ReleaseStreams();
-        foreach (string timer in _ownedTimers)
-        {
-            Clock.CancelTimer(timer);
-        }
-
-        _ownedTimers.Clear();
+        CancelOwnedTimers();
         _pendingRequests.Clear();
         _startupResponses.Clear();
         foreach (var (topic, handler, _, _) in _subscriptions)
