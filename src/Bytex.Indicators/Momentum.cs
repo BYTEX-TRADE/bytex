@@ -159,6 +159,94 @@ public sealed class MoneyFlowIndex : Indicator
 }
 
 /// <summary>
+/// Chaikin money flow: where closes sat inside their bars' ranges, weighted by volume, from -1 to 1.
+///
+/// <para>
+/// Each bar contributes a money flow multiplier, ((close - low) - (high - close)) / (high - low), which is
+/// +1 for a close on the high, -1 for a close on the low and 0 for a close in the middle. The indicator is
+/// the volume-weighted average of that multiplier over the period:
+/// sum(multiplier * volume) / sum(volume). A value near +1 therefore says the period's volume mostly
+/// traded in bars that closed near their highs, and a value near -1 the opposite. It is a ratio rather
+/// than a percentage, which is the scale the indicator is conventionally quoted on.
+/// </para>
+///
+/// <para>
+/// It needs a bar's high, low, close and volume together, so like the money flow index it takes bars and
+/// nothing else: a quote carries no volume, and a single value carries neither a range nor a volume.
+/// </para>
+/// </summary>
+public sealed class ChaikinMoneyFlow : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 20;
+
+    private readonly RollingWindow _moneyFlowVolume;
+    private readonly RollingWindow _volume;
+
+    public ChaikinMoneyFlow(int period = DefaultPeriod)
+        : base($"CMF({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _moneyFlowVolume = new RollingWindow(period);
+        _volume = new RollingWindow(period);
+    }
+
+    public int Period => _volume.Capacity;
+
+    /// <summary>Value from -1 to 1 for bars whose close lies inside their range.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value, bar.Volume.Value);
+
+    public void Update(decimal high, decimal low, decimal close, decimal volume)
+    {
+        decimal range = high - low;
+
+        // A bar with no range has no place inside itself for the close to sit, so its multiplier is zero
+        // rather than a division by nothing: the bar still counts its volume in the denominator, which is
+        // what dilutes the reading towards neutral instead of pretending the bar never traded.
+        decimal multiplier = range == 0m ? 0m : ((close - low) - (high - close)) / range;
+
+        // Both windows are prepared before either is committed, so a bar whose money flow volume cannot
+        // be represented leaves the indicator exactly as it was rather than half updated.
+        var moneyFlowVolume = _moneyFlowVolume.Prepare(multiplier * volume);
+        var traded = _volume.Prepare(volume);
+        moneyFlowVolume.Commit();
+        traded.Commit();
+        HasInputs = true;
+
+        if (!_volume.IsFull)
+        {
+            return;
+        }
+
+        // A full window in which nothing traded has no flow to average. Reporting zero there would read
+        // as a balanced market, so the value stays at zero but the indicator does not call itself ready
+        // until some volume is in the window.
+        decimal totalVolume = _volume.Sum;
+        Value = totalVolume == 0m ? 0m : _moneyFlowVolume.Sum / totalVolume;
+        IsInitialized = totalVolume != 0m;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Chaikin money flow is a close inside a range, weighted by volume, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("Chaikin money flow needs volume, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("Chaikin money flow is built from bars, whose high, low and volume are the whole of the period's.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _moneyFlowVolume.Clear();
+        _volume.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Chande momentum oscillator: what share of the period's movement went one way, from -100 to 100 (R7.8).
 ///
 /// <para>
