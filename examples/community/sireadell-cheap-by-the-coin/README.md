@@ -1,6 +1,7 @@
 # Cheap by the coin
 
-**Not run yet.** This version holds the rule, the controls and the pass marks.
+**Result: the entry FAILS, with 6 of 7 pass marks met. From 2021 to November 2026 it made +245.3 % after costs against +143.0 % for holding all twelve.
+But that is +984.2 % until the end of 2023 and -68.2 % since. The dear coins made money in both halves. The deepest fall was 87.1 %.**
 
 "It's only two cents, it just has to reach a dollar." The price of one coin says nothing about what a project is worth, because it depends on how many
 coins there are. People fall for it anyway. Birru and Wang (2016) showed that investors expect far too much from shares with a low price
@@ -22,8 +23,12 @@ Binance spot, daily candles. The coins are the twelve with the most USDT volume 
 MATIC to POL and swapped them one for one, and their candles go on under the new name. 2020 only fills the history.
 
 The test runs from 1 January 2021 to 30 November 2026: 100,000 USDT, no loan, 0.15 % per fill (0.1 % fee and 0.05 % slippage). The rule
-sees finished days only and its orders fill at the next daily open. Sales go first, and purchases that need their money follow one
-day later. Changes below 2 % of the account are left out.
+sees finished days only and its orders fill at the next daily open. `result.json` stamps such a fill with the end of that day. Sales go
+first, and purchases that need their money follow one day later. Changes below 2 % of the account are left out, unless a coin is sold
+entirely, and so are orders below 10 USDT.
+
+The first decision in the test is at the close of 12 January 2021, a Tuesday, and then every 28 days, UTC. The part a coin gets is a part of 98 % of the account, and purchases use at most 98 % of the dollars at
+hand. The rest stays in dollars, so that a higher opening price can't leave an order unpaid.
 
 These coins and years are not new to me. I have run other ideas on them (see my other entries), so a pass here could partly be luck.
 
@@ -50,7 +55,40 @@ changes its mind shows how much of the result that explains.
 
 ## Results
 
-Not run yet. The rules, the controls and the pass marks above were committed first.
+| Run | Return | First half | Second half | Deepest fall | Sharpe | Fills | Fees, USDT |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| rule: cheap by the coin | +245.3 % | +984.2 % | -68.2 % | 87.1 % | +0.66 | 208 | 17,493 |
+| control: dear by the coin | +174.0 % | +139.6 % | +14.4 % | 74.8 % | +0.59 | 118 | 1,762 |
+| control: cheap on day one | +217.2 % | +761.4 % | -63.2 % | 82.8 % | +0.64 | 196 | 8,058 |
+| control: all twelve | +143.0 % | +272.7 % | -34.8 % | 73.7 % | +0.56 | 161 | 2,616 |
+| rule at double cost | +241.7 % | +972.6 % | -68.1 % | 87.0 % | +0.65 | 209 | 34,700 |
+| BTC bought and held | +102.9 % |  |  | 76.6 % | +0.49 |  |  |
+
+The first half is 2021 to 2023. Sharpe is daily, times the square root of 365, with no interest on idle dollars.
+
+The entry fails: 1 of 7 marks not met:
+
+- PASS 1 ends ahead after costs: +245.3 %
+- PASS 2 earns more than the dear coins: +245.3 % vs +174.0 %
+- FAIL 3 earns more than the dear coins in both halves: +984.2 % vs +139.6 %; -68.2 % vs +14.4 %
+- PASS 4 earns more than the coins that were cheap on day one: +245.3 % vs +217.2 %
+- PASS 5 earns more than all twelve coins: +245.3 % vs +143.0 %
+- PASS 6 better Sharpe than all twelve coins: +0.66 vs +0.56
+- PASS 7 still ahead at double cost: +241.7 %
+
+What I take from it:
+
+- The crowd that likes low price tags was right for one boom, and then very wrong. That fits the paper better than it fits my rule.
+- The four coins that were cheap on the first day made +217.2 % without ever being changed. So most of the result is which coins these were, and not the
+  rule.
+- MATIC and TRX earned 931,603 USDT between them. VET and EOS lost 838,194.
+- EOS only got in in January 2025, at 0.82 USDT, when XRP had become too dear for the list. It had cost several times that in 2021. A low price tag is often just a coin that has
+  done badly.
+
+`result.json` is the engine's own export of the rule's run. It starts with 100,000 USDT on 1 January 2020 and waits until the test begins.
+It shows `endingBalance` 12,017.34, which counts dollars only and leaves out the coins still held, `totalCommissions`
+17,492.97 and `maxDrawdownPercent` 87.06. The returns above come from the engine's daily account curve, coins
+at their last price. `score.py` also rebuilds each account from the fills alone, and the two agree.
 
 ## Nearest entries
 
