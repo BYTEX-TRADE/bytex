@@ -1,0 +1,30 @@
+PASS fills: 638 by the Engine, 638 by the replay, all the same day, coin, amount and price
+PASS account value: 2527 of 2527 days compared, largest gap 0.00000000 USDT
+orders not filled in full: 2; cut to a tenth of the day's volume: 0
+PASS harvest at every close: never below zero (smallest 0.0000 %)
+PASS account >= opening balance x average root x 1.01 ^ rebalances, less the opening cost: on every day (closest 0.0103 % above)
+smallest amount banked by a rebalance, after its cost: 1.000 %
+PASS floor = value of liquidity pools without fees, one for each of the coins (10): on every day (largest gap 0.0000000000 USDT)
+the pools end at 240235.55 USDT; traders who bring them to the market once a day would have earned 242468.93 USDT from them
+final value 624206.66 USDT, return 524.21 %, a year 30.32 %, max drawdown 49.91 %, ln return / drawdown 3.67
+rebalances 65, fills 638, costs 3198.26 USDT, coins 50.5 % of the account on average, largest coin 19.6 %
+logarithms: account 1.8313 = floor 0.8764 (x 2.402) + harvest 0.9622 - costs 0.0074, off by 5.8E-15
+coin     first price    last price  times   root
+BTC          7195.24      59612.76  8.285  2.878
+ETH           129.16       1665.49 12.895  3.591
+BNB          13.7159        554.72 40.444  6.360
+XRP          0.19285         0.943  4.890  2.211
+EOS           2.5837        0.0001  0.000  0.006  market ended
+LTC            41.29         43.89  1.063  1.031
+TRX           0.0133         0.293 22.030  4.694
+LINK          1.7678         9.211  5.210  2.283
+MATIC        0.01379         1E-05  0.001  0.027  market ended
+VET         0.005239      0.004659  0.889  0.943
+year  return %  max drawdown %  rebalances  floor %
+2020    109.05           34.98          14    68.07
+2021    234.49           33.78          21   151.20
+2022    -33.61           45.34           9   -40.89
+2023     33.66           20.68           4    27.36
+2024     21.54           28.94           9     0.37
+2025     -3.06           21.65           4    -7.91
+2026    -14.61           21.12           4   -18.22

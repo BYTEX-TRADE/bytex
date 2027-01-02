@@ -1,0 +1,25 @@
+PASS fills: 10 by the Engine, 10 by the replay, all the same day, coin, amount and price
+PASS account value: 2527 of 2527 days compared, largest gap 0.00000000 USDT
+orders not filled in full: 0; cut to a tenth of the day's volume: 0
+final value 528129.75 USDT, return 428.13 %, a year 27.21 %, max drawdown 78.21 %, ln return / drawdown 2.13
+rebalances 0, fills 10, costs 74.94 USDT, coins 88.4 % of the account on average, largest coin 61.5 %
+logarithms: account 1.6642 = floor 0.8764 (x 2.402) + harvest 0.7885 - costs 0.0007, off by 4.6E-17
+coin     first price    last price  times   root
+BTC          7195.24      59612.76  8.285  2.878
+ETH           129.16       1665.49 12.895  3.591
+BNB          13.7159        554.72 40.444  6.360
+XRP          0.19285         0.943  4.890  2.211
+EOS           2.5837        0.0001  0.000  0.006  market ended
+LTC            41.29         43.89  1.063  1.031
+TRX           0.0133         0.293 22.030  4.694
+LINK          1.7678         9.211  5.210  2.283
+MATIC        0.01379         1E-05  0.001  0.027  market ended
+VET         0.005239      0.004659  0.889  0.943
+year  return %  max drawdown %  rebalances  floor %
+2020    103.94           41.21           0    68.07
+2021    651.38           62.70           0   151.20
+2022    -64.60           76.14           0   -40.89
+2023     42.82           48.19           0    27.36
+2024     -1.73           55.59           0     0.37
+2025     -1.61           34.11           0    -7.91
+2026    -29.48           36.69           0   -18.22

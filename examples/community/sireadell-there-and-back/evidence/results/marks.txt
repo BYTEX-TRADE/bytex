@@ -1,0 +1,22 @@
+rule       return     1.91 %  max drawdown  37.50 %  ln return / drawdown 0.05
+untouched  return    -9.68 %  max drawdown  45.32 %  ln return / drawdown -0.22
+PASS fills: 155 by the Engine, 155 by the replay, all the same day, coin, amount and price
+PASS account value: 1066 of 1066 days compared, largest gap 0.00000000 USDT
+orders not filled in full: 0; cut to a tenth of the day's volume: 0
+PASS fills: 10 by the Engine, 10 by the replay, all the same day, coin, amount and price
+PASS account value: 1066 of 1066 days compared, largest gap 0.00000000 USDT
+orders not filled in full: 0; cut to a tenth of the day's volume: 0
+PASS harvest at every close: never below zero (smallest 0.0000 %)
+PASS account >= opening balance x average root x 1.01 ^ rebalances, less the opening cost: on every day (closest 0.0339 % above)
+smallest amount banked by a rebalance, after its cost: 1.038 %
+PASS floor = value of liquidity pools without fees, one for each of the coins (10): on every day (largest gap 0.0000000000 USDT)
+the pools end at 83666.77 USDT; traders who bring them to the market once a day would have earned 21571.98 USDT from them
+PASS mark 1: maximum drawdown at most 60 % (37.50 %)
+PASS mark 2: maximum drawdown below the untouched basket's (37.50 % against 45.32 %)
+PASS mark 3: ln return / drawdown above the untouched basket's, or, if both lost money, a higher final value (0.05 against -0.22; 1.91 % against -9.68 %)
+PASS mark 4: higher final value than untouched in at least 55 % of 500 random baskets (73.2 %)
+FAIL mark 5: lower drawdown than untouched in at least 70 % of them (63.0 %)
+PASS mark 6: without BNB, its best coin, a higher final value than untouched (-4.58 % against -15.07 %)
+PASS mark 7: costs at most 3 % of the harvest (1.16 %)
+PASS mark 8: ends above its start (1.91 %)
+7 of 8 marks met; the proof held

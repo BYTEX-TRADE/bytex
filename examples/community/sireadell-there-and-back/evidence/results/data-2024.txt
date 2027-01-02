@@ -1,0 +1,41 @@
+BTC    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 41f924ca5a74226a
+ETH    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 766a6b82e4fa3019
+SOL    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 3a2fe3fe33042ed9
+XRP    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 8dcc86c6d4ca0d1a
+BNB    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 0983a9ea64c677d2
+AVAX   1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 8128a5cd614eb1bc
+DOGE   1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 95e3bfa79c63288f
+LINK   1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint f51be1001461975b
+MATIC  255 daily candles, 2023-12-31 to 2024-09-10 (market ended), fingerprint e2474f93f39ba937
+ARB    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 45f21202ef1729f8
+RUNE   1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 63123303db2ddc72
+ADA    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint fbf443c1c5a851b7
+OP     1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 7be77a1ce635d1ce
+FTT    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint bdf6880b945a1ca5
+INJ    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 877ffbf49d403b35
+NEAR   1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 62716534170a9e82
+LUNC   1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 907615246e35428b
+SEI    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint c04f9a23f14a272f
+DOT    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 095946aecaabc2de
+WLD    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint e2d51471ecb5a907
+TRB    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint a41d18cd6bb7485d
+GAS    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 58c82ed261dfb698
+SHIB   1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint cbd080884268f404
+DYDX   1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 110073e9dfc5ed11
+GALA   1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint ef0d71c8d650d2ac
+FIL    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 5d24dce84f42f5b8
+SUI    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 5136fb3db6ca3a1e
+LTC    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 894a787dbecd64e5
+RNDR   205 daily candles, 2023-12-31 to 2024-07-22 (market ended), fingerprint 4fcc402012fe36f2
+ATOM   1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint e15a1ad4fb12176f
+FET    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 9966b01b6dad038e
+BAKE   627 daily candles, 2023-12-31 to 2025-09-17 (market ended), fingerprint bca4bbf579690fbf
+PEPE   1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 7deefc31327784d1
+LUNA   1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint ce2e4ec0df92eb67
+CAKE   1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint c3fc3526f0a2ac91
+ICP    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint 82e6c9b11b25932b
+LOOM   240 daily candles, 2023-12-31 to 2024-08-26 (market ended), fingerprint dc86a541efa2ea26
+APT    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint f909b9ff6ef30750
+FTM    380 daily candles, 2023-12-31 to 2025-01-13 (market ended), fingerprint 19e45c94d2f89ced
+TRX    1066 daily candles, 2023-12-31 to 2026-11-30, fingerprint ffce404f2a430271
+1323 monthly files match Binance's SHA-256, list fingerprint 04d69fee81022de9; catalog written to ./data/there-and-back/catalog-2024

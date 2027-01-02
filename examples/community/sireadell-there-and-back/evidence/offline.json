@@ -1,0 +1,103 @@
+{
+  "engine": {
+    "runId": "sireadell-there-and-back-offline",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "feeModel": {
+        "kind": "percent",
+        "rate": 0.0015
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/there-and-back/offline",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/AAAUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/there-and-back/offline",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BBBUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/there-and-back/offline",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/CCCUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/there-and-back/offline",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DDDUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/there-and-back/offline",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/EEEUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/there-and-back/offline",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/FFFUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/there-and-back/offline",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/GGGUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/there-and-back/offline",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/HHHUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/there-and-back/offline",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/IIIUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/there-and-back/offline",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/JJJUSDT/day/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.ThereAndBack.BasketStrategy",
+      "payload": {
+        "strategyId": "ThereAndBack-001",
+        "venue": "BINANCE",
+        "coins": [
+          "AAA",
+          "BBB",
+          "CCC",
+          "DDD",
+          "EEE",
+          "FFF",
+          "GGG",
+          "HHH",
+          "III",
+          "JJJ"
+        ],
+        "split": "squareRoot",
+        "trigger": "harvest",
+        "minHarvest": 0.01,
+        "everyDays": 30,
+        "cost": 0.0015,
+        "minOrder": 10
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

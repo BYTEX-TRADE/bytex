@@ -1,0 +1,17 @@
+the rule                           return     1.91 %  max drawdown  37.50 %  ln return / drawdown   0.05
+untouched                          return    -9.68 %  max drawdown  45.32 %  ln return / drawdown  -0.22
+BTC, bought and held               return    40.77 %  max drawdown  52.97 %  ln return / drawdown   0.65
+held, same average part in coins   return    -8.58 %  max drawdown  42.03 %  ln return / drawdown  -0.21
+16 rebalances on random days: 100 runs, return -2.74 % / 2.69 % / 11.77 % at the 5th, 50th and 95th percentile; the rule is above 45 of them
+days in random order, same last prices: 200 runs, return -3.16 % / 1.02 % / 6.28 % at the 5th, 50th and 95th percentile; the rule is above 123 of them
+without one coin          rule %  drawdown %  untouched %  drawdown %
+  BTC                      -0.94       38.55       -13.02       47.17
+  ETH                       2.35       37.25        -9.25       46.01
+  SOL                       1.22       37.10        -9.16       44.83
+  XRP                      -3.74       37.76       -13.70       43.94
+  BNB                      -4.58       39.61       -15.07       48.36
+  AVAX                     11.46       36.68        -6.14       45.05
+  DOGE                      0.17       36.82        -8.87       42.35
+  LINK                      3.34       37.26        -8.62       45.55
+  MATIC                     7.12       39.16        -7.37       47.34
+  ARB                      10.46       36.82        -5.60       45.71
