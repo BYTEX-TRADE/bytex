@@ -42,11 +42,15 @@ public sealed class LinkedExitEventOrderTests
     }
 
     [Theory]
-    [InlineData(ContingencyType.Oco)]
-    [InlineData(ContingencyType.Ouo)]
-    public void A_sibling_cancelled_by_hand_from_the_fill_callback_is_not_reported_as_unknown(ContingencyType kind)
+    [InlineData(ContingencyType.Oco, 0)]
+    [InlineData(ContingencyType.Ouo, 0)]
+    [InlineData(ContingencyType.Oco, 100)]
+    public void A_sibling_cancelled_by_hand_from_the_fill_callback_is_not_reported_as_unknown(ContingencyType kind, int cancelLatencyMs)
     {
-        using SimHarness sim = SimHarness.Spot();
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            LatencyModel = new LatencyModel(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.FromMilliseconds(cancelLatencyMs)),
+        });
         OrderList? pair = null;
         sim.Engine.TradingRuntime.MessageBus.Subscribe("events.*", item =>
         {
@@ -58,7 +62,8 @@ public sealed class LinkedExitEventOrderTests
 
         sim.Quote(1000, 100m, 100.1m)
             .At(1300, strategy => pair = strategy.SubmitList(Contingent.SellExitPair(strategy, sim.Id, sim.Qty(1m), sim.Px(101m), sim.Px(99m), kind)))
-            .Quote(2000, 98m, 98.1m).Run();
+            .Quote(2000, 98m, 98.1m)
+            .Quote(3000, 98m, 98.1m).Run();
 
         Assert.Equal(OrderStatus.Canceled, pair!.First.Status);
         Assert.Single(pair.First.Events.OfType<OrderCanceled>());

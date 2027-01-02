@@ -1123,14 +1123,15 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     internal void Cancel(CancelOrder command)
     {
+        // Already withdrawn by the fill being reported: the cancellation asked for is the one about to be announced.
+        // Decided now, not on arrival, because by then the announcement is long over.
+        if (_unannounced.Contains(command.ClientOrderId))
+        {
+            return;
+        }
+
         Enqueue(_latency.CancelLatency, ts =>
         {
-            // Already withdrawn by the fill being reported: the cancellation asked for is the one about to be announced.
-            if (_unannounced.Contains(command.ClientOrderId))
-            {
-                return;
-            }
-
             if (!_orders.TryGetValue(command.ClientOrderId, out Order? order) || !_engines.TryGetValue(order.MarketKey, out OrderMatchingEngine? engine))
             {
                 Client.RaiseCancelRejectedById(command, "order not found at venue", ts);
