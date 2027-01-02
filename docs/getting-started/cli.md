@@ -93,6 +93,18 @@ constructor.
 A file may contain an array of run configurations; they are executed in
 sequence and each gets its own report directory under `outputDirectory`.
 
+Relative paths in a configuration are resolved against the directory you run
+`bytex` from, not the directory that holds the configuration file. `./catalog`,
+`./documents/ema-cross.json` and `./reports` are relative to the working
+directory, so run the command from the repository root as the examples do, or
+use absolute paths. The same rule applies to `--plugins`, `--env-file`,
+`--output` and the file arguments of the `catalog` commands.
+
+A `catalogPath` with no catalog at it - an empty directory, or none at all - is
+not reported as a missing directory: the run stops later with an
+`Instrument ... not found in any configured catalog` error, which does not
+name the path.
+
 ## Run a strategy document
 
 A document is a strategy as data; the engine runs one with no C# at all. The
