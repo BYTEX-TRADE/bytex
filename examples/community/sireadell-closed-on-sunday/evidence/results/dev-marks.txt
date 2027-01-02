@@ -1,0 +1,24 @@
+sireadell-closed-on-sunday-dev: 1084 purchases in 209 weeks. Gains are in cents for each 100 dollars, against half and half
+                     2019        2020        2021        2022        2023         all     t   better  Sunday  Monday
+  EURUSDT                   -3.2 (52)    8.3 (53)    6.0 (52)    4.6 (51)   3.9 (208)   2.9     57 %     2.4     5.6
+  GBPUSDT                   10.8 (23)   10.0 (53)   -0.7 (52)    5.3 (51)   5.7 (179)   3.3     54 %    -0.4    11.8
+  AUDUSDT                   -2.1 (21)    6.4 (53)    9.1 (52)   12.9 (21)   7.0 (147)   3.4     56 %     3.0    11.2
+  PAXGUSDT                   5.9 (18)    2.9 (53)    7.3 (52)    2.5 (51)   4.4 (174)   1.9     55 %     9.9    -0.9
+  USDTTRY         8.8 (1)    0.7 (52)   19.1 (53)    2.3 (52)    2.7 (51)   6.3 (209)   2.2     59 %     6.4     6.6
+  USDTBRL                    4.8 (11)    5.7 (53)    6.4 (52)    4.8 (51)   5.6 (167)   3.5     62 %    12.6    -1.4
+  marked          8.8 (1)  -0.9 (177)   8.7 (318)   5.1 (312)   4.7 (276)  4.4 (1084)   4.7     57 %     3.8     5.3
+    its t             0.0        -0.4         3.9         3.9         3.3
+  the same rule 1 days later      0.6  t   0.6  weeks 209  purchases 1084  better  50 %
+  the same rule 2 days later      0.0  t   0.0  weeks 209  purchases 1084  better  50 %
+  the same rule 3 days later     -1.2  t  -1.5  weeks 209  purchases 1084  better  47 %
+  the same rule 4 days later     -0.5  t  -0.5  weeks 209  purchases 1084  better  48 %
+  the same rule 5 days later     -0.6  t  -0.6  weeks 210  purchases 1085  better  47 %
+  the same rule 6 days later      0.4  t   0.6  weeks 210  purchases 1085  better  46 %
+MET     mark 1: gain 4.43, at least 2.00 wanted
+MET     mark 2: t 4.73, at least 1.65 wanted
+MET     mark 3: 3.75 better than always Sunday and 5.28 better than always Monday, both above 0 wanted
+MET     mark 4: above 0 in 6 of 6 markets, 3 of 4 wanted (EURUSDT 3.94, GBPUSDT 5.68, AUDUSDT 7.05, PAXGUSDT 4.42, USDTTRY 6.30, USDTBRL 5.56)
+MET     mark 5: 4.43 against 0.56 on the best of six other weekdays, 1 days later
+MET     mark 6: 11.88 after weekends that moved the price by 0.50 % or more, 2.10 after the others, more wanted
+MET     mark 7: above 0 in 4 of 5 years, two thirds wanted (2019 8.77, 2020 -0.90, 2021 8.74, 2022 5.07, 2023 4.67)
+7 of 7 marks met

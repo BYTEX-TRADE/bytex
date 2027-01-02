@@ -1,0 +1,22 @@
+sireadell-closed-on-sunday-dev: 758 purchases in 209 weeks. Gains are in cents for each 100 dollars, against half and half
+                     2019        2020        2021        2022        2023         all     t   better  Sunday  Monday
+  EURUSDT                   -3.2 (52)    8.3 (53)    6.0 (52)    4.6 (51)   3.9 (208)   2.9     57 %     2.4     5.6
+  PAXGUSDT                   5.9 (18)    2.9 (53)    7.3 (52)    2.5 (51)   4.4 (174)   1.9     55 %     9.9    -0.9
+  USDTTRY         8.8 (1)    0.7 (52)   19.1 (53)    2.3 (52)    2.7 (51)   6.3 (209)   2.2     59 %     6.4     6.6
+  USDTBRL                    4.8 (11)    5.7 (53)    6.4 (52)    4.8 (51)   5.6 (167)   3.5     62 %    12.6    -1.4
+  marked          8.8 (1)  -1.0 (133)   9.0 (212)   5.5 (208)   3.6 (204)   4.3 (758)   3.8     58 %     5.9     2.9
+    its t             0.0        -0.4         2.9         3.8         2.4
+  the same rule 1 days later      0.1  t   0.1  weeks 209  purchases  758  better  50 %
+  the same rule 2 days later     -1.3  t  -1.5  weeks 209  purchases  758  better  49 %
+  the same rule 3 days later     -1.7  t  -1.9  weeks 209  purchases  758  better  47 %
+  the same rule 4 days later     -0.9  t  -0.8  weeks 209  purchases  759  better  48 %
+  the same rule 5 days later     -0.2  t  -0.3  weeks 210  purchases  760  better  47 %
+  the same rule 6 days later      0.5  t   0.7  weeks 210  purchases  760  better  47 %
+MET     mark 1: gain 4.32, at least 2.00 wanted
+MET     mark 2: t 3.81, at least 1.65 wanted
+MET     mark 3: 5.93 better than always Sunday and 2.90 better than always Monday, both above 0 wanted
+MET     mark 4: above 0 in 4 of 4 markets, 3 of 4 wanted (EURUSDT 3.94, PAXGUSDT 4.42, USDTTRY 6.30, USDTBRL 5.56)
+MET     mark 5: 4.32 against 0.55 on the best of six other weekdays, 6 days later
+MET     mark 6: 10.48 after weekends that moved the price by 0.50 % or more, 1.53 after the others, more wanted
+MET     mark 7: above 0 in 4 of 5 years, two thirds wanted (2019 8.77, 2020 -1.04, 2021 9.01, 2022 5.50, 2023 3.64)
+7 of 7 marks met

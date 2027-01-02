@@ -1,0 +1,6 @@
+sireadell-closed-on-sunday-fixed
+PASS strategies that failed: 0
+PASS AlwaysSunday-001: 608 of 608 fills are those of the replay, which has 608
+PASS AlwaysSunday-001: one purchase a week and never more than its amount in 608 of 608 weeks; 0 could not be spent in full
+PASS AlwaysMonday-001: 608 of 608 fills are those of the replay, which has 608
+PASS AlwaysMonday-001: one purchase a week and never more than its amount in 608 of 608 weeks; 0 could not be spent in full

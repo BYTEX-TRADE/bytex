@@ -1,0 +1,11 @@
+EURUSDT   35 files, 25560 candles, 2024-01-01 00:00 to 2026-12-01 00:00, 0 hours missing, 0 without a trade, 0 written twice, fingerprint db933af8ebc77d8e
+PAXGUSDT  35 files, 25560 candles, 2024-01-01 00:00 to 2026-12-01 00:00, 0 hours missing, 0 without a trade, 0 written twice, fingerprint f12e1e8ce4890c45
+USDTTRY   35 files, 25560 candles, 2024-01-01 00:00 to 2026-12-01 00:00, 0 hours missing, 0 without a trade, 0 written twice, fingerprint 3614ff528db82e87
+USDTBRL   35 files, 25560 candles, 2024-01-01 00:00 to 2026-12-01 00:00, 0 hours missing, 1 without a trade, 0 written twice, fingerprint f199e889ed5cfe23
+USDTZAR   35 files, 25560 candles, 2024-01-01 00:00 to 2026-12-01 00:00, 0 hours missing, 4 without a trade, 0 written twice, fingerprint 496d064b0066dc4c
+USDTMXN   32 files, 23160 candles, 2024-04-10 00:00 to 2026-12-01 00:00, 0 hours missing, 0 without a trade, 0 written twice, fingerprint 9af3fedf6b9fbd2b
+USDTCOP   30 files, 21801 candles, 2024-06-05 15:00 to 2026-12-01 00:00, 0 hours missing, 0 without a trade, 0 written twice, fingerprint 10b8b2e9275ebdac
+USDTPLN   31 files, 21900 candles, 2024-01-01 00:00 to 2026-07-01 12:00, 0 hours missing, 0 without a trade, 0 written twice, fingerprint f3ee4a6c4ea1bc84
+USDTARS   35 files, 25560 candles, 2024-01-01 00:00 to 2026-12-01 00:00, 0 hours missing, 0 without a trade, 0 written twice, fingerprint 2e8ec48c0adf6a5b
+USDTUAH   33 files, 24031 candles, 2024-01-01 00:00 to 2026-09-28 07:00, 0 hours missing, 70 without a trade, 0 written twice, fingerprint ec0efdcbe2fe710b
+336 monthly files match Binance's SHA-256, list fingerprint 80dd52f33cb8ee3b; catalog written

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Sireadell.ClosedOnSunday.Tool</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Not the strategy: the replay must not share its code. -->
+    <ProjectReference Include="../../../../src/Bytex.Core/Bytex.Core.csproj" />
+    <ProjectReference Include="../../../../src/Bytex.Data/Bytex.Data.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sireadell.ClosedOnSunday.Tests" />
+  </ItemGroup>
+
+</Project>

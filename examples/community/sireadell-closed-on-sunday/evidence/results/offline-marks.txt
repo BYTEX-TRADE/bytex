@@ -1,0 +1,22 @@
+sireadell-closed-on-sunday-offline: 436 purchases in 109 weeks. Gains are in cents for each 100 dollars, against half and half
+                     2018        2019        2020         all     t   better  Sunday  Monday
+  EURUSDT        5.7 (52)    5.4 (52)     3.8 (5)   5.5 (109)   6.7     72 %     5.7     5.3
+  PAXGUSDT       4.6 (52)    6.4 (52)     6.0 (5)   5.5 (109)   6.7     72 %     5.9     5.1
+  USDTTRY        4.4 (52)    5.1 (52)     8.7 (5)   4.9 (109)   6.2     72 %     4.3     5.6
+  USDTBRL        3.0 (52)    4.9 (52)     5.4 (5)   4.0 (109)   4.2     63 %     4.2     3.8
+  marked        4.4 (208)   5.4 (208)    6.0 (20)   5.0 (436)  11.1     70 %     5.0     4.9
+    its t             6.7         8.8         2.2
+  the same rule 1 days later     -0.3  t  -0.7  weeks 109  purchases  436  better  48 %
+  the same rule 2 days later     -0.2  t  -0.4  weeks 109  purchases  436  better  50 %
+  the same rule 3 days later     -0.2  t  -0.3  weeks 110  purchases  440  better  52 %
+  the same rule 4 days later     -0.6  t  -1.3  weeks 110  purchases  440  better  45 %
+  the same rule 5 days later     -0.5  t  -0.9  weeks 110  purchases  440  better  50 %
+  the same rule 6 days later     -0.0  t  -0.1  weeks 110  purchases  440  better  48 %
+MET     mark 1: gain 4.98, at least 2.00 wanted
+MET     mark 2: t 11.10, at least 1.65 wanted
+MET     mark 3: 5.03 better than always Sunday and 4.94 better than always Monday, both above 0 wanted
+MET     mark 4: above 0 in 4 of 4 markets, 3 of 4 wanted (EURUSDT 5.47, PAXGUSDT 5.49, USDTTRY 4.93, USDTBRL 4.02)
+MET     mark 5: 4.98 against -0.04 on the best of six other weekdays, 6 days later
+MET     mark 6: 10.75 after weekends that moved the price by 0.50 % or more, 3.76 after the others, more wanted
+MET     mark 7: above 0 in 3 of 3 years, two thirds wanted (2018 4.42, 2019 5.43, 2020 5.99)
+7 of 7 marks met

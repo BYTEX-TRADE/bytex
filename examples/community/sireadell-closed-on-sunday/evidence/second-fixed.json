@@ -1,0 +1,118 @@
+{
+  "engine": {
+    "runId": "sireadell-closed-on-sunday-second-fixed",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "140000 ZAR",
+        "140000 MXN",
+        "26880000 COP",
+        "30000 PLN",
+        "6720000 ARS",
+        "270000 UAH"
+      ],
+      "feeModel": {
+        "kind": "percent",
+        "rate": 0.001
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/closed-on-sunday/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/USDTZAR/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/closed-on-sunday/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/USDTMXN/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/closed-on-sunday/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/USDTCOP/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/closed-on-sunday/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/USDTPLN/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/closed-on-sunday/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/USDTARS/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/closed-on-sunday/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/USDTUAH/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.ClosedOnSunday.ClosedOnSundayStrategy",
+      "payload": {
+        "strategyId": "AlwaysSunday-001",
+        "venue": "BINANCE",
+        "markets": [
+          "USDTZAR",
+          "USDTMXN",
+          "USDTCOP",
+          "USDTPLN",
+          "USDTARS",
+          "USDTUAH"
+        ],
+        "amounts": [
+          400,
+          400,
+          80000,
+          80,
+          20000,
+          800
+        ],
+        "pick": "sunday",
+        "shiftDays": 0,
+        "delayHours": 0,
+        "minShare": 0.05
+      }
+    },
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.ClosedOnSunday.ClosedOnSundayStrategy",
+      "payload": {
+        "strategyId": "AlwaysMonday-001",
+        "venue": "BINANCE",
+        "markets": [
+          "USDTZAR",
+          "USDTMXN",
+          "USDTCOP",
+          "USDTPLN",
+          "USDTARS",
+          "USDTUAH"
+        ],
+        "amounts": [
+          400,
+          400,
+          80000,
+          80,
+          20000,
+          800
+        ],
+        "pick": "monday",
+        "shiftDays": 0,
+        "delayHours": 0,
+        "minShare": 0.05
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
