@@ -920,7 +920,9 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             _hadPosition = true;
         }
 
-        if (e is PositionClosed && _hadPosition && !Document.Repeat.Enabled && _stopReason is null)
+        // The run is over when its trade is: with several instruments or hedge legs, that is when the last one closes.
+        if (e is PositionClosed && _hadPosition && !Document.Repeat.Enabled && _stopReason is null
+            && Cache.PositionsOpenCount(strategyId: StrategyId) == 0)
         {
             _stopReason = "finished";
             _finished = true;
