@@ -148,6 +148,23 @@ public sealed class GridNodeTests
     }
 
     [Fact]
+    public void A_levels_profit_order_is_reduce_only_while_its_entry_is_not()
+    {
+        Instrument instrument = Fixtures.BtcUsdt();
+        (decimal low, decimal high) = Range(instrument);
+
+        Run run = Go(Document(low, high));
+
+        IReadOnlyList<Order> exits = Rungs(run, "exit");
+        IReadOnlyList<Order> entries = Rungs(run, "entry");
+        Assert.NotEmpty(exits);
+        Assert.NotEmpty(entries);
+        Assert.All(exits, o => Assert.True(o.IsReduceOnly,
+            $"grid exit {o.Side} {o.Quantity.Value} @ {o.Price!.Value.Value} is not reduce-only"));
+        Assert.All(entries, o => Assert.False(o.IsReduceOnly));
+    }
+
+    [Fact]
     public void A_level_that_turns_over_is_armed_again_at_the_same_price()
     {
         Instrument instrument = Fixtures.BtcUsdt();
