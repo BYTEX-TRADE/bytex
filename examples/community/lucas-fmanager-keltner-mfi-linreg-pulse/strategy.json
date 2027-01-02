@@ -1,0 +1,129 @@
+{
+  "schemaVersion": "2.0",
+  "id": "lucas-fmanager-keltner-mfi-linreg-pulse",
+  "name": "Keltner-MFI-LinReg Quality Impulse",
+  "description": "Enters a long BTC/USDT trend impulse only when a close breakout above the upper Keltner Channel aligns with positive least-squares linear-regression slope, minimum R-squared trend coherence, +DI directional dominance, and non-exhausted Money Flow Index volume inflow; sizes by riskPercent and exits via ATR-buffered Keltner-middle stop, R-multiple target, ATR trailing stop, and stagnant-trade time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["trend", "breakout", "volume-flow", "regression", "community"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "kcPeriod", "type": "int", "label": "Keltner EMA period", "value": "30", "min": "5", "max": "120", "step": "1" },
+    { "name": "kcWidth", "type": "decimal", "label": "Keltner ATR multiplier", "value": "1.60", "min": "0.5", "max": "4", "step": "0.05" },
+    { "name": "regPeriod", "type": "int", "label": "Linear regression window", "value": "30", "min": "5", "max": "120", "step": "1" },
+    { "name": "minRSquared", "type": "decimal", "label": "Minimum R-squared coherence", "value": "0.35", "min": "0.05", "max": "0.95", "step": "0.05" },
+    { "name": "mfiFloor", "type": "decimal", "label": "Minimum MFI inflow", "value": "52", "min": "30", "max": "75", "step": "1" },
+    { "name": "mfiCap", "type": "decimal", "label": "Maximum MFI exhaustion cap", "value": "82", "min": "60", "max": "95", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Stop buffer below Keltner middle (ATR)", "value": "1.8", "min": "0.3", "max": "4", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R)", "value": "3.0", "min": "1", "max": "6", "step": "0.2" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.15", "min": "0.05", "max": "3", "step": "0.05" },
+    { "name": "timeStopBars", "type": "int", "label": "Maximum holding time (bars)", "value": "180", "min": "10", "max": "500", "step": "5" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "kc", "type": "ind.keltner", "params": { "period": { "$param": "kcPeriod" }, "k": { "$param": "kcWidth" }, "atrPeriod": 10 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "linreg", "type": "ind.linreg", "params": { "period": { "$param": "regPeriod" } } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": 14 } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": 14 } },
+    { "id": "kcBreakout", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "slopePositive", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "r2Coherent", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "minRSquared" } } },
+    { "id": "diDominant", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "mfiAboveFloor", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "mfiFloor" } } },
+    { "id": "mfiBelowCap", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "mfiCap" } } },
+    { "id": "trendGate", "type": "cond.all" },
+    { "id": "mfiBandGate", "type": "cond.all" },
+    { "id": "flowGate", "type": "cond.all" },
+    { "id": "regimeGate", "type": "cond.all" },
+    { "id": "entrySignal", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" } },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1", "to": "atr", "value": "1.5" },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "kc:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "linreg:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:close", "to": "kcBreakout:value" },
+    { "from": "kc:upper", "to": "kcBreakout:reference" },
+    { "from": "linreg:slope", "to": "slopePositive:a" },
+    { "from": "linreg:rSquared", "to": "r2Coherent:a" },
+    { "from": "adx:plusDi", "to": "diDominant:a" },
+    { "from": "adx:minusDi", "to": "diDominant:b" },
+    { "from": "mfi:value", "to": "mfiAboveFloor:a" },
+    { "from": "mfi:value", "to": "mfiBelowCap:a" },
+    { "from": "slopePositive:out", "to": "trendGate:a" },
+    { "from": "r2Coherent:out", "to": "trendGate:b" },
+    { "from": "mfiAboveFloor:out", "to": "mfiBandGate:a" },
+    { "from": "mfiBelowCap:out", "to": "mfiBandGate:b" },
+    { "from": "diDominant:out", "to": "flowGate:a" },
+    { "from": "mfiBandGate:out", "to": "flowGate:b" },
+    { "from": "trendGate:out", "to": "regimeGate:a" },
+    { "from": "flowGate:out", "to": "regimeGate:b" },
+    { "from": "kcBreakout:out", "to": "entrySignal:a" },
+    { "from": "regimeGate:out", "to": "entrySignal:b" },
+    { "from": "entrySignal:out", "to": "buy:trigger" },
+    { "from": "kc:middle", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "kc:middle", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Scan Impulse",
+      "nodes": [
+        "kcBreakout",
+        "slopePositive",
+        "r2Coherent",
+        "diDominant",
+        "mfiAboveFloor",
+        "mfiBelowCap",
+        "trendGate",
+        "mfiBandGate",
+        "flowGate",
+        "regimeGate",
+        "entrySignal"
+      ],
+      "initial": true
+    },
+    { "id": "manage", "name": "Manage Position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
