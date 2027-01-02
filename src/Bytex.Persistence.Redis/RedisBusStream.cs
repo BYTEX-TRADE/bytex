@@ -80,6 +80,8 @@ public sealed class RedisBusStream : IAsyncDisposable
     /// <summary>The only encoding written today, named in every record so a reader never has to assume it.</summary>
     public const string JsonEncoding = "json";
 
+    private const string InstrumentJsonEncoding = "instrument-json";
+
     private readonly RedisBusStreamConfig _config;
     private readonly IRedisStore _store;
     private readonly IMessageBus _bus;
@@ -194,22 +196,35 @@ public sealed class RedisBusStream : IAsyncDisposable
     /// <summary>Messages lost to queue pressure, serialization, write errors or shutdown.</summary>
     public long Dropped => Interlocked.Read(ref _dropped);
 
+    private static bool SupportsCatalogEncoding(Instrument instrument)
+    {
+        Type type = instrument.GetType();
+        return type == typeof(CurrencyPair)
+            || type == typeof(CryptoPerpetual)
+            || type == typeof(CryptoFuture)
+            || type == typeof(Equity)
+            || type == typeof(FuturesContract)
+            || type == typeof(OptionContract);
+    }
+
     private void Enqueue(string stream, string topic, object message)
     {
         BusRecord record;
         try
         {
+            // Built-in instrument definitions use the explicit catalog codec so another engine
+            // can rebuild them with kind and currency metadata. Extension subclasses keep their
+            // runtime JSON shape and custom properties under the standard json encoding.
+            bool catalogInstrument = message is Instrument instrument && SupportsCatalogEncoding(instrument);
             record = new BusRecord(
                 topic,
                 message.GetType().FullName ?? message.GetType().Name,
-                JsonEncoding,
-                // Instrument definitions need their kind and currency metadata to be readable
-                // by another engine. The runtime object also exposes derived, read-only fields.
-                message is Instrument instrument
-                    ? Encoding.UTF8.GetBytes(InstrumentJson.Serialize(instrument))
+                catalogInstrument ? InstrumentJsonEncoding : JsonEncoding,
+                catalogInstrument
+                    ? Encoding.UTF8.GetBytes(InstrumentJson.Serialize((Instrument)message))
                     : JsonSerializer.SerializeToUtf8Bytes(message, message.GetType(), BytexJson.Options));
         }
-        catch (Exception e) when (e is JsonException or NotSupportedException)
+        catch (Exception e) when (e is JsonException or NotSupportedException or FormatException)
         {
             // A message that cannot be written is one message, not a reason to stop publishing the rest.
             Interlocked.Increment(ref _dropped);
