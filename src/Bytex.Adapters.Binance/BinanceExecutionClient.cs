@@ -30,11 +30,13 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     private sealed class StreamHistory
     {
         public HashSet<(VenueOrderId Leg, TradeId Trade)> Trades { get; } = [];
+        public Dictionary<string, bool> PendingAmendments { get; } = new(StringComparer.Ordinal);
         public HashSet<VenueOrderId> Terminals { get; } = [];
         public Dictionary<VenueOrderId, UnixNanos?> Replacing { get; } = [];
         public Dictionary<VenueOrderId, (decimal Filled, decimal? Average)> Previous { get; } = [];
     }
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Order, StreamHistory> _history = new();
+    private long _modifyId;
     private readonly object _rotationGate = new();
     private CancellationTokenSource? _rotationLifetime;
     private Task? _rotation;
@@ -538,13 +540,47 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
                     if (instrument is not null)
                     {
-                        GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, instrument.MakeQuantity(o.Dec("q")),
-                            o.Has("p") && o.Dec("p") > 0m ? instrument.MakePrice(o.Dec("p")) : null,
+                        Quantity quantity = instrument.MakeQuantity(o.Dec("q"));
+                        Price? price = o.Has("p") && o.Dec("p") > 0m ? instrument.MakePrice(o.Dec("p")) : null;
+                        if (_futures && order.Type == OrderType.Limit
+                            && !ClaimAmendment(history, ReadModifyId(o))) { break; }
+
+                        GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, quantity, price,
                             o.Has("sp") && o.Dec("sp") > 0m ? instrument.MakePrice(o.Dec("sp")) : null, ts);
                     }
 
                     break;
                 }
+        }
+    }
+
+    private static string? ReadModifyId(JsonElement o)
+    {
+        if (!o.TryGetProperty("M", out JsonElement m)) { return null; }
+        return m.ValueKind switch
+        {
+            JsonValueKind.String => m.GetString(),
+            JsonValueKind.Number => m.GetRawText(),
+            _ => null,
+        };
+    }
+
+    // Correlate a local futures PUT and its stream AMENDMENT by our client-supplied modifyId ("M").
+    // The first channel to arrive publishes; the matching echo consumes and removes the entry.
+    private bool ClaimAmendment(StreamHistory history, string? modifyId)
+    {
+        if (string.IsNullOrEmpty(modifyId)) { return true; }
+        lock (_replaceGate)
+        {
+            if (!history.PendingAmendments.TryGetValue(modifyId, out bool published)) { return true; }
+            if (published)
+            {
+                history.PendingAmendments.Remove(modifyId);
+                return false;
+            }
+
+            history.PendingAmendments[modifyId] = true;
+            return true;
         }
     }
 
@@ -917,6 +953,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             Price price = command.Price ?? order.Price!.Value;
             if (_futures)
             {
+                string modifyId = Interlocked.Increment(ref _modifyId).ToString(CultureInfo.InvariantCulture);
                 Dictionary<string, string> q = new()
                 {
                     ["symbol"] = instrument.RawSymbol.Value,
@@ -924,9 +961,40 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     ["side"] = order.IsBuy ? "BUY" : "SELL",
                     ["quantity"] = Json.Fmt(quantity.Value),
                     ["price"] = Json.Fmt(price.Value),
+                    ["modifyId"] = modifyId,
                 };
-                using JsonDocument doc = await _http.PutSignedAsync(OrderPath, q, 1, ct).ConfigureAwait(false);
-                GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, quantity, price, null, Clock.Timestamp);
+                StreamHistory history = _history.GetValue(order, static _ => new StreamHistory());
+                lock (_replaceGate)
+                {
+                    if (history.PendingAmendments.Count >= 64)
+                    {
+                        foreach (string stale in history.PendingAmendments.Where(static kv => kv.Value).Select(static kv => kv.Key).ToArray())
+                        {
+                            history.PendingAmendments.Remove(stale);
+                        }
+                    }
+
+                    history.PendingAmendments[modifyId] = false;
+                }
+
+                try
+                {
+                    using JsonDocument doc = await _http.PutSignedAsync(OrderPath, q, 1, ct).ConfigureAwait(false);
+                    if (!ClaimAmendment(history, modifyId)) { return; }
+                    GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, quantity, price, null, Clock.Timestamp);
+                }
+                catch
+                {
+                    lock (_replaceGate)
+                    {
+                        if (history.PendingAmendments.TryGetValue(modifyId, out bool published) && !published)
+                        {
+                            history.PendingAmendments.Remove(modifyId);
+                        }
+                    }
+
+                    throw;
+                }
             }
             else
             {

@@ -1,6 +1,7 @@
 using Bytex.Adapters.Binance;
 using Bytex.Adapters.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
@@ -199,6 +200,143 @@ public sealed class BinanceExecutionStreamTests
         Assert.Equal(250.5m, eth.Locked.Amount);
         Assert.Equal(10_000m, eth.Free.Amount);
         Assert.Equal(1_564_034_571_105_000_000L, state.EventTime.Value);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_futures_amendment_is_deduplicated_by_modifyId_in_either_arrival_order(bool restFirst)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        var session = await rig.ConnectAsync(FuturesBalance);
+        var order = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.25m), rig.Px(25000m),
+            clientOrderId: new ClientOrderId("O-7"));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "8886774");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        TaskCompletionSource<string> seenModifyId = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using ManualResetEventSlim releasePut = new(initialState: restFirst);
+        rig.Routes.On("PUT", "/fapi/v1/order", r =>
+        {
+            string? id = r.Query("modifyId");
+            Assert.False(string.IsNullOrEmpty(id));
+            seenModifyId.TrySetResult(id!);
+            if (!releasePut.Wait(Wait.Timeout)) { throw new TimeoutException(); }
+            return StubResponse.Json("""
+                {"symbol":"BTCUSDT","orderId":8886774,"clientOrderId":"O-7","status":"NEW","side":"BUY",
+                 "type":"LIMIT","origQty":"0.250","price":"24900","executedQty":"0","updateTime":1700000001000}
+                """);
+        }).On("DELETE", "/fapi/v1/order", """
+            {"symbol":"BTCUSDT","orderId":8886774,"clientOrderId":"O-7","status":"CANCELED","updateTime":1700000001100}
+            """);
+
+        Task modify = rig.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+            order.ClientOrderId, order.VenueOrderId, null, rig.Px(24900m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        string modifyId = await seenModifyId.Task.WaitAsync(Wait.Timeout);
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>());
+
+        string amendmentFrame = $$"""
+            {"e":"ORDER_TRADE_UPDATE","E":1700000001003,"T":1700000001000,"o":{
+              "s":"BTCUSDT","c":"O-7","i":8886774,"S":"BUY","o":"LIMIT","q":"0.250","p":"24900",
+              "x":"AMENDMENT","X":"NEW","T":1700000001000,"M":"{{modifyId}}"} }
+            """;
+
+        if (restFirst)
+        {
+            await modify.WaitAsync(Wait.Timeout);
+            order.Apply(await rig.Sink.NextOrderEventAsync<OrderUpdated>());
+
+            await rig.Client.CancelOrderAsync(new CancelOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+                order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+            order.Apply(await rig.Sink.NextOrderEventAsync<OrderPendingCancel>());
+
+            await session.SendTextAsync(amendmentFrame);
+        }
+        else
+        {
+            try
+            {
+                await session.SendTextAsync(amendmentFrame);
+                order.Apply(await rig.Sink.NextOrderEventAsync<OrderUpdated>());
+            }
+            finally
+            {
+                releasePut.Set();
+            }
+
+            await modify.WaitAsync(Wait.Timeout);
+            await rig.Client.CancelOrderAsync(new CancelOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+                order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+            order.Apply(await rig.Sink.NextOrderEventAsync<OrderPendingCancel>());
+        }
+
+        await session.SendTextAsync("""
+            {"e":"ORDER_TRADE_UPDATE","E":1700000001102,"T":1700000001100,"o":{
+              "s":"BTCUSDT","c":"O-7","i":8886774,"S":"BUY","o":"LIMIT","q":"0.250","p":"24900",
+              "x":"CANCELED","X":"CANCELED","T":1700000001100}}
+            """);
+
+        order.Apply(Assert.IsType<OrderCanceled>(await rig.Sink.NextOrderEventAsync()));
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+        Assert.Single(rig.Sink.AllOrderEvents.OfType<OrderUpdated>());
+    }
+
+    [Fact]
+    public async Task Distinct_futures_amendments_with_matching_terms_and_timestamp_are_both_published()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        var session = await rig.ConnectAsync(FuturesBalance);
+        var order = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.25m), rig.Px(25000m),
+            clientOrderId: new ClientOrderId("O-8"));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "8886775");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        List<string> sentIds = [];
+        rig.Routes.On("PUT", "/fapi/v1/order", r =>
+        {
+            sentIds.Add(r.Query("modifyId")!);
+            return StubResponse.Json("""
+                {"symbol":"BTCUSDT","orderId":8886775,"clientOrderId":"O-8","status":"NEW","side":"BUY",
+                 "type":"LIMIT","origQty":"0.250","price":"24900","executedQty":"0","updateTime":1700000001000}
+                """);
+        });
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+            order.ClientOrderId, order.VenueOrderId, null, rig.Px(24900m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>());
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderUpdated>());
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+            order.ClientOrderId, order.VenueOrderId, null, rig.Px(24900m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>());
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderUpdated>());
+
+        Assert.Equal(2, sentIds.Count);
+        Assert.NotEqual(sentIds[0], sentIds[1]);
+
+        // Echoes for both local edits are suppressed, while an external edit without our modifyId still publishes.
+        await session.SendTextAsync($$"""
+            {"e":"ORDER_TRADE_UPDATE","E":1700000001001,"T":1700000001000,"o":{
+              "s":"BTCUSDT","c":"O-8","i":8886775,"S":"BUY","o":"LIMIT","q":"0.250","p":"24900",
+              "x":"AMENDMENT","X":"NEW","T":1700000001000,"M":"{{sentIds[0]}}"} }
+            """);
+        await session.SendTextAsync($$"""
+            {"e":"ORDER_TRADE_UPDATE","E":1700000001002,"T":1700000001000,"o":{
+              "s":"BTCUSDT","c":"O-8","i":8886775,"S":"BUY","o":"LIMIT","q":"0.250","p":"24900",
+              "x":"AMENDMENT","X":"NEW","T":1700000001000,"M":"{{sentIds[1]}}"} }
+            """);
+        await session.SendTextAsync("""
+            {"e":"ORDER_TRADE_UPDATE","E":1700000001003,"T":1700000001000,"o":{
+              "s":"BTCUSDT","c":"O-8","i":8886775,"S":"BUY","o":"LIMIT","q":"0.250","p":"24900",
+              "x":"AMENDMENT","X":"NEW","T":1700000001000}}
+            """);
+
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderUpdated>());
+        Assert.Equal(3, rig.Sink.AllOrderEvents.OfType<OrderUpdated>().Count());
     }
 
     [Fact]
