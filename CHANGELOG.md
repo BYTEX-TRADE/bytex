@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Backtest
+
+- The cancellation of a linked exit is announced after the fill that caused it. It arrived first, so an order submitted from `OnOrderCanceled` could fill and be applied to the position ahead of that execution, leaving the cache with a position and a realised P&L the simulated venue did not have.
+
 ## [1.0.3]
 
 ### Node control on macOS
