@@ -1,0 +1,270 @@
+{
+  "schemaVersion": "2.0",
+  "id": "community-sireadell-round-number-bid",
+  "name": "Round-number bid",
+  "description": "Rests a limit buy a little above the round number under the price, where resting orders tend to cluster, and cancels it if it does not fill within a few bars. Once filled, a stop sits a fixed percentage under the entry and the target a fixed percentage above it, sized by default to end just short of the next round number.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "round-number",
+      "limit-order",
+      "mean-reversion",
+      "ranging"
+    ],
+    "createdWith": "bytex/0.11.0",
+    "difficulty": "simple",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "step",
+      "type": "decimal",
+      "label": "Round-number step (USDT)",
+      "value": "250",
+      "min": "10",
+      "max": "10000",
+      "step": "10"
+    },
+    {
+      "name": "front",
+      "type": "decimal",
+      "label": "Bid this far above the round number (USDT)",
+      "value": "5",
+      "min": "0",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "arm",
+      "type": "decimal",
+      "label": "Arm when the close is within this of the round number (USDT)",
+      "value": "60",
+      "min": "1",
+      "max": "2000",
+      "step": "1"
+    },
+    {
+      "name": "cancelBars",
+      "type": "int",
+      "label": "Cancel an unfilled bid after (bars)",
+      "value": "15",
+      "min": "1",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "stopPct",
+      "type": "decimal",
+      "label": "Stop under the entry (%)",
+      "value": "0.25",
+      "min": "0.05",
+      "max": "5",
+      "step": "0.05"
+    },
+    {
+      "name": "targetPct",
+      "type": "decimal",
+      "label": "Target above the entry (%)",
+      "value": "0.45",
+      "min": "0.05",
+      "max": "10",
+      "step": "0.05"
+    },
+    {
+      "name": "sizePct",
+      "type": "decimal",
+      "label": "Spend per trade (% of free USDT)",
+      "value": "0.25",
+      "min": "0.05",
+      "max": "100",
+      "step": "0.05"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "round",
+      "type": "level.round",
+      "params": {
+        "step": {
+          "$param": "step"
+        }
+      }
+    },
+    {
+      "id": "bid",
+      "type": "ind.math",
+      "params": {
+        "op": "add",
+        "value": {
+          "$param": "front"
+        }
+      }
+    },
+    {
+      "id": "gap",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "near",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "arm"
+        }
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePct"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": {
+          "$param": "cancelBars"
+        }
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "percent",
+          "offset": {
+            "unit": "percent",
+            "value": {
+              "$param": "stopPct"
+            }
+          }
+        },
+        "target": {
+          "unit": "percent",
+          "value": {
+            "$param": "targetPct"
+          }
+        },
+        "timeStopBars": 0,
+        "trail": {
+          "enabled": false
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "round:price"
+    },
+    {
+      "from": "round:below",
+      "to": "bid:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "gap:a"
+    },
+    {
+      "from": "round:below",
+      "to": "gap:b"
+    },
+    {
+      "from": "gap:value",
+      "to": "near:a"
+    },
+    {
+      "from": "near:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "bid:value",
+      "to": "buy:price"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Waiting near a round number",
+      "nodes": [
+        "gap",
+        "near"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
