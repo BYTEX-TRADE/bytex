@@ -1,0 +1,70 @@
+{
+  "engine": {
+    "runId": "hard-to-hedge",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "margin",
+      "omsType": "netting",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "defaultLeverage": 10,
+      "barExecution": "ohlcPath",
+      "feeModel": {
+        "kind": "percent",
+        "rate": 0.0008
+      },
+      "fillModelSeed": 42
+    },
+    {
+      "venue": "INDEX",
+      "accountType": "margin",
+      "startingBalances": []
+    }
+  ],
+  "data": [
+    {"catalogPath": "./artifacts/hard-to-hedge/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/INDEX/ALLUSDT/minute/1/last/provider"},
+    {"catalogPath": "./artifacts/hard-to-hedge/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ALLUSDT/minute/1/last/provider"},
+    {"catalogPath": "./artifacts/hard-to-hedge/catalog", "dataKind": "funding", "marketKey": "bx-market:v2/BINANCE/ALLUSDT"},
+    {"catalogPath": "./artifacts/hard-to-hedge/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/INDEX/BLUEBIRDUSDT/minute/1/last/provider"},
+    {"catalogPath": "./artifacts/hard-to-hedge/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BLUEBIRDUSDT/minute/1/last/provider"},
+    {"catalogPath": "./artifacts/hard-to-hedge/catalog", "dataKind": "funding", "marketKey": "bx-market:v2/BINANCE/BLUEBIRDUSDT"},
+    {"catalogPath": "./artifacts/hard-to-hedge/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/INDEX/BTCDOMUSDT/minute/1/last/provider"},
+    {"catalogPath": "./artifacts/hard-to-hedge/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCDOMUSDT/minute/1/last/provider"},
+    {"catalogPath": "./artifacts/hard-to-hedge/catalog", "dataKind": "funding", "marketKey": "bx-market:v2/BINANCE/BTCDOMUSDT"},
+    {"catalogPath": "./artifacts/hard-to-hedge/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/INDEX/DEFIUSDT/minute/1/last/provider"},
+    {"catalogPath": "./artifacts/hard-to-hedge/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/DEFIUSDT/minute/1/last/provider"},
+    {"catalogPath": "./artifacts/hard-to-hedge/catalog", "dataKind": "funding", "marketKey": "bx-market:v2/BINANCE/DEFIUSDT"},
+    {"catalogPath": "./artifacts/hard-to-hedge/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/INDEX/FOOTBALLUSDT/minute/1/last/provider"},
+    {"catalogPath": "./artifacts/hard-to-hedge/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/FOOTBALLUSDT/minute/1/last/provider"},
+    {"catalogPath": "./artifacts/hard-to-hedge/catalog", "dataKind": "funding", "marketKey": "bx-market:v2/BINANCE/FOOTBALLUSDT"}
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Astrorehan.HardToHedge.HardToHedgeStrategy",
+      "payload": {
+        "strategyId": "HARDTOHEDGE-001",
+        "entry": 0.01,
+        "medianMinutes": 1440,
+        "medianNeeded": 700,
+        "staleMinutes": 5,
+        "maximumMinutes": 240,
+        "position": 2000,
+        "lastDays": [
+          "BLUEBIRDUSDT 2024-03-26",
+          "DEFIUSDT 2025-08-11",
+          "FOOTBALLUSDT 2024-03-26"
+        ]
+      }
+    }
+  ],
+  "end": "2026-12-01T00:00:00Z",
+  "closePositionsAtEnd": true,
+  "outputDirectory": "./artifacts/hard-to-hedge/reports"
+}
