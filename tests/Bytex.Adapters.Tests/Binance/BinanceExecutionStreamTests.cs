@@ -272,6 +272,71 @@ public sealed class BinanceExecutionStreamTests
         Assert.Equal("/private/ws/listen-key-2", second.Path);
     }
 
+    [Fact]
+    public async Task A_futures_listen_key_renewal_the_venue_fails_is_tried_again_until_the_stream_is_back()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        WsSession first = await rig.ConnectAsync(FuturesBalance, "listen-key-1");
+        Assert.Equal("connected", await rig.Sink.NextConnectionEventAsync());
+
+        // The transport makes three attempts within a second, so the fourth request is the first one a second
+        // round of renewal can make.
+        int asked = 0;
+        rig.Routes.On("POST", "/fapi/v1/listenKey", _ => Interlocked.Increment(ref asked) <= 3
+            ? StubResponse.Error(503, """{"code":-1001,"msg":"Internal error; unable to process your request."}""")
+            : StubResponse.Json("""{"listenKey":"listen-key-2"}"""));
+
+        await first.SendTextAsync("""{"e":"listenKeyExpired","E":1576653824250,"listenKey":"listen-key-1"}""");
+        WsSession second = await rig.Server.NextSessionAsync();
+
+        Assert.Equal("/private/ws/listen-key-2", second.Path);
+        Assert.StartsWith("disconnected", await rig.Sink.NextConnectionEventAsync());
+        Assert.Equal("connected", await rig.Sink.NextConnectionEventAsync());
+    }
+
+    [Fact]
+    public async Task Disconnecting_ends_the_retries_of_a_failing_listen_key_renewal()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        WsSession first = await rig.ConnectAsync(FuturesBalance, "listen-key-1");
+        rig.Routes.On("POST", "/fapi/v1/listenKey", _ => StubResponse.Error(503, """{"code":-1001,"msg":"Internal error."}"""));
+
+        await first.SendTextAsync("""{"e":"listenKeyExpired","E":1576653824250,"listenKey":"listen-key-1"}""");
+        using CancellationTokenSource limit = new(Wait.Timeout);
+        while (rig.Server.RequestsTo("/fapi/v1/listenKey").Count(r => r.Method == "POST") < 5) // One for connecting, three for the first round, then a retry.
+        {
+            await Task.Delay(20, limit.Token);
+        }
+
+        await rig.Client.DisconnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        int sent = rig.Server.RequestsTo("/fapi/v1/listenKey").Count;
+
+        await Task.Delay(TimeSpan.FromSeconds(3));
+
+        Assert.Equal(sent, rig.Server.RequestsTo("/fapi/v1/listenKey").Count);
+        Assert.False(rig.Client.IsConnected);
+    }
+
+    [Fact]
+    public async Task A_retried_listen_key_renewal_does_not_delete_the_key_the_account_holds()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        WsSession first = await rig.ConnectAsync(FuturesBalance, "listen-key-1", "listen-key-2");
+
+        // REST answers and hands out a key, but the stream host does not.
+        rig.Server.AcceptWebSockets = false;
+        await first.SendTextAsync("""{"e":"listenKeyExpired","E":1576653824250,"listenKey":"listen-key-1"}""");
+        using CancellationTokenSource limit = new(Wait.Timeout);
+        while (rig.Server.RequestsTo("/fapi/v1/listenKey").Count(r => r.Method == "POST") < 4) // One for connecting, then three rounds.
+        {
+            await Task.Delay(20, limit.Token);
+        }
+
+        Assert.Single(rig.Server.RequestsTo("/fapi/v1/listenKey"), r => r.Method == "DELETE");
+        rig.Server.AcceptWebSockets = true;
+        Assert.Equal("/private/ws/listen-key-2", (await rig.Server.NextSessionAsync()).Path);
+    }
+
     [Theory]
     [InlineData(BinanceAccountType.Spot)]
     [InlineData(BinanceAccountType.UsdMFutures)]
