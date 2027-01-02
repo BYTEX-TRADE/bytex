@@ -1,0 +1,18 @@
+# Three longer-horizon signals · fixed protocol
+
+Written locally before computing returns. No public preregistration. All comparisons are long-only. No search over lookbacks, stops, years or assets. Keep the three results, including negative ones. Nothing here can replace the default on this evidence alone.
+
+## Data split and clock
+
+- Binance spot USDT 15-minute bars, UTC. Development uses BTC, ETH, SOL in 2022–23. Reserve LINK, DOGE, DOT, AVAX in 2024–25, previously unused assets in this submission. Lock code before retrieving those eight blocks. Each asset-year starts flat with 100,000 USDT. Historical controls can share market shocks. These are not eight independent draws.
+- Only completed candles, indexed by their exclusive right edge. At each full UTC hour require 72 hours of contiguous history through the last closed 4h candle and at least 48 earlier hours. Discard incomplete lookbacks on gaps, never interpolate. Signals whose delayed entry plus 48 hours reaches the next year are ineligible. First eligible signal per rule wins, then skip all signals through its 48h exit clock, even after an early exit or veto.
+- Compression breakout: high-low range over the preceding 12h at most half the range over the preceding 48h, nonzero long range, then hourly close strictly above the preceding 24h high. All three windows exclude the breakout hour.
+- Pullback: last six completed 4h closes average above the last eighteen. Previous hourly close at or below its 12-hour simple moving average, current close strictly above its own 12-hour average.
+- Alignment: same 4h trend, hourly close above the previous six hours' high and last 15m close above the penultimate 15m high. Use the current 4h candle only if closed.
+- Wait one full 15m bar before entry. No retrigger on that bar. Invalidate pending orders on a missing bar.
+
+## Evaluation
+
+1. Measure 48h close-to-close changes from delayed entries without stops or sizing. Report gross and net basis points including 10 bp fee and 2 bp adverse execution allowance on each side, plus one adverse price tick at both endpoints. Omit incomplete 48h windows from marks and disclose counts. Compare to all eligible hourly clocks with identical costs. This baseline overlaps and is descriptive.
+2. Run each signal in Bytex using 2% stop, 4% target, 192-bar time exit, no leverage. Fixed quantity ceiling 1,000,000 units, 5% free cash, 5,000 USDT maximum intended notional. Each fill pays 10 bp fees plus a 2 bp proportional slippage budget charged via the fee model. Also enable deterministic one-tick slippage on eligible market fills. Compare capped sizing alone, capped sizing with the existing closed-equity brake, and brake with doubled proportional costs (20+4 bp). The brake halves size at 0.5% realized drawdown, suspends at 1%, pauses until day +3 after three consecutive losses. P&L includes costs. Preserve each order and position. No same-day liquidation requirement.
+3. Fixed joint evaluation of all three, no picking a winner from the holdout. For each signal require positive 48h net mean above the hourly baseline, positive mean net USDT per brake trade and positive stress total on BOTH samples. Also require at least 40 brake trades per sample, a trade in every block, positive brake net in at least 4/6 and 6/8 blocks respectively and a positive lower confidence bound for held-out brake trades. Resample calendar months together across assets by entry month, including empty months, 10,000 replicates, seed 2718. Use a one-sided 5% family error budget split equally among three tests (1.667th percentile). Estimates are descriptive given few months and correlated returns. Failure means no validated positive expectancy. Further development would require new data.

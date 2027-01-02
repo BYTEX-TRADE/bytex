@@ -2,6 +2,8 @@
 
 Can a recovery above the UTC open pay for a round trip? [Run the default JSON](#reproduce) with the stock engine. The [optional C# node](#closed-equity-brake) reduces the actual order quantity or blocks an order after losses.
 
+**Can a slower signal pay for execution?** [Three hourly setups](TREND.md) · [Net per trade](trend.svg) · [210 engine runs](trend-runs.csv) · [Fixed protocol](trend-plan.md). An optional [15m node](Brake/TrendNode.cs) tests compression breakouts, trend pullbacks and multi-timeframe alignment. All three lost money after fees and modeled slippage on four previously unused assets. Removing the target on alignment gained 3,777.87 USDT in development but lost 5,130.55 USDT on the holdout. The default remains unchanged.
+
 **What happens when the recovery fails?** [New study and reproduction](STRUCTURE.md) · [70 engine runs](structure-runs.csv) · [Continuation by prior structure](structure.svg). In eight held-out asset-years the price rebounded by 8.55 bp on average over six hours after failure. The interval includes zero. Waiting for a second recovery with higher lows reduced total loss but worsened net per trade from −3.27 to −4.11 USDT against first recovery with the same brake. The new node is experimental. The original JSON remains the default.
 
 **Does a slower clock help?** [First-recovery study and reproduction](CYCLE.md) · [54 runs](cycle-runs.csv) · [Event intervals](cycle.svg). In 2018–19, 1,579 unfiltered 1m signals averaged −23.08 bp after fees at six hours. With both confirmations and the account brake, 15m doubled the number of trades and increased fees from 55.05 to 145.70 USDT. All six asset-year runs started separately. The slower candidate failed the [decision rule](cycle-plan.md) and remains an experiment.

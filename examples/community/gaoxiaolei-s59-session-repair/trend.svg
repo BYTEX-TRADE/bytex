@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 500" role="img" aria-labelledby="title desc">
+<title id="title">Net USDT per trade with the account brake</title>
+<desc id="desc">Bars left of zero are losses. Both variants keep a 2% stop and a 48-hour time exit.</desc>
+<rect width="940" height="500" rx="16" fill="#f6f8fb"/>
+<g font-family="system-ui, sans-serif" fill="#152941" font-size="15">
+<text x="28" y="40" font-size="26" font-weight="700" text-anchor="start">Average net USDT per trade</text>
+<text x="28" y="69" font-size="16" font-weight="400" text-anchor="start">Same position limits, equity brake, 2% stop and 192-bar timeout. Costs included.</text>
+<rect x="30" y="91" width="15" height="15" rx="3" fill="#315b9c"/>
+<text x="54" y="104" font-size="15" font-weight="400" text-anchor="start">4% profit target</text>
+<rect x="255" y="91" width="15" height="15" rx="3" fill="#08796c"/>
+<text x="279" y="104" font-size="15" font-weight="400" text-anchor="start">No profit target (exploratory)</text>
+<text x="365" y="148" font-size="17" font-weight="650" text-anchor="middle">Development  ·  2022–23</text>
+<path d="M365 172V437" stroke="#9aaabc"/>
+<text x="365" y="169" font-size="12" font-weight="400" text-anchor="middle">0</text>
+<text x="28" y="210" font-size="16" font-weight="600" text-anchor="start">Compression</text>
+<rect x="277.15" y="190" width="87.85" height="18" fill="#315b9c"/>
+<text x="270" y="204" font-size="14" font-weight="550" text-anchor="end">-19.99</text>
+<rect x="324.36" y="216" width="40.64" height="18" fill="#08796c"/>
+<text x="317" y="230" font-size="14" font-weight="550" text-anchor="end">-9.25</text>
+<text x="28" y="302" font-size="16" font-weight="600" text-anchor="start">Pullback</text>
+<rect x="314.76" y="282" width="50.24" height="18" fill="#315b9c"/>
+<text x="308" y="296" font-size="14" font-weight="550" text-anchor="end">-11.43</text>
+<rect x="327.66" y="308" width="37.34" height="18" fill="#08796c"/>
+<text x="321" y="322" font-size="14" font-weight="550" text-anchor="end">-8.50</text>
+<text x="28" y="394" font-size="16" font-weight="600" text-anchor="start">Alignment</text>
+<rect x="343.34" y="374" width="21.66" height="18" fill="#315b9c"/>
+<text x="336" y="388" font-size="14" font-weight="550" text-anchor="end">-4.93</text>
+<rect x="365.00" y="400" width="50.46" height="18" fill="#08796c"/>
+<text x="422" y="414" font-size="14" font-weight="550" text-anchor="start">+11.48</text>
+<text x="745" y="148" font-size="17" font-weight="650" text-anchor="middle">Holdout  ·  2024–25</text>
+<path d="M745 172V437" stroke="#9aaabc"/>
+<text x="745" y="169" font-size="12" font-weight="400" text-anchor="middle">0</text>
+<rect x="704.76" y="190" width="40.24" height="18" fill="#315b9c"/>
+<text x="698" y="204" font-size="14" font-weight="550" text-anchor="end">-9.16</text>
+<rect x="633.00" y="216" width="112.00" height="18" fill="#08796c"/>
+<text x="626" y="230" font-size="14" font-weight="550" text-anchor="end">-25.48</text>
+<rect x="681.05" y="282" width="63.95" height="18" fill="#315b9c"/>
+<text x="674" y="296" font-size="14" font-weight="550" text-anchor="end">-14.55</text>
+<rect x="661.77" y="308" width="83.23" height="18" fill="#08796c"/>
+<text x="655" y="322" font-size="14" font-weight="550" text-anchor="end">-18.94</text>
+<rect x="726.68" y="374" width="18.32" height="18" fill="#315b9c"/>
+<text x="720" y="388" font-size="14" font-weight="550" text-anchor="end">-4.17</text>
+<rect x="679.45" y="400" width="65.55" height="18" fill="#08796c"/>
+<text x="672" y="414" font-size="14" font-weight="550" text-anchor="end">-14.91</text>
+<text x="28" y="472" font-size="14" font-weight="400" text-anchor="start">Pooled by trade across separate annual accounts. Historical simulation only.</text>
+</g></svg>
