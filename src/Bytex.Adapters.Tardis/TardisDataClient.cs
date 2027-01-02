@@ -597,6 +597,13 @@ public sealed class TardisDataClient : DataClientBase
         if (start > through) { yield break; }
         DateOnly last = DateOnly.FromDateTime(through.ToDateTimeUtc());
         DateOnly first = start is { } from ? DateOnly.FromDateTime(from.ToDateTimeUtc()) : last.AddDays(-1);
+        // Files are partitioned by receipt time, but queries filter exchange time.
+        // Allow up to an hour of late delivery across the UTC boundary. Never ask
+        // for a future file or expand an open-ended window relative to itself.
+        if (through.ToDateTimeUtc().Hour == 23 && last < DateOnly.FromDateTime(Clock.Timestamp.ToDateTimeUtc()))
+        {
+            last = last.AddDays(1);
+        }
         for (DateOnly day = first; day <= last; day = day.AddDays(1))
         {
             // The archive changed Kraken's currency aliases at the UTC day boundary.

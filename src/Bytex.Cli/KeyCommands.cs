@@ -677,12 +677,23 @@ internal static class KeyCommands
         report.Checks.Add(new Check("ok", "auth", $"key of user {Mask(Field(info, "userId"))}"));
 
         List<string> authorities = BitgetAuthorities(info);
-        bool withdraw = authorities.Exists(a => a.Contains("withdraw", StringComparison.OrdinalIgnoreCase));
-        var rights = BitgetTradeRights(authorities);
-        bool readOnly = !rights.Spot && !rights.Futures;
-        report.CanWithdraw = withdraw;
-        report.Checks.Add(new Check("ok", "permissions", (readOnly ? "read-only" : "trade") + (authorities.Count > 0 ? " - " + string.Join(", ", authorities) : string.Empty)));
-        report.Checks.Add(new Check(withdraw ? "warn" : "ok", "withdraw", withdraw ? "withdrawal permission PRESENT; create a key without it" : "withdrawal permission absent"));
+        var rights = BitgetPermissions(authorities);
+        // An unknown or malformed grant cannot prove absence. Keep any explicit positive grants.
+        bool complete = rights.Complete && info.TryGetProperty("authorities", out JsonElement raw)
+            && (raw.ValueKind == JsonValueKind.String || (raw.ValueKind == JsonValueKind.Array
+                && raw.EnumerateArray().All(item => item.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(item.GetString()))));
+        bool? Granted(bool granted) => granted ? true : complete ? false : null;
+
+        report.CanWithdraw = Granted(rights.Withdraw);
+        string summary = rights.Spot || rights.Futures ? "trade" : complete ? "no spot or futures order permission" : "trading permission unknown";
+        report.Checks.Add(new Check(complete ? "ok" : "warn", "permissions",
+            summary + (authorities.Count > 0 ? " - " + string.Join(", ", authorities) : string.Empty)));
+        report.Checks.Add(new Check(report.CanWithdraw == false ? "ok" : "warn", "withdraw", report.CanWithdraw switch
+        {
+            true => "withdrawal permission PRESENT; create a key without it",
+            false => "withdrawal permission absent",
+            null => "withdrawal permission unknown; check the key at Bitget",
+        }));
 
         string ips = IpList(info, "ips");
         bool restricted = ips.Length > 0;
@@ -690,20 +701,20 @@ internal static class KeyCommands
         report.Checks.Add(new Check(restricted ? "ok" : "warn", "ip-allow-list", restricted ? ips : "no IP restriction; restrict the key to this machine"));
 
         bool spot = await BitgetMarketWorksAsync(http, BitgetSpotAssetsPath, null, ct).ConfigureAwait(false);
-        report.Spot = spot && rights.Spot;
+        report.Spot = spot ? Granted(rights.Spot) : false;
         report.Checks.Add(new Check(spot ? "ok" : "warn", "spot", spot ? "spot account readable" : "spot account not readable with this key"));
 
         // Both perpetual families, because a node pointed at the one the key was not granted fails at its first
         // request rather than at its first order.
         bool usdt = await BitgetMarketWorksAsync(http, BitgetMixAccountsPath, BitgetUsdtFuturesProduct, ct).ConfigureAwait(false);
         bool usdc = await BitgetMarketWorksAsync(http, BitgetMixAccountsPath, BitgetUsdcFuturesProduct, ct).ConfigureAwait(false);
-        report.Futures = (usdt || usdc) && rights.Futures;
+        report.Futures = usdt || usdc ? Granted(rights.Futures) : false;
         report.Checks.Add(new Check(
             usdt || usdc ? "ok" : "warn",
             "futures",
             $"USDT-margined {(usdt ? "readable" : "not readable")}, USDC-margined {(usdc ? "readable" : "not readable")}"));
 
-        report.CanTrade = report.Spot == true || report.Futures == true;
+        report.CanTrade = report.Spot | report.Futures;
     }
 
     /// <summary>
@@ -951,21 +962,34 @@ internal static class KeyCommands
 
     internal static (bool Spot, bool Futures) BitgetTradeRights(List<string> authorities)
     {
+        var rights = BitgetPermissions(authorities);
+        return (rights.Spot, rights.Futures);
+    }
+
+    // Classic V2 account/info distinguishes futures holdings (cpow) from order placement (coow)
+    // and wallet transfers (wtow) from withdrawals (wwow).
+    private static (bool Spot, bool Futures, bool Withdraw, bool Complete) BitgetPermissions(List<string> authorities)
+    {
         bool spot = false;
         bool futures = false;
+        bool withdraw = false;
+        bool complete = authorities.Count > 0;
         foreach (string authority in authorities)
         {
             switch (authority.ToUpperInvariant())
             {
-                case "TRADE": return (true, true);
-                case "SPOT_TRADE": spot = true; break;
-                case "FUTURES_TRADE":
-                case "CONTRACT_TRADE":
-                case "MIX_TRADE": futures = true; break;
+                case "TRADE": spot = futures = true; break;
+                case "STOW" or "SPOT_TRADE": spot = true; break;
+                case "COOW" or "FUTURES_TRADE" or "CONTRACT_TRADE" or "MIX_TRADE": futures = true; break;
+                case "WWOW" or "WITHDRAW" or "WITHDRAWAL": withdraw = true; break;
+                case "COOR" or "CPOR" or "STOR" or "SMOR" or "TTOR" or "WTOR" or "TAXR" or "CHOR" or "P2PR":
+                case "CPOW" or "SMOW" or "TTOW" or "WTOW" or "CHOW" or "P2P" or "PLLW" or "PLLR" or "TAXW":
+                    break;
+                default: complete = false; break;
             }
         }
 
-        return (spot, futures);
+        return (spot, futures, withdraw, complete);
     }
 
     private static string Field(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out JsonElement p)

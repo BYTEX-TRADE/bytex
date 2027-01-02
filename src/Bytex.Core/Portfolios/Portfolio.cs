@@ -315,7 +315,8 @@ public sealed class Portfolio : Component, IPortfolio
         }
 
         Quantity quantity = Quantity.FromDecimal(Math.Abs(net));
-        return instrument.NotionalValue(quantity, last.Value);
+        Money notional = instrument.NotionalValue(quantity, last.Value);
+        return new Money(Math.Abs(notional.Amount), notional.Currency);
     }
 
     public decimal NetPosition(MarketKey marketKey)

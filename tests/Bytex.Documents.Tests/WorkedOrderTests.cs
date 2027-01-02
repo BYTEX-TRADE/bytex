@@ -341,6 +341,20 @@ public sealed class WorkedOrderTests
     }
 
     [Fact]
+    public void Issue5918_An_early_denial_stops_further_slices_and_reports_the_executed_amount_once()
+    {
+        using Run run = Backtest(Document(Twap(horizonMinutes: 5m, intervalMinutes: 1m), sizing: FullBalance), feePerFill: 10_000m);
+        var instruction = Assert.Single(run.Instructions);
+        var pieces = run.Pieces(instruction);
+        Assert.InRange(pieces.Count, 2, 4);
+        Assert.Equal(OrderStatus.Denied, pieces[^1].Status);
+        Assert.Equal(1m, run.Fills);
+        Assert.False(Assert.IsType<bool>(run.Value("working")));
+        var held = Assert.Single(run.Engine.TradingRuntime.Cache.Positions());
+        Assert.Equal(pieces.Sum(p => p.FilledQuantity.Value), held.PeakQuantity.Value);
+    }
+
+    [Fact]
     public void An_order_the_pieces_could_not_finish_still_reports_what_it_got()
     {
         // The whole free balance, at a fee a fill, worked in three pieces: the fees mean the last piece cannot be paid

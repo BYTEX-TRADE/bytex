@@ -350,6 +350,14 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
                 _frame.Pulses.Add(node.Node.Id + ":" + output.Name);
             }
 
+            // A gate filters its input without changing how it triggers a
+            // downstream action. The plan visits each source before its gates.
+            if (node.Node.Type == "flow.gate" && node.Inputs.TryGetValue("in", out var signal)
+                && _frame.Pulses.Contains(signal))
+            {
+                _frame.Pulses.Add(node.Node.Id + ":out");
+            }
+
             if (node.Evaluator is IIndicatorHost host)
             {
                 // Updated here rather than by the runtimeModule, so that warm-up bars and live bars held back behind them reach the
@@ -1104,7 +1112,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
                 }
                 else if (node.Sample is { } sample)
                 {
-                    foreach (var output in node.Descriptor.Outputs.Where(port => port.Kind == ValueKind.Pulse))
+                    foreach (var output in node.Descriptor.Outputs.Where(port => _frame.Pulses.Contains(node.Node.Id + ":" + port.Name)))
                     {
                         sample.Remove(node.Node.Id + ":" + output.Name);
                     }

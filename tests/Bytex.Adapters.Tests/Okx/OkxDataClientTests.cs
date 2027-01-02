@@ -154,7 +154,7 @@ public sealed partial class OkxDataClientTests
     }
 
     [Fact]
-    public async Task A_bar_subscription_goes_to_the_business_socket_and_nothing_else_does()
+    public async Task Bars_use_the_business_socket_and_quotes_use_the_public_socket()
     {
         // The measured fact this client exists around. The candle channel is refused on the public path with code
         // 60018, so sending it there would be a subscription that is answered with an error and then silence.
@@ -253,7 +253,7 @@ public sealed partial class OkxDataClientTests
         await rig.ConnectAsync();
         await rig.Client.SubscribeAsync(Commands.Trades(_pair), CancellationToken.None);
 
-        await rig.Public.SendTextAsync(OkxPayloads.SpotTrade);
+        await rig.Business.SendTextAsync(OkxPayloads.SpotTrade.Replace("\"trades\"", "\"trades-all\"", StringComparison.Ordinal));
         TradeTick trade = Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
 
         Assert.Equal(83772.6m, trade.Price.Value);
@@ -269,7 +269,7 @@ public sealed partial class OkxDataClientTests
         await rig.ConnectAsync();
         await rig.Client.SubscribeAsync(Commands.Trades(_perpetual), CancellationToken.None);
 
-        await rig.Public.SendTextAsync(OkxPayloads.SwapTrade);
+        await rig.Business.SendTextAsync(OkxPayloads.SwapTrade.Replace("\"trades\"", "\"trades-all\"", StringComparison.Ordinal));
         TradeTick trade = Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
 
         Assert.Equal(3m, trade.Size.Value);

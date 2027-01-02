@@ -131,6 +131,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         public JsonElement? Cancellation { get; set; }
     }
 
+    private readonly Uri _privateSocket;
     private readonly Dictionary<Currency, AccountBalance> _balances = [];
     private decimal? _appliedLeverage;
     private readonly object _gate = new();
@@ -155,6 +156,8 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 nameof(config));
         }
 
+        // Validate the private endpoint before any signed startup call, including leverage changes.
+        _privateSocket = new Uri(BitgetVenue.WsPrivate(config), UriKind.Absolute);
         _credentials = BitgetVenue.Credentials(config);
         _http = new BitgetHttp(config, Log, requireCredentials: true, config.BrokerId);
         _instruments = new BitgetInstrumentProvider(_http, config.InstrumentProvider, Log);
@@ -190,7 +193,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         _ws = new WebSocketClient(
             new WebSocketClientConfig
             {
-                Url = new Uri(BitgetVenue.WsPrivate(_config)),
+                Url = _privateSocket,
                 PingMessage = BitgetVenue.PingMessage,
                 PingInterval = BitgetVenue.PingInterval,
             },
@@ -544,7 +547,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         // over REST carries the venue's figure and reconciliation replaces this with it.
         Currency feeCurrency = o.Str("fillFeeCoin") is { Length: > 0 } coin ? Currency.FromCode(coin) : instrument.QuoteCurrency;
         Money commission = o.Has("fillFee")
-            ? new Money(Math.Abs(o.Dec("fillFee")), feeCurrency)
+            ? new Money(-o.Dec("fillFee"), feeCurrency)
             : instrument.CalculateCommission(filled, at, liquidity);
 
         GenerateOrderFilled(
@@ -1283,8 +1286,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
     /// <summary>
     /// What a fill cost. The venue puts it in a <c>feeDetail</c> that is an OBJECT on spot and an ARRAY on the
-    /// derivatives, and reports it as a negative number - a fee is something taken away - so it is read from either
-    /// shape and turned positive, because a commission is a cost everywhere above the adapter.
+    /// derivatives. Bitget V2 debits are negative and rebates positive. The engine records costs as positive.
     /// </summary>
     private static (decimal Fee, Currency Currency) Fee(JsonElement x, Instrument instrument)
     {
@@ -1305,7 +1307,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
         decimal fee = row.Has("totalFee") ? row.Dec("totalFee") : row.Dec("fee");
         string code = row.Str("feeCoin");
-        return (Math.Abs(fee), code.Length > 0 ? Currency.FromCode(code) : instrument.QuoteCurrency);
+        return (-fee, code.Length > 0 ? Currency.FromCode(code) : instrument.QuoteCurrency);
     }
 
     /// <summary>
@@ -1612,6 +1614,7 @@ public sealed class BitgetPlugin : Core.Plugins.IPlugin, Core.Adapters.IVenuePlu
                 Collateral = VenueCollateral.In(Currencies.USDT),
                 HttpBase = BitgetVenue.DefaultHttpBase,
                 WsBase = BitgetVenue.DefaultWsBase,
+                DemoExecutionWsBase = BitgetVenue.DemoWsBase,
                 Key = BitgetKey,
                 Config = new Dictionary<string, string> { ["productType"] = nameof(BitgetProductType.UsdtFutures) },
                 IgnoredConfig = ["accountType"],
@@ -1640,6 +1643,7 @@ public sealed class BitgetPlugin : Core.Plugins.IPlugin, Core.Adapters.IVenuePlu
                 Collateral = VenueCollateral.In(Currencies.USDC),
                 HttpBase = BitgetVenue.DefaultHttpBase,
                 WsBase = BitgetVenue.DefaultWsBase,
+                DemoExecutionWsBase = BitgetVenue.DemoWsBase,
                 Key = BitgetKey,
                 Config = new Dictionary<string, string> { ["productType"] = nameof(BitgetProductType.UsdcFutures) },
                 IgnoredConfig = ["accountType"],

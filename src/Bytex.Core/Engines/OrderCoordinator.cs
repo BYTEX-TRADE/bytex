@@ -394,7 +394,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     /// Orders whose cancel the venue refused because it did not hold the order yet. The cancel is sent again the moment
     /// the venue accepts the order, so an order its owner has given up on does not go on working.
     /// </summary>
-    private readonly HashSet<ClientOrderId> _cancelOnArrival = new();
+    private readonly Dictionary<ClientOrderId, (ClientId? ClientId, bool Retry)> _cancelOnArrival = new();
 
     private readonly Dictionary<ClientOrderId, SubmitOrderList> _scheduledEntries = new();
 
@@ -627,12 +627,18 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return false;
         }
 
-        if (ClientFor(command.ClientId, command.MarketKey.Venue) is null)
+        if (ClientFor(command.ClientId, command.MarketKey.Venue) is not { } client)
         {
             Log.LogError("No execution client for cancellation of {ClientOrderId}", order.ClientOrderId);
             return false;
         }
 
+        // A pre-acknowledgment cancel may be rejected synchronously. Preserve its
+        // actual destination, which can differ from both submitter and venue route.
+        if (!order.IsOpen)
+        {
+            _cancelOnArrival[order.ClientOrderId] = (client.ClientId, false);
+        }
         _cache.UpdateOrderPendingCancelLocal(order);
         return true;
     }
@@ -671,7 +677,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
             if (_routed.Contains(order.ClientOrderId) && !order.IsOpen && !order.IsClosed)
             {
-                _cancelOnArrival.Add(order.ClientOrderId);
+                _cancelOnArrival[order.ClientOrderId] = (Owner(order) ?? ClientFor(null, command.MarketKey.Venue)?.ClientId, true);
             }
             else if (order.IsActiveLocal && !_routed.Contains(order.ClientOrderId))
             {
@@ -1124,7 +1130,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         // the cache clears the local request. Only an unacknowledged submission needs a retry.
         if (localCancelRejected && !order.IsOpen && !order.IsClosed)
         {
-            _cancelOnArrival.Add(order.ClientOrderId);
+            _cancelOnArrival[order.ClientOrderId] = (_cancelOnArrival.GetValueOrDefault(order.ClientOrderId).ClientId ?? Owner(order), true);
         }
 
         _cache.UpdateOrder(order);
@@ -1147,10 +1153,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     private void RetryEarlyCancel(Order order)
     {
-        if (order.IsOpen && _cancelOnArrival.Remove(order.ClientOrderId))
+        if (order.IsOpen && order.Status != OrderStatus.PendingCancel &&
+            _cancelOnArrival.Remove(order.ClientOrderId, out var debt) && debt.Retry)
         {
             HandleCancelOrder(new CancelOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
-                order.VenueOrderId, null, Guid.NewGuid(), Clock.Timestamp));
+                order.VenueOrderId, debt.ClientId, Guid.NewGuid(), Clock.Timestamp));
         }
     }
 

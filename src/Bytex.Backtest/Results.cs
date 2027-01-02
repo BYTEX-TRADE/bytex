@@ -289,7 +289,7 @@ public sealed class BacktestResult
             // number put a 29-digit integer in front of a client, because a host holding this record sees the field.
             decimal? profitFactor = grossLoss == 0m ? (grossProfit > 0m ? null : 0m) : grossProfit / grossLoss;
             decimal expectancy = closedPnls.Count == 0 ? 0m : closedPnls.Average();
-            List<double> dailyReturns = DailyReturns(curve, start);
+            List<double> dailyReturns = ReturnsByDay(curve, start, engine.MidnightCloses);
             double sharpe = Sharpe(dailyReturns);
             double sortino = Sortino(dailyReturns);
             decimal total = realized + unrealized;
@@ -492,7 +492,10 @@ public sealed class BacktestResult
     /// instead meant a day on which nothing closed had no return at all, however far the open position moved, and the
     /// Sharpe and Sortino ratios were computed over the days that happened to close a trade.
     /// </summary>
-    private static List<double> DailyReturns(IReadOnlyList<EquityPoint> curve, decimal starting)
+    private static List<double> DailyReturns(IReadOnlyList<EquityPoint> curve, decimal starting) =>
+        ReturnsByDay(curve, starting, null);
+
+    private static List<double> ReturnsByDay(IReadOnlyList<EquityPoint> curve, decimal starting, IReadOnlySet<UnixNanos>? midnightCloses)
     {
         if (starting == 0m || curve.Count == 0)
         {
@@ -503,7 +506,8 @@ public sealed class BacktestResult
         decimal previous = starting;
         DateOnly? previousDay = null;
         foreach (IGrouping<DateOnly, EquityPoint> day in curve
-            .GroupBy(p => DateOnly.FromDateTime(p.Timestamp.ToDateTimeUtc()))
+            .GroupBy(p => DateOnly.FromDateTime(p.Timestamp.ToDateTimeUtc())
+                .AddDays(midnightCloses?.Contains(p.Timestamp) == true ? -1 : 0))
             .OrderBy(g => g.Key))
         {
             if (previousDay is { } prior)

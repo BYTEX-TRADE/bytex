@@ -271,6 +271,7 @@ public sealed class HyperliquidInstrumentProvider : InstrumentProviderBase
             PriceIncrement = new Price(asset.PriceIncrement, pricePrecision),
             SizeIncrement = new Quantity(asset.SizeIncrement, sizePrecision),
             MinQuantity = new Quantity(asset.SizeIncrement, sizePrecision),
+            MinNotional = new Money(10m, quote),
 
             // A size is already in base units on this venue - there is no contract to convert through - so notional
             // is quantity times price exactly as the engine assumes.

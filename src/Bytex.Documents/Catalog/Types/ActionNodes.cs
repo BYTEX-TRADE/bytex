@@ -404,7 +404,7 @@ internal static class ActionNodes
             // What happened to the order the node was following, read before a new one can take its place: a fill can
             // arrive between two bars, and a trigger firing on this bar would otherwise throw that report away unsent.
             bool submitted = _order.PendingSubmitted;
-            bool filled = _order.PendingFilled;
+            bool filled = EntryFilled(_order, Services);
             bool rejected = _order.PendingRejected;
             string? rejectedReason = _order.LastReason;
             decimal? fillPrice = _order.FillPrice;
@@ -416,7 +416,7 @@ internal static class ActionNodes
             }
 
             submitted |= _order.PendingSubmitted;
-            filled |= _order.PendingFilled;
+            filled |= EntryFilled(_order, Services);
             rejected |= _order.PendingRejected;
             rejectedReason = _order.PendingRejected ? _order.LastReason : rejectedReason;
             fillPrice = _order.FillPrice ?? fillPrice;
@@ -611,7 +611,7 @@ internal static class ActionNodes
         {
             Instrument instrument = RequireInstrument();
             _entry.Refresh(Services);
-            bool reportedFill = _entry.PendingFilled;
+            bool reportedFill = EntryFilled(_entry, Services);
             PositionId? reportedPosition = _entry.PositionId;
             bool fire = Triggered(ctx);
             if (fire && P.Bool("onlyWhenFlat", true) && Services.Cache.PositionsOpenCount(marketKey: instrument.Id, strategyId: Services.StrategyId) != 0)
@@ -699,7 +699,7 @@ internal static class ActionNodes
             }
 
             ctx.Set("submitted", _entry.PendingSubmitted);
-            ctx.Set("filled", reportedFill || _entry.PendingFilled);
+            ctx.Set("filled", reportedFill || EntryFilled(_entry, Services));
             ctx.Set("closed", _pendingClosed);
             if ((_entry.PositionId ?? reportedPosition) is { } pid)
             {
@@ -1304,6 +1304,12 @@ internal static class ActionNodes
             Services.Emit(NodeId, "cancel", $"{cancelled} grid {(cancelled == 1 ? "order" : "orders")} cancelled: {why}");
         }
     }
+
+    // Keep partial execution price and position available without triggering
+    // completion actions. Worked orders aggregate their own executions.
+    private static bool EntryFilled(TrackedOrder tracked, IStrategyServices services) =>
+        tracked.PendingFilled && (tracked.IsWorked ||
+            tracked.Id is { } id && services.Cache.Order(id)?.Status == OrderStatus.Filled);
 
     // A fill pulse can describe a partial execution. Only a terminal fill completes a level.
     private static bool Completed(TrackedOrder tracked, IStrategyServices services)

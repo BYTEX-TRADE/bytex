@@ -381,7 +381,7 @@ public sealed class TimeBarAggregator : BarAggregator
     private bool _started;
     private long? _sourceInterval;
     private TimeEvent? _awaitingClose;
-    private readonly List<(Price Price, Quantity Size, UnixNanos Time)> _boundaryTicks = new();
+    private BarBuilder? _boundaryTicks;
 
     /// <summary>
     /// The first moment this aggregator was watching. A window that opened before it is a window this aggregator did
@@ -432,7 +432,7 @@ public sealed class TimeBarAggregator : BarAggregator
             _started = false;
             _sourceInterval = null;
             _awaitingClose = null;
-            _boundaryTicks.Clear();
+            _boundaryTicks = null;
             Builder.DiscardWindow(retainClose: false);
         }
     }
@@ -447,14 +447,16 @@ public sealed class TimeBarAggregator : BarAggregator
         // Each aggregation period has its own watermark. A late trade can still
         // belong to a wider open interval, even if the shorter one has closed.
         if (eventTime < _nextClose.AddNanos(-_intervalNanos)) { return; }
-        if (_awaitingClose is { } close && close.EventTime == eventTime)
+        if (_awaitingClose is { } close && close.EventTime <= eventTime)
         {
-            _boundaryTicks.Add((price, size, eventTime));
+            // A tick in the next window says nothing about whether the provider
+            // has finished the last bar. Accumulate it separately in bounded space.
+            _boundaryTicks ??= new BarBuilder(CandleSeries, Instrument.PricePrecision, Instrument.SizePrecision);
+            _boundaryTicks.Update(price, size, eventTime);
             return;
         }
 
         // A target window consumes one source only. Zero denotes the underlying tick feed.
-        DiscardExpiredWindow(eventTime);
         _sourceInterval ??= 0;
         if (_sourceInterval == 0)
         {
@@ -472,7 +474,8 @@ public sealed class TimeBarAggregator : BarAggregator
             Start();
         }
 
-        DiscardExpiredWindow(bar.EventTime);
+        if (_awaitingClose is not null && _sourceInterval != interval) { return; }
+        FinishPendingWindow(bar.EventTime, bar.CreatedTime);
         // Provider bars are completed intervals. A repeated close carries the
         // original volume again, unlike two independent ticks at the same time.
         if (_sourceInterval == interval && Builder.IsInitialized && bar.EventTime <= Builder.TsLast) { return; }
@@ -509,22 +512,22 @@ public sealed class TimeBarAggregator : BarAggregator
 
     private void ReplayBoundaryTicks()
     {
-        foreach (var tick in _boundaryTicks)
+        if (_boundaryTicks is { } ticks)
         {
+            _boundaryTicks = null;
             _sourceInterval = 0;
-            Builder.Update(tick.Price, tick.Size, tick.Time);
+            Builder.UpdateBar(ticks.Build(ticks.TsLast, Clock.Timestamp));
         }
-        _boundaryTicks.Clear();
     }
 
-    private void DiscardExpiredWindow(UnixNanos time)
+    private void FinishPendingWindow(UnixNanos time, UnixNanos received)
     {
         if (_awaitingClose is { } pending && time > pending.EventTime)
         {
-            Incomplete++;
-            Builder.DiscardWindow(retainClose: true);
             _awaitingClose = null;
-            _sourceInterval = null;
+            // Sparse providers omit quiet intervals. Once time moves past the boundary,
+            // close with the samples already received, before adding the next window.
+            Finish(pending.EventTime, received > pending.CreatedTime ? received : pending.CreatedTime);
             ReplayBoundaryTicks();
         }
     }
@@ -536,7 +539,7 @@ public sealed class TimeBarAggregator : BarAggregator
             return;
         }
 
-        DiscardExpiredWindow(e.EventTime);
+        FinishPendingWindow(e.EventTime, e.CreatedTime);
         // The last representable close is still due even if another window cannot fit.
         if (e.EventTime.Value <= long.MaxValue - _intervalNanos)
         {

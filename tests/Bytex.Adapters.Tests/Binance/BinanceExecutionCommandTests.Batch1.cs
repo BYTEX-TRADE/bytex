@@ -18,7 +18,7 @@ public sealed partial class BinanceExecutionCommandTests
 
         await rig.SubmitAsync(order);
 
-        Assert.Empty(rig.Server.RequestsTo("/fapi/v1/order"));
+        Assert.Empty(rig.Server.Requests);
         Assert.Contains(rig.Sink.AllOrderEvents, e => e is OrderRejected && e.ClientOrderId == order.ClientOrderId);
     }
 
@@ -79,7 +79,7 @@ public sealed partial class BinanceExecutionCommandTests
 
         await rig.SubmitAsync(order);
 
-        Assert.Empty(rig.Server.RequestsTo("/fapi/v1/order"));
+        Assert.Empty(rig.Server.Requests);
         Assert.Contains(rig.Sink.AllOrderEvents, e => e is OrderRejected && e.ClientOrderId == order.ClientOrderId);
     }
 
@@ -89,9 +89,9 @@ public sealed partial class BinanceExecutionCommandTests
     public async Task Issue3674_Supported_futures_reference_reaches_the_stop(TriggerType reference, string expected)
     {
         await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
-        rig.Routes.On("POST", rig.OrderPath, AckJson);
+        rig.Routes.On("POST", "/fapi/v1/algoOrder", AckJson);
         var order = rig.Orders.StopMarket(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.1m), rig.Px(24000m), reference);
         await rig.SubmitAsync(order);
-        Assert.Equal(expected, Assert.Single(rig.Server.RequestsTo(rig.OrderPath)).Query("workingType"));
+        Assert.Equal(expected, Assert.Single(rig.Server.RequestsTo("/fapi/v1/algoOrder")).Query("workingType"));
     }
 }

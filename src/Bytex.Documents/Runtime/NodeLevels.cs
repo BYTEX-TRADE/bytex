@@ -291,14 +291,16 @@ public sealed class TrackedOrder
         switch (e)
         {
             case OrderFilled f:
-                PendingFilled = true;
                 Order? cached = cache?.Order(id);
                 if (!IsWorked && cached is not null && (Equals(cached.LastEvent, f) || cached.Events.Contains(f)))
                 {
+                    // A replay of an already accounted execution is not a new fill.
+                    PendingFilled |= cached.FilledQuantity.Value > FilledQuantity;
                     ReadFills(cached);
                 }
                 else
                 {
+                    PendingFilled = true;
                     FilledQuantity += f.LastQty.Value;
                     FilledValue += f.LastQty.Value * f.LastPx.Value;
                     FillPrice = FilledValue / FilledQuantity;

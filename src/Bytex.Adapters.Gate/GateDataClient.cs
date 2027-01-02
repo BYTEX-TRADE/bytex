@@ -373,14 +373,14 @@ public sealed class GateDataClient : DataClientBase
             return;
         }
 
-        HandleData(new QuoteTick(
-            instrument.Id,
-            instrument.MakePrice(d.Dec("b")),
-            instrument.MakePrice(d.Dec("a")),
-            instrument.MakeQuantity(d.Dec("B")),
-            instrument.MakeQuantity(d.Dec("A")),
-            d.Ms("t"),
-            Clock.Timestamp));
+        decimal bid = d.Dec("b"), ask = d.Dec("a"), bidSize = d.Dec("B"), askSize = d.Dec("A");
+        if (bid <= 0m || ask <= 0m || bidSize <= 0m || askSize <= 0m) { return; }
+        var quote = new QuoteTick(instrument.Id, instrument.MakePrice(bid), instrument.MakePrice(ask),
+            instrument.MakeQuantity(bidSize), instrument.MakeQuantity(askSize), d.Ms("t"), Clock.Timestamp);
+        if (quote.Bid.Value > 0m && quote.Ask.Value > 0m && !quote.BidSize.IsZero && !quote.AskSize.IsZero)
+        {
+            HandleData(quote);
+        }
     }
 
     private void HandleTrade(JsonElement d)

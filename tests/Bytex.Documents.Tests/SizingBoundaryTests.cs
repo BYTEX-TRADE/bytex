@@ -184,9 +184,9 @@ public sealed class SizingBoundaryTests
         h.Store.AddQuoteTick(new(h.Market.Id, h.Market.MakePrice(100), h.Market.MakePrice(100),
             h.Market.MakeQuantity(3), h.Market.MakeQuantity(3), default, default));
         var check = h.Policy.GetType().GetMethod("CheckOrder", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-        Assert.Null(check.Invoke(h.Policy, [h.Market, submitted, null, null, null]));
+        Assert.Null(check.Invoke(h.Policy, [h.Market, submitted, null, null, null, false]));
         var oversize = h.OrderFactory.Market(h.Market.Id, OrderSide.Buy, h.Market.MakeQuantity(2));
-        Assert.StartsWith("INSUFFICIENT_MARGIN", (string?)check.Invoke(h.Policy, [h.Market, oversize, null, null, null]));
+        Assert.StartsWith("INSUFFICIENT_MARGIN", (string?)check.Invoke(h.Policy, [h.Market, oversize, null, null, null, false]));
     }
 
     [Theory]

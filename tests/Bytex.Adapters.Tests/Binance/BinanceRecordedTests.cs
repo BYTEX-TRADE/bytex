@@ -474,7 +474,7 @@ public sealed partial class BinanceRecordedTests
         if (type == Spot) { f.Add(); }
         f.Reply = uri => uri.AbsolutePath.Split('/').Last() switch
         {
-            "openOrders" => "[]",
+            "openOrders" or "openAlgoOrders" => "[]",
             "positionRisk" => """[{"symbol":"BTCUSDT","positionAmt":"1","entryPrice":"100"}]""",
             "userTrades" or "myTrades" => Fills(1, 1),
             _ => throw new InvalidDataException(uri.AbsolutePath),
@@ -539,6 +539,7 @@ public sealed partial class BinanceRecordedTests
         {
             long start = Parameter(uri, "startTime");
             long end = Parameter(uri, "endTime", long.MaxValue);
+            if (uri.AbsolutePath.EndsWith("/allAlgoOrders", StringComparison.Ordinal)) { return "[]"; }
             long cursor = Parameter(uri, "orderId");
             if (start != 0 && end - start >= width) { throw new InvalidDataException("allOrders interval too long"); }
             return JsonSerializer.Serialize(rows.Where(r => r.time >= start && r.time <= end && r.orderId >= cursor)

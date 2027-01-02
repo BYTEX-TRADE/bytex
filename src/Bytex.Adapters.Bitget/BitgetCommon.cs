@@ -39,12 +39,8 @@ public enum BitgetProductType
 /// <summary>
 /// Whether a client trades the real venue or its demo one.
 /// <para>
-/// Measured on 2026-09-25 rather than taken from the documentation, because the mechanism that is widely written down
-/// is not the one the venue uses. The demo markets answer on exactly the same REST host and the same public socket as
-/// the live ones; what selects them is an <c>S</c> in front of the product type - <c>SUSDT-FUTURES</c> -
-/// and correspondingly S-prefixed symbols (<c>SBTCSUSDT</c>). The separate <c>wspap</c> socket host that several
-/// sources name does accept a connection and then refuses every demo subscription on it with
-/// "instType:SUSDT-FUTURES,channel:ticker,instId:SBTCSUSDT,precision:null doesn't exist".
+/// The S-prefixed demo products use the public market feed. Signed REST also requires the paptrading
+/// header, and private subscriptions must use the dedicated demo host and demo credentials.
 /// </para>
 /// <para>
 /// There is no demo spot market: the venue lists no S-prefixed spot pair, so a demo spot client has nothing to trade.
@@ -55,7 +51,7 @@ public enum BitgetTradingMode
     /// <summary>The real venue. The default, so nothing changes for a configuration written without this field.</summary>
     Live,
 
-    /// <summary>The venue's demo markets, reached by the S-prefixed product types on the same hosts.</summary>
+    /// <summary>The venue's demo account and demo markets.</summary>
     Demo,
 }
 
@@ -158,11 +154,11 @@ public static class BitgetVenue
     /// <summary>The refusal of a key the venue has never issued, which is what a mistyped key produces.</summary>
     public const string ErrorApiKeyUnknown = "40037";
 
-    // One host and one socket root for every market. What changes is the path (spot or mix) and the product type
-    // carried in the request, which is this adapter's business - so these two are the whole of what the plugin
-    // declares, and writing either of them back into a configuration changes nothing.
+    // The public feed shares a host across market families. Private demo traffic has its own socket.
     public const string DefaultHttpBase = "https://api.bitget.com";
     public const string DefaultWsBase = "wss://ws.bitget.com";
+
+    internal const string DemoWsBase = "wss://wspap.bitget.com";
 
     /// <summary>The public stream, which needs no key and carries every market behind one connection.</summary>
     public const string WsPublicPath = "/v2/ws/public";
@@ -346,7 +342,23 @@ public static class BitgetVenue
     public static string WsPrivate(IBitgetSettings s)
     {
         ArgumentNullException.ThrowIfNull(s);
-        return (s.BaseUrlWs ?? DefaultWsBase) + WsPrivatePath;
+        string expected = s.TradingMode switch
+        {
+            BitgetTradingMode.Live => DefaultWsBase,
+            BitgetTradingMode.Demo => DemoWsBase,
+            _ => throw new ArgumentOutOfRangeException(nameof(s), "Unknown Bitget trading mode."),
+        };
+        if (s.BaseUrlWs is { } configured)
+        {
+            Uri endpoint = new(configured, UriKind.Absolute);
+            string opposite = s.TradingMode == BitgetTradingMode.Demo ? DefaultWsBase : DemoWsBase;
+            if (endpoint.Host.TrimEnd('.').Equals(new Uri(opposite).Host, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("The private Bitget socket conflicts with the configured trading mode.", nameof(s));
+            }
+        }
+
+        return (s.BaseUrlWs ?? expected) + WsPrivatePath;
     }
 
     /// <summary>
@@ -593,6 +605,11 @@ public sealed class BitgetHttp : IDisposable
     public BitgetHttp(IBitgetSettings settings, ILogger? logger = null, bool requireCredentials = false, string? brokerId = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        if (settings.TradingMode is not (BitgetTradingMode.Live or BitgetTradingMode.Demo))
+        {
+            throw new ArgumentOutOfRangeException(nameof(settings), "Unknown Bitget trading mode.");
+        }
+
         _credentials = requireCredentials ? BitgetVenue.Credentials(settings) : BitgetVenue.OptionalCredentials(settings);
 
         // Only an execution client has one: there is nothing to attribute about reading a public order book.
@@ -696,6 +713,11 @@ public sealed class BitgetHttp : IDisposable
         // here and the wrapper is given nothing more to append.
         string endpoint = query is { Count: > 0 } ? path + "?" + HttpClientWrapper.BuildQuery(query) : path;
         Dictionary<string, string> headers = signed ? Sign(method.Method, endpoint, json ?? string.Empty) : new Dictionary<string, string>(StringComparer.Ordinal);
+        if (signed && TradingMode == BitgetTradingMode.Demo)
+        {
+            headers["paptrading"] = "1";
+        }
+
         if (_brokerId is { Length: > 0 } broker)
         {
             // Outside the signature, so an id changes nothing about the request the venue authenticates. Untagged,

@@ -348,6 +348,8 @@ public class GateFuturesDataClient : DataClientBase
     /// </summary>
     private TradeTick? Trade(Instrument instrument, JsonElement row, UnixNanos ts)
     {
+        // Insurance-fund and ADL takeovers bypass the public matching book.
+        if (row.Bool("is_internal")) { return null; }
         decimal contracts = row.Dec("size");
         if (contracts == 0m || row.Dec("price") <= 0m) { return null; }
         return new TradeTick(

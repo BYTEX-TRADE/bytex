@@ -245,7 +245,7 @@ public sealed partial class OkxRecordedTests
         TradeTick tick;
         if (socket)
         {
-            await f.Market($$"""{"arg":{"channel":"trades","instId":"BTC-USDT"},"data":{{rows}}}""");
+            await f.Market($$"""{"arg":{"channel":"trades-all","instId":"BTC-USDT"},"data":{{rows}}}""");
             tick = Assert.IsType<TradeTick>(Assert.Single(f.Data.TakeData()));
         }
         else

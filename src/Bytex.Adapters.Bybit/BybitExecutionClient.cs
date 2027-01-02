@@ -398,6 +398,14 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             return;
         }
 
+        // V5 option placement has no trigger. A regular Market/Limit payload would be executable immediately.
+        if (_config.ProductType == BybitProductType.Option && (order.TriggerPrice is not null ||
+            order.Type is OrderType.StopLimit or OrderType.StopMarket or OrderType.LimitIfTouched or OrderType.MarketIfTouched))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Bybit options do not support conditional orders.", Clock.Timestamp);
+            return;
+        }
+
         if (_config.ProductType == BybitProductType.Option && order.IsReduceOnly)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "The Bybit option order cannot represent reduce-only.", Clock.Timestamp);
@@ -564,6 +572,13 @@ public sealed class BybitExecutionClient : ExecutionClientBase
     public override async Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct)
     {
         VenueOrderId? venueId = command.VenueOrderId ?? Services.Cache.Order(command.ClientOrderId)?.VenueOrderId;
+        if (_config.ProductType == BybitProductType.Option && command.TriggerPrice is not null)
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId,
+                "Bybit options do not support trigger prices.", Clock.Timestamp);
+            return;
+        }
+
         if (command.Quantity is null && command.Price is null && command.TriggerPrice is null)
         {
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId,

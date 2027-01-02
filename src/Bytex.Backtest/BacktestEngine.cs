@@ -368,6 +368,16 @@ public sealed class BacktestEngine : IDisposable
                 element = ReadBookUpdate(head, ref i);
             }
             Dispatch(element);
+            // A close stamped at midnight completes the preceding UTC day. Keep actual
+            // timestamps on the curve, including when a later batch replaces this mark.
+            if (ts.Value % UnixNanos.NanosPerDay == 0)
+            {
+                if (element is Bar { TimestampOnOpen: false, CandleSeries.Spec.IsTimeAggregated: true } bar && bar.EventTime == ts)
+                {
+                    MidnightCloses.Add(ts);
+                }
+                else { MidnightCloses.Remove(ts); }
+            }
             for (int row = firstRow; row <= i; row++)
             {
                 HistoricalDispatch?.Invoke(_sorted[row]);
@@ -442,11 +452,17 @@ public sealed class BacktestEngine : IDisposable
         try
         {
             _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Reducing);
-            foreach (Strategy strategy in ModuleHost.Strategies.ToArray())
+            // An insert already on the wire may beat its cancellation. Size exits only
+            // after both arrive, without running strategy timers past the last input.
+            foreach (bool close in new[] { false, true })
             {
-                PaperShutdown.Flatten(strategy, _tradingRuntime, cancelOrders: true, closePositions: true);
+                foreach (Strategy strategy in ModuleHost.Strategies.ToArray())
+                {
+                    PaperShutdown.Flatten(strategy, _tradingRuntime, cancelOrders: true, closePositions: close);
+                }
+                PaperShutdown.FlattenExternal(_tradingRuntime, cancelOrders: true, closePositions: close);
+                DrainShutdownCommands();
             }
-            PaperShutdown.FlattenExternal(_tradingRuntime);
             if (Cache.PositionsOpen().Count != 0 || _tradingRuntime.OrderPolicy.OrdersForFlatten().Any())
             {
                 throw new InvalidOperationException("Stop and close could not finish with the available prices and liquidity.");
@@ -457,6 +473,26 @@ public sealed class BacktestEngine : IDisposable
         finally
         {
             End();
+        }
+    }
+
+    private void DrainShutdownCommands()
+    {
+        // Also process one generation of follow-up commands, such as a protective
+        // stop created by an entry fill. Do not chase an unbounded strategy loop.
+        for (int generation = 0; generation < 2; generation++)
+        {
+            int remaining = _exchanges.Values.Sum(exchange => exchange.PendingCommandCount);
+            while (remaining-- > 0 && _exchanges.Values.Select(exchange => exchange.NextCommandTime).Min() is { } due)
+            {
+                if (due > _clock.Timestamp) { _clock.SetTime(due); }
+                BacktestEnd = _clock.Timestamp;
+                foreach (SimulatedExchange exchange in _exchanges.Values) { exchange.ProcessDueCommands(_clock.Timestamp); }
+            }
+        }
+        if (_exchanges.Values.Any(exchange => exchange.PendingCommandCount > 0))
+        {
+            throw new InvalidOperationException("New venue commands are still being generated during shutdown.");
         }
     }
 
@@ -691,6 +727,7 @@ public sealed class BacktestEngine : IDisposable
     private readonly Dictionary<Currency, decimal> _realized = new();
 
     internal IReadOnlyList<EquitySample> EquitySamples => _equity;
+    internal HashSet<UnixNanos> MidnightCloses { get; } = [];
 
     private void OnPositionEventForEquity(object message)
     {
@@ -778,6 +815,7 @@ public sealed class BacktestEngine : IDisposable
         ClosedAtEnd = false;
         _fills.Clear();
         _equity.Clear();
+        MidnightCloses.Clear();
         _realized.Clear();
         _realizedPerPosition.Clear();
         _dispatched = 0;

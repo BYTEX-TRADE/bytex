@@ -252,7 +252,7 @@ public sealed record RiskLimits
     /// <summary>The most open positions the account may hold on one instrument at once.</summary>
     public int? MaxOpenPositionsPerInstrument { get; init; }
 
-    /// <summary>The most open positions the account may hold across every instrument at once.</summary>
+    /// <summary>The most distinct instruments with open or reserved positions across the account.</summary>
     public int? MaxOpenPositions { get; init; }
 
     /// <summary>The most orders the account may have working on one instrument at once.</summary>
@@ -479,7 +479,8 @@ public sealed class OrderPolicy : Component
             return false;
         }
 
-        string? reason = CheckReduction(instrument, order, command.PositionId, command.ClientId) ?? TrimToMaxPosition(instrument, order, command.ClientId) ?? CheckOrder(instrument, order, target: command.PositionId, clientId: command.ClientId) ?? CheckLimits(instrument, order, clientId: command.ClientId) ?? CheckCaps(instrument, order, clientId: command.ClientId);
+        bool scheduledParent = command.OrderScheduleId is not null && order.ExecSpawnId is null;
+        string? reason = CheckReduction(instrument, order, command.PositionId, command.ClientId) ?? TrimToMaxPosition(instrument, order, command.ClientId) ?? CheckOrder(instrument, order, target: command.PositionId, clientId: command.ClientId, scheduledParent: scheduledParent) ?? CheckLimits(instrument, order, clientId: command.ClientId) ?? CheckCaps(instrument, order, clientId: command.ClientId);
         if (reason is not null)
         {
             Deny(order, reason);
@@ -575,7 +576,9 @@ public sealed class OrderPolicy : Component
                 : CheckReduction(instrument, order, command.PositionId, command.ClientId)
                     ?? ProjectListReduction(instrument, order, command, pending)
                     ?? TrimToMaxPosition(instrument, order, command.ClientId, pending)
-                    ?? CheckOrder(instrument, order, pending, command.PositionId, command.ClientId)
+                    ?? CheckOrder(instrument, order, pending, command.PositionId, command.ClientId,
+                        scheduledParent: order.ExecSpawnId is null && order.ParentOrderId is null &&
+                            (order.OrderScheduleId is not null || (order == command.OrderList.First && command.OrderScheduleId is not null)))
                     ?? CheckLimits(instrument, order, pending, command.ClientId)
                     ?? CheckCaps(instrument, order, pending, command.ClientId);
             if (reason is null && instrument is not null && !order.IsReduceOnly &&
@@ -808,7 +811,7 @@ public sealed class OrderPolicy : Component
             ?? CheckCaps(instrument, replacement, clientId: command.ClientId);
     }
 
-    private string? CheckOrder(Instrument instrument, Order order, Pending? pending = null, PositionId? target = null, ClientId? clientId = null)
+    private string? CheckOrder(Instrument instrument, Order order, Pending? pending = null, PositionId? target = null, ClientId? clientId = null, bool scheduledParent = false)
     {
         // A quote-quantity order states its size in the quote currency: 1,000 means 1,000 USDT, not 1,000 BTC. Judging
         // it against the instrument's size rules, or costing it as a size times a price, said a 1,000 USDT buy needed
@@ -835,7 +838,9 @@ public sealed class OrderPolicy : Component
                 && position.StrategyId == order.StrategyId && position.IsOppositeSide(order.Side)
                 && FitsPosition(instrument, order, position.Quantity.Value)
             : WouldReduce(order, clientId));
-        string? qty = order.IsQuoteQuantity ? CheckQuoteQuantity(instrument, order.Quantity, close) : CheckQuantity(instrument, order.Quantity);
+        // The schedule receives the parent. Every actual submission goes through the full
+        // venue checks below. Account limits still apply to the full parent commitment.
+        string? qty = order.IsQuoteQuantity ? CheckQuoteQuantity(instrument, order.Quantity, close, scheduledParent) : CheckQuantity(instrument, order.Quantity, scheduledParent);
         if (qty is not null)
         {
             return qty;
@@ -867,7 +872,7 @@ public sealed class OrderPolicy : Component
                 return $"NOTIONAL_LESS_THAN_MIN: {face} < {min}";
             }
 
-            if (instrument.MaxNotional is { } max && max.Currency == face.Currency && face.Amount > max.Amount)
+            if (!scheduledParent && instrument.MaxNotional is { } max && max.Currency == face.Currency && face.Amount > max.Amount)
             {
                 return $"NOTIONAL_EXCEEDS_MAX: {face} > {max}";
             }
@@ -904,7 +909,7 @@ public sealed class OrderPolicy : Component
 
         if (Notional(instrument, order) is { } notional)
         {
-            if (instrument.MaxNotional is { } maxNotional && notional.Currency.Equals(maxNotional.Currency) && notional.Amount > maxNotional.Amount)
+            if (!scheduledParent && instrument.MaxNotional is { } maxNotional && notional.Currency.Equals(maxNotional.Currency) && notional.Amount > maxNotional.Amount)
             {
                 return $"NOTIONAL_EXCEEDS_MAX: {notional} > {maxNotional}";
             }
@@ -981,7 +986,11 @@ public sealed class OrderPolicy : Component
             }
         }
 
-        else if (instrument.IsInverse && (_config.MaxNotionalPerOrder.ContainsKey(instrument.Id) || _limits.MaxExposure is not null
+        else if ((instrument.IsInverse || (scheduledParent && !order.IsReduceOnly)) && _config.MaxNotionalPerOrder.ContainsKey(instrument.Id))
+        {
+            return "NOTIONAL_UNAVAILABLE";
+        }
+        else if (instrument.IsInverse && (_limits.MaxExposure is not null
             || (_config.CheckMargin && AccountFor(instrument.Id.Venue, clientId) is MarginAccount)))
         {
             return "NOTIONAL_UNAVAILABLE";
@@ -1052,14 +1061,14 @@ public sealed class OrderPolicy : Component
     }
 
     /// <summary>What can be checked about an amount of quote currency: that it is there, and that it is not absurd.</summary>
-    private static string? CheckQuoteQuantity(Instrument instrument, Quantity quantity, bool close = false)
+    private static string? CheckQuoteQuantity(Instrument instrument, Quantity quantity, bool close = false, bool scheduledParent = false)
     {
         if (quantity.IsZero)
         {
             return "QUANTITY_ZERO";
         }
 
-        if (instrument.MaxNotional is { } max && max.Currency.Equals(instrument.QuoteCurrency) && quantity.Value > max.Amount)
+        if (!scheduledParent && instrument.MaxNotional is { } max && max.Currency.Equals(instrument.QuoteCurrency) && quantity.Value > max.Amount)
         {
             return $"NOTIONAL_EXCEEDS_MAX: {quantity} > {max}";
         }
@@ -1072,7 +1081,7 @@ public sealed class OrderPolicy : Component
         return null;
     }
 
-    private static string? CheckQuantity(Instrument instrument, Quantity quantity)
+    private static string? CheckQuantity(Instrument instrument, Quantity quantity, bool scheduledParent = false)
     {
         if (quantity.Precision > instrument.SizePrecision)
         {
@@ -1089,7 +1098,7 @@ public sealed class OrderPolicy : Component
             return "QUANTITY_ZERO";
         }
 
-        if (instrument.MaxQuantity is { } max && quantity > max)
+        if (!scheduledParent && instrument.MaxQuantity is { } max && quantity > max)
         {
             return $"QUANTITY_EXCEEDS_MAX: {quantity} > {max}";
         }
@@ -1164,7 +1173,7 @@ public sealed class OrderPolicy : Component
         var reservedMarkets = workingOrders.Where(o => !o.IsReduceOnly && _cache.PositionsOpenCount(marketKey: o.MarketKey) == 0)
             .Select(o => o.MarketKey).ToHashSet();
         if (pending is not null) { reservedMarkets.UnionWith(pending.NewMarkets); }
-        int positions = _cache.PositionsOpenCount() + reservedMarkets.Count;
+        int positions = _cache.PositionsOpen().Select(p => p.MarketKey).Union(reservedMarkets).Count();
         if (_limits.MaxOpenPositions is { } total && here == 0 && !reservedMarkets.Contains(instrument.Id) && positions >= total)
         {
             CapDeniedCount++;

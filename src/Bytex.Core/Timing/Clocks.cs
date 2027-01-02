@@ -143,11 +143,57 @@ public readonly record struct TimeEventHandler(TimeEvent Event, Action<TimeEvent
     public void Handle() => Callback?.Invoke(Event);
 }
 
+// Popping a timer and invoking its callback can be separated by other callbacks
+// or a dispatcher queue. An expired one-shot is no longer scheduled but its
+// delivery must still be cancellable until the handler starts.
+internal sealed class PendingTimerCallbacks
+{
+    private readonly Dictionary<string, (WeakReference<TimerEntry> Entry, int Count)> _waiting = new(StringComparer.Ordinal);
+    private int _sweepAt = 256;
+
+    public TimeEventHandler Enqueue(TimerEntry timer, TimeEvent e)
+    {
+        if (timer.Callback is null) { return new(e, null); }
+        lock (_waiting)
+        {
+            // A dispatcher can drop a queued callback. It must not pin the timer's
+            // delegate or its owner for the lifetime of the clock.
+            if (_waiting.Count >= _sweepAt)
+            {
+                foreach (var pair in _waiting)
+                {
+                    if (!pair.Value.Entry.TryGetTarget(out _)) { _waiting.Remove(pair.Key); }
+                }
+                _sweepAt = Math.Max(256, _waiting.Count * 2);
+            }
+            var pending = _waiting.GetValueOrDefault(timer.Name);
+            _waiting[timer.Name] = (pending.Entry ?? new WeakReference<TimerEntry>(timer), pending.Count + 1);
+        }
+        bool consumed = false;
+        return new(e, message =>
+        {
+            lock (_waiting)
+            {
+                if (consumed || !_waiting.TryGetValue(timer.Name, out var item) ||
+                    !item.Entry.TryGetTarget(out var current) || current != timer) { return; }
+                consumed = true;
+                if (item.Count == 1) { _waiting.Remove(timer.Name); }
+                else { _waiting[timer.Name] = (item.Entry, item.Count - 1); }
+            }
+            timer.Callback(message);
+        });
+    }
+
+    public void Cancel(string name) { lock (_waiting) { _waiting.Remove(name); } }
+    public void Clear() { lock (_waiting) { _waiting.Clear(); } }
+}
+
 /// <summary>
 /// Clock whose time only moves when explicitly set or advanced. Used by backtests and tests.
 /// </summary>
 public sealed class TestClock : IClock
 {
+    private readonly PendingTimerCallbacks _pending = new();
     private readonly Dictionary<string, TimerEntry> _timers = new(StringComparer.Ordinal);
     private Action<TimeEvent>? _defaultHandler;
     private long _sequence;
@@ -177,6 +223,7 @@ public sealed class TestClock : IClock
             throw new ArgumentException($"Alert time {alertTime} is in the past (now {Timestamp}).", nameof(alertTime));
         }
 
+        _pending.Cancel(name);
         _timers[name] = new TimerEntry(name, 0, alertTime, null, callback ?? _defaultHandler, repeating: false) { Sequence = _sequence++ };
     }
 
@@ -193,14 +240,23 @@ public sealed class TestClock : IClock
             return;
         }
 
+        _pending.Cancel(name);
         _timers[name] = new TimerEntry(name, intervalNanos, first, stop, callback ?? _defaultHandler, repeating: true) { Sequence = _sequence++ };
     }
 
     public UnixNanos? NextTime(string name) => _timers.TryGetValue(name, out TimerEntry? timer) ? timer.NextTime : null;
 
-    public void CancelTimer(string name) => _timers.Remove(name);
+    public void CancelTimer(string name)
+    {
+        _pending.Cancel(name);
+        _timers.Remove(name);
+    }
 
-    public void CancelTimers() => _timers.Clear();
+    public void CancelTimers()
+    {
+        _pending.Clear();
+        _timers.Clear();
+    }
 
     /// <summary>
     /// Advances the clock to <paramref name="to"/> and returns all time events that became due, in order.
@@ -239,7 +295,7 @@ public sealed class TestClock : IClock
                 {
                     any = true;
                     TimeEvent e = next.Pop(next.NextTime);
-                    due.Add(new TimeEventHandler(e, next.Callback));
+                    due.Add(_pending.Enqueue(next, e));
                 }
             }
 
@@ -264,6 +320,7 @@ public sealed class TestClock : IClock
 /// </summary>
 public sealed class LiveClock : IClock, IDisposable
 {
+    private readonly PendingTimerCallbacks _pending = new();
     private readonly Dictionary<string, LiveTimer> _timers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TimerSchedule> _resumed = new(StringComparer.Ordinal);
     private readonly object _gate = new();
@@ -402,6 +459,7 @@ public sealed class LiveClock : IClock, IDisposable
     {
         lock (_gate)
         {
+            _pending.Cancel(entry.Name);
             if (_timers.Remove(entry.Name, out LiveTimer? existing))
             {
                 existing.Dispose();
@@ -430,6 +488,7 @@ public sealed class LiveClock : IClock, IDisposable
     {
         lock (_gate)
         {
+            _pending.Cancel(name);
             if (_timers.Remove(name, out LiveTimer? timer))
             {
                 timer.Dispose();
@@ -441,6 +500,7 @@ public sealed class LiveClock : IClock, IDisposable
     {
         lock (_gate)
         {
+            _pending.Clear();
             foreach (LiveTimer timer in _timers.Values)
             {
                 timer.Dispose();
@@ -452,7 +512,7 @@ public sealed class LiveClock : IClock, IDisposable
 
     private void Fire(LiveTimer timer)
     {
-        TimeEvent e;
+        TimeEventHandler handler;
         lock (_gate)
         {
             if (!_timers.TryGetValue(timer.Entry.Name, out LiveTimer? current) || !ReferenceEquals(current, timer))
@@ -460,7 +520,7 @@ public sealed class LiveClock : IClock, IDisposable
                 return;
             }
 
-            e = timer.Entry.Pop(Timestamp);
+            handler = _pending.Enqueue(timer.Entry, timer.Entry.Pop(Timestamp));
             if (timer.Entry.IsExpired)
             {
                 _timers.Remove(timer.Entry.Name);
@@ -468,7 +528,7 @@ public sealed class LiveClock : IClock, IDisposable
             }
         }
 
-        _dispatcher(new TimeEventHandler(e, timer.Entry.Callback));
+        _dispatcher(handler);
     }
 
     public void Dispose()

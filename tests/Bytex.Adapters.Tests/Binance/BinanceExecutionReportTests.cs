@@ -276,6 +276,7 @@ public sealed class BinanceExecutionReportTests
     {
         await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
         rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(BinanceExecRig.DatedFuture());
+        rig.Routes.On("GET", "/fapi/v1/openAlgoOrders", "[]");
         rig.Routes.On("GET", "/fapi/v1/openOrders", "[" + OrderRow(symbol: "BTCUSDT_250926") + "]");
 
         IReadOnlyList<OrderStatusReport> reports = await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None).WaitAsync(Wait.Timeout);

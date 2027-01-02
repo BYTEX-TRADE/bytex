@@ -446,15 +446,32 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("index")), ts, Clock.Timestamp));
         }
 
-        if (d.Has("relative_funding_rate"))
+        // A perpetual ticker omits the current rates when zero. A partial tick without a settlement
+        // time or one carrying a nonzero absolute rate alone does not establish a new relative rate.
+        if (instrument.InstrumentClass != InstrumentClass.Swap)
         {
-            HandleData(new FundingRateUpdate(
-                instrument.Id,
-                d.Dec("relative_funding_rate"),
-                d.Has("next_funding_rate_time") ? d.Ms("next_funding_rate_time") : null,
-                ts,
-                Clock.Timestamp));
+            return;
         }
+
+        decimal rate = 0m;
+        if (d.TryGetProperty("relative_funding_rate", out var relative))
+        {
+            if (!decimal.TryParse(relative.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out rate))
+            {
+                return;
+            }
+        }
+        else if (d.Dec("next_funding_rate_time") <= 0m || d.Dec("funding_rate") != 0m)
+        {
+            return;
+        }
+
+        HandleData(new FundingRateUpdate(
+            instrument.Id,
+            rate,
+            d.Has("next_funding_rate_time") ? d.Ms("next_funding_rate_time") : null,
+            ts,
+            Clock.Timestamp));
     }
 
     private void HandleTrade(JsonElement d)

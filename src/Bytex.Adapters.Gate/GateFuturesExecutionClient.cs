@@ -46,6 +46,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
     private readonly HashSet<(MarketKey Market, string Order, string Trade)> _seenTrades = new();
     private readonly Dictionary<Currency, AccountBalance> _balances = new();
     private readonly object _gate = new();
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Order, TaskCompletionSource<VenueOrderId?>> _deliveryIds = new();
     private readonly Dictionary<MarketKey, decimal> _appliedLeverages = new();
 
     private IReadOnlyDictionary<MarketKey, decimal> AppliedLeverages()
@@ -348,6 +349,11 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
         StrategyId strategyId = order.StrategyId;
         VenueOrderId venueOrderId = new(o.Str("id"));
+        if (Product == GateProductType.Delivery)
+        {
+            if (o.Str("contract") != Raw(marketKey) || !IsDeliveryId(venueOrderId)) { return; }
+            DeliveryAcknowledgment(order).TrySetResult(o.Str("status") == "open" ? venueOrderId : null);
+        }
         UnixNanos ts = OrderTime(o);
 
         if (o.Str("status") == "open")
@@ -623,10 +629,17 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
-            await _http.PostSignedAsync(Prefix + "/orders", body, null, ct).ConfigureAwait(false);
+            JsonElement reply = await _http.PostSignedAsync(Prefix + "/orders", body, null, ct).ConfigureAwait(false);
+            if (Product == GateProductType.Delivery && reply.ValueKind == JsonValueKind.Object
+                && reply.Str("contract") == Raw(order.MarketKey) && reply.Str("text") == text
+                && reply.Str("id") is { Length: > 0 } number && IsDeliveryId(new VenueOrderId(number)))
+            {
+                DeliveryAcknowledgment(order).TrySetResult(reply.Str("status") == "finished" ? null : new VenueOrderId(number));
+            }
         }
         catch (GateApiException e)
         {
+            if (Product == GateProductType.Delivery) { DeliveryAcknowledgment(order).TrySetResult(null); }
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.Msg.Length > 0 ? e.Msg : e.Message, Clock.Timestamp);
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -726,17 +739,39 @@ public class GateFuturesExecutionClient : ExecutionClientBase
     {
         ArgumentNullException.ThrowIfNull(command);
         ct.ThrowIfCancellationRequested();
-        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+        var id = command.VenueOrderId;
+        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, id, Clock.Timestamp);
         try
         {
+            if (Product == GateProductType.Delivery)
+            {
+                var order = Services.Cache.Order(command.ClientOrderId);
+                if (order is not null && (order.MarketKey != command.MarketKey || order.IsClosed
+                    || order.AccountId is { } account && account != AccountId
+                    || order.VenueOrderId is { } cached && id.HasValue && id != cached))
+                {
+                    throw new InvalidOperationException("The delivery cancellation does not match an active order.");
+                }
+                id ??= order?.VenueOrderId;
+                if (!id.HasValue && order is not null)
+                {
+                    // A client text value is not a delivery cancellation ID. Both
+                    // the POST response and the user stream can supply the ID.
+                    id = await DeliveryAcknowledgment(order).Task.WaitAsync(TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
+                }
+                if (!IsDeliveryId(id) || order?.IsClosed == true)
+                {
+                    throw new InvalidOperationException("No confirmed active Gate delivery order ID is available.");
+                }
+            }
             await _http
-                .DeleteSignedAsync($"{Prefix}/orders/{Uri.EscapeDataString(OrderPath(command.ClientOrderId, command.VenueOrderId))}", null, ct)
+                .DeleteSignedAsync($"{Prefix}/orders/{Uri.EscapeDataString(OrderPath(command.ClientOrderId, id))}", null, ct)
                 .ConfigureAwait(false);
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             string reason = e is GateApiException { Msg.Length: > 0 } venue ? venue.Msg : e.Message;
-            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, reason, Clock.Timestamp);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, id, reason, Clock.Timestamp);
         }
     }
 
@@ -752,6 +787,19 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
+        if (Product == GateProductType.Delivery)
+        {
+            if (venueOrderId is null && clientOrderId is { } client && Services.Cache.Order(client) is { } order
+                && order.MarketKey == marketKey && (order.AccountId is null || order.AccountId == AccountId))
+            {
+                venueOrderId = order.VenueOrderId;
+                if (venueOrderId is null && _deliveryIds.TryGetValue(order, out var ack) && ack.Task.IsCompletedSuccessfully)
+                {
+                    venueOrderId = await ack.Task.ConfigureAwait(false);
+                }
+            }
+            if (!IsDeliveryId(venueOrderId)) { return null; }
+        }
         try
         {
             JsonElement o = await _http
@@ -906,8 +954,14 @@ public class GateFuturesExecutionClient : ExecutionClientBase
     private Instrument? Find(MarketKey id) =>
         _instruments.Find(id) ?? (Services.Cache.Instrument(id) is { } cached && cached.InstrumentClass == ExpectedClass ? cached : null);
 
+    private TaskCompletionSource<VenueOrderId?> DeliveryAcknowledgment(Order order) =>
+        _deliveryIds.GetValue(order, static _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
+
+    private static bool IsDeliveryId(VenueOrderId? id) =>
+        id.HasValue && long.TryParse(id.Value.Value, NumberStyles.None, CultureInfo.InvariantCulture, out long number) && number > 0;
+
     /// <summary>
-    /// What goes in the order's path. The venue takes either its own id or the user's <c>text</c> id there, and the
+    /// Delivery requires the venue ID. Perpetuals take either that or the user's <c>text</c> id, and the
     /// text id works only while the order is resting and for a minute after it closes - so the venue id is preferred
     /// wherever one is known.
     /// </summary>

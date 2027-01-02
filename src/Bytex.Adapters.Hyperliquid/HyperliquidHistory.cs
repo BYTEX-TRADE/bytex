@@ -18,6 +18,11 @@ namespace Bytex.Adapters.Hyperliquid;
 /// </summary>
 public static class HyperliquidHistory
 {
+    internal static UnixNanos CloseTime(long openMs, SamplingRule rule) =>
+        rule.Aggregation == SamplingMethod.Month
+            ? UnixNanos.FromDateTimeOffset(DateTimeOffset.FromUnixTimeMilliseconds(openMs).AddMonths(rule.Step))
+            : UnixNanos.FromMilliseconds(openMs).AddNanos(rule.IntervalNanos);
+
     /// <summary>
     /// Closed bars between <paramref name="start"/> and <paramref name="end"/>, oldest first, and never the candle
     /// that is still forming.
@@ -78,7 +83,11 @@ public static class HyperliquidHistory
         int take = BarWindow.Wanted(limit, start, HyperliquidVenue.CandleRetention);
         long lastOpen = Math.Min((end ?? now).Value, now.Value);
         long toMs = lastOpen / UnixNanos.NanosPerMillisecond;
-        long intervalMs = interval / UnixNanos.NanosPerMillisecond;
+        // The request selects opens. A fixed 30-day lookback drops the start
+        // of a 31-day candle when the caller starts at its close.
+        long intervalMs = candleSeries.Spec.Aggregation == SamplingMethod.Month
+            ? 31L * UnixNanos.NanosPerDay / UnixNanos.NanosPerMillisecond
+            : interval / UnixNanos.NanosPerMillisecond;
 
         // The oldest moment the venue will answer for, whatever was asked. Asking further back is not an error and
         // not slower - the venue simply starts its answer at the boundary - but there is no point in a request for a
@@ -129,7 +138,7 @@ public static class HyperliquidHistory
                 continue;
             }
 
-            UnixNanos close = new((openMs * UnixNanos.NanosPerMillisecond) + interval);
+            UnixNanos close = CloseTime(openMs, candleSeries.Spec);
             bars.Add(new Bar(
                 candleSeries,
                 instrument.MakePrice(row.Dec(CandleOpenPrice)),

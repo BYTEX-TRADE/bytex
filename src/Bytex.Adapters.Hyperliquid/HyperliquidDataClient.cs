@@ -534,7 +534,7 @@ public sealed class HyperliquidDataClient : DataClientBase
         }
 
         long openMs = d.Long(HyperliquidChannels.CandleOpenTime);
-        UnixNanos close = new((openMs * UnixNanos.NanosPerMillisecond) + candleSeries.Spec.IntervalNanos);
+        UnixNanos close = HyperliquidHistory.CloseTime(openMs, candleSeries.Spec);
         Bar bar = new(
             candleSeries,
             instrument.MakePrice(d.Dec(HyperliquidChannels.CandleOpen)),

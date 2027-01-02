@@ -546,7 +546,7 @@ public sealed class VenueDeclarationTests
         foreach ((string venue, VenueDescriptor descriptor) in Declarations())
         {
             HashSet<string> declared = [.. descriptor.Families.SelectMany(f =>
-                new[] { f.HttpBase, f.WsBase, f.ExecutionWsBase }.Concat(f.FreeDatasets.Select(d => d.Address)).OfType<string>())];
+                new[] { f.HttpBase, f.WsBase, f.ExecutionWsBase, f.DemoExecutionWsBase }.Concat(f.FreeDatasets.Select(d => d.Address)).OfType<string>())];
 
             foreach (string file in Repo.SourceFiles(venue))
             {
@@ -743,6 +743,12 @@ public sealed class VenueDeclarationTests
                 Assert.Equal(before.HttpBase, after.HttpBase);
                 Assert.Equal(before.WsBase, after.WsBase);
                 Assert.Equal(before.ExecutionWsBase, after.ExecutionWsBase);
+                Assert.Equal(before.DemoExecutionWsBase, after.DemoExecutionWsBase);
+                if (before.DemoExecutionWsBase is { } demo)
+                {
+                    Assert.NotEqual(before.WsBase, demo);
+                    Assert.Equal("wss", new Uri(demo).Scheme);
+                }
                 Assert.Equal(before.PaysFunding, after.PaysFunding);
                 Assert.Equal(before.InstrumentClasses, after.InstrumentClasses);
                 Assert.Equal(before.Config, after.Config);

@@ -113,6 +113,11 @@ public sealed record VenueFamily
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ExecutionWsBase { get; init; }
 
+    /// <summary>Private execution socket used only when the family is configured for demo trading.</summary>
+    [JsonInclude]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal string? DemoExecutionWsBase { get; init; }
+
     /// <summary>What a key for this family is made of, and the variables it is read from.</summary>
     public required VenueKey Key { get; init; }
 

@@ -688,8 +688,13 @@ public sealed class TradingNode : IAsyncDisposable
 
             foreach (IDataClient client in _dataClients)
             {
-                await _loop.InvokeAsync(() => StartComponent(client)).ConfigureAwait(false);
-                await client.ConnectAsync(timeout.Token).ConfigureAwait(false);
+                // Initialize and enter Connect on the runtime thread. Await any
+                // transport work off-loop so adapter callbacks can still drain.
+                await _loop.InvokeAsync(() =>
+                {
+                    StartComponent(client);
+                    return client.ConnectAsync(timeout.Token);
+                }).Unwrap().ConfigureAwait(false);
                 connectedData.Add(client);
             }
 
@@ -701,8 +706,12 @@ public sealed class TradingNode : IAsyncDisposable
 
             foreach (IExecutionClient client in _executionClients)
             {
-                await _loop.InvokeAsync(() => StartComponent(client)).ConfigureAwait(false);
-                await client.ConnectAsync(timeout.Token).ConfigureAwait(false);
+                // Paper synchronously seeds instruments and subscribes the book.
+                await _loop.InvokeAsync(() =>
+                {
+                    StartComponent(client);
+                    return client.ConnectAsync(timeout.Token);
+                }).Unwrap().ConfigureAwait(false);
                 connectedExecution.Add(client);
             }
 
@@ -1147,6 +1156,7 @@ public sealed class TradingNode : IAsyncDisposable
     private void RestoreSavedState()
     {
         RestoreClock();
+        if (!_config.TradingRuntime.LoadState) { return; }
         foreach (RuntimeModule runtimeModule in _tradingRuntime.ModuleHost.Strategies.Cast<RuntimeModule>().Concat(_tradingRuntime.ModuleHost.RuntimeModules))
         {
             if (_store!.LoadState(runtimeModule.RuntimeModuleId) is not { } state)
@@ -1157,10 +1167,6 @@ public sealed class TradingNode : IAsyncDisposable
             try
             {
                 _tradingRuntime.Cache.SaveRuntimeModuleState(runtimeModule.RuntimeModuleId, state);
-                if (!_config.TradingRuntime.LoadState)
-                {
-                    runtimeModule.Load();
-                }
                 _log.LogInformation("Restored the saved state of {RuntimeModuleId}", runtimeModule.RuntimeModuleId);
             }
             catch (Exception e) when (e is InvalidOperationException or NotSupportedException or JsonException or FormatException)

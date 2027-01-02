@@ -1,4 +1,7 @@
+using System.Collections.Concurrent;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Bytex.Core.Adapters;
 using Bytex.Core.Model;
@@ -127,11 +130,14 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
     private readonly KrakenInstrumentProvider _instruments;
     private readonly Dictionary<Currency, AccountBalance> _balances = new();
     private readonly HashSet<string> _seenTrades = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<Guid, string> _originalIds = new();
     private readonly object _gate = new();
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Order, object> _accepted = new();
     private IReadOnlyDictionary<string, string> _assetCodes = new Dictionary<string, string>(StringComparer.Ordinal);
     private WebSocketClient? _ws;
     private string? _token;
+    private volatile bool _awaitingTrades;
+    private UnixNanos _lastExecution;
 
     public KrakenExecutionClient(ClientId clientId, KrakenExecutionClientConfig config, TradingRuntimeServices services)
         : base(
@@ -186,6 +192,13 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         // denominated in, so the two have to be mapped before a balance means anything. Read from the venue's own
         // public asset list rather than written down here: 849 assets, eleven of them with a legacy id.
         _assetCodes = await KrakenVenue.AssetCodesAsync(_http, ct).ConfigureAwait(false);
+        foreach (var order in Services.Cache.Orders(Venue))
+        {
+            if (Find(order.MarketKey)?.InstrumentClass == InstrumentClass.Spot)
+            {
+                RememberClientId(order.ClientOrderId);
+            }
+        }
 
         await PublishAccountStateAsync(ct).ConfigureAwait(false);
         await OpenPrivateSocketAsync(ct).ConfigureAwait(false);
@@ -194,6 +207,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
     private async Task OpenPrivateSocketAsync(CancellationToken ct)
     {
+        _lastExecution = Clock.Timestamp;
         _token = await TokenAsync(ct).ConfigureAwait(false);
         _ws = new WebSocketClient(new WebSocketClientConfig
         {
@@ -212,13 +226,10 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
                 }
 
                 Subscribe();
-                if (isReconnect)
-                {
-                    NotifyConnected();
-                }
             },
             OnDisconnected = reason =>
             {
+                _awaitingTrades = true;
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
@@ -236,7 +247,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             return;
         }
 
-        _ws?.SendText(KrakenStream.Subscribe(new { channel = KrakenSpot.ExecutionsChannel, token, snap_orders = true }));
+        _ws?.SendText(KrakenStream.Subscribe(new { channel = KrakenSpot.ExecutionsChannel, token, snap_orders = true, snap_trades = true }));
         _ws?.SendText(KrakenStream.Subscribe(new { channel = KrakenSpot.BalancesChannel, token }));
     }
 
@@ -280,9 +291,42 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
     private Instrument? FindByRaw(string rawSymbol) =>
         _instruments.FindRestPair(rawSymbol) ?? Find(KrakenVenue.ToMarketKey(KrakenVenue.ToWireSymbol(rawSymbol.ToUpperInvariant())));
 
+    // Spot accepts 18 ASCII characters or a UUID. Long local IDs need a stable wire value across
+    // submit, amend, cancel and restart, including when acceptance was lost and no txid is known.
+    private static string WireClientId(ClientOrderId clientId)
+    {
+        string value = clientId.Value;
+        if ((value.Length <= 18 && value.All(char.IsAscii)) || IsUuid(value, out _))
+        {
+            return value;
+        }
+
+        byte[] bytes = SHA256.HashData(Encoding.UTF8.GetBytes(value));
+        bytes[6] = (byte)((bytes[6] & 0x0f) | 0x80); // UUIDv8, custom deterministic payload
+        bytes[8] = (byte)((bytes[8] & 0x3f) | 0x80);
+        return new Guid(bytes.AsSpan(0, 16), bigEndian: true).ToString("N");
+    }
+
+    private static bool IsUuid(string value, out Guid uuid) =>
+        Guid.TryParseExact(value, "N", out uuid) || Guid.TryParseExact(value, "D", out uuid);
+
+    private string RememberClientId(ClientOrderId id)
+    {
+        string wire = WireClientId(id);
+        if (IsUuid(wire, out Guid uuid) && _originalIds.GetOrAdd(uuid, id.Value) != id.Value)
+        {
+            throw new NotSupportedException("Kraken spot client order ID conflicts with an existing order.");
+        }
+
+        return wire;
+    }
+
+    private string OriginalClientId(string wire) =>
+        IsUuid(wire, out Guid uuid) && _originalIds.TryGetValue(uuid, out string? original) ? original : wire;
+
     // ----- the private stream -----
 
-    private Task HandleMessageAsync(string text)
+    private async Task HandleMessageAsync(string text)
     {
         try
         {
@@ -295,20 +339,40 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
                     Log.LogWarning("Kraken spot refused a private stream request: {Error}", root.Str("error"));
                 }
 
-                return Task.CompletedTask;
+                return;
             }
 
             if (!root.TryGetProperty("data", out JsonElement data) || data.ValueKind != JsonValueKind.Array)
             {
-                return Task.CompletedTask;
+                return;
             }
 
             switch (root.Str("channel"))
             {
                 case KrakenSpot.ExecutionsChannel:
+                    bool recovering = _awaitingTrades && root.Str("type") == "snapshot";
+                    if (recovering && data.EnumerateArray().Count(row => row.Str("exec_type") == "trade") >= 50)
+                    {
+                        // Kraken caps snap_trades at 50 fills for the entire account. Recover the older
+                        // interval before accepting new entries, and deduplicate the overlapping tail.
+                        await BackfillTradesAsync().ConfigureAwait(false);
+                    }
+
                     foreach (JsonElement row in data.EnumerateArray())
                     {
                         HandleExecution(row);
+                    }
+
+                    // If recovery failed, a later live update must not advance the start of the gap.
+                    if (!_awaitingTrades || recovering)
+                    {
+                        _lastExecution = Clock.Timestamp;
+                    }
+
+                    if (recovering)
+                    {
+                        _awaitingTrades = false;
+                        NotifyConnected();
                     }
 
                     break;
@@ -336,8 +400,32 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         {
             Log.LogWarning(e, "Kraken spot: unreadable private stream message");
         }
+    }
 
-        return Task.CompletedTask;
+    private async Task BackfillTradesAsync()
+    {
+        var reports = await GenerateFillReportsAsync(null, null, _lastExecution, null, CancellationToken.None).ConfigureAwait(false);
+        foreach (var fill in reports.OrderBy(r => r.EventTime.Value))
+        {
+            if (OrderPlacedHere(null, fill.VenueOrderId.Value) is not { } order
+                || order.MarketKey != fill.MarketKey || Find(fill.MarketKey) is not { } instrument
+                || !FirstTrade(order, fill.TradeId))
+            {
+                continue;
+            }
+
+            GenerateOrderFilled(order.StrategyId, order.MarketKey, order.ClientOrderId, fill.VenueOrderId,
+                null, fill.TradeId, fill.OrderSide, order.Type, fill.LastQty, fill.LastPx,
+                instrument.QuoteCurrency, fill.Commission, fill.LiquiditySide, fill.EventTime);
+        }
+    }
+
+    private bool FirstTrade(Order? order, TradeId id)
+    {
+        lock (_gate)
+        {
+            return order?.TradeIds.Contains(id) != true && _seenTrades.Add(id.Value);
+        }
     }
 
     /// <summary>
@@ -351,7 +439,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         // and a message carrying somebody else's - and this used to keep the second, reporting it under a made-up
         // "EXTERNAL" strategy that the engine then dropped with a warning. Both ids are tried, because a venue may
         // echo an id it was not sent and the engine keeps an index by venue order id for exactly that.
-        if (OrderPlacedHere(e.Str("cl_ord_id"), e.Str("order_id")) is not { } order)
+        if (OrderPlacedHere(OriginalClientId(e.Str("cl_ord_id")), e.Str("order_id")) is not { } order)
         {
             return;
         }
@@ -419,15 +507,14 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         Price price = instrument.MakePrice(e.Dec("last_price"));
         if (filled.Value == 0m || price.Value <= 0m) { return; }
         string tradeId = e.Str("exec_id");
-        if (tradeId.Length > 0)
+        if (tradeId.Length == 0)
         {
-            lock (_gate)
-            {
-                if (!_seenTrades.Add(tradeId))
-                {
-                    return;
-                }
-            }
+            throw new InvalidOperationException("The private Kraken fill has no execution identifier.");
+        }
+
+        if (!FirstTrade(order, new TradeId(tradeId)))
+        {
+            return;
         }
 
         OrderSide side = e.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell;
@@ -444,7 +531,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             clientOrderId,
             venueOrderId,
             null,
-            new TradeId(tradeId.Length > 0 ? tradeId : Guid.NewGuid().ToString("N")),
+            new TradeId(tradeId),
             side,
             order?.Type ?? Core.Model.OrderType.Market,
             filled,
@@ -579,6 +666,13 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (_awaitingTrades && order.IsBuy && !order.IsReduceOnly)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId,
+                "Kraken spot is recovering private executions. New entries are blocked.", Clock.Timestamp);
+            return;
+        }
+
         if (order.IsQuoteQuantity)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Kraken spot sizes an order in base currency, so a quote quantity cannot be sent", Clock.Timestamp);
@@ -640,7 +734,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             ["type"] = order.IsBuy ? "buy" : "sell",
             ["ordertype"] = KrakenSpot.OrderType(order.Type, order.IsBuy),
             ["volume"] = Json.Fmt(order.Quantity.Value),
-            ["cl_ord_id"] = order.ClientOrderId.Value,
+            ["cl_ord_id"] = RememberClientId(order.ClientOrderId),
         };
 
         if (order.Type == Core.Model.OrderType.Limit && order.DisplayQuantity is { } display)
@@ -728,7 +822,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         }
         else
         {
-            form["cl_ord_id"] = command.ClientOrderId.Value;
+            form["cl_ord_id"] = WireClientId(command.ClientOrderId);
         }
 
         if (command.Quantity is { } quantity)
@@ -739,6 +833,11 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         if (command.Price is { } price)
         {
             form["limit_price"] = Json.Fmt(price.Value);
+            // AmendOrder defaults post_only to false when the limit price changes.
+            if (Services.Cache.Order(command.ClientOrderId)?.IsPostOnly == true)
+            {
+                form["post_only"] = "true";
+            }
         }
 
         if (command.TriggerPrice is { } trigger)
@@ -783,7 +882,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         {
             // The venue takes either identity here, and the client order id is the one this node always has: a
             // cancel that needed the venue's id would be unable to reach an order whose acceptance was missed.
-            [command.VenueOrderId is null ? "cl_ord_id" : "txid"] = command.VenueOrderId?.Value ?? command.ClientOrderId.Value,
+            [command.VenueOrderId is null ? "cl_ord_id" : "txid"] = command.VenueOrderId?.Value ?? WireClientId(command.ClientOrderId),
         };
 
         ct.ThrowIfCancellationRequested();
@@ -1001,7 +1100,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         return new OrderStatusReport(
             AccountId,
             instrument.Id,
-            o.Str("cl_ord_id") is { Length: > 0 } clientOid ? new ClientOrderId(clientOid) : null,
+            o.Str("cl_ord_id") is { Length: > 0 } clientOid ? new ClientOrderId(OriginalClientId(clientOid)) : null,
             new VenueOrderId(venueOrderId),
             descr.Str("type") == "buy" ? OrderSide.Buy : OrderSide.Sell,
             kind switch

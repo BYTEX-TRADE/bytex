@@ -188,6 +188,18 @@ public sealed class TwapSchedule : OrderSchedule
             : SpawnLimit(parent, quantity, parent.Price!.Value, parent.TimeInForce, parent.ExpireTime, parent.IsPostOnly, parent.IsReduceOnly);
 
         SubmitOrder(slice, Cache.PositionIdFor(parent.ClientOrderId));
+        if (slice.Status == OrderStatus.Denied && slicing.Remaining > 0)
+        {
+            // The first slices can be larger by one lot. Do not silently trade
+            // the tail of a plan after local risk checks denied a larger slice.
+            Stop(parent.ClientOrderId, "a slice was denied by order policy");
+            // Once any slice went out, the worked-order tracker must still collect
+            // its fills through the normal deadline, including late arrivals.
+            if (!parent.IsClosed && slicing.Remaining + quantity.Value == parent.Quantity.Value)
+            {
+                CancelOrder(parent);
+            }
+        }
     }
 
     private void Stop(ClientOrderId parentId, string why)

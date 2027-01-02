@@ -76,23 +76,25 @@ public sealed partial class BinanceExecutionCommandTests
     [InlineData("limit-gtc", "type=LIMIT;timeInForce=GTC;price=25000.1", "stopPrice")]
     [InlineData("limit-post-only", "type=LIMIT;timeInForce=GTX;price=25000.1", "stopPrice")]
     [InlineData("limit-gtd", "type=LIMIT;timeInForce=GTD;goodTillDate=1700003600000", "stopPrice")]
-    [InlineData("stop-market", "type=STOP_MARKET;stopPrice=24000;workingType=CONTRACT_PRICE", "price;timeInForce")]
-    [InlineData("stop-market-mark", "type=STOP_MARKET;stopPrice=24000;workingType=MARK_PRICE", "price")]
-    [InlineData("stop-limit", "type=STOP;price=23990;stopPrice=24000;timeInForce=GTC;workingType=CONTRACT_PRICE", "")]
-    [InlineData("market-if-touched", "type=TAKE_PROFIT_MARKET;stopPrice=26000;workingType=CONTRACT_PRICE", "price")]
-    [InlineData("limit-if-touched", "type=TAKE_PROFIT;price=26010;stopPrice=26000;timeInForce=GTC", "")]
-    [InlineData("trailing-stop", "type=TRAILING_STOP_MARKET;callbackRate=1.5;activationPrice=26000;quantity=0.5", "price;stopPrice")]
-    public async Task Futures_orders_are_posted_to_fapi_v1_order_with_the_documented_parameters(string kind, string expected, string absent)
+    [InlineData("stop-market", "type=STOP_MARKET;triggerPrice=24000;workingType=CONTRACT_PRICE", "price;timeInForce")]
+    [InlineData("stop-market-mark", "type=STOP_MARKET;triggerPrice=24000;workingType=MARK_PRICE", "price")]
+    [InlineData("stop-limit", "type=STOP;price=23990;triggerPrice=24000;timeInForce=GTC;workingType=CONTRACT_PRICE", "")]
+    [InlineData("market-if-touched", "type=TAKE_PROFIT_MARKET;triggerPrice=26000;workingType=CONTRACT_PRICE", "price")]
+    [InlineData("limit-if-touched", "type=TAKE_PROFIT;price=26010;triggerPrice=26000;timeInForce=GTC", "")]
+    [InlineData("trailing-stop", "type=TRAILING_STOP_MARKET;callbackRate=1.5;activatePrice=26000;quantity=0.5", "price;stopPrice")]
+    public async Task Futures_orders_are_posted_to_the_documented_route_with_the_documented_parameters(string kind, string expected, string absent)
     {
         await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
-        rig.Routes.On("POST", "/fapi/v1/order", AckJson);
+        bool conditional = kind is "stop-market" or "stop-market-mark" or "stop-limit" or "market-if-touched" or "limit-if-touched" or "trailing-stop";
+        string path = conditional ? "/fapi/v1/algoOrder" : "/fapi/v1/order";
+        rig.Routes.On("POST", path, AckJson);
         Order order = Build(rig, kind);
 
         await rig.SubmitAsync(order);
 
         RecordedRequest request = Assert.Single(rig.Server.Requests);
-        Assert.Equal("/fapi/v1/order", request.Path);
-        Assert.Equal(order.ClientOrderId.Value, request.Query("newClientOrderId"));
+        Assert.Equal(path, request.Path);
+        Assert.Equal(order.ClientOrderId.Value, request.Query(conditional ? "clientAlgoId" : "newClientOrderId"));
         BinanceExecRig.AssertParameters(request, expected, absent);
         BinanceExecRig.AssertSigned(request);
     }
@@ -101,7 +103,7 @@ public sealed partial class BinanceExecutionCommandTests
     public async Task The_configured_default_trigger_type_selects_the_working_type_of_futures_stops()
     {
         await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures, TriggerType.MarkPrice);
-        rig.Routes.On("POST", "/fapi/v1/order", AckJson);
+        rig.Routes.On("POST", "/fapi/v1/algoOrder", AckJson);
 
         await rig.SubmitAsync(Build(rig, "stop-market"));
 
@@ -222,7 +224,7 @@ public sealed partial class BinanceExecutionCommandTests
         OrderRejected rejected = Assert.IsType<OrderRejected>(rig.Sink.AllOrderEvents.Last());
         Assert.Contains("percentage", rejected.Reason, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("basis points", rejected.Reason, StringComparison.OrdinalIgnoreCase);
-        Assert.Empty(rig.Server.RequestsTo("/fapi/v1/order"));
+        Assert.Empty(rig.Server.Requests);
     }
 
     /// <summary>And the unit it can express still goes through, converted: 150 basis points is 1.5 percent.</summary>
@@ -230,13 +232,13 @@ public sealed partial class BinanceExecutionCommandTests
     public async Task A_trailing_offset_in_basis_points_is_sent_as_the_percentage_it_equals()
     {
         await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
-        rig.Routes.On("POST", "/fapi/v1/order", AckJson);
+        rig.Routes.On("POST", "/fapi/v1/algoOrder", AckJson);
         Order order = rig.Orders.TrailingStopMarket(
             rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), 150m, TrailingOffsetType.BasisPoints, activationPrice: rig.Px(26_000m));
 
         await rig.SubmitAsync(order);
 
-        Assert.Equal("1.5", rig.Server.RequestsTo("/fapi/v1/order").Last().Query("callbackRate"));
+        Assert.Equal("1.5", rig.Server.RequestsTo("/fapi/v1/algoOrder").Last().Query("callbackRate"));
     }
 
     [Fact]
@@ -447,10 +449,10 @@ public sealed partial class BinanceExecutionCommandTests
     public async Task Issue2669_Trailing_stop_transmits_trigger_source(TriggerType source, bool activation, string expected)
     {
         await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
-        rig.Routes.On("POST", rig.OrderPath, AckJson);
+        rig.Routes.On("POST", "/fapi/v1/algoOrder", AckJson);
         var order = rig.Orders.TrailingStopMarket(rig.Instrument.Id, OrderSide.Sell, rig.Qty(1m),
             150m, TrailingOffsetType.BasisPoints, activationPrice: activation ? rig.Px(26_000m) : null, triggerType: source);
         await rig.SubmitAsync(order);
-        Assert.Equal(expected, Assert.Single(rig.Server.RequestsTo(rig.OrderPath)).Query("workingType"));
+        Assert.Equal(expected, Assert.Single(rig.Server.RequestsTo("/fapi/v1/algoOrder")).Query("workingType"));
     }
 }

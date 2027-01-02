@@ -206,6 +206,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         SimulatedVenueConfig venueConfig = new()
         {
             Venue = new Venue(config.Venue),
+            HostAccountId = AccountId,
             OmsType = config.OmsType,
             AccountType = config.AccountType,
             BaseCurrency = config.BaseCurrency is null ? null : Currency.FromCode(config.BaseCurrency),
@@ -366,7 +367,9 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
 
             OrderSide side = p.Side == PositionSide.Long ? OrderSide.Buy : OrderSide.Sell;
             Quantity quantity = instrument.MakeQuantity(p.Quantity);
-            Price price = instrument.MakePrice(p.AvgPx);
+            // A weighted cost can lie between ticks. Only actionable order
+            // prices must be aligned with the instrument's price increment.
+            Price price = Price.FromDecimal(p.AvgPx);
             if (_config.AccountType == AccountType.Cash)
             {
                 throw new InvalidOperationException($"Venue {Venue} has a cash account. Restore the base currency through the starting balances.");

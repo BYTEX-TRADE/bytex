@@ -1124,7 +1124,8 @@ internal sealed class OrderMatchingEngine
     internal UnixNanos? Deadline(Order order) => order.TimeInForce switch
     {
         TimeInForce.Gtd => order.ExpireTime,
-        TimeInForce.Day => _session.NextEnd(order.TsAccepted ?? order.CreatedTime),
+        // The DAY session starts at venue acceptance, even if the insert crossed a session boundary.
+        TimeInForce.Day when order.TsAccepted is { } accepted => _session.NextEnd(accepted),
         _ => null,
     };
 

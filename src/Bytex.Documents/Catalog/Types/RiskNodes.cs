@@ -115,7 +115,7 @@ internal static class RiskNodes
             Type = "risk.dailyLoss",
             Kind = NodeKind.Risk,
             DisplayName = "Daily loss limit",
-            Description = "True until the day's realised loss on the instrument reaches the limit (UTC day).",
+            Description = "True until this strategy's realised loss on the instrument reaches the limit (UTC day).",
             FaceTemplate = "Daily loss under {limit}",
             Outputs = [new PortSpec("ok", ValueKind.Bool), new PortSpec("todayPnl", ValueKind.Series)],
             Params =
@@ -260,7 +260,7 @@ internal static class RiskNodes
         /// </summary>
         public void OnOrderEvent(OrderEvent e)
         {
-            if (_timeStopOrder == e.ClientOrderId && e is OrderRejected or OrderDenied or OrderCanceled or OrderExpired)
+            if (!_closingAfterRefusal && _timeStopOrder == e.ClientOrderId && e is OrderRejected or OrderDenied or OrderCanceled or OrderExpired)
             {
                 _timeStopOrder = null;
                 _timeStopSent = false;
@@ -278,7 +278,7 @@ internal static class RiskNodes
                 Services.Emit(NodeId, "exit", "Protective stop refused; closing the unprotected position.");
                 if (requestClose)
                 {
-                    Services.ClosePosition(exposed);
+                    RequestClose(exposed, "exit:refused");
                 }
                 return;
             }
@@ -443,6 +443,23 @@ internal static class RiskNodes
             _stopLevel = ctx.Dec("stopLevel");
             _targetLevel = ctx.Dec("targetLevel");
             _atr = ctx.Dec("atr");
+            // Both the stop and its fallback close can be refused during a halt.
+            // Retry protection on a later frame only for a proven failed close.
+            // A working, filled or unconfirmed close must never be duplicated.
+            if (_closingAfterRefusal && _timeStopOrder is { } closeId &&
+                Services.Cache.Order(closeId) is
+                    { Status: OrderStatus.Rejected or OrderStatus.Denied or OrderStatus.Canceled or OrderStatus.Expired })
+            {
+                _timeStopOrder = null;
+                _timeStopSent = false;
+                _closingAfterRefusal = false;
+                if (!_resumed && !_pendingClosed && _managed is { } id &&
+                    Services.Cache.Position(id) is { IsOpen: true } held &&
+                    held.StrategyId == Services.StrategyId && held.MarketKey == instrument.Id)
+                {
+                    RestoreProtection(ctx, instrument, held);
+                }
+            }
             if (_resumed)
             {
                 Resume(ctx, instrument);
@@ -577,6 +594,11 @@ internal static class RiskNodes
                 _risk = Math.Abs(_entry - stopPrice);
             }
 
+            RestoreProtection(ctx, instrument, position);
+        }
+
+        private void RestoreProtection(EvalContext ctx, Instrument instrument, Position position)
+        {
             OrderSide exitSide = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
             bool replaced = false;
             if (_stopOrder is null && _stop is null)
@@ -629,8 +651,26 @@ internal static class RiskNodes
             bool request = !_closingAfterRefusal && !_timeStopSent;
             _closingAfterRefusal = true;
             Services.Emit(NodeId, "exit", "No positive protective stop is available. Requesting a position close.");
-            if (request) { Services.ClosePosition(position); }
+            if (request) { RequestClose(position, "exit:refused"); }
             return false;
+        }
+
+        private void RequestClose(Position position, string reason)
+        {
+            _timeStopSent = true;
+            if (Services is IPositionStrategyServices directed)
+            {
+                var attempt = Services.OrderFactory.Market(position.MarketKey,
+                    position.IsLong ? OrderSide.Sell : OrderSide.Buy, position.Quantity,
+                    reduceOnly: true, tags: ["CLOSE", reason, "node:" + NodeId]);
+                // Rejection can arrive before SubmitOrder returns.
+                _timeStopOrder = attempt.ClientOrderId;
+                directed.SubmitOrder(attempt, position.Id);
+            }
+            else
+            {
+                Services.ClosePosition(position);
+            }
         }
 
         private void Attach(EvalContext ctx, Instrument instrument, Position position)
@@ -847,20 +887,7 @@ internal static class RiskNodes
                     {
                         return;
                     }
-                    _timeStopSent = true;
-                    if (Services is IPositionStrategyServices directed)
-                    {
-                        var attempt = Services.OrderFactory.Market(position.MarketKey,
-                            position.IsLong ? OrderSide.Sell : OrderSide.Buy, position.Quantity,
-                            reduceOnly: true, tags: ["CLOSE", "exit:time", "node:" + NodeId]);
-                        // Rejection can arrive before SubmitOrder returns.
-                        _timeStopOrder = attempt.ClientOrderId;
-                        directed.SubmitOrder(attempt, position.Id);
-                    }
-                    else
-                    {
-                        Services.ClosePosition(position);
-                    }
+                    RequestClose(position, "exit:time");
                     ctx.Emit("exit", $"time stop after {timeStop} bars");
                 }
 
@@ -1055,7 +1082,7 @@ internal static class RiskNodes
 
         public void OnPositionEvent(PositionEvent e)
         {
-            if (e.MarketKey != Ctx.MarketKey)
+            if (e.MarketKey != Ctx.MarketKey || e.StrategyId != Services.StrategyId)
             {
                 return;
             }
@@ -1082,7 +1109,8 @@ internal static class RiskNodes
             _lastRealized = realized;
         }
 
-        private decimal Realized => Services.Portfolio.RealizedPnl(Ctx.MarketKey)?.Amount ?? 0m;
+        private decimal Realized => Services.Cache.Positions(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId)
+            .Sum(position => position.RealizedPnl.Amount);
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
         {

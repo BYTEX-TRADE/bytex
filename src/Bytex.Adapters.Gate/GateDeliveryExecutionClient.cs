@@ -7,13 +7,12 @@ namespace Bytex.Adapters.Gate;
 /// <summary>
 /// Order routing and execution reporting for Gate's USDT-settled dated contracts.
 /// <para>
-/// Everything about placing, cancelling and reporting an order is the perpetual market's, on the venue's own
-/// delivery paths, which is why this is that client pointed elsewhere rather than a second copy of it: signed
-/// sizes in contracts, a market order as a zero-priced immediate-or-cancel, the client order id in the
-/// <c>text</c> field, positions signed by side.
+/// Delivery shares signed sizes, zero-priced immediate-or-cancel market orders and
+/// the <c>text</c> field with perpetuals. Cancellation and lookup require the numeric
+/// venue ID returned on submission or reported by the delivery stream.
 /// </para>
 /// <para>
-/// One thing is genuinely different and it is the one a strategy notices: this market cannot amend an order. The
+/// This market cannot amend an order. The
 /// venue's delivery surface has no amend endpoint of any kind - no <c>PUT</c> on an order, no <c>PATCH</c>, no batch
 /// amend - where spot amends with <c>PATCH</c> and perpetual futures with <c>PUT</c>. So an amendment is refused
 /// here, which is what the family declares, and a strategy that resizes a protective order is told rather than left

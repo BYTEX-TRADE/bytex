@@ -281,7 +281,7 @@ public sealed partial class KrakenExecutionClientTests
         Assert.Equal("limit", form["ordertype"]);
         Assert.Equal("0.50000000", form["volume"]);
         Assert.Equal("50000.0", form["price"]);
-        Assert.Equal(order.ClientOrderId.Value, form["cl_ord_id"]);
+        Assert.True(Guid.TryParseExact(form["cl_ord_id"], "N", out _));
 
         // A plain limit order has no trigger, so price2 must not appear: the venue reads it as the limit of a
         // trigger order and would refuse an order that has no trigger to go with it.
@@ -397,7 +397,7 @@ public sealed partial class KrakenExecutionClientTests
 
         IReadOnlyDictionary<string, string> form = Form(rig.LastOrder());
         Assert.Equal(Broker, form["broker"]);
-        Assert.Equal(order.ClientOrderId.Value, form["cl_ord_id"]);
+        Assert.True(Guid.TryParseExact(form["cl_ord_id"], "N", out _));
         Assert.DoesNotContain(Broker, form["cl_ord_id"], StringComparison.Ordinal);
     }
 
@@ -454,7 +454,7 @@ public sealed partial class KrakenExecutionClientTests
                 rig.Instrument.MakeQuantity(0.75m), null, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
             CancellationToken.None).WaitAsync(Wait.Timeout);
 
-        Assert.Equal(order.ClientOrderId.Value, Form(rig.Server.RequestsTo("/0/private/AmendOrder").Single())["cl_ord_id"]);
+        Assert.Equal(Form(rig.LastOrder())["cl_ord_id"], Form(rig.Server.RequestsTo("/0/private/AmendOrder").Single())["cl_ord_id"]);
     }
 
     [Fact]

@@ -20,6 +20,10 @@ public sealed record SimulatedVenueConfig
 {
     public required Venue Venue { get; init; }
 
+    // A Paper host relays fills under its own account. The same identity
+    // must be checked when reducing a hedge or settling a restored leg.
+    internal AccountId? HostAccountId { get; init; }
+
     public OmsType OmsType { get; init; } = OmsType.Netting;
 
     public AccountType AccountType { get; init; } = AccountType.Cash;
@@ -250,7 +254,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public SimulatedVenueConfig Config => _config;
 
-    public AccountId AccountId => new($"{_config.Venue}{AccountIdSuffix}");
+    public AccountId AccountId => _config.HostAccountId ?? new AccountId($"{_config.Venue}{AccountIdSuffix}");
 
     public IReadOnlyDictionary<MarketKey, Instrument> Instruments => _instruments;
 
@@ -826,9 +830,12 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// <summary>When the next command, order expiry or funding settlement is due.</summary>
     public UnixNanos? NextDueTime => NextDue(null, default);
 
+    internal UnixNanos? NextCommandTime => _inflight.TryPeek(out _, out var priority) ? new UnixNanos(priority.Due) : null;
+    internal int PendingCommandCount => _inflight.Count;
+
     internal UnixNanos? NextDue(MarketKey? closingMarket, UnixNanos close)
     {
-        UnixNanos? next = _inflight.TryPeek(out _, out var priority) ? new UnixNanos(priority.Due) : null;
+        UnixNanos? next = NextCommandTime;
         foreach (var key in _fundingEstimates.Keys)
         {
             if (next is null || key.Due < next.Value) { next = key.Due; }
@@ -2107,7 +2114,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 .Select(p => (p.Key, p.Value.SignedQuantity))];
 
         IEnumerable<(MarketKey Market, decimal Signed, decimal? Notional)> IRolloverExposure.Legs =>
-            exchange.Exposure().Select(row =>
+            exchange.Config.AccountType == AccountType.Cash ? [] : exchange.Exposure().Select(row =>
             {
                 Instrument instrument = exchange._instruments[row.Key];
                 decimal? price = Price(row.Key);

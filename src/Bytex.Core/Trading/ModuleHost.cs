@@ -338,12 +338,7 @@ public sealed class ModuleHost : Component
 
     protected override void OnDispose()
     {
-        foreach (RuntimeModule runtimeModule in AllComponents.Reverse())
-        {
-            runtimeModule.Dispose();
-        }
-
-        ClearRegistrations();
+        DisposeComponents(AllComponents.Reverse().ToArray());
     }
 
     /// <summary>
@@ -356,15 +351,28 @@ public sealed class ModuleHost : Component
             throw new InvalidOperationException("Cannot clear a running moduleHost.");
         }
 
-        foreach (RuntimeModule runtimeModule in AllComponents.ToList())
+        DisposeComponents(AllComponents.ToArray());
+    }
+
+    private void DisposeComponents(IEnumerable<RuntimeModule> modules)
+    {
+        List<Exception> errors = [];
+        foreach (RuntimeModule runtimeModule in modules)
         {
-            if (runtimeModule.State != ComponentState.Disposed)
+            if (runtimeModule.State == ComponentState.Disposed) { continue; }
+            try
             {
                 runtimeModule.Dispose();
+            }
+            catch (Exception error)
+            {
+                errors.Add(error);
             }
         }
 
         ClearRegistrations();
+        if (errors.Count == 1) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(errors[0]); }
+        if (errors.Count > 1) { throw new AggregateException(errors); }
     }
 
     private void ClearRegistrations()
