@@ -8,6 +8,7 @@ using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
+using Bytex.Live.Network;
 
 namespace Bytex.Adapters.Tests.Tardis;
 
@@ -312,6 +313,34 @@ public sealed partial class TardisDataClientTests : IDisposable
             ["/v1/binance-futures/trades/2020/04/01/BTCUSDT.csv.gz", "/v1/binance-futures/trades/2020/04/02/BTCUSDT.csv.gz", "/v1/binance-futures/trades/2020/04/03/BTCUSDT.csv.gz"],
             server.Requests.Select(r => r.Path));
         Assert.Equal(6, trades.Count); // 3 rows from each of the two days that exist
+        client.Dispose();
+    }
+
+    [Theory]
+    [InlineData("2020/04/01", "Requested dataset is not available for '2020-04-01'. Data for 'BTCUSDT' is available since '2020-04-02'.")]
+    [InlineData("2020/04/03", "Requested dataset is not available yet for '2020-04-03'.")]
+    public async Task A_day_the_vendor_has_no_file_for_does_not_lose_the_days_it_has(string day, string message)
+    {
+        // What the vendor really answers, recorded on 2027-01-02: HTTP 400 with code 140, not 404.
+        string refusal = $$"""{ "code": 140, "message": "{{message}}" }""";
+        await using LoopbackServer server = new(r => r.Path.Contains(day, StringComparison.Ordinal) ? StubResponse.Error(400, refusal) : StubResponse.Binary(Gzip(TradesCsv)));
+        (TestTradingRuntime tradingRuntime, TardisDataClient client, _) = Client(server);
+        using TestTradingRuntime tradingRuntimeLifetime = tradingRuntime;
+
+        IReadOnlyList<IData> trades = await client.LoadTradesAsync(_perpId, _dayStart, _dayStart.Add(TimeSpan.FromDays(2)), null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(6, trades.Count); // 3 rows from each of the two days that exist
+        client.Dispose();
+    }
+
+    [Fact]
+    public async Task A_symbol_the_vendor_does_not_know_is_still_an_error()
+    {
+        await using LoopbackServer server = new(_ => StubResponse.Error(400, """{ "code": 300, "message": "Invalid 'symbol' param provided: 'BTCUSDT'." }"""));
+        (TestTradingRuntime tradingRuntime, TardisDataClient client, _) = Client(server);
+        using TestTradingRuntime tradingRuntimeLifetime = tradingRuntime;
+
+        await Assert.ThrowsAsync<VenueHttpException>(() => client.LoadTradesAsync(_perpId, _dayStart, _dayStart.Add(TimeSpan.FromHours(1)), null, CancellationToken.None).WaitAsync(Wait.Timeout));
         client.Dispose();
     }
 
