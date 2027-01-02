@@ -644,7 +644,7 @@ internal static class RiskNodes
             decimal stopValue = stopParams.Str("anchor", "level") == "percent" ? anchor
                 : ActionNodes.ApplyOffset(stopParams.Obj("offset"), instrument, anchor, _atr, away, "atr", 1m);
             decimal rounded = instrument.MakePrice(stopValue).Value;
-            if (isLong ? rounded >= _entry : rounded <= _entry)
+            if (rounded <= 0m || (isLong ? rounded >= _entry : rounded <= _entry))
             {
                 decimal fallback = Math.Max(instrument.PriceIncrement.Value, _atr is > 0m ? _atr.Value : _entry * 0.01m);
                 Services.Emit(NodeId, "exit", $"stop {F(rounded)} is not {(isLong ? "below" : "above")} the entry {F(_entry)}; placed {F(fallback)} away from the entry instead");
@@ -674,7 +674,7 @@ internal static class RiskNodes
                 _ => _entry - away * _risk * value,
             };
             _target = targetValue is { } tv ? instrument.MakePrice(tv).Value : null;
-            if (_target is { } wanted && (isLong ? wanted <= _entry : wanted >= _entry))
+            if (_target is { } wanted && (wanted <= 0m || (isLong ? wanted <= _entry : wanted >= _entry)))
             {
                 // A target that is not beyond the entry would fill at once, at the entry price: a round trip that only pays commission.
                 Services.Emit(NodeId, "exit", $"target {F(wanted)} is not {(isLong ? "above" : "below")} the entry {F(_entry)}; no target placed, the stop stays");
