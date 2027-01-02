@@ -500,6 +500,21 @@ internal static class ActionNodes
                 NodeParams sizing = P.Obj("sizing");
                 quantity = Sizing.Compute(Services, instrument, sizing, sizingPrice, ctx.Dec("stop"), m => ctx.Emit("sizing", m), side, P.Bool("reduceOnly", false));
             }
+            else
+            {
+                // A wired quantity still honours the sizing ceilings (maxNotional / maxPercentOfBalance):
+                // without this, a document could wire a quantity that bypasses them entirely.
+                NodeParams sizing = P.Obj("sizing");
+                decimal multiplier = instrument.Multiplier.Value;
+                decimal unitCost = instrument.IsInverse ? multiplier : sizingPrice * multiplier;
+                decimal settlementCost = instrument.IsInverse ? multiplier / sizingPrice : unitCost;
+                if (Sizing.ApplyCeilings(Services, instrument, sizing, quantity.Value.Value, unitCost, settlementCost) is { } ceiling
+                    && quantity.Value.Value > ceiling)
+                {
+                    ctx.Emit("sizing", $"wired quantity capped: {instrument.MakeQuantity(quantity.Value.Value)} exceeds the ceiling {instrument.MakeQuantity(ceiling)}");
+                    quantity = instrument.MakeQuantity(ceiling);
+                }
+            }
 
             if (quantity is null || quantity.Value.Value <= 0m)
             {

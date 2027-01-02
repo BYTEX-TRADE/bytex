@@ -273,7 +273,7 @@ internal static class Sizing
             return null;
         }
 
-        if (Ceiling(services, instrument, sizing, unitCost, settlementCost) is { } ceiling && raw > ceiling)
+        if (ApplyCeilings(services, instrument, sizing, raw, unitCost, settlementCost) is { } ceiling && raw > ceiling)
         {
             onCapped?.Invoke($"sizing capped: {mode} asked for {instrument.MakeQuantity(raw)}, the ceiling allows {instrument.MakeQuantity(ceiling)}");
             raw = ceiling;
@@ -305,10 +305,11 @@ internal static class Sizing
     }
 
     /// <summary>
-    /// The most this order may be, in base units, or null when nothing was asked for. Two ceilings may be set and the
-    /// smaller one holds: an amount in the quote currency, and a share of the free quote balance.
+    /// Applies the maxNotional and maxPercentOfBalance ceilings to a quantity, or null when no ceiling applies.
+    /// Two ceilings may be set and the smaller one holds: an amount in the quote currency, and a share of the free
+    /// quote balance.
     /// </summary>
-    private static decimal? Ceiling(IStrategyServices services, Instrument instrument, NodeParams sizing, decimal unitCost, decimal settlementCost)
+    public static decimal? ApplyCeilings(IStrategyServices services, Instrument instrument, NodeParams sizing, decimal quantity, decimal unitCost, decimal settlementCost)
     {
         if (unitCost <= 0m)
         {
@@ -332,7 +333,7 @@ internal static class Sizing
             ceiling = ceiling is { } already ? Math.Min(already, byBalance) : byBalance;
         }
 
-        return ceiling;
+        return ceiling is { } c && quantity > c ? c : quantity;
     }
 
     /// <summary>

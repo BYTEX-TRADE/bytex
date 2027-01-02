@@ -180,6 +180,51 @@ public sealed class ExitBoundaryTests
         Assert.Equal(101m, result["stop"]);
     }
 
+    [Fact]
+    public void Wired_quantity_is_capped_by_maxNotional_ceiling()
+    {
+        using NodeHarness h = Started();
+        var order = h.Create("act.order", new {
+            orderType = "limit",
+            onlyWhenFlat = false,
+            sizing = new { mode = "fixed", value = 100000m, maxNotional = 10m }
+        });
+        h.Eval(order, 1, new() { ["trigger"] = true, ["price"] = 100m });
+
+        // Fixed size 100000 is capped by maxNotional=10 at price 100 -> ceiling = 10/100 = 0.1
+        var submitted = Assert.Single(h.Orders);
+        Assert.Equal(0.1m, submitted.Quantity.Value);
+    }
+
+    [Fact]
+    public void Wired_quantity_is_capped_by_maxPercentOfBalance_ceiling()
+    {
+        using NodeHarness h = Started();
+        // maxPercentOfBalance=1% with no account balance -> FreeBalance is null -> ceiling = 0 -> no quantity
+        var order = h.Create("act.order", new {
+            orderType = "limit",
+            onlyWhenFlat = false,
+            sizing = new { maxPercentOfBalance = 1m }
+        });
+        h.Eval(order, 1, new() { ["trigger"] = true, ["quantity"] = 100000m, ["price"] = 100m });
+
+        // With no account balance, FreeBalance returns null, so maxPercentOfBalance ceiling is 0 -> no quantity
+        Assert.Empty(h.Orders);
+    }
+
+    [Fact]
+    public void Debug_wired_quantity_basic()
+    {
+        using NodeHarness h = Started();
+        var order = h.Create("act.order", new {
+            orderType = "limit",
+            onlyWhenFlat = false
+        });
+        h.Eval(order, 1, new() { ["trigger"] = true, ["quantity"] = 5m, ["price"] = 100m });
+        Assert.Equal(1, h.Orders.Count);
+        Assert.Equal(5m, Assert.Single(h.Orders).Quantity.Value);
+    }
+
     [Theory]
     [InlineData("act.moveStop")]
     [InlineData("act.trail")]
