@@ -16,6 +16,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
 | HMA | `HullMovingAverage(period)` | `Value` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
+| STOCHRSI | `StochasticRelativeStrengthIndex(period, lookback)` | `Value` 0-100, unsmoothed; flat RSI range reads 50 |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
