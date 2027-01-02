@@ -133,6 +133,13 @@ public sealed class ShippedExampleTests
             return;
         }
 
+        if (root.TryGetProperty("runId", out _) && root.TryGetProperty("currencies", out _) && root.TryGetProperty("trades", out _))
+        {
+            // examples/community/README.md asks every community strategy to ship the engine's own result.json beside
+            // its document. That file is what a backtest wrote, not something a user loads, so it has no reader here.
+            return;
+        }
+
         Documents.Schema.StrategyDocument document = Documents.Schema.DocumentJson.Deserialize(json);
         Assert.False(string.IsNullOrWhiteSpace(document.Name), $"{relative} is a document with no name");
     }
