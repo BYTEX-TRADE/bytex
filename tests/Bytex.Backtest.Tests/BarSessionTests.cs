@@ -1,7 +1,9 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Backtest.Tests;
 
@@ -188,5 +190,86 @@ public sealed class BarSessionTests
         Assert.All(bracket!.Orders, o => Assert.Equal(OrderStatus.Expired, o.Status));
         Assert.Empty(sim.Exchange.GenerateMassStatus().OrderReports);
         Assert.Empty(sim.Positions);
+    }
+
+    [Theory]
+    [InlineData(OrderType.Limit, TimeInForce.AtTheOpen)]
+    [InlineData(OrderType.Limit, TimeInForce.AtTheClose)]
+    [InlineData(OrderType.StopLimit, TimeInForce.AtTheOpen)]
+    [InlineData(OrderType.LimitIfTouched, TimeInForce.AtTheClose)]
+    [InlineData(OrderType.TrailingStopLimit, TimeInForce.AtTheClose)]
+    public void Post_only_auction_orders_are_rejected_and_never_fill_as_taker(OrderType type, TimeInForce tif)
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            BypassRisk = true,
+            StartingBalances = [new Money(105m, Currencies.USDT)],
+            FeeModel = new RateFeeModel(0m, 0.1m),
+        });
+        Order? order = null;
+        decimal bellPrice = type == OrderType.LimitIfTouched ? 98m : 105m;
+        sim.Quote(1000, 99m, 100m)
+            .At(1400, s => order = type switch
+            {
+                OrderType.Limit => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(105m), tif, postOnly: true)),
+                OrderType.StopLimit => s.Submit(s.Orders.StopLimit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(105m), sim.Px(102m), timeInForce: tif, postOnly: true)),
+                OrderType.LimitIfTouched => s.Submit(s.Orders.LimitIfTouched(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(105m), sim.Px(99m), timeInForce: tif, postOnly: true)),
+                OrderType.TrailingStopLimit => s.Submit(s.Orders.TrailingStopLimit(sim.Id, OrderSide.Buy, sim.Qty(1m), 2m, 3m, TrailingOffsetType.Price, sim.Px(105m), sim.Px(102m), timeInForce: tif, postOnly: true)),
+                _ => throw new ArgumentOutOfRangeException(nameof(type)),
+            })
+            .Bar(3000, bellPrice, 106m, 97m, bellPrice).Run();
+
+        Assert.Equal(OrderStatus.Rejected, order!.Status);
+        Assert.Empty(sim.Fills(order));
+        Assert.Equal(105m, sim.Balance(Currencies.USDT));
+    }
+
+    [Fact]
+    public void Released_post_only_auction_oto_child_is_canceled_instead_of_filling_as_taker()
+    {
+        using SimHarness sim = SimHarness.Perp();
+        Order? child = null;
+        sim.Quote(1000, 100m, 100m)
+            .At(1400, s =>
+            {
+                OrderListId listId = new("OL-AUCTION-1");
+                ClientOrderId entryId = new("O-AUCTION-ENTRY-1");
+                ClientOrderId exitId = new("O-AUCTION-EXIT-1");
+                Order entry = MarketOrder.Create(new OrderParams
+                {
+                    ModuleHostId = s.ModuleHostId,
+                    StrategyId = s.StrategyId,
+                    MarketKey = sim.Id,
+                    ClientOrderId = entryId,
+                    Side = OrderSide.Buy,
+                    Quantity = sim.Qty(1m),
+                    Contingency = ContingencyType.Oto,
+                    OrderListId = listId,
+                    LinkedOrderIds = [exitId],
+                    InitId = Guid.NewGuid(),
+                    CreatedTime = sim.Engine.Clock.Timestamp,
+                });
+                child = LimitOrder.Create(new OrderParams
+                {
+                    ModuleHostId = s.ModuleHostId,
+                    StrategyId = s.StrategyId,
+                    MarketKey = sim.Id,
+                    ClientOrderId = exitId,
+                    Side = OrderSide.Sell,
+                    Quantity = sim.Qty(1m),
+                    TimeInForce = TimeInForce.AtTheClose,
+                    PostOnly = true,
+                    ReduceOnly = true,
+                    ParentOrderId = entryId,
+                    OrderListId = listId,
+                    InitId = Guid.NewGuid(),
+                    CreatedTime = sim.Engine.Clock.Timestamp,
+                }, sim.Px(99m));
+                s.SubmitList(new OrderList(listId, [entry, child]));
+            })
+            .Bar(3000, 100m, 102m, 98m, 100m).Run();
+
+        Assert.Equal(OrderStatus.Canceled, child!.Status);
+        Assert.Empty(sim.Fills(child));
     }
 }
