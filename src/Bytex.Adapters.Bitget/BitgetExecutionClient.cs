@@ -418,6 +418,12 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                         _spotIds[clientOrderId] = clientOid;
                     }
                 }
+                else if (!string.Equals(clientOid, clientOrderId.Value, StringComparison.Ordinal)
+                    && (status is "live" or "new" || IsFill(status))
+                    && (!_spotIds.TryGetValue(clientOrderId, out string? known) || clientOid.Length > known.Length))
+                {
+                    _spotIds[clientOrderId] = clientOid;
+                }
 
                 if (_spotIds.TryGetValue(clientOrderId, out string? current) && current != clientOid && !IsFill(status))
                 {
@@ -1027,6 +1033,33 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     }
 
     /// <summary>
+    /// Restores the active venue <c>clientOid</c> for a replaced spot order learned from reconciliation after a
+    /// restart, without interfering with an in-flight replacement or regressing to an older replacement leg.
+    /// </summary>
+    private void RememberSpotId(ClientOrderId engineId, string venueClientOid)
+    {
+        if (IsFutures || venueClientOid.Length == 0 || string.Equals(venueClientOid, engineId.Value, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (_replacing.ContainsKey(engineId))
+            {
+                return;
+            }
+
+            if (_spotIds.TryGetValue(engineId, out string? current) && current.Length >= venueClientOid.Length)
+            {
+                return;
+            }
+
+            _spotIds[engineId] = venueClientOid;
+        }
+    }
+
+    /// <summary>
     /// What is appended to a client order id when a spot order is replaced, because the venue refuses a replacement
     /// that reuses the id being cancelled. It is read back off an id so that the engine's order is still found.
     /// </summary>
@@ -1413,13 +1446,19 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         UnixNanos updated = o.Has("uTime") ? o.Ms("uTime") : created;
         string force = o.Str("force");
 
+        ClientOrderId? engineOrderId = clientOid.Length == 0 ? null : new ClientOrderId(Engine(clientOid));
+        if (engineOrderId is { } knownOrderId && status is OrderStatus.Accepted or OrderStatus.PartiallyFilled)
+        {
+            RememberSpotId(knownOrderId, clientOid);
+        }
+
         return new OrderStatusReport(
             AccountId,
             instrument.Id,
 
             // A spot order that was replaced carries the marker this client appended, and the engine's order is the
             // one without it.
-            clientOid.Length == 0 ? null : new ClientOrderId(Engine(clientOid)),
+            engineOrderId,
             new VenueOrderId(o.Str("orderId")),
             string.Equals(o.Str("side"), "buy", StringComparison.OrdinalIgnoreCase) ? OrderSide.Buy : OrderSide.Sell,
             MapOrderType(o.Str("orderType")),

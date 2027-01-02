@@ -1200,4 +1200,109 @@ public sealed partial class BitgetExecutionClientTests
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
     }
+
+    [Fact]
+    public async Task Reconciled_spot_replacement_restores_active_id_for_status_amend_cancel_and_stale_filter()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.08m), rig.At(100m));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "2");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        string originalId = order.ClientOrderId.Value;
+        string replacedId = originalId + BitgetExecutionClient.ReplacementSuffix;
+        string nextReplacedId = replacedId + BitgetExecutionClient.ReplacementSuffix;
+
+        rig.Routes.On("GET", SpotOpenOrders, BitgetPayloads.Envelope($$"""
+            [{"symbol":"BTCUSDT","orderId":"2","clientOid":"{{replacedId}}","orderType":"limit","side":"buy",
+              "size":"0.09","status":"live","priceAvg":"95","basePrice":"0","baseVolume":"0","cTime":"1790358274800","uTime":"1790358274900"}]
+            """));
+
+        OrderStatusReport reconciled = Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None));
+        Assert.Equal(order.ClientOrderId, reconciled.ClientOrderId);
+
+        const string infoPath = "/api/v2/spot/trade/orderInfo";
+        rig.Routes.On("GET", infoPath, BitgetPayloads.Envelope("[]"));
+        await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument, order.ClientOrderId, null, CancellationToken.None);
+        Assert.Equal(replacedId, Assert.Single(rig.Server.RequestsTo(infoPath)).Query("clientOid"));
+
+        await rig.Client.CancelOrderAsync(new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument,
+            order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Sink.NextOrderEventAsync<OrderPendingCancel>();
+        using (JsonDocument cancel = rig.LastBody(SpotCancelOrder))
+        {
+            Assert.Equal(replacedId, cancel.RootElement.GetProperty("clientOid").GetString());
+        }
+
+        await rig.Session.SendTextAsync(OrderUpdate(originalId, "1", "cancelled"));
+        await rig.Session.SendTextAsync(OrderUpdate(replacedId, "2", "canceled"));
+        OrderCanceled canceled = await rig.Sink.NextOrderEventAsync<OrderCanceled>();
+        Assert.Equal("2", canceled.VenueOrderId!.Value.Value);
+
+        await Amend(rig, order, rig.Qty(0.10m), rig.At(94m));
+        using (JsonDocument amend = rig.LastBody(SpotCancelReplace))
+        {
+            Assert.Equal(replacedId, amend.RootElement.GetProperty("clientOid").GetString());
+            Assert.Equal(nextReplacedId, amend.RootElement.GetProperty("newClientOid").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task Post_restart_spot_stream_update_restores_active_replacement_id_and_ignores_stale_cancel()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.08m), rig.At(100m));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "2");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        string originalId = order.ClientOrderId.Value;
+        string replacedId = originalId + BitgetExecutionClient.ReplacementSuffix;
+
+        await rig.Session.SendTextAsync(OrderUpdate(replacedId, "2", "live"));
+        await rig.Sink.NextOrderEventAsync<OrderAccepted>();
+
+        await rig.Client.CancelOrderAsync(new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument,
+            order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Sink.NextOrderEventAsync<OrderPendingCancel>();
+        using JsonDocument cancel = rig.LastBody(SpotCancelOrder);
+        Assert.Equal(replacedId, cancel.RootElement.GetProperty("clientOid").GetString());
+
+        await rig.Session.SendTextAsync(OrderUpdate(originalId, "1", "cancelled"));
+        await rig.Session.SendTextAsync(OrderUpdate(replacedId, "2", "canceled"));
+        OrderCanceled canceled = await rig.Sink.NextOrderEventAsync<OrderCanceled>();
+        Assert.Equal("2", canceled.VenueOrderId!.Value.Value);
+    }
+
+    [Fact]
+    public async Task Historical_canceled_spot_order_report_cannot_regress_active_replacement_id()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.08m), rig.At(100m));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "3");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        string originalId = order.ClientOrderId.Value;
+        string firstReplacement = originalId + BitgetExecutionClient.ReplacementSuffix;
+        string secondReplacement = firstReplacement + BitgetExecutionClient.ReplacementSuffix;
+
+        rig.Routes.On("GET", SpotOpenOrders, BitgetPayloads.Envelope($$"""
+            [{"symbol":"BTCUSDT","orderId":"3","clientOid":"{{secondReplacement}}","orderType":"limit","side":"buy",
+              "size":"0.09","status":"live","priceAvg":"95","basePrice":"0","baseVolume":"0","cTime":"1790358274800","uTime":"1790358274900"}]
+            """));
+        rig.Routes.On("GET", "/api/v2/spot/trade/history-orders", BitgetPayloads.Envelope($$"""
+            [{"symbol":"BTCUSDT","orderId":"2","clientOid":"{{firstReplacement}}","orderType":"limit","side":"buy",
+              "size":"0.09","status":"cancelled","price":"96","baseVolume":"0","cTime":"1790358274700","uTime":"1790358274750"}]
+            """));
+
+        IReadOnlyList<OrderStatusReport> open = await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None);
+        IReadOnlyList<OrderStatusReport> history = await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: false, CancellationToken.None);
+        Assert.Single(open);
+        Assert.Single(history);
+
+        await rig.Client.CancelOrderAsync(new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument,
+            order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Sink.NextOrderEventAsync<OrderPendingCancel>();
+        using JsonDocument cancel = rig.LastBody(SpotCancelOrder);
+        Assert.Equal(secondReplacement, cancel.RootElement.GetProperty("clientOid").GetString());
+    }
 }
