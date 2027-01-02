@@ -146,6 +146,19 @@ public sealed class TwapSchedule : OrderSchedule
                 }
             }
         }
+
+        // Taking the instruction back takes back what is still working for it too: a limit slice left resting would
+        // go on filling after the strategy was told the order is cancelled. This holds after the last slice went out.
+        if (e is OrderCanceled && Cache.Order(e.ClientOrderId) is { IsSpawned: false, Status: OrderStatus.Canceled } parent)
+        {
+            foreach (Order slice in Cache.OrdersForExecSpawn(parent.ClientOrderId))
+            {
+                if (slice.ClientOrderId != parent.ClientOrderId && !slice.IsClosed && slice.Status != OrderStatus.PendingCancel)
+                {
+                    CancelOrder(slice);
+                }
+            }
+        }
     }
 
     private void Continue(ClientOrderId parentId)
