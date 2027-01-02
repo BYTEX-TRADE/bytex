@@ -1,0 +1,5 @@
+data/
+catalog/
+reports/
+tools/__pycache__/
+*.pyc
