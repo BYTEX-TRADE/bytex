@@ -221,8 +221,14 @@ public sealed class BacktestResult
     internal static Price? Mark(Position position, Cache cache)
     {
         var book = cache.OrderBook(position.MarketKey);
+        Price? depth = position.IsLong ? book?.BestBidPrice : book?.BestAskPrice;
+        UnixNanos sideTime = book is null ? default : (position.IsLong ? book.TsLastBid : book.TsLastAsk);
+        if (book is not null && depth.HasValue && cache.QuoteTick(position.MarketKey) is { } quote && sideTime > quote.EventTime)
+        {
+            return depth;
+        }
         return cache.Price(position.MarketKey, position.IsLong ? PriceType.Bid : PriceType.Ask)
-            ?? (position.IsLong ? book?.BestBidPrice : book?.BestAskPrice)
+            ?? depth
             ?? cache.Price(position.MarketKey, PriceType.Last)
             ?? cache.Price(position.MarketKey, PriceType.Mark);
     }
