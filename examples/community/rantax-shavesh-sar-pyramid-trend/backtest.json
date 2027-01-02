@@ -1,0 +1,23 @@
+{
+  "engine": { "runId": "rantax-shavesh-sar-pyramid-trend", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/ETHUSDT/hour/4/last/provider",
+      "start": "2017-08-17T00:00:00Z",
+      "end": "2026-11-30T23:59:59Z"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "SAR trend pyramid",
+      "payload": { "documentPath": "./examples/community/rantax-shavesh-sar-pyramid-trend/strategy.json", "strategyId": "SarPyramid-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
