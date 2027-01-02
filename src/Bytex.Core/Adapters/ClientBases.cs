@@ -269,9 +269,10 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
                 continue;
             }
 
-            // The entry's position, or the one the list named, belongs to the entry's instrument. A child on another
-            // instrument opens or finds its own.
-            PositionId? childPosition = order.MarketKey == entryMarket ? position ?? list.PositionId : null;
+            // The entry's position belongs to the entry's instrument, and the one the list named to the list's. A child
+            // on another instrument opens or finds its own.
+            PositionId? childPosition = order.MarketKey != entryMarket ? null :
+                position ?? (order.MarketKey == list.MarketKey ? list.PositionId : null);
 
             Log.LogInformation("Releasing {ClientOrderId} at {Venue}: {Parent} has filled", order.ClientOrderId, Venue, parent);
             SubmitOrder submit = new(list.ModuleHostId, list.StrategyId, order, childPosition,

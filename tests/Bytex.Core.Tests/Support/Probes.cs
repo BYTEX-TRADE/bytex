@@ -297,7 +297,7 @@ internal class ProbeStrategy : Strategy
 
     public void DoSubmit(Order order, PositionId? positionId = null, ClientId? clientId = null) => SubmitOrder(order, positionId, clientId);
 
-    public void DoSubmitList(OrderList list) => SubmitOrderList(list);
+    public void DoSubmitList(OrderList list, PositionId? positionId = null) => SubmitOrderList(list, positionId);
 
     public void DoModify(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null) => ModifyOrder(order, quantity, price, triggerPrice);
 

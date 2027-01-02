@@ -469,7 +469,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         {
             if (!_cache.OrderExists(order.ClientOrderId))
             {
-                _cache.AddOrder(order, command.PositionId);
+                _cache.AddOrder(order, order.MarketKey == command.MarketKey ? command.PositionId : null);
             }
         }
 
