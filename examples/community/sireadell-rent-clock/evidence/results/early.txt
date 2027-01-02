@@ -1,0 +1,1 @@
+run                trades  83  average  0.4334 R  net     19054 USDT  drawdown 4.00 %  average hold  126.5 h  net per hour  1.815

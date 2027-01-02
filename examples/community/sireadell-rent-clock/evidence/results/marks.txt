@@ -1,0 +1,34 @@
+rent               trades  94  average  0.3111 R  net     14960 USDT  drawdown 4.19 %  average hold  106.6 h  net per hour  1.493
+no rent            trades  51  average  0.4582 R  net     11622 USDT  drawdown 4.75 %  average hold  319.3 h  net per hour  0.714
+breakeven check    trades  80  average  0.3790 R  net     15501 USDT  drawdown 4.89 %  average hold  147.0 h  net per hour  1.318
+fixed clock        trades 125  average -0.0089 R  net      -827 USDT  drawdown 5.81 %  average hold   95.4 h  net per hour -0.069
+tue, rent          trades  98  average  0.3009 R  net     15095 USDT  drawdown 4.52 %  average hold  114.8 h  net per hour  1.341
+tue, fixed clock   trades 133  average  0.0086 R  net       220 USDT  drawdown 5.82 %  average hold   93.1 h  net per hour  0.018
+wed, rent          trades  97  average  0.2900 R  net     14407 USDT  drawdown 3.71 %  average hold  108.1 h  net per hour  1.374
+wed, fixed clock   trades 128  average  0.0573 R  net      3418 USDT  drawdown 5.49 %  average hold   99.9 h  net per hour  0.267
+thu, rent          trades 108  average  0.1041 R  net      5287 USDT  drawdown 7.78 %  average hold   98.7 h  net per hour  0.496
+thu, fixed clock   trades 133  average -0.0036 R  net      -483 USDT  drawdown 5.52 %  average hold  100.5 h  net per hour -0.036
+fri, rent          trades 108  average  0.0871 R  net      4509 USDT  drawdown 5.06 %  average hold   91.5 h  net per hour  0.456
+fri, fixed clock   trades 128  average  0.0651 R  net      4071 USDT  drawdown 2.95 %  average hold  106.3 h  net per hour  0.299
+sat, rent          trades 104  average  0.1603 R  net      8263 USDT  drawdown 3.92 %  average hold   89.0 h  net per hour  0.893
+sat, fixed clock   trades 122  average  0.1139 R  net      7029 USDT  drawdown 2.97 %  average hold  112.5 h  net per hour  0.512
+sun, rent          trades  95  average  0.2562 R  net     12398 USDT  drawdown 3.58 %  average hold  106.4 h  net per hour  1.227
+sun, fixed clock   trades 120  average  0.1152 R  net      6956 USDT  drawdown 2.99 %  average hold  109.1 h  net per hour  0.531
+
+PASS mark 1: average R above the fixed clock by 0.3200 (at least 0.05 wanted)
+PASS mark 2: net USDT per hour held 1.493 against 0.714 without rent
+PASS mark 3: maximum drawdown 4.19 % against 4.75 % without rent
+PASS mark 4: mark 1 has the same sign on 7 of 7 weekdays: mon +0.320, tue +0.292, wed +0.233, thu +0.108, fri +0.022, sat +0.046, sun +0.141
+PASS mark 5: 94 closed trades (at least 80 wanted)
+
+The ten largest winners without rent, and the trade the rent run opened at the same hour:
+  2023-01-09: +15.76 R in 672 h; with rent +15.76 R in 672 h
+  2024-10-28: +10.44 R in 672 h; with rent +0.29 R in 115 h
+  2024-02-12: +9.67 R in 672 h; with rent +1.20 R in 272 h
+  2023-10-23: +5.96 R in 672 h; with rent no trade opened then
+  2025-04-14: +3.40 R in 672 h; with rent -0.06 R in 48 h
+  2026-04-13: +3.34 R in 672 h; with rent +1.71 R in 352 h
+  2023-11-27: +3.22 R in 672 h; with rent +0.02 R in 69 h
+  2025-06-30: +2.80 R in 672 h; with rent -0.81 R in 48 h
+  2022-07-18: +1.86 R in 672 h; with rent +0.54 R in 171 h
+  2024-09-16: +1.08 R in 672 h; with rent +0.00 R in 62 h

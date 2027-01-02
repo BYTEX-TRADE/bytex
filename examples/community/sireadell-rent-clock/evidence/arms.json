@@ -1,0 +1,68 @@
+{
+  "run": {
+    "engine": {
+      "runId": "rent-clock-arms",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ]
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./data/rent-clock/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.document",
+        "name": "Rent clock",
+        "payload": {
+          "documentPath": "./examples/community/sireadell-rent-clock/strategy.json",
+          "strategyId": "RentClock-001"
+        }
+      }
+    ],
+    "outputDirectory": "./data/rent-clock/reports"
+  },
+  "periods": [
+    {
+      "start": "2022-01-01T00:00:00Z",
+      "end": "2026-12-01T00:00:00Z",
+      "label": "2022-2026"
+    }
+  ],
+  "parameterSets": [
+    {
+      "values": {
+        "parameterOverrides.freeBars": "48"
+      }
+    },
+    {
+      "values": {
+        "parameterOverrides.freeBars": "100000"
+      }
+    },
+    {
+      "values": {
+        "parameterOverrides.barsPerR": "1000000"
+      }
+    },
+    {
+      "values": {
+        "parameterOverrides.freeBars": "100000",
+        "parameterOverrides.maxBars": "120"
+      }
+    }
+  ],
+  "maxParallel": 2
+}
