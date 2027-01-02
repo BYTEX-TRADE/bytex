@@ -687,6 +687,21 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
+        if (order.IsPostOnly && Auction(order))
+        {
+            if (announcedAs is null)
+            {
+                _host.OnRejected(order, "post-only orders cannot participate in an auction", ts);
+            }
+            else
+            {
+                Close(order);
+                Cancel(order);
+            }
+
+            return;
+        }
+
         if (announcedAs is null && !Auction(order) && order.IsPostOnly && order.Type == OrderType.Limit && order.Price is { } postPrice && Crosses(order.Side, postPrice.Value))
         {
             _host.OnRejected(order, "post-only order would have crossed the book", ts);
@@ -1299,6 +1314,13 @@ internal sealed class OrderMatchingEngine
     /// </summary>
     private void FillAtTheBell(Order order)
     {
+        if (order.IsPostOnly)
+        {
+            Close(order);
+            Cancel(order);
+            return;
+        }
+
         if (order.Type is OrderType.TrailingStopMarket or OrderType.TrailingStopLimit)
         {
             InitializeTrailing(order);
