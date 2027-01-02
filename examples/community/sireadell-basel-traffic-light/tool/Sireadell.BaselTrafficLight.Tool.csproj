@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Sireadell.BaselTrafficLight.Tool</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The example project carries the sample instrument the tests trade. -->
+    <ProjectReference Include="../../../Bytex.Examples/Bytex.Examples.csproj" />
+    <ProjectReference Include="../../../../src/Bytex.Backtest/Bytex.Backtest.csproj" />
+    <ProjectReference Include="../../../../src/Bytex.Data/Bytex.Data.csproj" />
+    <ProjectReference Include="../strategy/Sireadell.BaselTrafficLight.csproj" />
+  </ItemGroup>
+
+</Project>
