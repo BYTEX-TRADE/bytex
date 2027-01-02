@@ -28,7 +28,7 @@ archive changes that affect comparisons with earlier backtests.
 
 ## Community
 
-Thank you to the DoraHacks community for testing BYTEX Engine and sharing reports, examples and proposed fixes. [View the community acknowledgments for 1.0.2 and earlier releases](https://github.com/BYTEX-TRADE/bytex/blob/main/ACKNOWLEDGMENTS.md).
+Thank you to the DoraHacks community for testing BYTEX Engine and sharing reports, examples and proposed fixes. [View the community acknowledgments for 1.0.2 and earlier releases](https://github.com/BYTEX-TRADE/bytex/blob/main/ACKNOWLEDGMENTS.md). Join the [Bytex Discord](https://bytex.technology/discord) to ask questions and share run reports, and visit [bytex.technology](https://bytex.technology) for project updates.
 
 ## Why BYTEX
 
