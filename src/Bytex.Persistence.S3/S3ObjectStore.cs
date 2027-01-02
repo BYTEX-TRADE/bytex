@@ -96,7 +96,9 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
             : new Lazy<S3Credentials>(credentials);
         _prefix = config.Prefix.Trim('/');
         _pathStyle = config.UsePathStyle ?? (config.Endpoint is not null || config.Bucket.Contains('.'));
-        var endpoint = new Uri(config.Endpoint ?? $"https://s3.{config.Region}.amazonaws.com", UriKind.Absolute);
+        // The China regions are served under their own DNS suffix.
+        string suffix = config.Region.StartsWith("cn-", StringComparison.Ordinal) ? "amazonaws.com.cn" : "amazonaws.com";
+        var endpoint = new Uri(config.Endpoint ?? $"https://s3.{config.Region}.{suffix}", UriKind.Absolute);
         if (endpoint.Scheme is not ("http" or "https") || endpoint.UserInfo.Length != 0
             || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0)
         {
