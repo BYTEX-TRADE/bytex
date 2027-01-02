@@ -225,6 +225,19 @@ public class UnixNanosTests
         Assert.Throws<FormatException>(() => UnixNanos.Parse(text));
     }
 
+    // Why: a CSV with separate date and time columns, read by its time column, was stamped with the day of the import.
+    [Theory]
+    [InlineData("09:30:00")]
+    [InlineData("09:30")]
+    [InlineData("09:30:00.123456789Z")]
+    [InlineData("23:00:00-05:00")]
+    [InlineData("00:30:00+02:00")]
+    public void A_time_of_day_without_a_date_is_not_an_instant(string text)
+    {
+        Assert.Throws<FormatException>(() => UnixNanos.Parse(text));
+        Assert.False(UnixNanos.TryParse(text, out _));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
