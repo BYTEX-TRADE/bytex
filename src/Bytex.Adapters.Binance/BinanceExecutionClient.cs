@@ -211,6 +211,9 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             {
                 try
                 {
+                    // The futures DELETE names no key, so it removes whatever the account holds now. The first close
+                    // drops the expired one; a retry's close deletes nothing another user of the key may depend on.
+                    if (reported) { _listenKey = null; }
                     await CloseStreamAsync(ct).ConfigureAwait(false);
                     ct.ThrowIfCancellationRequested();
                     await StartUserStreamAsync(ct).ConfigureAwait(false);

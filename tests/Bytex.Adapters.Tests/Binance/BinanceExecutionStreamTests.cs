@@ -317,6 +317,26 @@ public sealed class BinanceExecutionStreamTests
         Assert.False(rig.Client.IsConnected);
     }
 
+    [Fact]
+    public async Task A_retried_listen_key_renewal_does_not_delete_the_key_the_account_holds()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        WsSession first = await rig.ConnectAsync(FuturesBalance, "listen-key-1", "listen-key-2");
+
+        // REST answers and hands out a key, but the stream host does not.
+        rig.Server.AcceptWebSockets = false;
+        await first.SendTextAsync("""{"e":"listenKeyExpired","E":1576653824250,"listenKey":"listen-key-1"}""");
+        using CancellationTokenSource limit = new(Wait.Timeout);
+        while (rig.Server.RequestsTo("/fapi/v1/listenKey").Count(r => r.Method == "POST") < 4) // One for connecting, then three rounds.
+        {
+            await Task.Delay(20, limit.Token);
+        }
+
+        Assert.Single(rig.Server.RequestsTo("/fapi/v1/listenKey"), r => r.Method == "DELETE");
+        rig.Server.AcceptWebSockets = true;
+        Assert.Equal("/private/ws/listen-key-2", (await rig.Server.NextSessionAsync()).Path);
+    }
+
     [Theory]
     [InlineData(BinanceAccountType.Spot)]
     [InlineData(BinanceAccountType.UsdMFutures)]
