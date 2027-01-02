@@ -29,6 +29,24 @@ public class OrderFactoryTests
         }
     }
 
+    [Fact]
+    public void An_expire_time_is_kept_only_on_gtd_orders_as_on_a_bracket()
+    {
+        OrderFactory factory = NewFactory(out TestClock clock);
+        UnixNanos expiry = new(clock.Timestamp.Value + 60_000_000_000L);
+
+        Order[] gtc =
+        [
+            factory.Limit(TestIds.BtcUsdt, OrderSide.Buy, _one, Price.Parse("49000.00"), TimeInForce.Gtc, expiry),
+            factory.StopMarket(TestIds.BtcUsdt, OrderSide.Sell, _one, Price.Parse("48000.00"), timeInForce: TimeInForce.Gtc, expireTime: expiry),
+            factory.MarketToLimit(TestIds.BtcUsdt, OrderSide.Buy, _one, TimeInForce.Day, expiry),
+        ];
+        LimitOrder gtd = factory.Limit(TestIds.BtcUsdt, OrderSide.Buy, _one, Price.Parse("49000.00"), TimeInForce.Gtd, expiry);
+
+        Assert.All(gtc, order => Assert.Null(order.ExpireTime));
+        Assert.Equal(expiry, gtd.ExpireTime);
+    }
+
     private static readonly Quantity _one = Quantity.Parse("1.000");
 
     private static OrderFactory NewFactory(out TestClock clock, bool useHyphens = true)
