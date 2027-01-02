@@ -59,6 +59,10 @@ The venue splits its derivatives by settlement currency in the path. Measured:
 given. `bytex venues` prints all three families with the setting that selects
 each.
 
+For paper trading against live Gate Spot market data with no API keys,
+`examples/configs/sandbox-gate-ema-cross.json` pairs the Gate data client with a
+local sandbox execution client.
+
 Credentials: `GATE_API_KEY` and `GATE_API_SECRET`. **A Gate key has two parts
 and no more** - there is no passphrase and no key version, unlike the three
 venues either side of this one. `bytex verify-keys --venue GATE` checks it.
