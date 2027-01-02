@@ -653,6 +653,33 @@ public sealed partial class KrakenExecutionClientTests
         Assert.Equal(AccountType.Cash, rig.Client.AccountType);
     }
 
+    [Fact]
+    public async Task Mass_status_finds_a_submitted_order_that_filled_before_it_was_acknowledged()
+    {
+        // The placement was never answered and the stream event was lost: a filled order is not among the open ones,
+        // and a trade does not carry the id this node gave the order.
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Instrument.MakeQuantity(0.5m), rig.Instrument.MakePrice(50_000m));
+        order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, rig.Client.AccountId,
+            Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        rig.Routes.On("POST", "/0/private/OpenOrders", KrakenPayloads.Envelope("""{"open":{}}"""));
+        rig.Routes.On("POST", "/0/private/ClosedOrders", KrakenPayloads.Envelope("""
+            {"closed":{"OQCLML-BW3P3-BUCMWZ":{"cl_ord_id":"ID","status":"closed","opentm":1790359841.1,"closetm":1790359842.1,"descr":{"pair":"BTC/USD","type":"buy","ordertype":"limit","price":"50000.0"},"vol":"0.5","vol_exec":"0.5","price":"50000.0"}},"count":1}
+            """.Replace("ID", order.ClientOrderId.Value, StringComparison.Ordinal)));
+        rig.Routes.On("POST", "/0/private/TradesHistory", KrakenPayloads.Envelope("""
+            {"trades":{"TRADE-1":{"ordertxid":"OQCLML-BW3P3-BUCMWZ","pair":"BTC/USD","time":1790359842.1,"type":"buy","ordertype":"limit","price":"50000.0","cost":"25000.0","fee":"40.0","vol":"0.5"}},"count":1}
+            """));
+
+        ExecutionMassStatus status = (await rig.Client.GenerateMassStatusAsync(null, CancellationToken.None).WaitAsync(Wait.Timeout))!;
+        rig.TradingRuntime.TradingRuntime.OrderCoordinator.ReconcileMassStatus(status);
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(new VenueOrderId("OQCLML-BW3P3-BUCMWZ"), order.VenueOrderId);
+        Assert.Equal(new TradeId("TRADE-1"), Assert.Single(status.FillReports).TradeId);
+        Assert.Contains("cl_ord_id=" + order.ClientOrderId.Value, Assert.Single(rig.Server.RequestsTo("/0/private/ClosedOrders")).Body, StringComparison.Ordinal);
+    }
+
     // ----- futures: leverage and the margin mode it drags with it -----
 
     [Fact]

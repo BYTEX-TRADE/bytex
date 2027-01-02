@@ -673,10 +673,46 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
 
     public override async Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct)
     {
-        IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, since, null, openOnly: true, ct).ConfigureAwait(false);
-        IReadOnlyList<FillReport> fills = await GenerateFillReportsAsync(null, null, since, null, ct).ConfigureAwait(false);
+        List<OrderStatusReport> orders = [.. await GenerateOrderStatusReportsAsync(null, since, null, openOnly: true, ct).ConfigureAwait(false)];
+        UnixNanos? fillsFrom = await AddUnacknowledgedOrderReportsAsync(orders, since, ct).ConfigureAwait(false);
+        IReadOnlyList<FillReport> fills = await GenerateFillReportsAsync(null, null, fillsFrom, null, ct).ConfigureAwait(false);
         IReadOnlyList<PositionStatusReport> positions = await GeneratePositionStatusReportsAsync(null, null, null, ct).ConfigureAwait(false);
         return new ExecutionMassStatus(ClientId, AccountId, Venue, orders, fills, positions, Clock.Timestamp, Guid.NewGuid());
+    }
+
+    /// <summary>
+    /// An order still Submitted may have filled before it was ever acknowledged. The open orders do not list it and a
+    /// fill does not carry the id this node sent, so it has to be asked for by that id.
+    /// Returns where the fills have to be read from to cover every order found this way.
+    /// </summary>
+    private async Task<UnixNanos?> AddUnacknowledgedOrderReportsAsync(List<OrderStatusReport> orders, UnixNanos? since, CancellationToken ct)
+    {
+        foreach (Order order in Services.Cache.OrdersInflight(Venue))
+        {
+            if (order.Status != OrderStatus.Submitted || order.AccountId != AccountId ||
+                orders.Any(o => o.ClientOrderId == order.ClientOrderId))
+            {
+                continue;
+            }
+
+            try
+            {
+                if (await GenerateOrderStatusReportAsync(order.MarketKey, order.ClientOrderId, order.VenueOrderId, ct).ConfigureAwait(false) is { } report
+                    && report.ClientOrderId == order.ClientOrderId)
+                {
+                    orders.Add(report);
+                    // The minute allows for a venue clock behind this one.
+                    UnixNanos from = new(order.CreatedTime.Value - 60 * UnixNanos.NanosPerSecond);
+                    since = since > from ? from : since;
+                }
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                Log.LogWarning(e, "KuCoin Futures could not look up {ClientOrderId}", order.ClientOrderId);
+            }
+        }
+
+        return since;
     }
 
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)

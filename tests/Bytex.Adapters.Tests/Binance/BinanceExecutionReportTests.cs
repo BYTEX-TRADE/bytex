@@ -4,6 +4,8 @@ using Bytex.Adapters.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Model.Reports;
 
@@ -216,6 +218,59 @@ public sealed class BinanceExecutionReportTests
         RecordedRequest trades = Assert.Single(rig.Server.RequestsTo("/api/v3/myTrades"));
         BinanceExecRig.AssertParameters(trades, "symbol=BTCUSDT;startTime=1499000000000", string.Empty);
         Assert.Null(Assert.Single(rig.Server.RequestsTo("/api/v3/openOrders")).Query("symbol"));
+    }
+
+    private static LimitOrder SubmittedSell(BinanceExecRig rig)
+    {
+        LimitOrder order = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(1m), rig.Px(25_000.10m), clientOrderId: new ClientOrderId("O-20231114-001"));
+        order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, rig.Client.AccountId,
+            Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        return order;
+    }
+
+    [Fact]
+    public async Task Mass_status_finds_a_submitted_order_that_filled_before_it_was_acknowledged()
+    {
+        // The placement was never answered and the stream event was lost: a filled order is not in openOrders, and
+        // its market is not named by anything else, so it has to be asked for by the id this node gave it.
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        LimitOrder order = SubmittedSell(rig);
+        rig.Routes
+            .On("GET", "/api/v3/openOrders", "[]")
+            .On("GET", rig.OrderPath, OrderRow(status: "FILLED", executed: "1.00000000", cumQuote: "25000.10000000"))
+            .On("GET", "/api/v3/myTrades", """
+                [{"symbol":"BTCUSDT","id":28457,"orderId":4293153,"orderListId":-1,"price":"25000.10000000","qty":"1.00000000","quoteQty":"25000.10","commission":"0.00100000","commissionAsset":"BTC","time":1700000001000,"isBuyer":false,"isMaker":true,"isBestMatch":true}]
+                """);
+
+        // A lookback that begins after the order was created would leave its fill out.
+        UnixNanos since = new(order.CreatedTime.Value + 3_600 * UnixNanos.NanosPerSecond);
+        ExecutionMassStatus? status = await rig.Client.GenerateMassStatusAsync(since, CancellationToken.None).WaitAsync(Wait.Timeout);
+        rig.TradingRuntime.TradingRuntime.OrderCoordinator.ReconcileMassStatus(status!);
+
+        long asked = long.Parse(Assert.Single(rig.Server.RequestsTo("/api/v3/myTrades")).Query("startTime")!, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(asked <= order.CreatedTime.ToMilliseconds());
+        Assert.Equal("O-20231114-001", Assert.Single(rig.Server.RequestsTo(rig.OrderPath)).Query("origClientOrderId"));
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(new VenueOrderId("4293153"), order.VenueOrderId);
+        Assert.Equal(new TradeId("28457"), Assert.Single(status!.FillReports).TradeId);
+    }
+
+    [Theory]
+    [InlineData(400, "{\"code\":-2013,\"msg\":\"Order does not exist.\"}")]
+    [InlineData(503, "{}")]
+    public async Task Mass_status_survives_a_submitted_order_the_venue_cannot_answer_for(int httpStatus, string body)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        LimitOrder order = SubmittedSell(rig);
+        rig.Routes
+            .On("GET", "/api/v3/openOrders", "[]")
+            .On("GET", rig.OrderPath, _ => StubResponse.Error(httpStatus, body));
+
+        ExecutionMassStatus? status = await rig.Client.GenerateMassStatusAsync(null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Empty(status!.OrderReports);
+        Assert.Equal(OrderStatus.Submitted, order.Status);
     }
 
     [Fact]
