@@ -174,6 +174,67 @@ public sealed class DocumentCommandTests
     }
 
     [Fact]
+    public async Task A_minimizing_search_prints_each_generations_best_figure_as_the_run_reported_it()
+    {
+        // The table a search prints, one line a generation, names its column "Best" and stands right above the
+        // "Best:" line. With "minimize" the ranking score is the figure negated; the table has to show the figure the
+        // run reported, as the "Best:" line does, or a loss reads as a gain and a drawdown as a negative number.
+        using TempDirectory temp = new();
+        string catalog = temp.Combine("catalog");
+        await CliRunner.RunAsync(["catalog", "add-instrument", "--path", catalog, "--file", temp.File("btcusdt.json", InstrumentJson)]);
+        await CliRunner.RunAsync(["catalog", "import-csv", "-p", catalog, "-f", temp.File("bars.csv", Bars()), "-k", "bars", "-i", "bx-market:v2/SIM/BTCUSDT", "--candle-series", CandleSeries, "--timestamp-format", "unix_ms"]);
+        string documents = temp.Combine("documents");
+        await CliRunner.RunAsync(["documents", "examples", "-o", documents]);
+        string reports = temp.Combine("reports");
+
+        string config = temp.File("search-minimize.json", JsonSerializer.Serialize(new
+        {
+            run = new
+            {
+                engine = new { runId = "document-search-min", tradingRuntime = new { moduleHostId = "BACKTESTER-001" } },
+                venues = new[] { new { venue = "SIM", accountType = "cash", startingBalances = new[] { "1000000 USDT", "10 BTC" } } },
+                data = new[] { new { catalogPath = catalog, dataKind = "bars", candleSeries = CandleSeries } },
+                strategies = new[]
+                {
+                    new
+                    {
+                        providerId = "bytex.document",
+                        name = "EMA cross (document)",
+                        payload = new { documentPath = Path.Combine(documents, "ema-cross.json"), strategyId = "EmaCrossDoc-001", parameterOverrides = new { fast = 2, slow = 3 } },
+                    },
+                },
+                outputDirectory = reports,
+            },
+            space = new[] { new { path = "parameterOverrides.fast", min = 2, max = 4, step = 1 } },
+            population = 3,
+            generations = 2,
+            elites = 1,
+            seed = 5,
+            objective = new { figure = "returnPercent", currency = "USDT", minimize = true },
+        }));
+
+        CliResult result = await CliRunner.RunAsync(["--log-level", "Warning", "backtest", "--config", config], temp.Path);
+        Assert.True(result.ExitCode == 0, result.AllOutput);
+
+        // The elite carries the best forward, so the last generation's best is the search's best: the run the "Best:"
+        // line names. Its figure is read from that run's own report, not from the search.
+        System.Text.RegularExpressions.Match best = System.Text.RegularExpressions.Regex.Match(result.StdOut, @"Best: .+ in (?<run>\S+)");
+        Assert.True(best.Success, result.StdOut);
+        using JsonDocument report = JsonDocument.Parse(File.ReadAllText(Path.Combine(reports, best.Groups["run"].Value, "result.json")));
+        decimal reported = report.RootElement.GetProperty("currencies").EnumerateArray()
+            .Single(c => c.GetProperty("currency").GetString() == "USDT").GetProperty("returnPercent").GetDecimal();
+        Assert.True(reported < 0m, $"fixture: the best run should have lost money, reported {reported}");
+
+        System.Text.RegularExpressions.Match row = System.Text.RegularExpressions.Regex.Match(result.StdOut, @"^\s*1\s+\d+\s+(?<figure>\S+)\s", System.Text.RegularExpressions.RegexOptions.Multiline);
+        Assert.True(row.Success, result.StdOut);
+        Assert.Equal(reported.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture), row.Groups["figure"].Value);
+
+        // search.txt is the same table, kept with the reports.
+        string written = File.ReadAllText(Path.Combine(reports, "search.txt"));
+        Assert.Contains(row.Value.Trim(), written, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_search_that_does_not_say_what_it_is_looking_for_is_refused()
     {
         // A configuration cannot carry a function, so it has to name the figure. Guessing one would be the engine
