@@ -313,6 +313,7 @@ public sealed class TrailingStopMarketOrder : Order
     public TrailingStopMarketOrder(OrderInitialized init) : base(init)
     {
         TrailingOffset = OrderOptions.GetDecimal(init.Options, OptionKeys.TrailingOffset) ?? throw new ArgumentException("Trailing stop requires an offset.", nameof(init));
+        ArgumentOutOfRangeException.ThrowIfNegative(TrailingOffset);
         TrailingOffsetType = OrderOptions.GetEnum(init.Options, OptionKeys.TrailingOffsetType, TrailingOffsetType.Price);
         TriggerPrice = OrderOptions.GetPrice(init.Options, OptionKeys.TriggerPrice);
         ActivationPrice = OrderOptions.GetPrice(init.Options, OptionKeys.ActivationPrice);
@@ -376,6 +377,8 @@ public sealed class TrailingStopLimitOrder : Order
     {
         TrailingOffset = OrderOptions.GetDecimal(init.Options, OptionKeys.TrailingOffset) ?? throw new ArgumentException("Trailing stop requires an offset.", nameof(init));
         LimitOffset = OrderOptions.GetDecimal(init.Options, OptionKeys.LimitOffset) ?? 0m;
+        ArgumentOutOfRangeException.ThrowIfNegative(TrailingOffset);
+        ArgumentOutOfRangeException.ThrowIfNegative(LimitOffset);
         TrailingOffsetType = OrderOptions.GetEnum(init.Options, OptionKeys.TrailingOffsetType, TrailingOffsetType.Price);
         Price = OrderOptions.GetPrice(init.Options, OptionKeys.Price);
         TriggerPrice = OrderOptions.GetPrice(init.Options, OptionKeys.TriggerPrice);
@@ -519,6 +522,11 @@ public static class OrderUnpacker
         for (int i = 1; i < events.Count; i++)
         {
             order.Apply(events[i]);
+            // A netting reversal persists a closing fill followed by the fill on the new leg.
+            if (events[i] is OrderFilled { PositionId: { } position } && ReferenceEquals(order.LastEvent, events[i]))
+            {
+                order.SetPosition(position);
+            }
         }
 
         return order;

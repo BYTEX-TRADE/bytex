@@ -136,6 +136,10 @@ public sealed record BacktestBatchRun
     /// <summary>What the run produced, or null when it failed.</summary>
     public BacktestResult? Result { get; init; }
 
+    // Retain the identity of strategy faults for callers deciding whether a partially successful
+    // batch can be consumed. The public report continues to expose the existing failure reason.
+    internal IReadOnlyList<string> FaultedStrategies { get; init; } = [];
+
     /// <summary>Why it produced nothing, or null when it did.</summary>
     public string? Failure { get; init; }
 
@@ -194,13 +198,15 @@ public sealed record BacktestBatch
                 run.Instrument?.Value ?? string.Empty,
                 run.Period?.Name ?? string.Empty,
                 run.ParameterText,
-                run.Result?.Trades.ClosedPositions ?? 0,
+                run.Result?.Positions.Count(p => p.TsClosed is not null && p.RealizedPnl.Currency.Equals(currency)) ?? 0,
                 stats?.TotalPnl ?? 0m,
                 stats?.ReturnPercent ?? 0m,
                 stats?.MaxDrawdownPercent ?? 0m,
                 stats?.SharpeRatio ?? 0d,
                 stats?.ProfitFactor,
-                run.Failure ?? string.Empty)
+                run.Failure is { } failure
+                    ? (string.IsNullOrWhiteSpace(failure) ? "Run failed." : failure)
+                    : stats is null ? $"No result in {currency.Code}." : string.Empty)
             {
                 Custom = stats?.Custom ?? StatisticFigures.None,
             });
@@ -261,6 +267,35 @@ public static class BacktestBatchPlanner
     public static IReadOnlyList<(BacktestRunConfig Run, BacktestBatchRun Description)> Expand(BacktestBatchConfig batch)
     {
         ArgumentNullException.ThrowIfNull(batch);
+        if (batch.Run is not { Engine: not null, Data: not null, Venues: not null, Strategies: not null, RuntimeModules: not null })
+        {
+            throw new InvalidOperationException("A batch needs a complete run configuration.");
+        }
+
+        if (batch.Run.Strategies.Any(strategy => strategy is null) || batch.Run.Data.Any(stream => stream is null) ||
+            batch.Run.Venues.Any(venue => venue is null) || batch.Run.RuntimeModules.Any(module => module is null))
+        {
+            throw new InvalidOperationException("Batch strategies, data streams, venues and runtime modules cannot contain null entries.");
+        }
+
+        if (batch.Instruments is null || batch.InstrumentPaths is null || batch.CandleSeriesPaths is null ||
+            batch.Periods is null || batch.Sweeps is null || batch.ParameterSets is null)
+        {
+            throw new InvalidOperationException("Batch collections must be supplied, even when empty.");
+        }
+
+        if (batch.Periods.Any(period => period is null || period.Start > period.End))
+        {
+            throw new InvalidOperationException("Each batch period needs an ordered range. Start cannot be after end.");
+        }
+
+        if (batch.Sweeps.Any(sweep => sweep?.Values is null || string.IsNullOrWhiteSpace(sweep.Path) ||
+                sweep.Values.Any(value => value is null)) ||
+            batch.ParameterSets.Any(set => set?.Values is null || set.Values.Values.Any(value => value is null)))
+        {
+            throw new InvalidOperationException("Batch parameter sets and sweeps need paths and non-null values.");
+        }
+
         if (batch.MaxParallel < 1)
         {
             throw new InvalidOperationException("A batch runs at least one run at a time.");
@@ -290,11 +325,16 @@ public static class BacktestBatchPlanner
                         run = run with { Start = window.Start, End = window.End };
                     }
 
+                    bool qualify = combination.Select(point => point.Strategy).Distinct().Skip(1).Any();
                     Dictionary<string, string> parameters = new(StringComparer.Ordinal);
                     foreach ((int strategy, string path, string value) in combination)
                     {
                         run = WithStrategyValue(run, strategy, path, value);
-                        parameters[path] = value;
+                        string key = qualify ? string.Create(CultureInfo.InvariantCulture, $"[{strategy}].{path}") : path;
+                        if (!parameters.TryAdd(key, value))
+                        {
+                            throw new InvalidOperationException($"A sweep assigns '{key}' more than once.");
+                        }
                     }
 
                     // Every run needs an id of its own: it is what its reports are written under, and two runs of one
@@ -381,7 +421,7 @@ public static class BacktestBatchPlanner
     {
         List<BacktestDataConfig> data = run.Data.Select(d => d with
         {
-            MarketKey = d.MarketKey is null ? null : instrument,
+            MarketKey = instrument,
             CandleSeries = d.CandleSeries is { } candleSeries ? candleSeries with { MarketKey = instrument } : null,
         }).ToList();
 
@@ -429,9 +469,9 @@ public static class BacktestBatchPlanner
     /// </summary>
     public static JsonElement SetValue(JsonElement payload, string path, string value)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(value);
+        string[] segments = Segments(path);
         JsonNode root = JsonNode.Parse(payload.GetRawText()) ?? throw new InvalidOperationException("The strategy payload is empty.");
-        string[] segments = path.Split('.');
         JsonNode current = root;
         for (int i = 0; i < segments.Length - 1; i++)
         {
@@ -461,9 +501,8 @@ public static class BacktestBatchPlanner
     /// <summary>What is at a dotted path as text, or null when the path leads nowhere.</summary>
     public static string? GetText(JsonElement payload, string path)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
         JsonElement current = payload;
-        foreach (string segment in path.Split('.'))
+        foreach (string segment in Segments(path))
         {
             if (current.ValueKind == JsonValueKind.Array && int.TryParse(segment, CultureInfo.InvariantCulture, out int index))
             {
@@ -485,6 +524,18 @@ public static class BacktestBatchPlanner
         }
 
         return current.ValueKind == JsonValueKind.String ? current.GetString() : current.ToString();
+    }
+
+    private static string[] Segments(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var segments = path.Split('.');
+        if (segments.Any(string.IsNullOrWhiteSpace))
+        {
+            throw new ArgumentException("A parameter path cannot contain blank segments.", nameof(path));
+        }
+
+        return segments;
     }
 
     private static JsonNode Step(JsonNode current, string segment, string path, bool mayCreate)
@@ -521,7 +572,8 @@ public static class BacktestBatchPlanner
 
     /// <summary>A value as the text says it: a number, true or false, or a string.</summary>
     private static JsonValue Value(string text) =>
-        decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal number) ? JsonValue.Create(number)
+        decimal.TryParse(text, NumberStyles.Float,
+            CultureInfo.InvariantCulture, out decimal number) ? JsonValue.Create(number)
         : bool.TryParse(text, out bool flag) ? JsonValue.Create(flag)
         : JsonValue.Create(text);
 }

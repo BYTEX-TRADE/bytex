@@ -62,7 +62,6 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private const string SpotPlaceOrderPath = "/api/v2/spot/trade/place-order";
     private const string SpotCancelOrderPath = "/api/v2/spot/trade/cancel-order";
     private const string SpotCancelReplacePath = "/api/v2/spot/trade/cancel-replace-order";
-    private const string SpotCancelSymbolOrdersPath = "/api/v2/spot/trade/cancel-symbol-order";
     private const string SpotOrderInfoPath = "/api/v2/spot/trade/orderInfo";
     private const string SpotOpenOrdersPath = "/api/v2/spot/trade/unfilled-orders";
     private const string SpotOrderHistoryPath = "/api/v2/spot/trade/history-orders";
@@ -72,7 +71,6 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private const string FuturesPlaceOrderPath = "/api/v2/mix/order/place-order";
     private const string FuturesModifyOrderPath = "/api/v2/mix/order/modify-order";
     private const string FuturesCancelOrderPath = "/api/v2/mix/order/cancel-order";
-    private const string FuturesCancelAllOrdersPath = "/api/v2/mix/order/cancel-all-orders";
     private const string FuturesOrderDetailPath = "/api/v2/mix/order/detail";
     private const string FuturesOpenOrdersPath = "/api/v2/mix/order/orders-pending";
     private const string FuturesOrderHistoryPath = "/api/v2/mix/order/orders-history";
@@ -117,7 +115,17 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private readonly BitgetInstrumentProvider _instruments;
     private readonly BitgetCredentials _credentials;
     private readonly HashSet<string> _seenTrades = new(StringComparer.Ordinal);
+    private readonly Dictionary<ClientOrderId, string> _spotIds = [];
+    private readonly Dictionary<ClientOrderId, Replacement> _replacing = [];
+
+    // A canceled event for the previous leg can arrive before the HTTP acknowledgement.
+    private sealed record Replacement(string Previous, string Next)
+    {
+        public JsonElement? Cancellation { get; set; }
+    }
+
     private readonly Dictionary<Currency, AccountBalance> _balances = [];
+    private decimal? _appliedLeverage;
     private readonly object _gate = new();
     private WebSocketClient? _ws;
 
@@ -307,7 +315,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
                     break;
                 case AccountChannel:
-                    HandleBalances(data, root.Has("ts") ? root.Ms("ts") : Clock.Timestamp);
+                    HandleBalances(data, root.Has("ts") ? root.Ms("ts") : Clock.Timestamp, root.Str("action") == "snapshot");
                     break;
                 case PositionsChannel:
                     foreach (JsonElement position in data.EnumerateArray())
@@ -367,14 +375,16 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private void HandleOrderUpdate(JsonElement o)
     {
         string clientOid = o.Str("clientOid");
-        if (clientOid.Length == 0)
+        string venueId = o.Str("orderId");
+        // Preserve exact ids (including a native id ending in "-R") before trying a known
+        // replacement. An adopted order may be identified solely by the venue.
+        Order? order = OrderPlacedHere(clientOid, venueId);
+        if (!IsFutures && order is null && clientOid.EndsWith(ReplacementSuffix, StringComparison.Ordinal))
         {
-            return;
+            order = OrderPlacedHere(Engine(clientOid), venueId);
         }
 
-        // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
-        // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(clientOid, o.Str("orderId")) is not { } order)
+        if (order is null || venueId.Length == 0)
         {
             return;
         }
@@ -391,17 +401,56 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         UnixNanos ts = o.Has("uTime") ? o.Ms("uTime") : o.Has("cTime") ? o.Ms("cTime") : Clock.Timestamp;
         string status = o.Str("status");
 
+        if (!IsFutures && clientOid.Length != 0)
+        {
+            lock (_gate)
+            {
+                if (_replacing.TryGetValue(clientOrderId, out var pending))
+                {
+                    if (clientOid == pending.Previous && status is "canceled" or "cancelled")
+                    {
+                        pending.Cancellation = o.Clone();
+                        return;
+                    }
+
+                    if (clientOid == pending.Next)
+                    {
+                        _spotIds[clientOrderId] = clientOid;
+                    }
+                }
+
+                if (_spotIds.TryGetValue(clientOrderId, out string? current) && current != clientOid && !IsFill(status))
+                {
+                    return;
+                }
+            }
+        }
+
+        if (order.Status == OrderStatus.PendingUpdate && (status is "live" or "new" || IsFill(status)))
+        {
+            decimal size = o.Dec("size");
+            decimal limit = o.Dec("price");
+            GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId,
+                size > 0m ? instrument.MakeQuantity(size) : order.Quantity,
+                limit > 0m ? instrument.MakePrice(limit) : order.Price, order.TriggerPrice, ts);
+            if (!IsFill(status))
+            {
+                return;
+            }
+        }
+
         if (IsFill(status))
         {
-            HandleFill(o, order, strategyId, instrument, clientOrderId, venueOrderId, ts);
+            HandleFill(o, order, strategyId, instrument, clientOrderId, venueOrderId, o.Long("fillTime") > 0 ? o.Ms("fillTime") : ts);
             return;
         }
 
+        if (order.IsClosed) { return; }
         switch (status)
         {
             case "live":
             case "new":
-                GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                if (!order.IsOpen && !order.IsClosed) { GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts); }
                 break;
 
             // The venue spells this with one L on one market and two on the other, so both are read rather than
@@ -424,6 +473,15 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
     private void HandleFill(JsonElement o, Order? order, StrategyId strategyId, Instrument instrument, ClientOrderId clientOrderId, VenueOrderId venueOrderId, UnixNanos ts)
     {
+        decimal size = o.Dec("baseVolume");
+        decimal price = o.Dec("fillPrice");
+        if (size <= 0m || price <= 0m)
+        {
+            // A state change with no increment on it - the venue closing an order that filled in an earlier push -
+            // which is not a fill and must not be booked as one.
+            return;
+        }
+
         string tradeId = o.Str("tradeId");
         if (tradeId.Length > 0)
         {
@@ -436,18 +494,10 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             }
         }
 
-        decimal size = o.Dec("baseVolume");
-        decimal price = o.Dec("fillPrice");
-        if (size <= 0m || price <= 0m)
-        {
-            // A state change with no increment on it - the venue closing an order that filled in an earlier push -
-            // which is not a fill and must not be booked as one.
-            return;
-        }
-
         Quantity filled = instrument.MakeQuantity(size);
         Price at = instrument.MakePrice(price);
-        LiquiditySide liquidity = string.Equals(o.Str("tradeScope"), "maker", StringComparison.OrdinalIgnoreCase)
+        string scope = o.Str("tradeScope");
+        LiquiditySide liquidity = scope.Equals("M", StringComparison.OrdinalIgnoreCase) || scope.Equals("maker", StringComparison.OrdinalIgnoreCase)
             ? LiquiditySide.Maker
             : LiquiditySide.Taker;
 
@@ -479,7 +529,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     /// Balances. Spot names a currency <c>coin</c> and the derivatives name it <c>marginCoin</c>, and the derivative
     /// rows carry an equity that includes unrealised profit where a spot row carries only what is held.
     /// </summary>
-    private void HandleBalances(JsonElement data, UnixNanos ts)
+    private void HandleBalances(JsonElement data, UnixNanos ts, bool snapshot)
     {
         if (data.ValueKind != JsonValueKind.Array)
         {
@@ -489,6 +539,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         List<AccountBalance> all;
         lock (_gate)
         {
+            if (snapshot) { _balances.Clear(); }
             foreach (JsonElement row in data.EnumerateArray())
             {
                 if (Balance(row) is { } balance)
@@ -500,9 +551,9 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             all = [.. _balances.Values];
         }
 
-        if (all.Count > 0)
+        if (all.Count > 0 || snapshot)
         {
-            GenerateAccountState(all, [], reported: true, ts);
+            GenerateAccountState(all, [], reported: true, ts, defaultLeverage: _appliedLeverage);
         }
     }
 
@@ -534,7 +585,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 ? await _http.GetSignedAsync(FuturesAccountsPath, _http.Query(), ct).ConfigureAwait(false)
                 : await _http.GetSignedAsync(SpotAssetsPath, null, ct).ConfigureAwait(false);
 
-            HandleBalances(data, Clock.Timestamp);
+            HandleBalances(data, Clock.Timestamp, snapshot: true);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -568,19 +619,17 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     /// </summary>
     private IReadOnlyList<Instrument> Configured()
     {
-        IReadOnlyList<Instrument> named =
-            [.. _config.InstrumentProvider.LoadIds
-                .Select(id => Services.Cache.Instrument(id) ?? _instruments.Find(id))
-                .OfType<Instrument>()
-                .DistinctBy(i => i.Id)];
+        if (_config.InstrumentProvider.LoadIds.Count > 0)
+        {
+            return [.. _config.InstrumentProvider.LoadIds.Select(Find).OfType<Instrument>().DistinctBy(i => i.Id)];
+        }
 
-        return named.Count > 0
-            ? named
-            : [.. Services.Cache.Instruments(Venue).Concat(_instruments.GetAll()).DistinctBy(i => i.Id)];
+        return [.. _instruments.GetAll().Concat(Services.Cache.Instruments(Venue)).Where(BelongsHere).DistinctBy(i => i.Id)];
     }
 
     private async Task ApplyLeverageAsync(CancellationToken ct)
     {
+        _appliedLeverage = null;
         if (_config.Leverage is not { } leverage || !IsFutures)
         {
             return;
@@ -598,11 +647,12 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         // instruments to trade - which is also the only way the ceiling check can mean anything, since the lowest
         // ceiling anywhere on a venue is not the one a run is held to.
         IReadOnlyList<Instrument> configured = Configured();
-        if (configured.Count > BitgetVenue.RequestsPerWindow)
+        string?[] sides = _config.MarginMode == BitgetMarginMode.Isolated ? [LongSide, ShortSide] : [null];
+        if (configured.Count > BitgetVenue.RequestsPerWindow / sides.Length)
         {
             throw new InvalidOperationException(
-                $"A leverage of {leverage} is configured and this client loaded {configured.Count} instruments, "
-                + $"which is more than Bitget answers in one window ({BitgetVenue.RequestsPerWindow}): "
+                $"A leverage of {Json.Fmt(leverage)} is configured and this client loaded {configured.Count} instruments, "
+                + $"requiring {configured.Count * sides.Length} calls, above the Bitget window ({BitgetVenue.RequestsPerWindow}): "
                 + "setting it on all of them would be refused part-way through and leave positions sized two "
                 + "different ways. Name the instruments to trade under instrumentProvider.loadIds.");
         }
@@ -612,12 +662,12 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         LeverageGuard.EnsureGranted(leverage, configured, BitgetVenue.Venue.Value);
 
         string value = Json.Fmt(leverage);
+        bool applied = configured.Count > 0;
 
         foreach (Instrument instrument in configured)
         {
             // Nothing, one side, then the other: crossed margin takes no side and refuses one, isolated margin holds
             // a figure per side and has to be told both.
-            string?[] sides = _config.MarginMode == BitgetMarginMode.Isolated ? [LongSide, ShortSide] : [null];
             foreach (string? side in sides)
             {
                 Dictionary<string, object> body = new(StringComparer.Ordinal)
@@ -639,6 +689,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
+                    applied = false;
                     Log.LogError(
                         e,
                         "Bitget refused {Leverage}x on {Instrument}{Side}; it will trade at whatever the account is set to",
@@ -648,6 +699,8 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 }
             }
         }
+
+        if (applied) { _appliedLeverage = leverage; }
     }
 
     /// <summary>The venue's name for the long book, which an isolated-margin leverage is set on separately.</summary>
@@ -658,7 +711,13 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
     // ----- helpers -----
 
-    private Instrument? Find(MarketKey id) => _instruments.Find(id) ?? Services.Cache.Instrument(id);
+    private bool BelongsHere(Instrument instrument) => instrument.Id.Venue == Venue && (IsFutures
+        ? instrument.InstrumentClass is InstrumentClass.Swap or InstrumentClass.Future
+            && instrument.SettlementCurrency.Code == BitgetVenue.Quote(_config.ProductType, _config.TradingMode)
+        : instrument.InstrumentClass == InstrumentClass.Spot);
+
+    private Instrument? Find(MarketKey id) =>
+        (_instruments.Find(id) ?? Services.Cache.Instrument(id)) is { } instrument && BelongsHere(instrument) ? instrument : null;
 
     private string Raw(MarketKey id) => _http.ToRawSymbol(id);
 
@@ -675,6 +734,24 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         if (instrument is null)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, $"instrument {order.MarketKey} unknown to the Bitget {Market} client", Clock.Timestamp);
+            return;
+        }
+
+        if (order.DisplayQuantity is not null)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "The Bitget adapter cannot represent a display quantity.", Clock.Timestamp);
+            return;
+        }
+        if (!IsFutures && order.IsReduceOnly)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Bitget spot has no reduce-only order.", Clock.Timestamp);
+            return;
+        }
+
+
+        if (order.IsPostOnly && order.TimeInForce is (TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "A post-only Bitget order cannot use an immediate lifetime.", Clock.Timestamp);
             return;
         }
 
@@ -715,6 +792,13 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 order.ClientOrderId,
                 "Bitget sizes a spot market buy in the quote currency, so this order has to carry a quote quantity",
                 Clock.Timestamp);
+            return;
+        }
+
+        if (order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId,
+                $"Time in force {order.TimeInForce} is not supported on Bitget.", Clock.Timestamp);
             return;
         }
 
@@ -815,15 +899,25 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             return;
         }
 
+        ct.ThrowIfCancellationRequested();
+        if (IsFutures && (command.TriggerPrice is not null || (command.Quantity is null && command.Price is null)))
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                "The Bitget futures endpoint requires a new price or size and cannot amend triggers.", Clock.Timestamp);
+            return;
+        }
+
         Dictionary<string, object> body = new(StringComparer.Ordinal)
         {
             ["symbol"] = instrument.RawSymbol!.Value,
-            ["clientOid"] = command.ClientOrderId.Value,
         };
 
+        Replacement? replacement = null;
         if (IsFutures)
         {
+            AddOrderReference(body, command.ClientOrderId, command.VenueOrderId);
             body["productType"] = Market;
+            body["marginCoin"] = instrument.SettlementCurrency.Code;
             body["newClientOid"] = command.ClientOrderId.Value;
             if (command.Quantity is { } size)
             {
@@ -837,32 +931,98 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         }
         else
         {
-            // The venue will not take a replacement under the id it is cancelling, so the engine's id carries a
-            // marker. Everything that later names this order translates it back.
-            body["newClientOid"] = command.ClientOrderId.Value + ReplacementSuffix;
-            if (command.Quantity is { } size)
+            Order? cached = Services.Cache.Order(command.ClientOrderId);
+            if ((command.Quantity ?? cached?.Quantity) is not { } quantity || (command.Price ?? cached?.Price) is not { } price)
             {
-                body["size"] = Json.Fmt(size.Value);
+                GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                    "A spot replacement requires a quantity and a limit price.", Clock.Timestamp);
+                return;
             }
 
-            if (command.Price is { } price)
+            lock (_gate)
             {
-                body["price"] = Json.Fmt(price.Value);
+                string previous = ActiveId(command.ClientOrderId);
+                AddOrderReference(body, command.ClientOrderId, command.VenueOrderId);
+                replacement = new Replacement(previous, previous + ReplacementSuffix);
+                if (!_replacing.TryAdd(command.ClientOrderId, replacement)) { replacement = null; }
             }
+
+            if (replacement is null)
+            {
+                GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                    "The previous spot replacement is still pending.", Clock.Timestamp);
+                return;
+            }
+
+            body["newClientOid"] = replacement.Next;
+            body["size"] = Json.Fmt(quantity.Value);
+            body["price"] = Json.Fmt(price.Value);
         }
 
         GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
-            await _http.PostSignedAsync(IsFutures ? FuturesModifyOrderPath : SpotCancelReplacePath, body, ct).ConfigureAwait(false);
+            var response = await _http.PostSignedAsync(IsFutures ? FuturesModifyOrderPath : SpotCancelReplacePath, body, ct).ConfigureAwait(false);
+            if (replacement is not null)
+            {
+                if (response.ValueKind == JsonValueKind.Object && response.TryGetProperty("success", out var result)
+                    && result.ValueKind != JsonValueKind.True && !string.Equals(response.Str("success"), "success", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(response.Str("success"), "true", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException("Bitget declined the replacement. " + response.Str("msg"));
+                }
+                lock (_gate)
+                {
+                    _spotIds[command.ClientOrderId] = replacement.Next;
+                }
+            }
         }
         catch (BitgetApiException e)
         {
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Msg.Length > 0 ? e.Msg : e.Message, Clock.Timestamp);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (OperationCanceledException)
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                "Amendment unconfirmed. Reconcile with Bitget before retrying.", Clock.Timestamp);
+            if (ct.IsCancellationRequested) { throw; }
+        }
+        catch (Exception e)
         {
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
+        }
+        finally
+        {
+            if (replacement is not null)
+            {
+                JsonElement? canceled;
+                lock (_gate)
+                {
+                    _replacing.Remove(command.ClientOrderId);
+                    canceled = ActiveId(command.ClientOrderId) == replacement.Previous ? replacement.Cancellation : null;
+                }
+
+                if (canceled is { } previous)
+                {
+                    HandleOrderUpdate(previous);
+                }
+            }
+        }
+    }
+
+    private void AddOrderReference(Dictionary<string, object> body, ClientOrderId clientId, VenueOrderId? venueId)
+    {
+        string active = ActiveId(clientId);
+        // A confirmed spot replacement has a new client ID before its new venue ID arrives on the stream.
+        if (active != clientId.Value || venueId is null) { body["clientOid"] = active; }
+        else { body["orderId"] = venueId.Value.Value; }
+    }
+
+    private string ActiveId(ClientOrderId id)
+    {
+        lock (_gate)
+        {
+            return _spotIds.GetValueOrDefault(id, id.Value);
         }
     }
 
@@ -872,14 +1032,17 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     /// </summary>
     public const string ReplacementSuffix = "-R";
 
+    public override Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
+        => base.CancelAllOrdersAsync(command, ct);
+
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
         Dictionary<string, object> body = new(StringComparer.Ordinal)
         {
             ["symbol"] = Raw(command.MarketKey),
-            ["clientOid"] = command.ClientOrderId.Value,
         };
+        AddOrderReference(body, command.ClientOrderId, command.VenueOrderId);
 
         if (IsFutures)
         {
@@ -890,6 +1053,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             }
         }
 
+        ct.ThrowIfCancellationRequested();
         GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
@@ -899,40 +1063,15 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         {
             GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Msg.Length > 0 ? e.Msg : e.Message, Clock.Timestamp);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (OperationCanceledException)
+        {
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                "Cancel unconfirmed. Reconcile with Bitget before retrying.", Clock.Timestamp);
+            if (ct.IsCancellationRequested) { throw; }
+        }
+        catch (Exception e)
         {
             GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
-        }
-    }
-
-    public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(command);
-        if (command.OrderSide is not null)
-        {
-            // The venue cancels every order of a symbol or none of them, so a one-sided cancel is done the base
-            // class's way: one cancel per order the engine holds.
-            await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
-            return;
-        }
-
-        Dictionary<string, object> body = new(StringComparer.Ordinal) { ["symbol"] = Raw(command.MarketKey) };
-        if (IsFutures)
-        {
-            body["productType"] = Market;
-            if (Find(command.MarketKey) is { } instrument)
-            {
-                body["marginCoin"] = instrument.SettlementCurrency.Code;
-            }
-        }
-
-        try
-        {
-            await _http.PostSignedAsync(IsFutures ? FuturesCancelAllOrdersPath : SpotCancelSymbolOrdersPath, body, ct).ConfigureAwait(false);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            Log.LogError(e, "Bitget cancel-all failed for {Instrument}", command.MarketKey);
         }
     }
 
@@ -948,10 +1087,11 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
+        if (clientOrderId is null && venueOrderId is null) { return null; }
         List<(string Name, string Value)> parameters = [("symbol", Raw(marketKey))];
         if (clientOrderId is { } c)
         {
-            parameters.Add(("clientOid", c.Value));
+            parameters.Add(("clientOid", ActiveId(c)));
         }
         else if (venueOrderId is { } v)
         {
@@ -988,12 +1128,12 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             parameters.Add(("symbol", Raw(id)));
         }
 
-        if (start is { } s)
+        if (!openOnly && start is { } s)
         {
             parameters.Add(("startTime", s.ToMilliseconds().ToString(CultureInfo.InvariantCulture)));
         }
 
-        if (end is { } e)
+        if (!openOnly && end is { } e)
         {
             parameters.Add(("endTime", e.ToMilliseconds().ToString(CultureInfo.InvariantCulture)));
         }
@@ -1006,14 +1146,21 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             (false, false) => SpotOrderHistoryPath,
         };
 
-        JsonElement data = await _http.GetSignedAsync(path, _http.Query([.. parameters]), ct).ConfigureAwait(false);
         List<OrderStatusReport> reports = [];
-        foreach (JsonElement o in Items(data))
+        await foreach (JsonElement o in ReportRows(path, parameters, "orderId", ct).ConfigureAwait(false))
         {
-            if (ParseOrder(o) is { } report)
+            if (ParseOrder(o, openOnly) is { } report && (openOnly || !(report.TsLast < start || report.TsLast > end)))
             {
                 reports.Add(report);
             }
+        }
+
+        if (!openOnly)
+        {
+            var known = reports.Select(r => r.VenueOrderId).ToHashSet();
+            var active = await GenerateOrderStatusReportsAsync(marketKey, null, null, true, ct).ConfigureAwait(false);
+            reports.AddRange(active.Where(r => r.IsOpen && !(r.TsLast < start || r.TsLast > end)
+                && known.Add(r.VenueOrderId)));
         }
 
         return reports;
@@ -1042,9 +1189,10 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             parameters.Add(("endTime", e.ToMilliseconds().ToString(CultureInfo.InvariantCulture)));
         }
 
-        JsonElement data = await _http.GetSignedAsync(IsFutures ? FuturesFillsPath : SpotFillsPath, _http.Query([.. parameters]), ct).ConfigureAwait(false);
+        string path = IsFutures ? FuturesFillsPath : SpotFillsPath;
         List<FillReport> fills = [];
-        foreach (JsonElement x in Items(data))
+        HashSet<(MarketKey, string, string)> seen = [];
+        await foreach (JsonElement x in ReportRows(path, parameters, "tradeId", ct).ConfigureAwait(false))
         {
             Instrument? instrument = Find(_http.ToMarketKey(x.Str("symbol")));
             if (instrument is null)
@@ -1052,10 +1200,14 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 continue;
             }
 
+            var time = x.Ms("cTime");
+            if (time < start || time > end) { continue; }
+
             // Spot reports a fill's price as an average and its size in base currency; the derivatives name the two
             // fields differently and mean the same thing.
             decimal price = x.Has("priceAvg") ? x.Dec("priceAvg") : x.Dec("price");
             decimal size = x.Has("baseVolume") ? x.Dec("baseVolume") : x.Dec("size");
+            if (size <= 0m || price <= 0m || !seen.Add((instrument.Id, x.Str("orderId"), x.Str("tradeId")))) { continue; }
             (decimal fee, Currency feeCurrency) = Fee(x, instrument);
 
             fills.Add(new FillReport(
@@ -1067,8 +1219,9 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 instrument.MakeQuantity(size),
                 instrument.MakePrice(price),
                 new Money(fee, feeCurrency),
-                string.Equals(x.Str("tradeScope"), "maker", StringComparison.OrdinalIgnoreCase) ? LiquiditySide.Maker : LiquiditySide.Taker,
-                x.Ms("cTime"),
+                x.Str("tradeScope") == "M" || string.Equals(x.Str("tradeScope"), "maker", StringComparison.OrdinalIgnoreCase)
+                    ? LiquiditySide.Maker : LiquiditySide.Taker,
+                time,
                 Clock.Timestamp,
                 Guid.NewGuid(),
                 null));
@@ -1153,6 +1306,44 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     /// </summary>
     private const int ReportPage = 100;
 
+    private async IAsyncEnumerable<JsonElement> ReportRows(
+        string path, List<(string Name, string Value)> parameters, string idField,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        var query = _http.Query([.. parameters]);
+        HashSet<string> cursors = new(StringComparer.Ordinal);
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            JsonElement data = await _http.GetSignedAsync(path, query, ct).ConfigureAwait(false);
+            int count = 0;
+            string cursor = string.Empty;
+            foreach (JsonElement row in Items(data))
+            {
+                count++;
+                cursor = row.Str(idField);
+                yield return row;
+            }
+
+            if (count < ReportPage)
+            {
+                yield break;
+            }
+
+            if (data.ValueKind == JsonValueKind.Object && data.Str("endId") is { Length: > 0 } endId)
+            {
+                cursor = endId;
+            }
+
+            if (cursor.Length == 0 || !cursors.Add(cursor))
+            {
+                throw new InvalidOperationException("Bitget returned a full report page without an advancing cursor.");
+            }
+
+            query["idLessThan"] = cursor;
+        }
+    }
+
     /// <summary>
     /// The rows of an answer. Spot answers these endpoints with a bare array and the derivatives wrap theirs in an
     /// object with the list under a name of its own and a cursor beside it - two names, one for orders and one for
@@ -1195,19 +1386,29 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         }
     }
 
-    private OrderStatusReport? ParseOrder(JsonElement o)
+    private OrderStatusReport? ParseOrder(JsonElement o, bool openOnly = false)
     {
         Instrument? instrument = Find(_http.ToMarketKey(o.Str("symbol")));
-        if (instrument is null)
+        if (instrument is null || string.IsNullOrWhiteSpace(o.Str("orderId")))
         {
             return null;
         }
 
         string clientOid = o.Str("clientOid");
-        decimal price = o.Dec("price");
+        bool spotOpen = !IsFutures && openOnly && !o.Has("price");
+        decimal price = o.Dec(spotOpen ? "priceAvg" : "price");
+        decimal average = o.Dec(spotOpen ? "basePrice" : "priceAvg");
         decimal size = o.Dec("size");
         decimal filled = o.Has("baseVolume") ? o.Dec("baseVolume") : o.Dec("accBaseVolume");
-        decimal average = o.Dec("priceAvg");
+        OrderStatus status = MapStatus(o.Str("status") is { Length: > 0 } reported ? reported : o.Str("state"));
+        if (!IsFutures && status == OrderStatus.Filled && filled > 0m
+            && MapOrderType(o.Str("orderType")) == OrderType.Market && o.Str("side").Equals("buy", StringComparison.OrdinalIgnoreCase))
+        {
+            // The spot market buy request was denominated in quote. A full fill establishes its actual base size.
+            size = filled;
+        }
+
+        if (size <= 0m) { return null; }
         UnixNanos created = o.Has("cTime") ? o.Ms("cTime") : Clock.Timestamp;
         UnixNanos updated = o.Has("uTime") ? o.Ms("uTime") : created;
         string force = o.Str("force");
@@ -1223,7 +1424,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             string.Equals(o.Str("side"), "buy", StringComparison.OrdinalIgnoreCase) ? OrderSide.Buy : OrderSide.Sell,
             MapOrderType(o.Str("orderType")),
             MapTimeInForce(force),
-            MapStatus(o.Str("status")),
+            status,
             instrument.MakeQuantity(size),
             instrument.MakeQuantity(filled),
             created,
@@ -1246,8 +1447,17 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     }
 
     /// <summary>The engine's own client order id behind one this client gave the venue for a replacement.</summary>
-    private static string Engine(string clientOid) =>
-        clientOid.EndsWith(ReplacementSuffix, StringComparison.Ordinal) ? clientOid[..^ReplacementSuffix.Length] : clientOid;
+    private string Engine(string clientOid)
+    {
+        while (!IsFutures && clientOid.Length > ReplacementSuffix.Length
+            && clientOid.EndsWith(ReplacementSuffix, StringComparison.Ordinal)
+            && Services.Cache.Order(new ClientOrderId(clientOid)) is null)
+        {
+            clientOid = clientOid[..^ReplacementSuffix.Length];
+        }
+
+        return clientOid;
+    }
 
     private static OrderType MapOrderType(string orderType) =>
         string.Equals(orderType, "limit", StringComparison.OrdinalIgnoreCase) ? OrderType.Limit : OrderType.Market;

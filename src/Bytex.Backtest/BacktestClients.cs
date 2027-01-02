@@ -4,6 +4,7 @@ using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Model.Reports;
@@ -71,8 +72,12 @@ public sealed class BacktestExecutionClient : ExecutionClientBase
 
     internal void RaiseTriggered(Order order, UnixNanos ts) => GenerateOrderTriggered(order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, ts);
 
-    internal void RaiseUpdated(Order order, Quantity quantity, Price? price, Price? triggerPrice, UnixNanos ts) =>
-        GenerateOrderUpdated(order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, quantity, price, triggerPrice, ts);
+    internal void RaiseUpdated(Order order, Quantity quantity, Price? price, Price? triggerPrice, UnixNanos ts, bool converted = false) =>
+        Sink.OnOrderEvent(new OrderUpdated(ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            order.VenueOrderId, AccountId, quantity, price, triggerPrice, Guid.NewGuid(), ts, Clock.Timestamp)
+        {
+            QuantityInBase = converted && order.IsQuoteQuantity,
+        });
 
     internal void RaiseModifyRejected(Order order, string reason, UnixNanos ts) => GenerateOrderModifyRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, reason, ts);
 
@@ -84,12 +89,18 @@ public sealed class BacktestExecutionClient : ExecutionClientBase
     internal void RaiseCancelRejectedById(CancelOrder command, string reason, UnixNanos ts) =>
         GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, reason, ts);
 
-    internal void RaiseFilled(Order order, TradeId tradeId, Quantity lastQty, Price lastPx, Money commission, LiquiditySide liquiditySide, UnixNanos ts) =>
+    internal void RaiseFilled(Order order, TradeId tradeId, Quantity lastQty, Price lastPx, Money commission, LiquiditySide liquiditySide, UnixNanos ts, decimal? fillReferencePrice) =>
         GenerateOrderFilled(order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId ?? new VenueOrderId("V-0"), null, tradeId, order.Side, order.Type, lastQty, lastPx,
-            _exchange.Instruments[order.MarketKey].QuoteCurrency, commission, liquiditySide, ts);
+            _exchange.Instruments[order.MarketKey].QuoteCurrency, commission, liquiditySide, ts, reconciliation: false, fillReferencePrice: fillReferencePrice);
 
     internal void RaiseAccountState(IReadOnlyList<AccountBalance> balances, IReadOnlyList<MarginBalance> margins, bool reported, UnixNanos ts) =>
-        GenerateAccountState(balances, margins, reported, ts, leverages: _exchange.Leverages, defaultLeverage: _exchange.DefaultLeverage);
+        Sink.OnAccountState(new AccountState(AccountId, AccountType, BaseCurrency, reported, balances, margins,
+            new Dictionary<string, string>(StringComparer.Ordinal), Guid.NewGuid(), ts, Clock.Timestamp,
+            _exchange.Leverages, _exchange.DefaultLeverage)
+        {
+            // Equity reservations are not yet tracked by this simulator.
+            Securities = _exchange.Instruments.Values.Any(instrument => instrument is Equity) ? null : [],
+        });
 }
 
 /// <summary>
@@ -110,6 +121,7 @@ public sealed class BacktestDataClient : DataClientBase
         IReadOnlyList<IData> data = _history(command);
         Type dataType = command switch
         {
+            RequestFundingRates => typeof(FundingRateUpdate),
             RequestBars => typeof(Bar),
             RequestQuoteTicks => typeof(QuoteTick),
             RequestTradeTicks => typeof(TradeTick),

@@ -10,6 +10,9 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Bytex.Core/Bytex.Core.csproj" />
     <ProjectReference Include="../../src/Bytex.Cli/Bytex.Cli.csproj" />
+    <!-- Exercise the example's actual startup guard without a dependency on its executable. -->
+    <Compile Include="../../examples/Bytex.Examples/Strategies/EmaCross.cs" Link="Examples/EmaCross.cs" />
+    <Compile Include="../../examples/Bytex.Examples/TestData.cs" Link="Examples/TestData.cs" />
     <!-- The example plugin, so a test can hand the real executable a real plugin directory. -->
     <ProjectReference Include="../../examples/Bytex.Examples.Nodes/Bytex.Examples.Nodes.csproj" />
   </ItemGroup>

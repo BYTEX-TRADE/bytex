@@ -54,6 +54,38 @@ public sealed class ArchiveRecoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task Depth_maintenance_preserves_pinned_data_and_distinct_same_time_updates()
+    {
+        string source = Path.Combine(_temp.Root, "source");
+        string before = Path.Combine(_temp.Root, "before");
+        string after = Path.Combine(_temp.Root, "after");
+        MarketArchive archive = new(source);
+        var first = Sample.Depth(10, sequence: 10);
+        var next = Sample.Depth(10, sequence: 11);
+        await archive.WriteOrderBookDepthAsync([first, next]);
+        await archive.WriteOrderBookDepthAsync([Sample.Depth(50, sequence: 12)]);
+        string initial = await ArchiveSnapshot.CreateAsync(source, before);
+        await archive.WriteOrderBookDepthAsync([first, next, Sample.Depth(50, sequence: 12)]);
+        Assert.Equal(6, (await archive.OrderBookDepthAsync(Sample.Btc)).Count);
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            ArchiveSnapshot.CreateAsync(source, Path.Combine(_temp.Root, "duplicate")));
+        Assert.Equal(3, await archive.ConsolidateAsync("book_depth", Sample.Btc.Value));
+        Assert.Equal(3, archive.RecoveryObjects().Count(item => item.State == "superseded"));
+        string current = await ArchiveSnapshot.CreateAsync(source, after);
+        Assert.NotEqual(initial, current);
+        var original = new MarketArchive(before);
+        var compacted = new MarketArchive(after);
+        Assert.Equal(initial, original.SnapshotRevision);
+        Assert.Equal(current, compacted.SnapshotRevision);
+        Assert.Equal(new ulong[] { 10, 11, 12 }, (await original.OrderBookDepthAsync(Sample.Btc)).Select(d => d.Sequence));
+        Assert.Equal(new ulong[] { 10, 11, 12 }, (await compacted.OrderBookDepthAsync(Sample.Btc)).Select(d => d.Sequence));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => original.ConsolidateAsync("book_depth", Sample.Btc.Value));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => compacted.WriteOrderBookDepthAsync([first]));
+        Assert.Equal(3, (await original.OrderBookDepthAsync(Sample.Btc)).Count);
+        Assert.Equal(3, (await compacted.OrderBookDepthAsync(Sample.Btc)).Count);
+    }
+
+    [Fact]
     public async Task Corrupted_committed_segment_is_refused_and_reported()
     {
         MarketArchive archive = new(_temp.Root);
@@ -64,16 +96,93 @@ public sealed class ArchiveRecoveryTests : IDisposable
         Assert.Contains("integrity", Assert.Single(archive.Check()).Detail, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task Concurrent_appenders_do_not_overwrite_each_others_segments_or_manifests()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Concurrent_appenders_do_not_overwrite_each_others_segments_or_manifests(bool shareStore)
     {
         LocalObjectStore store = new(_temp.Root);
-        await Task.WhenAll(Enumerable.Range(0, 8).Select(i => new MarketArchive(store).WriteQuoteTicksAsync([Sample.Quote(i)])));
-        MarketArchive archive = new(store);
-        Assert.Equal(8, (await archive.QuoteTicksAsync(Sample.Btc)).Count);
-        Assert.Equal(8, archive.Segments("quotes", Sample.Btc.Value).Count);
-        Assert.Empty(archive.Check());
+        var rows = Enumerable.Range(0, 8).Select(i => Sample.Quote(i)).ToArray();
+        TaskCompletionSource start = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task[] writers = [.. rows.Select(async row =>
+        {
+            MarketArchive writer = new(shareStore ? store : new LocalObjectStore(_temp.Root));
+            await start.Task;
+            await writer.WriteQuoteTicksAsync([row]);
+        })];
+        start.SetResult();
+        await Task.WhenAll(writers);
+
+        MarketArchive reopened = new(_temp.Root);
+        Assert.Equal(rows, await reopened.QuoteTicksAsync(Sample.Btc));
+        Assert.Equal(rows.Length, reopened.Segments("quotes", Sample.Btc.Value).Select(s => s.ObjectKey).Distinct().Count());
+        Assert.Equal(rows.Length, ManifestKeys(reopened.Store).Distinct().Count());
+        Assert.Empty(reopened.RecoveryObjects());
+        Assert.Empty(reopened.Check());
     }
+
+    [Fact]
+    public async Task Windows_commit_reader_allows_rename_access_but_refuses_writers_and_exclusive_handles()
+    {
+        if (!OperatingSystem.IsWindows()) { return; }
+        MarketArchive archive = new(_temp.Root);
+        await archive.WriteQuoteTicksAsync([Sample.Quote(0)]);
+        string key = Assert.Single(ManifestKeys(archive.Store));
+        string path = _temp.Combine(key);
+        string text = File.ReadAllText(path);
+        File.WriteAllText(path, text, System.Text.Encoding.UTF8); // Include a BOM.
+        const FileShare shared = FileShare.ReadWrite | FileShare.Delete;
+
+        static FileStream HoldForRename(string file) => FileSystemAclExtensions.Create(new FileInfo(file), FileMode.Open,
+            System.Security.AccessControl.FileSystemRights.Read | System.Security.AccessControl.FileSystemRights.Delete,
+            shared, 4096, FileOptions.None, null);
+
+        // A Windows rename can expose the final name before its DELETE handle closes.
+        // Request that access without deleting the manifest or racing the scheduler.
+        using (HoldForRename(path))
+        {
+            Assert.Equal(text, archive.Store.ReadText(key));
+            await new MarketArchive(_temp.Root).WriteQuoteTicksAsync([Sample.Quote(1)]);
+        }
+        string metadata = Path.GetFileName(key);
+        using (HoldForRename(_temp.WriteText(metadata, text)))
+        {
+            Assert.Throws<IOException>(() => archive.Store.ReadText(metadata));
+        }
+
+        using (File.Open(path, FileMode.Open, FileAccess.Write, shared))
+        {
+            Assert.Throws<IOException>(() => archive.Segments("quotes", Sample.Btc.Value));
+        }
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Throws<IOException>(() => archive.Segments("quotes", Sample.Btc.Value));
+        }
+
+        MarketArchive reopened = new(_temp.Root);
+        Assert.Equal([Sample.Quote(0), Sample.Quote(1)], await reopened.QuoteTicksAsync(Sample.Btc));
+        Assert.Empty(reopened.RecoveryObjects());
+    }
+
+    [Fact]
+    public async Task Staging_is_invisible_and_a_malformed_final_commit_is_refused()
+    {
+        MarketArchive archive = new(_temp.Root);
+        await archive.WriteQuoteTicksAsync([Sample.Quote(0)]);
+        string first = Assert.Single(ManifestKeys(archive.Store));
+        string second = first[..(first.LastIndexOf('/') + 1)] + $"{Guid.NewGuid():N}.json";
+        await archive.Store.WriteAsync(second, async stream =>
+        {
+            await stream.WriteAsync("{"u8.ToArray());
+            Assert.Equal(first, Assert.Single(ManifestKeys(archive.Store)));
+            Assert.Equal([Sample.Quote(0)], await new MarketArchive(_temp.Root).QuoteTicksAsync(Sample.Btc));
+        });
+        Assert.Throws<System.Text.Json.JsonException>(() => archive.Segments("quotes", Sample.Btc.Value));
+    }
+
+    private static IEnumerable<string> ManifestKeys(IObjectStore store) =>
+        store.List("quotes").Select(o => o.Key).Where(k => k.Contains("/commits/", StringComparison.Ordinal)
+            && k.EndsWith(".json", StringComparison.Ordinal));
 
     private sealed class FaultStore(IObjectStore inner) : IObjectStore
     {

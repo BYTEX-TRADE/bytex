@@ -42,6 +42,9 @@ public sealed class MarketDataService : Component, IDataClientSink
     private readonly Dictionary<string, int> _subscriptionCounts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SubscribeCommand> _subscriptions = new(StringComparer.Ordinal);
     private readonly Dictionary<CandleSeries, BarAggregator> _aggregators = new();
+    // Closing a bar can synchronously add another series. Snapshot membership only
+    // when it changes so each input is dispatched once to the original series.
+    private BarAggregator[] _activeAggregators = [];
     private readonly Dictionary<MarketKey, BookType> _bookTypes = new();
     private readonly Dictionary<MarketKey, string> _snapshotTimers = new();
     private readonly Dictionary<string, UnixNanos> _lastTimestamps = new(StringComparer.Ordinal);
@@ -60,10 +63,10 @@ public sealed class MarketDataService : Component, IDataClientSink
         _config = config ?? new MarketDataServiceConfig();
         _post = post ?? (action => action());
 
-        _bus.Register(Endpoints.MarketDataServiceExecute, Execute);
-        _bus.Register(Endpoints.MarketDataServiceProcess, m => Process((IData)m));
-        _bus.Register(Endpoints.MarketDataServiceRequest, m => Execute(m));
-        _bus.Register(Endpoints.MarketDataServiceResponse, m => OnResponse((DataResponse)m));
+        RegisterEndpoint(_bus, Endpoints.MarketDataServiceExecute, Execute);
+        RegisterEndpoint(_bus, Endpoints.MarketDataServiceProcess, m => Process((IData)m));
+        RegisterEndpoint(_bus, Endpoints.MarketDataServiceRequest, m => Execute(m));
+        RegisterEndpoint(_bus, Endpoints.MarketDataServiceResponse, m => OnResponse((DataResponse)m));
     }
 
     public MarketDataServiceConfig Config => _config;
@@ -134,9 +137,9 @@ public sealed class MarketDataService : Component, IDataClientSink
 
     public IDataClient? ClientFor(ClientId? clientId, Venue? venue)
     {
-        if (clientId is { } id && _clients.TryGetValue(id, out IDataClient? byId))
+        if (clientId is { } id)
         {
-            return byId;
+            return _clients.GetValueOrDefault(id);
         }
 
         if (venue is { } v)
@@ -157,6 +160,19 @@ public sealed class MarketDataService : Component, IDataClientSink
 
     protected override void OnStart()
     {
+        foreach (var time in _activeAggregators.OfType<TimeBarAggregator>())
+        {
+            time.Start();
+        }
+
+        foreach (var snapshot in _subscriptions.Values.OfType<SubscribeOrderBookSnapshots>())
+        {
+            if (!_snapshotTimers.ContainsKey(snapshot.MarketKey))
+            {
+                StartSnapshotTimer(snapshot);
+            }
+        }
+
         foreach (IDataClient client in _clients.Values)
         {
             if (client.State is ComponentState.Ready or ComponentState.Stopped)
@@ -166,12 +182,23 @@ public sealed class MarketDataService : Component, IDataClientSink
         }
     }
 
-    protected override void OnStop()
+    private void StopTimers()
     {
-        foreach (BarAggregator aggregator in _aggregators.Values)
+        foreach (string timer in _snapshotTimers.Values)
+        {
+            Clock.CancelTimer(timer);
+        }
+
+        _snapshotTimers.Clear();
+        foreach (BarAggregator aggregator in _activeAggregators)
         {
             aggregator.Stop();
         }
+    }
+
+    protected override void OnStop()
+    {
+        StopTimers();
 
         foreach (IDataClient client in _clients.Values)
         {
@@ -184,11 +211,12 @@ public sealed class MarketDataService : Component, IDataClientSink
 
     protected override void OnReset()
     {
+        StopTimers();
         _subscriptionCounts.Clear();
         _subscriptions.Clear();
         _aggregators.Clear();
+        _activeAggregators = [];
         _bookTypes.Clear();
-        _snapshotTimers.Clear();
         _lastTimestamps.Clear();
         CommandCount = 0;
         DataCount = 0;
@@ -198,6 +226,8 @@ public sealed class MarketDataService : Component, IDataClientSink
 
     protected override void OnDispose()
     {
+        _defaultClient = null;
+        StopTimers();
         foreach (IDataClient client in _clients.Values)
         {
             client.Dispose();
@@ -232,6 +262,13 @@ public sealed class MarketDataService : Component, IDataClientSink
     private void HandleSubscribe(SubscribeCommand command)
     {
         string key = command.Topic;
+        if (command is SubscribeBars { CandleSeries.IsComputed: true } barsToStart
+            && !_subscriptionCounts.ContainsKey(key) && _cache.Instrument(barsToStart.CandleSeries.MarketKey) is null)
+        {
+            Log.LogError("Cannot aggregate {CandleSeries}: instrument not found in cache", barsToStart.CandleSeries);
+            return;
+        }
+
         _subscriptionCounts[key] = _subscriptionCounts.GetValueOrDefault(key) + 1;
         if (_subscriptionCounts[key] > 1)
         {
@@ -244,22 +281,39 @@ public sealed class MarketDataService : Component, IDataClientSink
             Log.LogDebug("Subscribe {Topic}", key);
         }
 
-        switch (command)
+        try
         {
-            case SubscribeBars bars when bars.CandleSeries.IsComputed:
+            if (command is SubscribeBars bars && bars.CandleSeries.IsComputed)
+            {
                 StartAggregator(bars);
                 return;
+            }
+            if (command is SubscribeOrderBookSnapshots snapshots)
+            {
+                StartSnapshotTimer(snapshots);
+                HandleSubscribe(new SubscribeOrderBookDeltas(snapshots.MarketKey, snapshots.BookType, snapshots.Depth,
+                    snapshots.ClientId, Guid.NewGuid(), snapshots.CreatedTime));
+                return;
+            }
+        }
+        catch
+        {
+            _subscriptions.Remove(key);
+            _subscriptionCounts.Remove(key);
+            if (command is SubscribeOrderBookSnapshots failed) { StopSnapshotTimer(failed.MarketKey); }
+            throw;
+        }
+
+        switch (command)
+        {
             case SubscribeOrderBookDeltas deltas:
                 _bookTypes[deltas.MarketKey] = deltas.BookType;
-                _cache.GetOrCreateOrderBook(deltas.MarketKey, deltas.BookType);
+                if (_cache.OrderBook(deltas.MarketKey)?.BookType != deltas.BookType)
+                {
+                    _cache.AddOrderBook(new OrderBook(deltas.MarketKey, deltas.BookType));
+                }
                 break;
-            case SubscribeOrderBookSnapshots snapshots:
-                _bookTypes[snapshots.MarketKey] = snapshots.BookType;
-                _cache.GetOrCreateOrderBook(snapshots.MarketKey, snapshots.BookType);
-                StartSnapshotTimer(snapshots);
-                // Snapshots are produced locally from deltas; ensure a delta feed exists.
-                HandleSubscribe(new SubscribeOrderBookDeltas(snapshots.MarketKey, snapshots.BookType, snapshots.Depth, snapshots.ClientId, Guid.NewGuid(), snapshots.CreatedTime));
-                return;
+
         }
 
         IDataClient? client = ClientFor(command.ClientId, command.Venue);
@@ -269,7 +323,7 @@ public sealed class MarketDataService : Component, IDataClientSink
             return;
         }
 
-        Dispatch(client.SubscribeAsync(command, CancellationToken.None), $"subscribe {key}");
+        Dispatch(() => client.SubscribeAsync(command, CancellationToken.None), $"subscribe {key}");
     }
 
     private void HandleUnsubscribe(UnsubscribeCommand command)
@@ -288,16 +342,19 @@ public sealed class MarketDataService : Component, IDataClientSink
         }
 
         _subscriptionCounts.Remove(key);
-        _subscriptions.Remove(key);
+        _subscriptions.Remove(key, out var original);
         if (_config.LogCommands)
         {
             Log.LogDebug("Unsubscribe {Topic}", key);
         }
 
+        // The last subscriber to leave may not have supplied the routing client
+        // used by the first subscriber to open the feed.
+        command = command with { ClientId = original!.ClientId };
         switch (command)
         {
             case UnsubscribeBars bars when bars.CandleSeries.IsComputed:
-                StopAggregator(bars.CandleSeries);
+                StopAggregator(bars.CandleSeries, command.ClientId);
                 return;
             case UnsubscribeOrderBookSnapshots snapshots:
                 StopSnapshotTimer(snapshots.MarketKey);
@@ -311,7 +368,7 @@ public sealed class MarketDataService : Component, IDataClientSink
             return;
         }
 
-        Dispatch(client.UnsubscribeAsync(command, CancellationToken.None), $"unsubscribe {key}");
+        Dispatch(() => client.UnsubscribeAsync(command, CancellationToken.None), $"unsubscribe {key}");
     }
 
     private void HandleRequest(RequestCommand request)
@@ -325,36 +382,54 @@ public sealed class MarketDataService : Component, IDataClientSink
             return;
         }
 
-        Dispatch(client.RequestAsync(request, CancellationToken.None), $"request {request.GetType().Name}",
+        Task task;
+        try
+        {
+            task = client.RequestAsync(request, CancellationToken.None);
+        }
+        catch (Exception error)
+        {
+            task = Task.FromException(error);
+        }
+
+        Dispatch(task, $"request {request.GetType().Name}",
             error => OnResponse(new DataResponse(request.CommandId, client.ClientId, request.Venue, typeof(IData), [], Clock.Timestamp, request.Requester, error)));
+    }
+
+    private void Dispatch(Func<Task> operation, string description)
+    {
+        Task task;
+        try { task = operation(); }
+        catch (Exception error) { task = Task.FromException(error); }
+        Dispatch(task, description);
     }
 
     private void Dispatch(Task task, string description, Action<string>? onFailure = null)
     {
         if (task.IsCompleted)
         {
-            if (task.IsFaulted)
+            if (!task.IsCompletedSuccessfully)
             {
-                Fail(task.Exception);
+                Fail(task);
             }
 
             return;
         }
 
-        task.ContinueWith(t => Fail(t.Exception), TaskContinuationOptions.OnlyOnFaulted);
+        task.ContinueWith(Fail, CancellationToken.None, TaskContinuationOptions.NotOnRanToCompletion, TaskScheduler.Default);
 
         // A request that fails has an runtimeModule waiting for it. Logging the failure and answering nothing left that runtimeModule
         // waiting for good, so the failure is delivered as the answer, on the tradingRuntime thread like every other message.
-        void Fail(AggregateException? exception)
+        void Fail(Task failed)
         {
+            Exception? exception = failed.IsCanceled ? new TaskCanceledException(failed) : failed.Exception?.GetBaseException();
             Log.LogError(exception, "Data client operation failed: {Description}", description);
             if (onFailure is null)
             {
                 return;
             }
 
-            Exception? inner = exception?.InnerExceptions.FirstOrDefault() ?? exception;
-            string error = inner is null ? description + " failed" : inner.GetType().Name + ": " + inner.Message;
+            string error = exception is null ? description + " failed" : exception.GetType().Name + ": " + exception.Message;
             _post(() => onFailure(error));
         }
     }
@@ -384,27 +459,36 @@ public sealed class MarketDataService : Component, IDataClientSink
             _ => throw new NotSupportedException($"Aggregation {candleSeries.Spec.Aggregation} is not supported."),
         };
 
-        _aggregators[candleSeries] = aggregator;
         if (aggregator is TimeBarAggregator time)
         {
             time.Start();
         }
 
         // Subscribe to the underlying source.
-        SubscribeCommand source = candleSeries.Spec.PriceType == PriceType.Last
-            ? new SubscribeTradeTicks(candleSeries.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime)
-            : new SubscribeQuoteTicks(candleSeries.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime);
-        HandleSubscribe(source);
+        SubscribeCommand source = candleSeries.Spec.PriceType switch
+        {
+            PriceType.Last => new SubscribeTradeTicks(candleSeries.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime),
+            PriceType.Mark => new SubscribeMarkPrices(candleSeries.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime),
+            _ => new SubscribeQuoteTicks(candleSeries.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime),
+        };
+        try { HandleSubscribe(source); }
+        catch { aggregator.Stop(); throw; }
+        _aggregators[candleSeries] = aggregator;
+        _activeAggregators = _aggregators.Values.ToArray();
     }
 
-    private void StopAggregator(CandleSeries candleSeries)
+    private void StopAggregator(CandleSeries candleSeries, ClientId? clientId)
     {
         if (_aggregators.Remove(candleSeries, out BarAggregator? aggregator))
         {
+            _activeAggregators = _aggregators.Values.ToArray();
             aggregator.Stop();
-            UnsubscribeCommand source = candleSeries.Spec.PriceType == PriceType.Last
-                ? new UnsubscribeTradeTicks(candleSeries.MarketKey, null, Guid.NewGuid(), Clock.Timestamp)
-                : new UnsubscribeQuoteTicks(candleSeries.MarketKey, null, Guid.NewGuid(), Clock.Timestamp);
+            UnsubscribeCommand source = candleSeries.Spec.PriceType switch
+            {
+                PriceType.Last => new UnsubscribeTradeTicks(candleSeries.MarketKey, clientId, Guid.NewGuid(), Clock.Timestamp),
+                PriceType.Mark => new UnsubscribeMarkPrices(candleSeries.MarketKey, clientId, Guid.NewGuid(), Clock.Timestamp),
+                _ => new UnsubscribeQuoteTicks(candleSeries.MarketKey, clientId, Guid.NewGuid(), Clock.Timestamp),
+            };
             HandleUnsubscribe(source);
         }
     }
@@ -412,7 +496,6 @@ public sealed class MarketDataService : Component, IDataClientSink
     private void StartSnapshotTimer(SubscribeOrderBookSnapshots command)
     {
         string name = $"book-snapshot-{command.MarketKey}";
-        _snapshotTimers[command.MarketKey] = name;
         MarketKey marketKey = command.MarketKey;
         Clock.SetTimer(name, command.Interval, null, null, _ =>
         {
@@ -422,6 +505,7 @@ public sealed class MarketDataService : Component, IDataClientSink
                 _bus.Publish(Topics.BookSnapshots(marketKey), book);
             }
         });
+        _snapshotTimers[command.MarketKey] = name;
     }
 
     private void StopSnapshotTimer(MarketKey marketKey)
@@ -476,16 +560,20 @@ public sealed class MarketDataService : Component, IDataClientSink
                 break;
 
             case Bar bar:
-                if (bar.IsRevision && !RevisionsAllowed(bar.CandleSeries))
+                if ((bar.IsRevision && !RevisionsAllowed(bar.CandleSeries))
+                    || !ValidateSequence(Topics.Bars(bar.CandleSeries), bar.EventTime))
                 {
                     return;
                 }
 
                 _cache.AddBar(bar);
-                foreach (BarAggregator aggregator in _aggregators.Values)
+                foreach (BarAggregator aggregator in _activeAggregators)
                 {
-                    if (aggregator.CandleSeries.MarketKey == bar.CandleSeries.MarketKey && aggregator.CandleSeries.Spec.IsTimeAggregated && bar.CandleSeries.Spec.IsTimeAggregated
-                        && aggregator.CandleSeries.Spec.IntervalNanos > bar.CandleSeries.Spec.IntervalNanos && aggregator.CandleSeries.Spec.PriceType == bar.CandleSeries.Spec.PriceType)
+                    if (bar.CandleSeries.IsProvider && !bar.IsRevision && bar.CandleSeries.Spec.IsTimeAggregated
+                        && aggregator.CandleSeries.MarketKey == bar.CandleSeries.MarketKey && aggregator.CandleSeries.Spec.IsTimeAggregated
+                        && aggregator.CandleSeries.Spec.IntervalNanos > bar.CandleSeries.Spec.IntervalNanos
+                        && aggregator.CandleSeries.Spec.IntervalNanos % bar.CandleSeries.Spec.IntervalNanos == 0
+                        && aggregator.CandleSeries.Spec.PriceType == bar.CandleSeries.Spec.PriceType)
                     {
                         aggregator.HandleBar(bar);
                     }
@@ -495,21 +583,23 @@ public sealed class MarketDataService : Component, IDataClientSink
                 break;
 
             case OrderBookDelta delta:
+                if (!ValidateSequence(Topics.BookDeltas(delta.MarketKey), delta.EventTime)) { return; }
                 ApplyDelta(delta);
                 _bus.Publish(Topics.BookDeltas(delta.MarketKey), new OrderBookDeltas(delta.MarketKey, [delta], delta.Flags, delta.Sequence, delta.EventTime, delta.CreatedTime));
                 break;
 
             case OrderBookDeltas deltas:
-                foreach (OrderBookDelta delta in deltas.Deltas)
-                {
-                    ApplyDelta(delta);
-                }
+                if (!ValidateSequence(Topics.BookDeltas(deltas.MarketKey), deltas.EventTime)) { return; }
+                OrderBook updated = _cache.GetOrCreateOrderBook(deltas.MarketKey, _bookTypes.GetValueOrDefault(deltas.MarketKey, BookType.L2));
+                updated.Apply(deltas);
+                _cache.OwnOrders.Observe(updated);
 
                 _bus.Publish(Topics.BookDeltas(deltas.MarketKey), deltas);
                 break;
 
             case OrderBookDepth depth:
                 {
+                    if (!ValidateSequence(Topics.BookSnapshots(depth.MarketKey), depth.EventTime)) { return; }
                     OrderBook book = _cache.GetOrCreateOrderBook(depth.MarketKey, _bookTypes.GetValueOrDefault(depth.MarketKey, BookType.L2));
                     book.Apply(depth);
                     _cache.OwnOrders.Observe(book);
@@ -518,20 +608,44 @@ public sealed class MarketDataService : Component, IDataClientSink
                 }
 
             case InstrumentStatus status:
+                if (!ValidateSequence(Topics.Status(status.MarketKey), status.EventTime)) { return; }
                 _bus.Publish(Topics.Status(status.MarketKey), status);
                 break;
 
             case MarkPriceUpdate mark:
+                if (!ValidateSequence(Topics.MarkPrices(mark.MarketKey), mark.EventTime))
+                {
+                    return;
+                }
+
                 _cache.AddMarkPrice(mark);
+                foreach (BarAggregator aggregator in _activeAggregators)
+                {
+                    if (aggregator.CandleSeries.MarketKey == mark.MarketKey && aggregator.CandleSeries.Spec.PriceType == PriceType.Mark)
+                    {
+                        aggregator.HandleMark(mark);
+                    }
+                }
+
                 _bus.Publish(Topics.MarkPrices(mark.MarketKey), mark);
                 break;
 
             case IndexPriceUpdate index:
+                if (!ValidateSequence(Topics.IndexPrices(index.MarketKey), index.EventTime))
+                {
+                    return;
+                }
+
                 _cache.AddIndexPrice(index);
                 _bus.Publish(Topics.IndexPrices(index.MarketKey), index);
                 break;
 
             case FundingRateUpdate funding:
+                if (!ValidateSequence(Topics.FundingRates(funding.MarketKey), funding.EventTime))
+                {
+                    return;
+                }
+
                 _cache.AddFundingRate(funding);
                 _bus.Publish(Topics.FundingRates(funding.MarketKey), funding);
                 break;
@@ -560,6 +674,10 @@ public sealed class MarketDataService : Component, IDataClientSink
     {
         ArgumentNullException.ThrowIfNull(instrument);
         _cache.AddInstrument(instrument);
+        foreach (BarAggregator aggregator in _activeAggregators)
+        {
+            if (aggregator.CandleSeries.MarketKey == instrument.Id) { aggregator.UpdateInstrument(instrument); }
+        }
         _bus.Publish(Topics.Instrument(instrument.Id), instrument);
     }
 
@@ -582,9 +700,14 @@ public sealed class MarketDataService : Component, IDataClientSink
 
     private IEnumerable<BarAggregator> AggregatorsFor(MarketKey marketKey, bool quotes)
     {
-        foreach (BarAggregator aggregator in _aggregators.Values)
+        foreach (BarAggregator aggregator in _activeAggregators)
         {
             if (aggregator.CandleSeries.MarketKey != marketKey)
+            {
+                continue;
+            }
+
+            if (aggregator.CandleSeries.Spec.PriceType == PriceType.Mark)
             {
                 continue;
             }
@@ -630,22 +753,9 @@ public sealed class MarketDataService : Component, IDataClientSink
         {
             Log.LogWarning("Data request {CorrelationId} failed: {Error}", response.CorrelationId, response.Error);
         }
-
-        // Cache historical results so strategies can read them immediately.
-        foreach (IData item in response.Data)
+        else
         {
-            switch (item)
-            {
-                case QuoteTick q:
-                    _cache.AddQuoteTick(q);
-                    break;
-                case TradeTick t:
-                    _cache.AddTradeTick(t);
-                    break;
-                case Bar b:
-                    _cache.AddBar(b);
-                    break;
-            }
+            _cache.MergeHistory(response.Data);
         }
 
         if (response.Requester is { } requester)
@@ -669,9 +779,14 @@ public sealed class MarketDataService : Component, IDataClientSink
         ArgumentNullException.ThrowIfNull(client);
         foreach (SubscribeCommand command in _subscriptions.Values)
         {
+            if (command is SubscribeOrderBookSnapshots or SubscribeBars { CandleSeries.IsComputed: true })
+            {
+                continue;
+            }
+
             if (ReferenceEquals(ClientFor(command.ClientId, command.Venue), client))
             {
-                Dispatch(client.SubscribeAsync(command, CancellationToken.None), $"resubscribe {command.Topic}");
+                Dispatch(() => client.SubscribeAsync(command, CancellationToken.None), $"resubscribe {command.Topic}");
             }
         }
     }

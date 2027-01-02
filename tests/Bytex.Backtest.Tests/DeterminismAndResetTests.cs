@@ -156,6 +156,10 @@ public sealed class DeterminismAndResetTests
         Assert.Equal(firstFills, sim.Events.OfType<OrderFilled>().Select(DescribeFill).ToList());
         Assert.Equal(firstBalance, sim.Balance(Currencies.USDT));
         BacktestResult secondResult = sim.Engine.GetResult();
+        Assert.Equal(firstResult.EquityCurves[Currencies.USDT], secondResult.EquityCurves[Currencies.USDT]);
+        Assert.Equal(120, secondResult.EquityCurves[Currencies.USDT].Count);
+        Assert.Equal(100_000m, secondResult.EquityCurves[Currencies.USDT][0].Equity);
+        Assert.Equal(StableJson(firstResult), StableJson(secondResult));
         Assert.Equal(firstResult.Currencies, secondResult.Currencies);
         Assert.Equal(firstResult.Trades, secondResult.Trades);
         Assert.Equal(firstResult.TotalOrders, secondResult.TotalOrders);

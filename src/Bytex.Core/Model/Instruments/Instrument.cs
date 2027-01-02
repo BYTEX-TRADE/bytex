@@ -39,13 +39,22 @@ public abstract class Instrument
             throw new ArgumentException("SizeIncrement must be positive.", nameof(spec));
         }
 
+        if (spec.Multiplier is { IsZero: true } || spec.LotSize is { IsZero: true })
+        {
+            throw new ArgumentException("Multiplier and lot size must be positive.", nameof(spec));
+        }
+        if (spec.MarginInit < 0m || spec.MarginMaint < 0m || spec.MarginMaint > spec.MarginInit)
+        {
+            throw new ArgumentException("Maintenance margin must be nonnegative and may not exceed initial margin.", nameof(spec));
+        }
+
         Id = spec.Id;
         RawSymbol = spec.RawSymbol ?? spec.Id.Symbol;
         AssetClass = spec.AssetClass;
         InstrumentClass = spec.InstrumentClass;
         QuoteCurrency = spec.QuoteCurrency;
         BaseCurrency = spec.BaseCurrency;
-        SettlementCurrency = spec.SettlementCurrency ?? spec.QuoteCurrency;
+        SettlementCurrency = spec.SettlementCurrency ?? (spec.IsInverse ? BaseCurrency : null) ?? QuoteCurrency;
         IsInverse = spec.IsInverse;
         PricePrecision = spec.PricePrecision;
         SizePrecision = spec.SizePrecision;
@@ -67,7 +76,8 @@ public abstract class Instrument
         TakerFee = spec.TakerFee;
         EventTime = spec.EventTime;
         CreatedTime = spec.CreatedTime;
-        Info = spec.Info ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        Info = new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(spec.Info is null
+            ? new Dictionary<string, string>(StringComparer.Ordinal) : new Dictionary<string, string>(spec.Info, StringComparer.Ordinal));
     }
 
     public MarketKey Id { get; }
@@ -186,7 +196,7 @@ public abstract class Instrument
     public Price MakePrice(decimal value)
     {
         decimal increment = PriceIncrement.Value;
-        decimal rounded = Math.Round(value / increment, 0, MidpointRounding.ToEven) * increment;
+        decimal rounded = NearestIncrement(value, increment);
         return new Price(rounded, PricePrecision);
     }
 
@@ -196,14 +206,23 @@ public abstract class Instrument
     public Quantity MakeQuantity(decimal value, bool roundDown = true)
     {
         decimal increment = SizeIncrement.Value;
-        decimal steps = value / increment;
-        decimal rounded = (roundDown ? Math.Floor(steps) : Math.Round(steps, 0, MidpointRounding.ToEven)) * increment;
-        if (rounded < 0m)
+        decimal rounded = roundDown ? value - (value % increment) : NearestIncrement(value, increment);
+        return new Quantity(Math.Max(0m, rounded), SizePrecision);
+    }
+
+    private static decimal NearestIncrement(decimal value, decimal increment)
+    {
+        // Division may round a value just below a step or midpoint onto the boundary.
+        decimal remainder = value % increment;
+        decimal truncated = value - remainder;
+        decimal distance = Math.Abs(remainder);
+        decimal other = increment - distance;
+        if (distance < other || (distance == other && (truncated / increment) % 2m == 0m))
         {
-            rounded = 0m;
+            return truncated;
         }
 
-        return new Quantity(rounded, SizePrecision);
+        return truncated + (Math.Sign(remainder) * increment);
     }
 
     /// <summary>
@@ -218,29 +237,39 @@ public abstract class Instrument
                 return new Money(quantity.Value * Multiplier.Value, QuoteCurrency);
             }
 
-            return new Money(quantity.Value * Multiplier.Value * (1m / price.Value), BaseCurrency ?? QuoteCurrency);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(price.Value, nameof(price));
+            return new Money(quantity.Value * Multiplier.Value / price.Value, BaseCurrency ?? QuoteCurrency);
         }
 
         return new Money(quantity.Value * Multiplier.Value * price.Value, QuoteCurrency);
     }
 
+    // Linear derivative rates apply to the value in the contract's stated settlement units.
+    // Keep display notional in quote and preserve an explicit inverse quote request.
+    internal Money SettlementValue(Quantity quantity, Price price, bool useQuoteForInverse) =>
+        !IsInverse && !SettlementCurrency.Equals(QuoteCurrency)
+            ? new Money(quantity.Value * Multiplier.Value * price.Value, SettlementCurrency)
+            : NotionalValue(quantity, price, useQuoteForInverse);
+
     public Money CalculateInitialMargin(Quantity quantity, Price price, bool useQuoteForInverse = false)
     {
-        Money notional = NotionalValue(quantity, price, useQuoteForInverse);
-        return new Money(notional.Amount * MarginInit, notional.Currency);
+        Money notional = SettlementValue(quantity, price, useQuoteForInverse);
+        return new Money(Math.Abs(notional.Amount) * MarginInit, notional.Currency);
     }
 
     public Money CalculateMaintenanceMargin(Quantity quantity, Price price, bool useQuoteForInverse = false)
     {
-        Money notional = NotionalValue(quantity, price, useQuoteForInverse);
-        return new Money(notional.Amount * MarginMaint, notional.Currency);
+        Money notional = SettlementValue(quantity, price, useQuoteForInverse);
+        return new Money(Math.Abs(notional.Amount) * MarginMaint, notional.Currency);
     }
 
     public Money CalculateCommission(Quantity quantity, Price price, LiquiditySide liquiditySide, bool useQuoteForInverse = false)
     {
-        Money notional = NotionalValue(quantity, price, useQuoteForInverse);
+        decimal face = quantity.Value * Multiplier.Value;
+        decimal value = IsInverse ? (useQuoteForInverse ? face : face / price.Value) : face * price.Value;
+        Currency currency = IsInverse ? (useQuoteForInverse ? QuoteCurrency : BaseCurrency ?? QuoteCurrency) : SettlementCurrency;
         decimal rate = liquiditySide == LiquiditySide.Maker ? MakerFee : TakerFee;
-        return new Money(notional.Amount * rate, notional.Currency);
+        return new Money(Math.Abs(value) * rate, currency);
     }
 
     public override string ToString() => $"{GetType().Name}({Id})";
@@ -358,6 +387,7 @@ public sealed class CryptoFuture : Instrument
     public CryptoFuture(InstrumentSpec spec, Currency underlying, UnixNanos activation, UnixNanos expiration)
         : base(Classify(spec, AssetClass.Crypto, InstrumentClass.Future))
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(expiration, activation);
         Underlying = underlying;
         Activation = activation;
         Expiration = expiration;
@@ -392,6 +422,7 @@ public sealed class FuturesContract : Instrument
     public FuturesContract(InstrumentSpec spec, string underlying, UnixNanos activation, UnixNanos expiration, string? exchange = null)
         : base(Classify(spec, instrumentClass: InstrumentClass.Future))
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(expiration, activation);
         Underlying = underlying;
         Activation = activation;
         Expiration = expiration;
@@ -415,6 +446,7 @@ public sealed class OptionContract : Instrument
     public OptionContract(InstrumentSpec spec, string underlying, OptionKind kind, Price strikePrice, UnixNanos activation, UnixNanos expiration, string? exchange = null)
         : base(Classify(spec, instrumentClass: InstrumentClass.Option))
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(expiration, activation);
         Underlying = underlying;
         Kind = kind;
         StrikePrice = strikePrice;

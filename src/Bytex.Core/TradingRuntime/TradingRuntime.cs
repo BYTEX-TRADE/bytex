@@ -57,10 +57,17 @@ public sealed class TradingRuntime : IDisposable
         Cache = new Cache(config.Cache, cacheDatabase, LoggerFactory);
         Portfolio = new Portfolio(Cache, MessageBus);
         MarketDataService = new MarketDataService(MessageBus, Cache, config.MarketDataService, post);
-        OrderPolicy = new OrderPolicy(MessageBus, Cache, Portfolio, config.OrderPolicy);
-        OrderCoordinator = new OrderCoordinator(MessageBus, Cache, config.OrderCoordinator);
+        OrderPolicy = new OrderPolicy(MessageBus, Cache, Portfolio, config.OrderPolicy)
+        {
+            SimulatedBacktest = config.Environment == TradingEnvironment.Backtest,
+        };
+        OrderCoordinator = new OrderCoordinator(MessageBus, Cache, config.OrderCoordinator) { Post = post };
         ModuleHost = new ModuleHost(config.ModuleHostId, clock, Cache, MessageBus, Portfolio, OrderCoordinator, LoggerFactory, post, config.Environment);
 
+        OrderPolicy.StrategySettings = id => ModuleHost.Strategy(id)?.Config;
+        OrderPolicy.ResolveAccount = (clientId, venue) => OrderCoordinator.ClientFor(clientId, venue)?.AccountId;
+        OrderPolicy.ResolveOrderOms = OrderCoordinator.ResolveOms;
+        Cache.RoutedAccount = venue => OrderCoordinator.ClientFor(null, venue)?.AccountId;
         Portfolio.Initialize(clock, LoggerFactory);
         MarketDataService.Initialize(clock, LoggerFactory);
         OrderPolicy.Initialize(clock, LoggerFactory);
@@ -196,19 +203,21 @@ public sealed class TradingRuntime : IDisposable
         }
 
         _disposed = true;
-        if (IsRunning)
-        {
-            Stop();
-        }
+        List<Exception> errors = [];
+        if (IsRunning) { Release(Stop); }
+        Release(ModuleHost.Dispose);
+        Release(OrderCoordinator.Dispose);
+        Release(OrderPolicy.Dispose);
+        Release(MarketDataService.Dispose);
+        Release(Portfolio.Dispose);
+        if (Clock is IDisposable disposable) { Release(disposable.Dispose); }
+        if (errors.Count == 1) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(errors[0]); }
+        if (errors.Count > 1) { throw new AggregateException(errors); }
 
-        ModuleHost.Dispose();
-        OrderCoordinator.Dispose();
-        OrderPolicy.Dispose();
-        MarketDataService.Dispose();
-        Portfolio.Dispose();
-        if (Clock is IDisposable disposableClock)
+        void Release(Action cleanup)
         {
-            disposableClock.Dispose();
+            try { cleanup(); }
+            catch (Exception error) { errors.Add(error); }
         }
     }
 }

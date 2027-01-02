@@ -21,7 +21,7 @@ namespace Bytex.Adapters.Tests.Gate;
 // [open time, quote volume, CLOSE, HIGH, LOW, OPEN, base volume, window closed], the perpetual market answers named
 // objects with contract volumes, and the delivery market answers those objects minus two fields. Reading one with
 // another's layout gives four real prices in the wrong slots, with no error anywhere.
-public sealed class GateHistoryTests
+public sealed partial class GateHistoryTests
 {
     /// <summary>The first candle in every recorded payload opens here: 2026-09-25T17:26:00Z.</summary>
     private const long FirstOpen = 1790349960;
@@ -29,6 +29,21 @@ public sealed class GateHistoryTests
     private const long Minute = 60;
 
     private static readonly SamplingRule _oneMinute = new(1, SamplingMethod.Minute, PriceType.Last);
+
+    [Fact]
+    public async Task An_empty_page_before_listing_does_not_hide_later_activity()
+    {
+        int calls = 0;
+        await using LoopbackServer server = new(new Routes().On("GET", "/api/v4/spot/candlesticks", _ =>
+            StubResponse.Json(++calls == 1 ? "[]" : GatePayloads.SpotCandles)).Handle);
+        using GateHttp http = new(new GateDataClientConfig { BaseUrlHttp = server.HttpBase });
+        var instrument = Spot();
+        var bars = await GateHistory.FetchBarsAsync(http, instrument, CandleSeriesFor(instrument),
+            UnixNanos.FromSeconds(FirstOpen - 1000 * Minute), UnixNanos.FromSeconds(FirstOpen + 3 * Minute),
+            null, UnixNanos.FromSeconds(FirstOpen + 4 * Minute));
+        Assert.Equal(2, calls);
+        Assert.Equal(UnixNanos.FromSeconds(FirstOpen + Minute), bars[0].EventTime);
+    }
 
     private static Instrument Spot() => new CurrencyPair(new InstrumentSpec
     {
@@ -595,5 +610,21 @@ public sealed class GateHistoryTests
         Assert.Contains(
             history.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static),
             m => m.Name == nameof(GateHistory.FetchFundingRatesAsync));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task A_forming_candle_does_not_displace_a_requested_close(int limit)
+    {
+        await using LoopbackServer server = new(_ => StubResponse.Json(GatePayloads.FuturesCandles));
+        using GateHttp http = new(new GateDataClientConfig { ProductType = GateProductType.Futures, BaseUrlHttp = server.HttpBase });
+        Instrument instrument = Derivative();
+        var bars = await GateHistory.FetchBarsAsync(http, instrument, CandleSeriesFor(instrument), null,
+            null, limit, UnixNanos.FromSeconds(FirstOpen + 5 * Minute + 30));
+        long from = long.Parse(Assert.Single(server.Requests).Query("from")!, CultureInfo.InvariantCulture);
+        Assert.Equal(limit, bars.Count);
+        Assert.Equal(UnixNanos.FromSeconds(FirstOpen + 5 * Minute), bars[^1].EventTime);
+        Assert.True(from <= FirstOpen + (5 - limit) * Minute);
     }
 }

@@ -73,6 +73,9 @@ public sealed class OkxDataClient : DataClientBase
     private readonly HashSet<(string Channel, string InstId)> _publicTopics = [];
     private readonly HashSet<(string Channel, string InstId)> _businessTopics = [];
     private readonly Dictionary<(string Channel, string InstId), CandleSeries> _candleTopics = [];
+    private readonly HashSet<(string Index, MarketKey Contract)> _indexConsumers = [];
+    private readonly Dictionary<string, long> _deepSequences = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _awaitingSnapshot = new(StringComparer.Ordinal);
     private readonly object _gate = new();
 
     /// <summary>
@@ -104,9 +107,21 @@ public sealed class OkxDataClient : DataClientBase
 
         _public = Socket(OkxVenue.WsPublic(_config), _publicTopics);
         _business = Socket(OkxVenue.WsBusiness(_config), _businessTopics);
-        await _public.ConnectAsync(ct).ConfigureAwait(false);
-        await _business.ConnectAsync(ct).ConfigureAwait(false);
-        NotifyConnected();
+        try
+        {
+            await _public.ConnectAsync(ct).ConfigureAwait(false);
+            await _business.ConnectAsync(ct).ConfigureAwait(false);
+            NotifyConnected();
+        }
+        catch
+        {
+            // The node has no connected client to unwind until both upgrades succeed.
+            await _public.DisposeAsync().ConfigureAwait(false);
+            await _business.DisposeAsync().ConfigureAwait(false);
+            _public = null;
+            _business = null;
+            throw;
+        }
     }
 
     /// <summary>
@@ -127,14 +142,14 @@ public sealed class OkxDataClient : DataClientBase
             OnText = HandleMessageAsync,
             OnConnected = isReconnect =>
             {
-                if (!isReconnect)
-                {
-                    return Task.CompletedTask;
-                }
-
                 List<(string Channel, string InstId)> replay;
                 lock (_gate)
                 {
+                    if (ReferenceEquals(topics, _publicTopics))
+                    {
+                        _deepSequences.Clear();
+                        _awaitingSnapshot.Clear();
+                    }
                     replay = [.. topics];
                 }
 
@@ -143,7 +158,10 @@ public sealed class OkxDataClient : DataClientBase
                     Send(channel, instId, subscribe: true);
                 }
 
-                NotifyConnected();
+                if (isReconnect)
+                {
+                    NotifyConnected();
+                }
                 return Task.CompletedTask;
             },
             OnDisconnected = reason =>
@@ -163,6 +181,11 @@ public sealed class OkxDataClient : DataClientBase
             }
         }
 
+        lock (_gate)
+        {
+            _deepSequences.Clear();
+            _awaitingSnapshot.Clear();
+        }
         _public = null;
         _business = null;
         NotifyDisconnected("disconnect requested");
@@ -211,9 +234,10 @@ public sealed class OkxDataClient : DataClientBase
                 Add(ChannelTrades, Raw(t.MarketKey));
                 return;
 
-            case SubscribeBars b when b.CandleSeries.IsProvider:
+            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                && OkxVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval:
                 {
-                    string channel = ChannelCandlePrefix + OkxVenue.Interval(b.CandleSeries.Spec);
+                    string channel = ChannelCandlePrefix + interval;
                     string instId = Raw(b.CandleSeries.MarketKey);
                     lock (_gate)
                     {
@@ -228,7 +252,7 @@ public sealed class OkxDataClient : DataClientBase
                 Add(d.Depth is > 0 and <= SmallBookDepth ? ChannelBooks5 : ChannelBooks, Raw(d.MarketKey));
                 return;
 
-            case SubscribeFundingRates f when PaysFunding:
+            case SubscribeFundingRates f when PaysFunding(f.MarketKey):
                 Add(ChannelFundingRate, Raw(f.MarketKey));
                 return;
 
@@ -244,7 +268,11 @@ public sealed class OkxDataClient : DataClientBase
                     // right.
                     if (Underlying(i.MarketKey) is { } index)
                     {
+                        lock (_gate)
+                    {
+                        _indexConsumers.Add((index, i.MarketKey));
                         Add(ChannelIndexTickers, index);
+                    }
                         return;
                     }
 
@@ -267,14 +295,30 @@ public sealed class OkxDataClient : DataClientBase
     public override Task UnsubscribeAsync(UnsubscribeCommand command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
+        if (command is UnsubscribeIndexPrices index)
+        {
+            lock (_gate)
+            {
+                foreach (var interest in _indexConsumers.Where(t => t.Contract == index.MarketKey).ToArray())
+                {
+                    _indexConsumers.Remove(interest);
+                    if (!_indexConsumers.Any(t => t.Index == interest.Index))
+                    {
+                        Remove(ChannelIndexTickers, interest.Index);
+                    }
+                }
+            }
+            return Task.CompletedTask;
+        }
         (string Channel, string InstId)? topic = command switch
         {
             UnsubscribeQuoteTicks q => (ChannelTickers, Raw(q.MarketKey)),
             UnsubscribeTradeTicks t => (ChannelTrades, Raw(t.MarketKey)),
-            UnsubscribeBars b => (ChannelCandlePrefix + OkxVenue.Interval(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)),
+            UnsubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                && OkxVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval =>
+                (ChannelCandlePrefix + interval, Raw(b.CandleSeries.MarketKey)),
             UnsubscribeFundingRates f => (ChannelFundingRate, Raw(f.MarketKey)),
             UnsubscribeMarkPrices m => (ChannelMarkPrice, Raw(m.MarketKey)),
-            UnsubscribeIndexPrices i when Underlying(i.MarketKey) is { } index => (ChannelIndexTickers, index),
             _ => null,
         };
 
@@ -297,8 +341,9 @@ public sealed class OkxDataClient : DataClientBase
 
     private bool IsDerivative => _config.InstrumentType is OkxInstrumentType.Swap or OkxInstrumentType.Futures;
 
-    /// <summary>Only perpetuals are funded; a dated contract converges by delivering instead.</summary>
-    private bool PaysFunding => _config.InstrumentType == OkxInstrumentType.Swap;
+    // X-Perps are listed alongside delivering contracts. The venue declares the rule on each instrument.
+    private bool PaysFunding(MarketKey id) => _config.InstrumentType == OkxInstrumentType.Swap
+        || (_config.InstrumentType == OkxInstrumentType.Futures && Find(id)?.Info?.GetValueOrDefault("ruleType") == "xperp");
 
     private string? Underlying(MarketKey id) =>
         Find(id)?.Info?.GetValueOrDefault(OkxVenue.UnderlyingInfo) is { Length: > 0 } index ? index : null;
@@ -324,6 +369,11 @@ public sealed class OkxDataClient : DataClientBase
         {
             removed = _publicTopics.Remove((channel, instId)) | _businessTopics.Remove((channel, instId));
             _candleTopics.Remove((channel, instId));
+            if (channel == ChannelBooks)
+            {
+                _deepSequences.Remove(instId);
+                _awaitingSnapshot.Remove(instId);
+            }
         }
 
         if (removed)
@@ -399,7 +449,7 @@ public sealed class OkxDataClient : DataClientBase
                     break;
                 case ChannelBooks5:
                 case ChannelBooks:
-                    HandleBook(instId, root.Str("action"), data);
+                    HandleBook(instId, channel == ChannelBooks5, root.Str("action"), data);
                     break;
                 case ChannelFundingRate:
                     HandleFundingRate(data);
@@ -432,20 +482,32 @@ public sealed class OkxDataClient : DataClientBase
         foreach (JsonElement d in Rows(data))
         {
             Instrument? instrument = FindByRaw(d.Str("instId"));
-            if (instrument is null || !d.Filled("bidPx") || !d.Filled("askPx"))
+            if (instrument is null || d.Dec("bidPx") <= 0m || d.Dec("askPx") <= 0m
+                || d.Dec("bidSz") <= 0m || d.Dec("askSz") <= 0m)
             {
                 continue;
             }
 
+            var bid = instrument.MakePrice(d.Dec("bidPx"));
+            var ask = instrument.MakePrice(d.Dec("askPx"));
+            var bidSize = OkxVenue.FromVenueSize(instrument, d.Dec("bidSz"));
+            var askSize = OkxVenue.FromVenueSize(instrument, d.Dec("askSz"));
+            if (bid.Value <= 0m || ask.Value <= 0m || bidSize.Value <= 0m || askSize.Value <= 0m) { continue; }
             HandleData(new QuoteTick(
-                instrument.Id,
-                instrument.MakePrice(d.Dec("bidPx")),
-                instrument.MakePrice(d.Dec("askPx")),
-                OkxVenue.FromVenueSize(instrument, d.Dec("bidSz")),
-                OkxVenue.FromVenueSize(instrument, d.Dec("askSz")),
+                instrument.Id, bid, ask, bidSize, askSize,
                 d.Ms("ts"),
                 Clock.Timestamp));
         }
+    }
+
+    private static bool TryPrint(Instrument instrument, JsonElement row, out Price price, out Quantity quantity)
+    {
+        price = default;
+        quantity = default;
+        if (row.Dec("px") <= 0m || row.Dec("sz") <= 0m) { return false; }
+        price = instrument.MakePrice(row.Dec("px"));
+        quantity = OkxVenue.FromVenueSize(instrument, row.Dec("sz"));
+        return price.Value > 0m && quantity.Value > 0m;
     }
 
     private void HandleTrades(JsonElement data)
@@ -453,7 +515,7 @@ public sealed class OkxDataClient : DataClientBase
         foreach (JsonElement d in Rows(data))
         {
             Instrument? instrument = FindByRaw(d.Str("instId"));
-            if (instrument is null)
+            if (instrument is null || !TryPrint(instrument, d, out var price, out var size))
             {
                 continue;
             }
@@ -461,8 +523,7 @@ public sealed class OkxDataClient : DataClientBase
             // "side" is the taker's side, which is what an aggressor is.
             HandleData(new TradeTick(
                 instrument.Id,
-                instrument.MakePrice(d.Dec("px")),
-                OkxVenue.FromVenueSize(instrument, d.Dec("sz")),
+                price, size,
                 d.Str("side").Equals("buy", StringComparison.Ordinal) ? AggressorSide.Buyer : AggressorSide.Seller,
                 new TradeId(d.Str("tradeId")),
                 d.Ms("ts"),
@@ -475,7 +536,7 @@ public sealed class OkxDataClient : DataClientBase
     /// says nothing about what it is; the deep one says <c>snapshot</c> once and then sends changes, where a level at
     /// size zero has gone. A level is [price, size, deprecated, order count].
     /// </summary>
-    private void HandleBook(string instId, string action, JsonElement data)
+    private void HandleBook(string instId, bool shallow, string action, JsonElement data)
     {
         Instrument? instrument = FindByRaw(instId);
         if (instrument is null)
@@ -485,11 +546,37 @@ public sealed class OkxDataClient : DataClientBase
 
         foreach (JsonElement d in Rows(data))
         {
-            bool snapshot = action.Length == 0 || string.Equals(action, BookSnapshot, StringComparison.Ordinal);
-            ulong sequence = (ulong)d.Long("seqId");
+            bool snapshot = shallow || string.Equals(action, BookSnapshot, StringComparison.Ordinal);
+            long current = d.Long("seqId");
+            if (!shallow)
+            {
+                lock (_gate)
+                {
+                    if (!_publicTopics.Contains((ChannelBooks, instId))) { return; }
+                    // Sequence resets can be legitimate. Only the predecessor proves continuity.
+                    if (!snapshot && (!d.Has("prevSeqId") || !_deepSequences.TryGetValue(instId, out long previous)
+                        || d.Long("prevSeqId") != previous))
+                    {
+                        _deepSequences.Remove(instId);
+                        if (_awaitingSnapshot.Add(instId))
+                        {
+                            Send(ChannelBooks, instId, subscribe: false);
+                            Send(ChannelBooks, instId, subscribe: true);
+                        }
+                        return;
+                    }
+                    _awaitingSnapshot.Remove(instId);
+                    _deepSequences[instId] = current;
+                }
+            }
+            ulong sequence = current > 0 ? (ulong)current : (ulong)Interlocked.Increment(ref _bookSequence);
             List<OrderBookDelta> deltas = [];
             ulong orderId = 0;
             UnixNanos ts = d.Ms("ts");
+            if (snapshot)
+            {
+                deltas.Add(OrderBookDelta.Clear(instrument.Id, sequence, ts, Clock.Timestamp));
+            }
 
             foreach ((string side, OrderSide bookSide) in new[] { ("bids", OrderSide.Buy), ("asks", OrderSide.Sell) })
             {
@@ -501,10 +588,14 @@ public sealed class OkxDataClient : DataClientBase
                 foreach (JsonElement level in d.GetProperty(side).EnumerateArray())
                 {
                     decimal size = level[1].DecValue();
+                    if (level[0].DecValue() <= 0m || size < 0m || (snapshot && size == 0m)) { continue; }
+                    var price = instrument.MakePrice(level[0].DecValue());
+                    var quantity = OkxVenue.FromVenueSize(instrument, size);
+                    if (price.Value <= 0m || (size > 0m && quantity.Value <= 0m)) { continue; }
                     deltas.Add(new OrderBookDelta(
                         instrument.Id,
                         size == 0m ? BookAction.Delete : snapshot ? BookAction.Add : BookAction.Update,
-                        new BookOrder(bookSide, instrument.MakePrice(level[0].DecValue()), OkxVenue.FromVenueSize(instrument, size), ++orderId),
+                        new BookOrder(bookSide, price, quantity, ++orderId),
                         RecordFlags.None,
                         sequence,
                         ts,
@@ -520,11 +611,6 @@ public sealed class OkxDataClient : DataClientBase
             // The venue's own sequence, where it sends one. The shallow channel carries a seqId and the venue's
             // documentation does not promise one on every message, so a count of our own covers the gap rather than
             // a run of zeroes reaching a consumer that reads the sequence.
-            if (sequence == 0)
-            {
-                sequence = (ulong)Interlocked.Increment(ref _bookSequence);
-            }
-
             HandleData(new OrderBookDeltas(
                 instrument.Id,
                 deltas,
@@ -546,14 +632,15 @@ public sealed class OkxDataClient : DataClientBase
         foreach (JsonElement d in Rows(data))
         {
             Instrument? instrument = FindByRaw(d.Str("instId"));
-            if (instrument is null)
+            if (instrument is null || !decimal.TryParse(d.Str("fundingRate"), NumberStyles.Float,
+                CultureInfo.InvariantCulture, out var rate))
             {
                 continue;
             }
 
             HandleData(new FundingRateUpdate(
                 instrument.Id,
-                d.Dec("fundingRate"),
+                rate,
                 d.Filled("fundingTime") ? d.Ms("fundingTime") : null,
                 d.Filled("ts") ? d.Ms("ts") : Clock.Timestamp,
                 Clock.Timestamp));
@@ -565,9 +652,9 @@ public sealed class OkxDataClient : DataClientBase
         foreach (JsonElement d in Rows(data))
         {
             Instrument? instrument = FindByRaw(d.Str("instId"));
-            if (instrument is not null)
+            if (instrument is not null && d.Dec("markPx") > 0m && instrument.MakePrice(d.Dec("markPx")) is { Value: > 0m } price)
             {
-                HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("markPx")), d.Ms("ts"), Clock.Timestamp));
+                HandleData(new MarkPriceUpdate(instrument.Id, price, d.Ms("ts"), Clock.Timestamp));
             }
         }
     }
@@ -583,11 +670,17 @@ public sealed class OkxDataClient : DataClientBase
         {
             UnixNanos ts = d.Ms("ts");
             decimal idx = d.Dec("idxPx");
-            foreach (Instrument instrument in _instruments.GetAll())
+            if (idx <= 0m) { continue; }
+            MarketKey[] subscribers;
+            lock (_gate)
             {
-                if (string.Equals(instrument.Info?.GetValueOrDefault(OkxVenue.UnderlyingInfo), index, StringComparison.Ordinal))
+                subscribers = [.. _indexConsumers.Where(t => t.Index == index).Select(t => t.Contract)];
+            }
+            foreach (MarketKey contract in subscribers)
+            {
+                if (Find(contract) is { } instrument && instrument.MakePrice(idx) is { Value: > 0m } price)
                 {
-                    HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(idx), ts, Clock.Timestamp));
+                    HandleData(new IndexPriceUpdate(instrument.Id, price, ts, Clock.Timestamp));
                 }
             }
         }
@@ -631,7 +724,7 @@ public sealed class OkxDataClient : DataClientBase
                 continue;
             }
 
-            UnixNanos close = new((k[0].LongValue() * UnixNanos.NanosPerMillisecond) + candleSeries.Spec.IntervalNanos);
+            UnixNanos close = OkxHistory.Close(k[0].LongValue(), candleSeries.Spec);
 
             // As in history: on a derivative the volume field is a number of contracts and the base-currency figure
             // is the one beside it.
@@ -668,7 +761,7 @@ public sealed class OkxDataClient : DataClientBase
                 case RequestTradeTicks rt:
                     SendResponse(rt, typeof(TradeTick), await FetchTradesAsync(rt, ct).ConfigureAwait(false));
                     break;
-                case RequestFundingRates rf when PaysFunding:
+                case RequestFundingRates rf when PaysFunding(rf.MarketKey):
                     SendResponse(rf, typeof(FundingRateUpdate), await FetchFundingRatesAsync(rf, ct).ConfigureAwait(false));
                     break;
                 case RequestInstrument ri:
@@ -747,16 +840,17 @@ public sealed class OkxDataClient : DataClientBase
                 continue;
             }
 
+            if (!TryPrint(instrument, row, out var price, out var size)) { continue; }
             trades.Add(new TradeTick(
-                instrument.Id,
-                instrument.MakePrice(row.Dec("px")),
-                OkxVenue.FromVenueSize(instrument, row.Dec("sz")),
+                instrument.Id, price, size,
                 row.Str("side").Equals("buy", StringComparison.Ordinal) ? AggressorSide.Buyer : AggressorSide.Seller,
                 new TradeId(row.Str("tradeId")),
                 ts,
                 Clock.Timestamp));
         }
 
+        // The entire page is newest first, including ties within one millisecond.
+        trades.Reverse();
         return [.. trades.OrderBy(t => t.EventTime.Value).Cast<IData>()];
     }
 }

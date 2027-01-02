@@ -47,7 +47,7 @@ public sealed record PostgresCacheConfig
 /// <para>
 /// WHAT is stored, and under which key, is <see cref="KeyValueCacheDatabase"/>'s - the same rule Redis is held to,
 /// compiled into both, so the two cannot come to disagree about how an order is rebuilt. What is here is the
-/// PostgreSQL of it: the connection, the prefix this node writes under, and the ten operations
+/// PostgreSQL of it: the connection, the prefix this node writes under, and the operations
 /// <see cref="PostgresStore"/> serves over four tables.
 /// </para>
 ///
@@ -71,21 +71,52 @@ public sealed class PostgresCacheDatabase : ICacheDatabase, IDisposable
     private readonly KeyValueCacheDatabase _store;
 
     public PostgresCacheDatabase(PostgresCacheConfig config, ILoggerFactory? loggerFactory = null)
+        : this(config, loggerFactory, NpgsqlDataSource.Create)
     {
-        ArgumentNullException.ThrowIfNull(config);
-        _owned = new PostgresStore(NpgsqlDataSource.Create(config.ConnectionString), config.TablePrefix);
-        if (config.CreateSchema)
-        {
-            _owned.EnsureSchema();
-        }
+    }
 
-        _store = Build(config, _owned, loggerFactory);
+    internal PostgresCacheDatabase(PostgresCacheConfig config, ILoggerFactory? loggerFactory, Func<string, NpgsqlDataSource> createSource)
+    {
+        Validate(config);
+        NpgsqlDataSource source = createSource(config.ConnectionString);
+        try
+        {
+            _owned = new PostgresStore(source, config.TablePrefix);
+            if (config.CreateSchema)
+            {
+                _owned.EnsureSchema();
+            }
+
+            _store = Build(config, _owned, loggerFactory);
+        }
+        catch
+        {
+            source.Dispose();
+            throw;
+        }
     }
 
     internal PostgresCacheDatabase(PostgresCacheConfig config, IKeyValueStore store, ILoggerFactory? loggerFactory = null)
     {
-        ArgumentNullException.ThrowIfNull(config);
+        Validate(config);
         _store = Build(config, store ?? throw new ArgumentNullException(nameof(store)), loggerFactory);
+    }
+
+    private static void Validate(PostgresCacheConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ValidateComponent(config.KeyPrefix, nameof(config.KeyPrefix));
+        ValidateComponent(config.ModuleHostId, nameof(config.ModuleHostId));
+        PostgresStore.ValidateTablePrefix(config.TablePrefix);
+    }
+
+    private static void ValidateComponent(string value, string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value, name);
+        if (value.Any(c => c == ':' || char.IsWhiteSpace(c) || char.IsControl(c)))
+        {
+            throw new ArgumentException("A storage namespace component cannot contain delimiters, whitespace or control characters.", name);
+        }
     }
 
     private static KeyValueCacheDatabase Build(PostgresCacheConfig config, IKeyValueStore store, ILoggerFactory? loggerFactory) =>

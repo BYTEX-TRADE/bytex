@@ -1,16 +1,67 @@
 # Changelog
 
-Notable changes to BYTEX, newest first. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
-[Semantic Versioning](https://semver.org/). Until 1.0, a minor version may
-change public APIs; a patch version only fixes.
+Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-The 0.11.0 candidate below is awaiting review and owner acceptance; it has not
-been published.
+## [1.0.3]
 
-## [0.11.0] - Unreleased
+### Node control on macOS
+
+- Count Unix control socket paths in UTF-8 bytes and reserve space for the terminating byte. Generated channel names now shorten at the macOS boundary, including the 104-byte path that prevented CLI clients from connecting.
+- Reject oversized explicit socket paths before binding or connecting. On macOS, keep the full path within 103 UTF-8 bytes. Windows continues to use named pipes.
+
+## [1.0.2]
+
+### Execution and safeguards
+
+- Pace Binance market data subscriptions at the socket so a stalled connection cannot flush multiple batches together. See [#5595](https://github.com/BYTEX-TRADE/bytex/issues/5595).
+
+- On OKX cash Spot, send verified position reductions as base-quantity sells without the unsupported `reduceOnly` field. Reject unverifiable or excessive reductions locally. Swaps and futures retain the flag. See [#4684](https://github.com/BYTEX-TRADE/bytex/issues/4684).
+- Account for base-asset trading fees in Spot position quantities. Integrations that previously deducted the same fee separately must remove the extra deduction.
+
+- Route emergency closes and cancellations to the account that owns the position or order. Prevent scheduled slices from reopening exposure after flattening. See [#3676](https://github.com/BYTEX-TRADE/bytex/issues/3676), [#3680](https://github.com/BYTEX-TRADE/bytex/issues/3680) and [#5896](https://github.com/BYTEX-TRADE/bytex/issues/5896).
+- Keep protective reductions available during shutdown and block new entries once shutdown starts. See [#5820](https://github.com/BYTEX-TRADE/bytex/issues/5820).
+- Stop showing a refused protective order as active protection. See [#5725](https://github.com/BYTEX-TRADE/bytex/issues/5725).
+
+### Data and calculations
+
+- Apply fractional start times consistently when replaying funding settlements. See [#4561](https://github.com/BYTEX-TRADE/bytex/issues/4561) and [#4571](https://github.com/BYTEX-TRADE/bytex/issues/4571).
+- Discard invalid prices and sizes before publishing updated quotes. See [#4671](https://github.com/BYTEX-TRADE/bytex/issues/4671) and [#5079](https://github.com/BYTEX-TRADE/bytex/issues/5079).
+- Return RSI 50 for a flat price series while retaining 100 for a rising-only series. This can change signals on flat price histories. See [#3553](https://github.com/BYTEX-TRADE/bytex/issues/3553).
+
+### Compatibility
+
+- Validate archive identifiers and enum values. Legacy negative IDs without a marker remain ambiguous. Compare these with the original feed before migration. This release does not convert them automatically. See [#5248](https://github.com/BYTEX-TRADE/bytex/issues/5248).
+- Enforce integer range checks on extension parameters with no declared upper bound. See [#4790](https://github.com/BYTEX-TRADE/bytex/issues/4790).
+
+## [1.0.1]
+
+### Engine and SDK
+
+- Establish the V2 public API baseline. See the [migration guide](https://github.com/BYTEX-TRADE/bytex/blob/v1.0.1/docs/migration-v2.md) for earlier source, strategy and archive formats.
+- Binance Spot now declares its separate execution WebSocket origin in the optional `VenueFamily.ExecutionWsBase` property. The market data address remains in `WsBase`. The JSON field `executionWsBase` is omitted when unset. Read `venues --json` with `BytexJson.Options` so older clients can ignore new fields. Older readers that reject unknown properties must update their schema or use the wire options. Reserve `BytexJson.Strict` for hand-authored configuration.
+- Pin historical runs to a verified archive revision. Check full native coverage, including warm-up, before single and batch execution.
+- Preserve the logical candle fingerprint independently of capture and storage identifiers.
+- Persist Paper checkpoints and account for partial close fills during simulated shutdown.
+- Permit immutable commit reads during atomic publication on Windows while keeping incompatible writes excluded.
+
+### Simulator and reports
+
+- Document strategy sizing uses the original sizing price. Backtest order reports and CSV exports now show the estimated quote value, actual filled value and quote commission separately, including for partial fills.
+- Account events can carry a complete securities balance snapshot. An empty snapshot clears known holdings. An omitted snapshot preserves the last reported holdings.
+- When slippage applies, a candle-close market fill moves halfway from the close toward the high for a buy or the low for a sell. The optional fill event field `FillReferencePrice` preserves the reference for slippage during order reconstruction. Paper uses executable book or quote liquidity when available. Replays of previous releases require the Engine build used for the original run.
+- Corrected partial stop execution, hold counters across strategy phases and rounding on partial closes. Breakout Retest now ends with one open position, 28.837179 BTC and 368.77791204 USDT in cash. Total strategy P&L is +25,692.44248419 USDT, including +20,850.32741258 USDT realized. See the [reference backtests](https://github.com/BYTEX-TRADE/bytex/blob/v1.0.1/examples/reference/README.md) for the corresponding results and differences from the preserved historical files.
+
+### Thank you to the DoraHacks community
+
+Your reports helped us catch problems that only show up partway through a trade. For example, a simulated stop order could stall after a [partial fill](https://github.com/BYTEX-TRADE/bytex/issues/189), and splitting an exit could change [realized profit and loss](https://github.com/BYTEX-TRADE/bytex/issues/1478) through rounding.
+
+For Engine 1.0.1 we reviewed 864 distinct reports. We made corrections for 843, verified existing behavior in 20, and confirmed the documented rule in one. The BYTEX team implemented and tested the changes independently.
+
+[Thank you to everyone who reported an issue or submitted a related pull request.](https://github.com/BYTEX-TRADE/bytex/blob/v1.0.1/ACKNOWLEDGMENTS.md)
+
+## [0.11.0] - Preview
 
 ### Changed
 
@@ -2685,7 +2736,8 @@ The first tagged release of the engine.
   can run the node's own cancel-and-flatten sequence (#3).
 - Line endings are normalized through `.gitattributes` (#1).
 
-[Unreleased]: https://github.com/BYTEX-TRADE/bytex/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/BYTEX-TRADE/bytex/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/BYTEX-TRADE/bytex/releases/tag/v1.0.1
 [0.6.0]: https://github.com/BYTEX-TRADE/bytex/releases/tag/v0.6.0
 [0.5.0]: https://github.com/BYTEX-TRADE/bytex/releases/tag/v0.5.0
 [0.4.0]: https://github.com/BYTEX-TRADE/bytex/releases/tag/v0.4.0

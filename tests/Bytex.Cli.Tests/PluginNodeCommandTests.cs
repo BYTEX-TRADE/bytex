@@ -98,7 +98,13 @@ public sealed class PluginNodeCommandTests
         Assert.NotEqual(0, without.ExitCode);
         Assert.Contains("Bytex.Examples.Nodes (example) 1.0 or later", without.AllOutput, StringComparison.Ordinal);
 
-        CliResult result = await CliRunner.RunAsync(["--log-level", "Warning", "--plugins", PluginDirectory(temp), "backtest", "--config", config], temp.Path);
+        string plugins = PluginDirectory(temp);
+        foreach (string file in new[] { "Bytex.Documents.dll", "Bytex.Adapters.Binance.dll" })
+        {
+            File.Copy(Path.Combine(AppContext.BaseDirectory, file), Path.Combine(plugins, file));
+        }
+
+        CliResult result = await CliRunner.RunAsync(["--log-level", "Warning", "--plugins", plugins, "backtest", "--config", config], temp.Path);
 
         Assert.True(result.ExitCode == 0, result.AllOutput);
         Assert.Contains("Backtest plugin-nodes (BACKTESTER-001)", result.StdOut, StringComparison.Ordinal);
@@ -106,6 +112,18 @@ public sealed class PluginNodeCommandTests
 
         // The wide bar is the third of the six, so the plugin's condition fired and the order node acted on it.
         Assert.DoesNotContain("Orders:      0", result.StdOut, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Repeating_a_third_party_plugin_still_fails_registration()
+    {
+        using TempDirectory temp = new();
+        string plugins = PluginDirectory(temp);
+        string child = Directory.CreateDirectory(Path.Combine(plugins, "second")).FullName;
+        const string assembly = "Bytex.Examples.Nodes.dll";
+        File.Copy(Path.Combine(plugins, assembly), Path.Combine(child, assembly));
+        var error = Assert.Throws<InvalidOperationException>(() => Program.CreateRegistry(plugins));
+        Assert.Contains("already registered", error.Message, StringComparison.Ordinal);
     }
 
     // The instrument and the bars the backtest needs, the same six one-minute bars the other document tests import.

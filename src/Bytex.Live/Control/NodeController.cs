@@ -143,6 +143,19 @@ public sealed class NodeController
 
         try
         {
+            // A stopped instance already owns its current state. Its checkpoint can be
+            // older, especially when saving is disabled. A replacement starts Ready.
+            if (strategy.State == ComponentState.Ready && _node.Config.TradingRuntime.LoadState)
+            {
+                var cache = _node.TradingRuntime.Cache;
+                if (_node.Store is { RestoresState: true } store
+                    && cache.LoadRuntimeModuleState(strategy.RuntimeModuleId) is null
+                    && store.LoadState(strategy.RuntimeModuleId) is { } saved)
+                {
+                    cache.SaveRuntimeModuleState(strategy.RuntimeModuleId, saved);
+                }
+                strategy.Load();
+            }
             strategy.Start();
         }
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -164,8 +177,17 @@ public sealed class NodeController
     /// to it. Stopping first would leave its last fills to a strategy that is no longer listening.
     /// </para>
     /// </summary>
-    public Task<ControllerOutcome> StopAsync(StrategyId id, bool cancelOrders = false, bool closePositions = false) => _node.Loop.InvokeAsync(() =>
+    public async Task<ControllerOutcome> StopAsync(StrategyId id, bool cancelOrders = false, bool closePositions = false)
     {
+        Task saved = Task.CompletedTask;
+        var outcome = await _node.Loop.InvokeAsync(() => Stop(id, cancelOrders, closePositions, out saved)).ConfigureAwait(false);
+        await saved.ConfigureAwait(false);
+        return outcome;
+    }
+
+    private ControllerOutcome Stop(StrategyId id, bool cancelOrders, bool closePositions, out Task saved)
+    {
+        saved = Task.CompletedTask;
         if (Find(id) is not { } strategy)
         {
             return ControllerOutcome.No($"This node has no strategy called {id}.", Statuses());
@@ -194,7 +216,10 @@ public sealed class NodeController
         // Saved on the way out, so a strategy started again is the one that was stopped rather than a fresh one.
         try
         {
-            strategy.Save();
+            if (_node.Config.TradingRuntime.SaveState)
+            {
+                saved = _node.SaveStatesAsync([(strategy.RuntimeModuleId, strategy.Save())]);
+            }
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -203,7 +228,7 @@ public sealed class NodeController
 
         _log.LogWarning("Strategy {StrategyId} stopped (cancelOrders={Cancel}, closePositions={Close})", id, cancelOrders, closePositions);
         return ControllerOutcome.Ok(Statuses());
-    });
+    }
 
     /// <summary>
     /// Takes a strategy off the node.
@@ -226,7 +251,7 @@ public sealed class NodeController
             return ControllerOutcome.No($"{id} is {strategy.State} and has to be stopped before it can be removed.", Statuses());
         }
 
-        int orders = _node.TradingRuntime.Cache.OrdersOpen(strategyId: id).Count;
+        int orders = WorkingOrders(id);
         int positions = _node.TradingRuntime.Cache.PositionsOpen(strategyId: id).Count;
         if (orders > 0 || positions > 0)
         {
@@ -243,12 +268,15 @@ public sealed class NodeController
 
     private Strategy? Find(StrategyId id) => _node.TradingRuntime.ModuleHost.Strategy(id);
 
+    private int WorkingOrders(StrategyId id) =>
+        _node.TradingRuntime.Cache.Orders(strategyId: id).Count(order => !order.IsClosed);
+
     private IReadOnlyList<StrategyStatus> Statuses() =>
     [
         .. _node.TradingRuntime.ModuleHost.Strategies.Select(s => new StrategyStatus(
             s.StrategyId.Value,
             s.State.ToString(),
-            _node.TradingRuntime.Cache.OrdersOpen(strategyId: s.StrategyId).Count,
+            WorkingOrders(s.StrategyId),
             _node.TradingRuntime.Cache.PositionsOpen(strategyId: s.StrategyId).Count)),
     ];
 }

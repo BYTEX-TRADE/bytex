@@ -118,6 +118,49 @@ public sealed class ChunkedRunTests : IDisposable
         Assert.Equal(full.BacktestEnd, pieces.BacktestEnd);
     }
 
+    [Fact]
+    public void Releasing_a_prefix_keeps_newly_appended_ties_and_the_undispatched_tail()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        BacktestEngine engine = sim.Engine;
+        engine.AddData([Quote(10, 90), Quote(20, 92)]);
+        engine.Run(end: new UnixNanos(10), streaming: true);
+        engine.AddData([Quote(10, 91)]);
+        Assert.Equal(1, engine.ReleaseDispatched());
+        Assert.Equal(2, engine.Data.Count);
+        engine.Run();
+        Assert.Equal(3, engine.Iteration);
+        Assert.Equal(2, engine.GetResult().EquityCurves[Currencies.USDT].Count);
+        Assert.Equal(3, sim.Strategy.Journal.Count);
+        Assert.Contains("91.00", sim.Strategy.Journal[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_released_chunk_can_be_followed_by_another_event_at_the_same_instant()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        sim.Engine.AddData([Quote(10, 90)]);
+        sim.Engine.Run(streaming: true);
+        sim.Engine.ReleaseDispatched();
+        sim.Engine.AddData([Quote(10, 91)]);
+        sim.Engine.Run();
+        Assert.Equal(2, sim.Engine.Iteration);
+        Assert.Single(sim.Engine.GetResult().EquityCurves[Currencies.USDT]);
+    }
+
+    [Fact]
+    public void Rejecting_an_out_of_order_chunk_discards_the_entire_chunk()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        sim.Engine.AddData([Quote(10, 90)]);
+        sim.Engine.Run(streaming: true);
+        Assert.Throws<InvalidOperationException>(() => sim.Engine.AddData([Quote(15, 91), Quote(9, 93)]));
+        Assert.Single(sim.Engine.Data);
+        sim.Engine.AddData([Quote(20, 92)]);
+        sim.Engine.Run();
+        Assert.Equal(2, sim.Engine.Iteration);
+    }
+
     private BacktestRunConfig Run(int? chunk) => new()
     {
         Engine = new BacktestEngineConfig { RunId = chunk is null ? "whole" : "chunked" },

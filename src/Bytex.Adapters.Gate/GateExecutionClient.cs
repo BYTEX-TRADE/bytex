@@ -30,7 +30,7 @@ public sealed class GateExecutionClient : ExecutionClientBase
     private readonly GateExecutionClientConfig _config;
     private readonly GateHttp _http;
     private readonly GateInstrumentProvider _instruments;
-    private readonly HashSet<string> _seenTrades = new(StringComparer.Ordinal);
+    private readonly HashSet<(MarketKey Market, string Order, string Trade)> _seenTrades = new();
     private readonly Dictionary<Currency, AccountBalance> _balances = new();
     private readonly object _gate = new();
     private WebSocketClient? _ws;
@@ -176,15 +176,8 @@ public sealed class GateExecutionClient : ExecutionClientBase
     /// </summary>
     private void HandleOrderChange(JsonElement o)
     {
-        if (GateVenue.FromOrderText(o.Str("text")) is not { } placed)
-        {
-            // An order this node did not place. Somebody else's, or one the venue raised itself.
-            return;
-        }
-
-        // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
-        // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(placed.Value, o.Str("id")) is not { } order)
+        ClientOrderId? placed = GateVenue.FromOrderText(o.Str("text"));
+        if (OrderPlacedHere(placed?.Value, o.Str("id")) is not { } order)
         {
             return;
         }
@@ -203,34 +196,29 @@ public sealed class GateExecutionClient : ExecutionClientBase
         switch (o.Str("event"))
         {
             case "put":
-                GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                if (order.Status is OrderStatus.Initialized or OrderStatus.Released or OrderStatus.Submitted)
+                {
+                    GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                }
                 break;
 
-            case "update":
-                GenerateOrderUpdated(
-                    strategyId,
-                    marketKey,
-                    clientOrderId,
-                    venueOrderId,
-                    instrument.MakeQuantity(o.Dec("amount")),
-                    o.Dec("price") > 0m ? instrument.MakePrice(o.Dec("price")) : null,
-                    null,
-                    ts);
+            case "update" when !order.IsClosed:
+                Quantity quantity = o.Dec("amount") > 0m ? instrument.MakeQuantity(o.Dec("amount")) : order.Quantity;
+                Price? price = o.Dec("price") > 0m ? instrument.MakePrice(o.Dec("price")) : order.Price;
+                if (order.Status == OrderStatus.PendingUpdate || order.Quantity != quantity || order.Price != price)
+                {
+                    GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, quantity, price, null, ts);
+                }
                 break;
 
-            case "finish":
+            case "finish" when !order.IsClosed:
                 switch (o.Str("finish_as"))
                 {
                     case "filled":
                         // The fills themselves arrive on the user-trades channel with the venue's own trade ids.
                         break;
-                    case "ioc":
-                    case "stp":
-                    case "cancelled":
-                        GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
-                        break;
                     default:
-                        GenerateOrderExpired(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                        GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                         break;
                 }
 
@@ -240,14 +228,8 @@ public sealed class GateExecutionClient : ExecutionClientBase
 
     private void HandleUserTrade(JsonElement t)
     {
-        if (GateVenue.FromOrderText(t.Str("text")) is not { } placed)
-        {
-            return;
-        }
-
-        // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
-        // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(placed.Value, t.Str("order_id")) is not { } order)
+        ClientOrderId? placed = GateVenue.FromOrderText(t.Str("text"));
+        if (OrderPlacedHere(placed?.Value, t.Str("order_id")) is not { } order)
         {
             return;
         }
@@ -259,20 +241,20 @@ public sealed class GateExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (t.Dec("price") <= 0m || t.Dec("amount") <= 0m) { return; }
+        Quantity filled = instrument.MakeQuantity(t.Dec("amount"));
+        Price price = instrument.MakePrice(t.Dec("price"));
+        if (filled.Value <= 0m || price.Value <= 0m) { return; }
         string tradeId = t.Str("id");
         lock (_gate)
         {
-            if (tradeId.Length > 0 && !_seenTrades.Add(tradeId))
+            if (tradeId.Length > 0 && !_seenTrades.Add((marketKey, t.Str("order_id"), tradeId)))
             {
                 return;
             }
         }
 
-        Quantity filled = instrument.MakeQuantity(t.Dec("amount"));
-        Price price = instrument.MakePrice(t.Dec("price"));
         LiquiditySide liquidity = t.Str("role") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker;
-        Currency feeCurrency = t.Str("fee_currency") is { Length: > 0 } code ? Currency.FromCode(code) : instrument.QuoteCurrency;
-
         GenerateOrderFilled(
             order.StrategyId,
             marketKey,
@@ -285,9 +267,17 @@ public sealed class GateExecutionClient : ExecutionClientBase
             filled,
             price,
             instrument.QuoteCurrency,
-            new Money(t.Dec("fee"), feeCurrency),
+            SpotCommission(t, instrument),
             liquidity,
             t.FractionalMilliseconds("create_time_ms"));
+    }
+
+    private static Money SpotCommission(JsonElement trade, Instrument instrument)
+    {
+        decimal fee = trade.Dec("fee");
+        decimal gt = trade.Dec("gt_fee");
+        if (fee == 0m && gt > 0m) { return new Money(gt, Currency.FromCode("GT")); }
+        return new Money(fee, trade.Str("fee_currency") is { Length: > 0 } code ? Currency.FromCode(code) : instrument.QuoteCurrency);
     }
 
     private void HandleBalance(JsonElement b)
@@ -362,6 +352,18 @@ public sealed class GateExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.IsPostOnly && order.TimeInForce is (TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "A post-only Gate order cannot use an immediate lifetime.", Clock.Timestamp);
+            return;
+        }
+
+        if (order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Gate cannot represent this order lifetime.", Clock.Timestamp);
+            return;
+        }
+
         if (GateVenue.ToOrderText(order.ClientOrderId) is not { } text)
         {
             GenerateOrderRejected(
@@ -380,9 +382,22 @@ public sealed class GateExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.IsReduceOnly || (order.Type == OrderType.Market && order.TimeInForce == TimeInForce.Fok))
+        {
+            RefuseSize(order, "Gate spot cannot honor this execution constraint.");
+            return;
+        }
+
         if (order.IsQuoteQuantity)
         {
-            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Gate spot sizes an order in the base currency, so a quote quantity cannot be sent", Clock.Timestamp);
+            RefuseSize(order, "The Gate spot client does not support quote quantities. Use a base quantity for limits and market sells");
+            return;
+        }
+
+        // Gate's market buy takes a quote budget. A base amount has no safe conversion before execution.
+        if (order.Type == OrderType.Market && order.IsBuy)
+        {
+            RefuseSize(order, "Gate spot market buys require a quote amount. Use a limit order to buy a base quantity");
             return;
         }
 
@@ -429,6 +444,20 @@ public sealed class GateExecutionClient : ExecutionClientBase
         }
     }
 
+    private void RefuseSize(Order order, string reason)
+    {
+        // A released emulation has not been submitted to the venue and can only be denied locally.
+        if (order.Status == OrderStatus.Released)
+        {
+            UnixNanos now = Clock.Timestamp;
+            Sink.OnOrderEvent(new OrderDenied(ModuleHostId, order.StrategyId, order.MarketKey,
+                order.ClientOrderId, reason, Guid.NewGuid(), now, now));
+            return;
+        }
+
+        GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, reason, Clock.Timestamp);
+    }
+
     /// <summary>
     /// Amends a resting order. Gate amends spot orders in place, and the venue's own rules on what that costs are
     /// worth knowing: reducing the quantity alone keeps the order's place in the queue, while changing the price or
@@ -466,6 +495,19 @@ public sealed class GateExecutionClient : ExecutionClientBase
         {
             await _http.PatchSignedAsync("/spot/orders/" + Uri.EscapeDataString(OrderPath(command.ClientOrderId, command.VenueOrderId)), body, PairQuery(command.MarketKey), ct).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // A transport timeout can leave the remote outcome unknown. Publish only verified current terms.
+            var report = await GenerateOrderStatusReportAsync(command.MarketKey, command.ClientOrderId, command.VenueOrderId, ct)
+                .ConfigureAwait(false);
+            if (report is { IsOpen: true } && report.MarketKey == command.MarketKey
+                && (command.VenueOrderId is null || command.VenueOrderId == report.VenueOrderId)
+                && (report.ClientOrderId is null || report.ClientOrderId == command.ClientOrderId))
+            {
+                GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, report.VenueOrderId,
+                    report.Quantity, report.Price, report.TriggerPrice, report.TsLast, reconciliation: true);
+            }
+        }
         catch (GateApiException e)
         {
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Msg.Length > 0 ? e.Msg : e.Message, Clock.Timestamp);
@@ -476,31 +518,24 @@ public sealed class GateExecutionClient : ExecutionClientBase
         }
     }
 
+    public override Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
+        => base.CancelAllOrdersAsync(command, ct);
+
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
+        ct.ThrowIfCancellationRequested();
+        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
             await _http
                 .DeleteSignedAsync("/spot/orders/" + Uri.EscapeDataString(OrderPath(command.ClientOrderId, command.VenueOrderId)), PairQuery(command.MarketKey), ct)
                 .ConfigureAwait(false);
         }
-        catch (GateApiException e)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            Log.LogWarning("Gate spot refused a cancel of {ClientOrderId}: {Reason}", command.ClientOrderId, e.Msg);
-        }
-    }
-
-    public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(command);
-        try
-        {
-            await _http.DeleteSignedAsync("/spot/orders", PairQuery(command.MarketKey), ct).ConfigureAwait(false);
-        }
-        catch (GateApiException e)
-        {
-            Log.LogWarning("Gate spot refused a cancel-all for {Instrument}: {Reason}", command.MarketKey, e.Msg);
+            string reason = e is GateApiException { Msg.Length: > 0 } venue ? venue.Msg : e.Message;
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, reason, Clock.Timestamp);
         }
     }
 
@@ -531,87 +566,80 @@ public sealed class GateExecutionClient : ExecutionClientBase
 
     public override async Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
     {
-        // The venue needs a pair to list orders for, and lists every pair with resting orders when none is given -
-        // at a different endpoint. Only the per-pair one is used here, so a mass status with no instrument asks
-        // about the pairs this node holds orders on rather than about the whole account.
-        List<OrderStatusReport> reports = new();
-        foreach (MarketKey id in marketKey is { } one ? [one] : OpenPairs())
+        Dictionary<(MarketKey, VenueOrderId), OrderStatusReport> reports = [];
+        foreach (MarketKey id in marketKey is { } one ? [one] : KnownOrderPairs())
         {
-            Dictionary<string, string> query = new(StringComparer.Ordinal)
+            Dictionary<string, string> query = PairQuery(id);
+            foreach (string status in openOnly ? new[] { "open" } : new[] { "open", "finished" })
             {
-                ["currency_pair"] = GateVenue.ToRawSymbol(id),
-                ["status"] = openOnly ? "open" : "finished",
-            };
-
-            JsonElement data = await _http.GetSignedAsync("/spot/orders", query, ct).ConfigureAwait(false);
-            if (data.ValueKind != JsonValueKind.Array)
-            {
-                continue;
-            }
-
-            foreach (JsonElement o in data.EnumerateArray())
-            {
-                if (ParseOrder(o) is { } report
-                    && (start is not { } from || report.TsLast >= from)
-                    && (end is not { } to || report.TsLast <= to))
+                query["status"] = status;
+                await foreach (JsonElement row in _http.PagesAsync("/spot/orders", query, ct).ConfigureAwait(false))
                 {
-                    reports.Add(report);
+                    if (ParseOrder(row) is { } report && id == report.MarketKey
+                        && (openOnly ? report.IsOpen : ((start is null || report.TsLast >= start) && (end is null || report.TsLast <= end))))
+                    {
+                        reports[(id, report.VenueOrderId)] = report;
+                    }
                 }
             }
         }
 
-        return reports;
+        return [.. reports.Values];
     }
 
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)
     {
         List<FillReport> fills = new();
-        foreach (MarketKey id in marketKey is { } one ? [one] : OpenPairs())
+        HashSet<(MarketKey, string, string)> seen = [];
+        foreach (MarketKey id in marketKey is { } one ? [one] : KnownOrderPairs())
         {
+            if (Find(id) is not { } instrument) { continue; }
             Dictionary<string, string> query = new(StringComparer.Ordinal) { ["currency_pair"] = GateVenue.ToRawSymbol(id) };
-            if (venueOrderId is { } v)
-            {
-                query["order_id"] = v.Value;
-            }
+            if (venueOrderId is { } v) { query["order_id"] = v.Value; }
 
-            if (start is { } from)
+            // A single lower bound only returns the next week. Keep each explicit range
+            // within Gate's 30-day ceiling and apply the precise nanosecond bounds locally.
+            long? cursor = start?.Value / UnixNanos.NanosPerSecond;
+            long last = (end ?? Clock.Timestamp).Value / UnixNanos.NanosPerSecond;
+            while (cursor is null || cursor <= last)
             {
-                query["from"] = (from.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
-            }
-
-            if (end is { } to)
-            {
-                query["to"] = (to.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
-            }
-
-            JsonElement data = await _http.GetSignedAsync("/spot/my_trades", query, ct).ConfigureAwait(false);
-            if (data.ValueKind != JsonValueKind.Array)
-            {
-                continue;
-            }
-
-            foreach (JsonElement t in data.EnumerateArray())
-            {
-                if (Find(GateVenue.ToMarketKey(t.Str("currency_pair"))) is not { } instrument)
+                long through = last;
+                if (cursor is { } first)
                 {
-                    continue;
+                    through = Math.Min(last, first + (30 * 86400) - 1);
+                    query["from"] = first.ToString(CultureInfo.InvariantCulture);
+                }
+                if (end.HasValue || cursor.HasValue) { query["to"] = through.ToString(CultureInfo.InvariantCulture); }
+
+                await foreach (JsonElement t in _http.PagesAsync("/spot/my_trades", query, ct).ConfigureAwait(false))
+                {
+                    UnixNanos at = t.FractionalMilliseconds("create_time_ms");
+                    if ((start is { } from && at < from) || (end is { } to && at > to)
+                        || t.Str("currency_pair") != GateVenue.ToRawSymbol(id)
+                        || (venueOrderId is { } requested && requested.Value != t.Str("order_id"))
+                        || !seen.Add((id, t.Str("order_id"), t.Str("id"))))
+                    {
+                        continue;
+                    }
+
+                    fills.Add(new FillReport(
+                        AccountId,
+                        instrument.Id,
+                        new VenueOrderId(t.Str("order_id")),
+                        new TradeId(t.Str("id")),
+                        t.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
+                        instrument.MakeQuantity(t.Dec("amount")),
+                        instrument.MakePrice(t.Dec("price")),
+                        SpotCommission(t, instrument),
+                        t.Str("role") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker,
+                        at,
+                        Clock.Timestamp,
+                        Guid.NewGuid(),
+                        GateVenue.FromOrderText(t.Str("text"))));
                 }
 
-                Currency feeCurrency = t.Str("fee_currency") is { Length: > 0 } code ? Currency.FromCode(code) : instrument.QuoteCurrency;
-                fills.Add(new FillReport(
-                    AccountId,
-                    instrument.Id,
-                    new VenueOrderId(t.Str("order_id")),
-                    new TradeId(t.Str("id")),
-                    t.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
-                    instrument.MakeQuantity(t.Dec("amount")),
-                    instrument.MakePrice(t.Dec("price")),
-                    new Money(t.Dec("fee"), feeCurrency),
-                    t.Str("role") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker,
-                    t.FractionalMilliseconds("create_time_ms"),
-                    Clock.Timestamp,
-                    Guid.NewGuid(),
-                    GateVenue.FromOrderText(t.Str("text"))));
+                if (cursor is null) { break; }
+                cursor = through + 1;
             }
         }
 
@@ -633,8 +661,8 @@ public sealed class GateExecutionClient : ExecutionClientBase
         new(StringComparer.Ordinal) { ["currency_pair"] = GateVenue.ToRawSymbol(id) };
 
     /// <summary>The pairs this node has orders on, which is what a report with no instrument can ask about.</summary>
-    private IReadOnlyList<MarketKey> OpenPairs() =>
-        [.. Services.Cache.OrdersOpen(Venue).Select(o => o.MarketKey).Distinct()];
+    private IReadOnlyList<MarketKey> KnownOrderPairs() =>
+        [.. Services.Cache.Orders(Venue).Where(o => Find(o.MarketKey) is not null).Select(o => o.MarketKey).Distinct()];
 
     /// <summary>
     /// What goes in the order's path. The venue takes either its own id or the user's <c>text</c> id there, and the
@@ -652,17 +680,32 @@ public sealed class GateExecutionClient : ExecutionClientBase
             return null;
         }
 
-        Quantity size = instrument.MakeQuantity(o.Dec("amount"));
-        Quantity left = instrument.MakeQuantity(o.Dec("left"));
-        Quantity filled = instrument.MakeQuantity(Math.Max(0m, size.Value - left.Value));
+        decimal amount = o.Dec("amount");
+        decimal remaining = o.Dec("left");
         decimal price = o.Dec("price");
         decimal filledTotal = o.Dec("filled_total");
         bool limit = o.Str("type") == "limit";
+        bool quoteBuy = !limit && o.Str("side") == "buy";
+        decimal filledBase = o.Dec("filled_amount");
+        decimal average = o.Dec("avg_deal_price");
+        if (quoteBuy && filledBase == 0m && filledTotal > 0m)
+        {
+            // A quote spend by itself cannot establish a base fill.
+            if (average <= 0m) { return null; }
+            filledBase = filledTotal / average;
+        }
+        Quantity filled = instrument.MakeQuantity(quoteBuy ? filledBase : Math.Max(0m, amount - remaining));
+        Quantity size = quoteBuy ? filled : instrument.MakeQuantity(amount);
 
         OrderStatus status = o.Str("status") switch
         {
             "open" => filled.Value > 0m ? OrderStatus.PartiallyFilled : OrderStatus.Accepted,
-            "closed" => OrderStatus.Filled,
+            "closed" => o.Str("finish_as") switch
+            {
+                "filled" => OrderStatus.Filled,
+                "ioc" or "fok" or "poc" or "stp" or "cancelled" => OrderStatus.Canceled,
+                _ => remaining > 0m ? OrderStatus.Canceled : OrderStatus.Filled,
+            },
             "cancelled" => OrderStatus.Canceled,
             _ => filled.Value > 0m ? OrderStatus.PartiallyFilled : OrderStatus.Accepted,
         };

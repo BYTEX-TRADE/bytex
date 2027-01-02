@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Serialization;
 using Bytex.Documents.Runtime;
 
 namespace Bytex.Documents.Catalog.Types;
@@ -180,7 +182,7 @@ internal static class LevelNodes
         }
     }
 
-    private sealed class SwingNode : NodeBase, IBarObserver
+    private sealed class SwingNode : NodeBase, IBarObserver, IStatefulNode
     {
         private readonly int _strength;
         private readonly List<Bar> _bars = new();
@@ -188,6 +190,18 @@ internal static class LevelNodes
         private decimal? _low;
         private bool _newHigh;
         private bool _newLow;
+
+        public JsonElement SaveState() =>
+            JsonSerializer.SerializeToElement(new { bars = _bars, high = _high, low = _low }, BytexJson.Options);
+
+        public void LoadState(JsonElement state)
+        {
+            _bars.Clear();
+            _bars.AddRange(state.GetProperty("bars").Deserialize<Bar[]>(BytexJson.Options) ?? []);
+            _high = state.TryGetProperty("high", out var h) ? h.Deserialize<decimal?>() : null;
+            _low = state.TryGetProperty("low", out var l) ? l.Deserialize<decimal?>() : null;
+            _newHigh = _newLow = false;
+        }
 
         public SwingNode(NodeBuildContext ctx)
             : base(ctx)
@@ -197,6 +211,12 @@ internal static class LevelNodes
 
         public void OnBar(Bar bar)
         {
+            _newHigh = _newLow = false;
+            if (_bars.Count != 0 && _bars[^1].EventTime >= bar.EventTime)
+            {
+                return;
+            }
+
             _bars.Add(bar);
             int window = _strength * 2 + 1;
             if (_bars.Count > window + 2)
@@ -262,13 +282,28 @@ internal static class LevelNodes
         }
     }
 
-    private sealed class SessionNode : NodeBase, IBarObserver
+    private sealed class SessionNode : NodeBase, IBarObserver, IStatefulNode
     {
         private readonly TimeOnly _boundary;
         private DateOnly? _sessionDay;
         private decimal _open, _high, _low;
         private int _bars;
         private bool _started;
+        private long? _last;
+
+        public JsonElement SaveState() =>
+            JsonSerializer.SerializeToElement(new { day = _sessionDay, open = _open, high = _high, low = _low, bars = _bars, last = _last });
+
+        public void LoadState(JsonElement state)
+        {
+            _sessionDay = state.GetProperty("day").Deserialize<DateOnly?>();
+            _open = state.GetProperty("open").GetDecimal();
+            _high = state.GetProperty("high").GetDecimal();
+            _low = state.GetProperty("low").GetDecimal();
+            _bars = state.GetProperty("bars").GetInt32();
+            _last = state.GetProperty("last").Deserialize<long?>();
+            _started = false;
+        }
 
         public SessionNode(NodeBuildContext ctx)
             : base(ctx)
@@ -278,7 +313,14 @@ internal static class LevelNodes
 
         public void OnBar(Bar bar)
         {
-            DateTimeOffset t = BarMath.Time(bar);
+            _started = false;
+            if (_last >= bar.EventTime.Value)
+            {
+                return;
+            }
+
+            _last = bar.EventTime.Value;
+            DateTimeOffset t = BarMath.SessionTime(bar);
             DateTimeOffset shifted = t - _boundary.ToTimeSpan();
             DateOnly day = DateOnly.FromDateTime(shifted.UtcDateTime);
             if (_sessionDay != day)
@@ -315,13 +357,30 @@ internal static class LevelNodes
         }
     }
 
-    private sealed class VwapBandsNode : NodeBase, IBarObserver
+    private sealed class VwapBandsNode : NodeBase, IBarObserver, IStatefulNode
     {
         private readonly decimal _k;
         private readonly History _deviations;
         private DateOnly? _day;
         private decimal _pv;
         private decimal _volume;
+        private long? _last;
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
+        {
+            day = _day, pv = _pv, volume = _volume, last = _last,
+            deviations = Enumerable.Range(0, _deviations.Count).Select(i => _deviations[i]).ToArray(),
+        });
+
+        public void LoadState(JsonElement state)
+        {
+            _day = state.GetProperty("day").Deserialize<DateOnly?>();
+            _pv = state.GetProperty("pv").GetDecimal();
+            _volume = state.GetProperty("volume").GetDecimal();
+            _last = state.GetProperty("last").Deserialize<long?>();
+            _deviations.Clear();
+            foreach (var sample in state.GetProperty("deviations").EnumerateArray()) { _deviations.Add(sample.GetDecimal()); }
+        }
 
         public VwapBandsNode(NodeBuildContext ctx)
             : base(ctx)
@@ -332,12 +391,15 @@ internal static class LevelNodes
 
         public void OnBar(Bar bar)
         {
-            DateOnly day = DateOnly.FromDateTime(BarMath.Time(bar).UtcDateTime);
+            if (bar.EventTime.Value <= _last) { return; }
+            _last = bar.EventTime.Value;
+            DateOnly day = DateOnly.FromDateTime(BarMath.SessionTime(bar).UtcDateTime);
             if (_day != day)
             {
                 _day = day;
                 _pv = 0m;
                 _volume = 0m;
+                _deviations.Clear();
             }
 
             decimal typical = BarMath.Typical(bar);
@@ -359,7 +421,17 @@ internal static class LevelNodes
             }
 
             decimal vwap = _pv / _volume;
-            decimal sd = _deviations.StandardDeviation();
+            // The samples are deviations from VWAP. Re-centering them around their own
+            // average would collapse both bands in a persistent one-sided move.
+            decimal scale = Math.Max(Math.Abs(_deviations.Min()), Math.Abs(_deviations.Max()));
+            decimal squares = 0m;
+            for (int i = 0; scale != 0m && i < _deviations.Count; i++)
+            {
+                decimal normalized = _deviations[i] / scale;
+                squares += normalized * normalized;
+            }
+
+            decimal sd = scale * Bytex.Indicators.DecimalMath.Sqrt(squares / _deviations.Count);
             ctx.Set("vwap", vwap);
             ctx.Set("upper", vwap + _k * sd);
             ctx.Set("lower", vwap - _k * sd);
@@ -406,10 +478,31 @@ internal static class LevelNodes
         }
     }
 
-    private sealed class PrevBarNode : NodeBase, IBarObserver
+    private sealed class PrevBarNode : NodeBase, IBarObserver, IStatefulNode
     {
         private readonly int _back;
         private readonly List<Bar> _bars = new();
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(_bars, BytexJson.Options);
+
+        public void LoadState(JsonElement state)
+        {
+            if (state.ValueKind != JsonValueKind.Array)
+            {
+                throw new InvalidDataException("Expected an array of previous bars.");
+            }
+            Bar[] bars;
+            try
+            {
+                bars = state.Deserialize<Bar[]>(BytexJson.Options)!;
+            }
+            catch (Exception ex) when (ex is JsonException or ArgumentException or FormatException or OverflowException)
+            {
+                throw new InvalidDataException("Invalid previous bar checkpoint.", ex);
+            }
+            _bars.Clear();
+            _bars.AddRange(bars);
+        }
 
         public PrevBarNode(NodeBuildContext ctx)
             : base(ctx)
@@ -419,6 +512,11 @@ internal static class LevelNodes
 
         public void OnBar(Bar bar)
         {
+            if (_bars.Count != 0 && _bars[^1].EventTime >= bar.EventTime)
+            {
+                return;
+            }
+
             _bars.Add(bar);
             if (_bars.Count > _back + 1)
             {
@@ -520,8 +618,9 @@ internal static class LevelNodes
                 return;
             }
 
-            decimal below = Math.Floor(price / step) * step;
-            decimal above = below == price ? price + step : below + step;
+            decimal remainder = price % step;
+            decimal below = price - remainder - (remainder < 0m ? step : 0m);
+            decimal above = below + step;
             ctx.Set("above", above);
             ctx.Set("below", below);
         }

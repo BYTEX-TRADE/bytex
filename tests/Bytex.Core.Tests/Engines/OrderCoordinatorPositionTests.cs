@@ -392,4 +392,29 @@ public class OrderCoordinatorPositionTests
 
         Assert.Equal(0, h.Engine.PositionIdCount);
     }
+
+    [Fact]
+    public void Whole_lot_fill_preserves_the_fraction_that_reverses_the_position()
+    {
+        ExecHarness h = new();
+        h.FillMarket("A", OrderSide.Buy, "0.750", "50000.00");
+        Order reverse = h.FillMarket("B", OrderSide.Sell, "1", "51000.00");
+        Assert.Equal(-.250m, Assert.Single(h.Cache.PositionsOpen()).SignedQuantity);
+        Assert.Equal(OrderStatus.Filled, reverse.Status);
+        Assert.Equal(1m, reverse.FilledQuantity.Value);
+    }
+
+    [Fact]
+    public void Two_trades_across_flat_assign_the_new_position_to_the_reversing_order()
+    {
+        ExecHarness h = new();
+        h.FillMarket("A", OrderSide.Buy, "1.000", "50000.00");
+        Order reverse = h.SubmitAndAccept(TestOrders.Market("B", TestIds.BtcUsdt, OrderSide.Sell, "1.500"));
+        h.Engine.Process(TestEvents.Filled(reverse, "close", "1.000", "51000.00"));
+        Assert.Equal(FirstNettingId, reverse.PositionId);
+        h.Engine.Process(TestEvents.Filled(reverse, "open", "0.500", "51000.00"));
+        Assert.Equal(SecondNettingId, reverse.PositionId);
+        Assert.Equal(SecondNettingId, h.Cache.PositionIdFor(reverse.ClientOrderId));
+        Assert.Equal(-.5m, Assert.Single(h.Cache.PositionsOpen()).SignedQuantity);
+    }
 }

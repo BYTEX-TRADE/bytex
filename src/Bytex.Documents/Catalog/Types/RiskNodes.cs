@@ -171,7 +171,7 @@ internal static class RiskNodes
         };
     }
 
-    private sealed class ExitNode : NodeBase, IPositionEventObserver, IOrderEventObserver, IStatefulNode
+    private sealed class ExitNode : NodeBase, IPositionEventObserver, IOrderEventObserver, IStatefulNode, IStoppableNode
     {
         private PositionId? _managed;
         private decimal _entry;
@@ -183,6 +183,13 @@ internal static class RiskNodes
         private long _openedAt;
         private bool _pendingClosed;
         private bool _trailing;
+        private decimal? _requestedTrail;
+        private bool _timeStopSent;
+        private bool _closingAfterRefusal;
+        private decimal? _atr;
+        private decimal? _stopLevel;
+        private decimal? _targetLevel;
+        private bool _awaitingTargetLevel;
         private bool _resumed;
         private UnixNanos _resumedAt;
 
@@ -196,6 +203,46 @@ internal static class RiskNodes
             if (_managed is { } id && e is PositionClosed closed && closed.PositionId == id)
             {
                 _pendingClosed = true;
+                CancelExits();
+            }
+            else if (!_closingAfterRefusal && e is PositionChanged change && change.PositionId == _managed &&
+                Services.Cache.Position(change.PositionId) is { IsOpen: true } position)
+            {
+                // A scale-in and an exit can trade before another frame arrives. Amend on the fill,
+                // and cover a residual immediately if the old exit won the race with its amendment.
+                AdjustProtection(RequireInstrument(), position);
+                if (position.IsOpen)
+                {
+                    CoverResidual(position);
+                }
+            }
+        }
+
+        private void CoverResidual(Position position)
+        {
+            OrderSide side = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
+            if (_stopOrder is { } stopId && Services.Cache.Order(stopId)?.Status == OrderStatus.Filled)
+            {
+                // This stop has triggered already. Re-arming a stop past its trigger can be rejected.
+                MarketOrder reduction = Services.OrderFactory.Market(position.MarketKey, side, position.Quantity,
+                    reduceOnly: true, tags: ["exit:stop", "node:" + NodeId]);
+                _stopOrder = reduction.ClientOrderId;
+                Services.SubmitOrder(reduction, position.Id);
+            }
+            else if (_targetOrder is { } targetId && Services.Cache.Order(targetId)?.Status == OrderStatus.Filled && _target is { } price)
+            {
+                LimitOrder target = Services.OrderFactory.Limit(position.MarketKey, side, position.Quantity,
+                    RequireInstrument().MakePrice(price), reduceOnly: true, tags: ["exit:target", "node:" + NodeId]);
+                _targetOrder = target.ClientOrderId;
+                Services.SubmitOrder(target, position.Id);
+            }
+        }
+
+        public void OnStrategyStopping()
+        {
+            if (_pendingClosed)
+            {
+                CancelExits();
             }
         }
 
@@ -212,12 +259,40 @@ internal static class RiskNodes
         /// </summary>
         public void OnOrderEvent(OrderEvent e)
         {
+            if (e is OrderDenied or OrderRejected && _stopOrder == e.ClientOrderId
+                && _managed is { } id && Services.Cache.Position(id) is { IsOpen: true } exposed)
+            {
+                _stopOrder = null;
+                _stop = null;
+                bool requestClose = !_closingAfterRefusal && !_timeStopSent;
+                _closingAfterRefusal = true;
+                Services.Emit(NodeId, "exit", "Protective stop refused; closing the unprotected position.");
+                if (requestClose)
+                {
+                    Services.ClosePosition(exposed);
+                }
+                return;
+            }
+
+            if (e is OrderUpdated && e.ClientOrderId == _stopOrder && _requestedTrail is { } requested
+                && Services.Cache.Order(e.ClientOrderId)?.TriggerPrice is { } updated && updated.Value == requested)
+            {
+                _stop = updated.Value;
+                _trailing = true;
+                _requestedTrail = null;
+            }
+
             if (e is not OrderModifyRejected rejected)
             {
                 return;
             }
 
             bool stop = _stopOrder == rejected.ClientOrderId;
+            if (stop && _requestedTrail is not null)
+            {
+                _requestedTrail = null;
+                _stop = Services.Cache.Order(rejected.ClientOrderId)?.TriggerPrice?.Value ?? _stop;
+            }
             if (!stop && _targetOrder != rejected.ClientOrderId)
             {
                 return;
@@ -269,16 +344,20 @@ internal static class RiskNodes
             Order replacement;
             if (stop)
             {
-                Price trigger = order.TriggerPrice ?? instrument.MakePrice(_stop ?? position.AvgPxOpen);
-                replacement = Services.OrderFactory.StopMarket(instrument.Id, exitSide, wanted, trigger, reduceOnly: true, tags: tags);
+                Price trigger = _stop is { } wantedStop ? instrument.MakePrice(wantedStop) : order.TriggerPrice ?? instrument.MakePrice(position.AvgPxOpen);
+                replacement = Services.OrderFactory.StopMarket(instrument.Id, exitSide, position.Quantity, trigger, reduceOnly: true, tags: tags);
             }
             else
             {
-                Price limit = order.Price ?? instrument.MakePrice(_target ?? position.AvgPxOpen);
-                replacement = Services.OrderFactory.Limit(instrument.Id, exitSide, wanted, limit, reduceOnly: true, tags: tags);
+                Price limit = _target is { } wantedTarget ? instrument.MakePrice(wantedTarget) : order.Price ?? instrument.MakePrice(position.AvgPxOpen);
+                replacement = Services.OrderFactory.Limit(instrument.Id, exitSide, position.Quantity, limit, reduceOnly: true, tags: tags);
             }
 
-            Services.SubmitOrder(replacement);
+            Services.SubmitOrder(replacement, position.Id);
+            if (replacement.Status is OrderStatus.Denied or OrderStatus.Rejected)
+            {
+                return;
+            }
 
             if (stop)
             {
@@ -314,19 +393,33 @@ internal static class RiskNodes
             targetOrder = _targetOrder?.Value,
             openedAt = _openedAt,
             trailing = _trailing,
+            timeStopSent = _timeStopSent,
+            closingAfterRefusal = _closingAfterRefusal,
+            stopLevel = _stopLevel,
+            targetLevel = _targetLevel,
+            atr = _atr,
+            awaitingTargetLevel = _awaitingTargetLevel,
         });
 
         public void LoadState(JsonElement s)
         {
-            _managed = s.TryGetProperty("managed", out JsonElement m) && m.ValueKind == JsonValueKind.String ? new PositionId(m.GetString()!) : null;
-            _entry = s.TryGetProperty("entry", out JsonElement e) && e.ValueKind == JsonValueKind.Number ? e.GetDecimal() : 0m;
-            _risk = s.TryGetProperty("risk", out JsonElement r) && r.ValueKind == JsonValueKind.Number ? r.GetDecimal() : 0m;
-            _stop = s.TryGetProperty("stop", out JsonElement st) && st.ValueKind == JsonValueKind.Number ? st.GetDecimal() : null;
-            _target = s.TryGetProperty("target", out JsonElement t) && t.ValueKind == JsonValueKind.Number ? t.GetDecimal() : null;
-            _stopOrder = s.TryGetProperty("stopOrder", out JsonElement so) && so.ValueKind == JsonValueKind.String ? new ClientOrderId(so.GetString()!) : null;
-            _targetOrder = s.TryGetProperty("targetOrder", out JsonElement to) && to.ValueKind == JsonValueKind.String ? new ClientOrderId(to.GetString()!) : null;
-            _openedAt = s.TryGetProperty("openedAt", out JsonElement oa) && oa.ValueKind == JsonValueKind.Number ? oa.GetInt64() : 0;
-            _trailing = s.TryGetProperty("trailing", out JsonElement tr) && tr.ValueKind == JsonValueKind.True;
+            var fields = new NodeCheckpoint(s);
+            PositionId? managed = fields.Identifier("managed") is { } position ? new PositionId(position) : null;
+            ClientOrderId? stopOrder = fields.Identifier("stopOrder") is { } stopId ? new ClientOrderId(stopId) : null;
+            ClientOrderId? targetOrder = fields.Identifier("targetOrder") is { } targetId ? new ClientOrderId(targetId) : null;
+            decimal? stop = fields.Number("stop");
+            decimal? target = fields.Number("target");
+            // Evaluate every conversion before publishing any part of the restored protection.
+            (_entry, _risk, _openedAt, _trailing, _timeStopSent, _closingAfterRefusal, _awaitingTargetLevel,
+                _atr, _stopLevel, _targetLevel) =
+                (fields.Number("entry") ?? 0m, fields.Number("risk") ?? 0m, fields.Integer("openedAt") ?? 0,
+                fields.Flag("trailing"), fields.Flag("timeStopSent"), fields.Flag("closingAfterRefusal"),
+                fields.Flag("awaitingTargetLevel"), fields.Number("atr"), fields.Number("stopLevel", stop), fields.Number("targetLevel", target));
+            _managed = managed;
+            _stop = stop;
+            _target = target;
+            _stopOrder = stopOrder;
+            _targetOrder = targetOrder;
             _resumed = _managed is not null;
             _resumedAt = Services.Clock.Timestamp;
         }
@@ -334,6 +427,10 @@ internal static class RiskNodes
         public override void Evaluate(EvalContext ctx)
         {
             Instrument instrument = RequireInstrument();
+            // Position events can arrive between frames. Reprice from the last observed inputs.
+            _stopLevel = ctx.Dec("stopLevel");
+            _targetLevel = ctx.Dec("targetLevel");
+            _atr = ctx.Dec("atr");
             if (_resumed)
             {
                 Resume(ctx, instrument);
@@ -342,7 +439,14 @@ internal static class RiskNodes
             PositionId? input = ctx.Position("position");
             Position? position = input is { } pid ? Services.Cache.Position(pid) : null;
 
-            if (_managed is null && position is { IsOpen: true })
+            if (_managed is { } previous && (_pendingClosed || Services.Cache.Position(previous) is not { IsOpen: true }))
+            {
+                Release(ctx, instrument);
+            }
+
+            bool closed = _pendingClosed;
+            _pendingClosed = false;
+            if (_managed is null && position is { IsOpen: true } && position.MarketKey == instrument.Id && position.StrategyId == Services.StrategyId)
             {
                 Attach(ctx, instrument, position);
             }
@@ -354,14 +458,18 @@ internal static class RiskNodes
                 {
                     Release(ctx, instrument);
                 }
-                else
+                else if (!_closingAfterRefusal)
                 {
                     Manage(ctx, instrument, managed);
+                    if (_pendingClosed || managed.IsClosed)
+                    {
+                        Release(ctx, instrument);
+                    }
                 }
             }
 
-            ctx.Set("managing", _managed is not null);
-            ctx.Set("closed", _pendingClosed);
+            ctx.Set("managing", _managed is not null && _stopOrder is not null);
+            ctx.Set("closed", closed || _pendingClosed);
             if (_stop is { } stop)
             {
                 ctx.Set("stop", stop);
@@ -387,17 +495,32 @@ internal static class RiskNodes
             _resumed = false;
             // Only a position that was already open when the state was read is the one this node was protecting. One that
             // this very run opened belongs to the entry node that opened it, and gets its own stop from its own fill.
-            Position? position = Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId)
-                .FirstOrDefault(p => p.TsOpened <= _resumedAt);
+            var eligible = Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId)
+                .Where(p => p.TsOpened <= _resumedAt).ToArray();
+            Position? position = eligible.FirstOrDefault(p => p.Id == _managed)
+                ?? (eligible.Length == 1 ? eligible[0] : null);
             if (position is null)
             {
-                ctx.Emit("exit", $"the position {_managed} it was protecting is gone; nothing to resume");
+                ctx.Emit("exit", $"the position {_managed} closed while the strategy was stopped");
+                _pendingClosed = true;
+                CancelExits();
                 _managed = null;
-                _stopOrder = null;
-                _targetOrder = null;
                 _stop = null;
                 _target = null;
                 _trailing = false;
+                return;
+            }
+
+            // A close request belongs to one position. A replacement order or a due time stop
+            // must not request another close while that position is still being flattened.
+            if (position.Id != _managed)
+            {
+                _timeStopSent = false;
+                _closingAfterRefusal = false;
+            }
+            if (_closingAfterRefusal)
+            {
+                ctx.Emit("exit", $"Position {position.Id} is unprotected after a refused stop. Awaiting closure.");
                 return;
             }
 
@@ -414,7 +537,7 @@ internal static class RiskNodes
                 _stopOrder = exits.FirstOrDefault(o => o.Tags.Contains("exit:stop", StringComparer.Ordinal) || o.Type is OrderType.StopMarket or OrderType.StopLimit)?.ClientOrderId;
             }
 
-            if (_targetOrder is not { } savedTarget || Services.Cache.Order(savedTarget) is not { IsOpen: true })
+            if (_target is not null && (_targetOrder is not { } savedTarget || Services.Cache.Order(savedTarget) is not { IsOpen: true }))
             {
                 _targetOrder = exits.FirstOrDefault(o => o.Tags.Contains("exit:target", StringComparer.Ordinal) || o.Type == OrderType.Limit)?.ClientOrderId;
             }
@@ -434,22 +557,31 @@ internal static class RiskNodes
                 _risk = Math.Abs(_entry - stopPrice);
             }
 
-            _openedAt = ctx.Index;
             OrderSide exitSide = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
             bool replaced = false;
+            if (_stopOrder is null && _stop is null)
+            {
+                Levels(instrument, position);
+            }
+
             if (_stopOrder is null && _stop is { } wanted)
             {
                 StopMarketOrder stop = Services.OrderFactory.StopMarket(instrument.Id, exitSide, position.Quantity, instrument.MakePrice(wanted), reduceOnly: true, tags: ["exit:stop", "node:" + NodeId]);
-                Services.SubmitOrder(stop);
                 _stopOrder = stop.ClientOrderId;
+                Services.SubmitOrder(stop, position.Id);
+                if (position.IsClosed || _stopOrder is null)
+                {
+                    return;
+                }
+
                 replaced = true;
             }
 
             if (_targetOrder is null && _target is { } wantedTarget)
             {
                 LimitOrder target = Services.OrderFactory.Limit(instrument.Id, exitSide, position.Quantity, instrument.MakePrice(wantedTarget), reduceOnly: true, tags: ["exit:target", "node:" + NodeId]);
-                Services.SubmitOrder(target);
                 _targetOrder = target.ClientOrderId;
+                Services.SubmitOrder(target, position.Id);
                 replaced = true;
             }
 
@@ -467,19 +599,26 @@ internal static class RiskNodes
             _managed = position.Id;
             _entry = position.AvgPxOpen;
             _openedAt = ctx.Index;
+            _requestedTrail = null;
+            _timeStopSent = false;
+            _closingAfterRefusal = false;
             _trailing = false;
-            Levels(ctx, instrument, position);
+            Levels(instrument, position);
 
             OrderSide exitSide = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
             Quantity quantity = position.Quantity;
             StopMarketOrder stop = Services.OrderFactory.StopMarket(instrument.Id, exitSide, quantity, instrument.MakePrice(_stop!.Value), reduceOnly: true, tags: ["exit:stop", "node:" + NodeId]);
-            Services.SubmitOrder(stop);
             _stopOrder = stop.ClientOrderId;
+            Services.SubmitOrder(stop, position.Id);
+            if (position.IsClosed || _stopOrder is null)
+            {
+                return;
+            }
             if (_target is { } targetPrice)
             {
                 LimitOrder target = Services.OrderFactory.Limit(instrument.Id, exitSide, quantity, instrument.MakePrice(targetPrice), reduceOnly: true, tags: ["exit:target", "node:" + NodeId]);
-                Services.SubmitOrder(target);
                 _targetOrder = target.ClientOrderId;
+                Services.SubmitOrder(target, position.Id);
             }
 
             ctx.Emit("exit", $"protecting {position.Id}: stop {F(_stop.Value)}{(_target is { } t ? $", target {F(t)}" : string.Empty)}",
@@ -490,7 +629,7 @@ internal static class RiskNodes
         /// Where the stop and the target belong for the entry the node currently holds. Called when a position opens
         /// and again when its average moves, so a re-priced level is computed exactly as the first one was.
         /// </summary>
-        private void Levels(EvalContext ctx, Instrument instrument, Position position)
+        private void Levels(Instrument instrument, Position position)
         {
             bool isLong = position.IsLong;
             int away = isLong ? -1 : 1;
@@ -500,35 +639,45 @@ internal static class RiskNodes
             {
                 "entry" => _entry,
                 "percent" => _entry * (1m + away * stopParams.Obj("offset").Dec("value", 1m) / 100m),
-                _ => ctx.Dec("stopLevel") ?? _entry,
+                _ => _stopLevel ?? _entry,
             };
-            decimal stopValue = stopParams.Str("anchor", "level") == "percent" ? anchor : ActionNodes.ApplyOffset(stopParams.Obj("offset"), instrument, anchor, ctx.Dec("atr"), away);
-            if (isLong ? stopValue >= _entry : stopValue <= _entry)
+            decimal stopValue = stopParams.Str("anchor", "level") == "percent" ? anchor
+                : ActionNodes.ApplyOffset(stopParams.Obj("offset"), instrument, anchor, _atr, away, "atr", 1m);
+            decimal rounded = instrument.MakePrice(stopValue).Value;
+            if (isLong ? rounded >= _entry : rounded <= _entry)
             {
-                // A stop on the wrong side of the entry would fill at once; fall back to one ATR (or 1%) away.
-                decimal fallback = ctx.Dec("atr") ?? _entry * 0.01m;
-                ctx.Emit("exit", $"stop {F(instrument.MakePrice(stopValue).Value)} is not {(isLong ? "below" : "above")} the entry {F(_entry)}; placed {F(fallback)} away from the entry instead");
-                stopValue = _entry + away * fallback;
+                decimal fallback = Math.Max(instrument.PriceIncrement.Value, _atr is > 0m ? _atr.Value : _entry * 0.01m);
+                Services.Emit(NodeId, "exit", $"stop {F(rounded)} is not {(isLong ? "below" : "above")} the entry {F(_entry)}; placed {F(fallback)} away from the entry instead");
+                rounded = instrument.MakePrice(_entry + away * fallback).Value;
             }
 
-            _stop = instrument.MakePrice(stopValue).Value;
+            _stop = rounded;
             _risk = Math.Abs(_entry - _stop.Value);
 
             NodeParams targetParams = P.Obj("target");
             string unit = targetParams.Str("unit", "r");
+            if (unit == "level" && _targetLevel is null && _targetOrder is { } targetId
+                && Services.Cache.Order(targetId) is { IsOpen: true, Price: { } workingPrice })
+            {
+                _target = workingPrice.Value;
+                _awaitingTargetLevel = true;
+                return;
+            }
+
+            _awaitingTargetLevel = false;
             decimal value = targetParams.Dec("value", 2m);
             decimal? targetValue = unit switch
             {
                 "none" => null,
                 "percent" => _entry * (1m - away * value / 100m),
-                "level" => ctx.Dec("targetLevel"),
+                "level" => _targetLevel,
                 _ => _entry - away * _risk * value,
             };
             _target = targetValue is { } tv ? instrument.MakePrice(tv).Value : null;
             if (_target is { } wanted && (isLong ? wanted <= _entry : wanted >= _entry))
             {
                 // A target that is not beyond the entry would fill at once, at the entry price: a round trip that only pays commission.
-                ctx.Emit("exit", $"target {F(wanted)} is not {(isLong ? "above" : "below")} the entry {F(_entry)}; no target placed, the stop stays");
+                Services.Emit(NodeId, "exit", $"target {F(wanted)} is not {(isLong ? "above" : "below")} the entry {F(_entry)}; no target placed, the stop stays");
                 _target = null;
             }
 
@@ -540,23 +689,24 @@ internal static class RiskNodes
         /// first fill's distance is further away in R than the document asked for, and a target left behind the new
         /// average can no longer be reached, or is reached at a loss.
         /// </summary>
-        private void Reprice(EvalContext ctx, Instrument instrument, Position position)
+        private void Reprice(Instrument instrument, Position position)
         {
             decimal previous = _entry;
             _entry = position.AvgPxOpen;
             _trailing = false;
-            Levels(ctx, instrument, position);
+            Levels(instrument, position);
 
             if (_stopOrder is { } stopId && Services.Cache.Order(stopId) is { IsOpen: true } stopOrder && _stop is { } stopPrice)
             {
-                Services.ModifyOrder(stopOrder, triggerPrice: instrument.MakePrice(stopPrice));
+                Price trigger = instrument.MakePrice(stopPrice);
+                Services.ModifyOrder(stopOrder, UpdatedSize(stopOrder, position), ActionNodes.MovedLimit(instrument, stopOrder, trigger), trigger);
             }
 
             if (_targetOrder is { } targetId && Services.Cache.Order(targetId) is { IsOpen: true } targetOrder)
             {
                 if (_target is { } targetPrice)
                 {
-                    Services.ModifyOrder(targetOrder, price: instrument.MakePrice(targetPrice));
+                    Services.ModifyOrder(targetOrder, quantity: UpdatedSize(targetOrder, position), price: instrument.MakePrice(targetPrice));
                 }
                 else
                 {
@@ -569,27 +719,48 @@ internal static class RiskNodes
             {
                 OrderSide exitSide = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
                 LimitOrder target = Services.OrderFactory.Limit(instrument.Id, exitSide, position.Quantity, instrument.MakePrice(placed), reduceOnly: true, tags: ["exit:target", "node:" + NodeId]);
-                Services.SubmitOrder(target);
                 _targetOrder = target.ClientOrderId;
+                Services.SubmitOrder(target, position.Id);
             }
 
-            ctx.Emit("exit", $"average entry moved {F(previous)} to {F(_entry)}: stop {F(_stop!.Value)}{(_target is { } t2 ? $", target {F(t2)}" : ", no target")}",
+            Services.Emit(NodeId, "exit", $"average entry moved {F(previous)} to {F(_entry)}: stop {F(_stop!.Value)}{(_target is { } t2 ? $", target {F(t2)}" : ", no target")}",
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["entry"] = F(_entry), ["risk"] = F(_risk) });
         }
 
+        private static Quantity UpdatedSize(Order order, Position position) =>
+            new(order.FilledQuantity.Value + position.Quantity.Value, position.Quantity.Precision);
+
+        private void AdjustProtection(Instrument instrument, Position position)
+        {
+            if (P.Str("anchor", "entry") == "averageEntry" && position.AvgPxOpen != _entry &&
+                !(_stopOrder is { } stop && Services.Cache.Order(stop) is { IsPending: true }) &&
+                !(_targetOrder is { } target && Services.Cache.Order(target) is { IsPending: true }))
+            {
+                // A venue can reject a second amendment while the first one is pending.
+                Reprice(instrument, position);
+                return;
+            }
+
+            Resize(position);
+        }
+
         /// <summary>After a scale-out or a partial exit the stop and the target are resized to what is left of the position.</summary>
-        private void Resize(EvalContext ctx, Position position)
+        private void Resize(Position position)
         {
             bool resized = false;
             foreach (ClientOrderId? id in new[] { _stopOrder, _targetOrder })
             {
+                if (position.IsClosed)
+                {
+                    break;
+                }
                 if (id is not { } orderId || Services.Cache.Order(orderId) is not { IsOpen: true } order)
                 {
                     continue;
                 }
 
-                Quantity wanted = new(order.FilledQuantity.Value + position.Quantity.Value, position.Quantity.Precision);
-                if (wanted != order.Quantity)
+                Quantity wanted = UpdatedSize(order, position);
+                if (!order.IsPending && wanted != order.Quantity)
                 {
                     Services.ModifyOrder(order, quantity: wanted);
                     resized = true;
@@ -598,33 +769,59 @@ internal static class RiskNodes
 
             if (resized)
             {
-                ctx.Emit("exit", $"exit orders resized to {F(position.Quantity.Value)} after the position changed");
+                Services.Emit(NodeId, "exit", $"exit orders resized to {F(position.Quantity.Value)} after the position changed");
             }
         }
 
         private void Manage(EvalContext ctx, Instrument instrument, Position position)
         {
-            Resize(ctx, position);
-            if (P.Str("anchor", "entry") == "averageEntry" && position.AvgPxOpen != _entry)
+            AdjustProtection(instrument, position);
+            if (position.IsClosed)
             {
-                Reprice(ctx, instrument, position);
+                return;
             }
 
-            // The price the frame is about (R13.7): on a bar close the bar's close, on a tick the tick itself, which
-            // is what lets a stop and a target be judged inside a bar rather than only at its end.
-            decimal close = ctx.Last;
-            bool isLong = position.IsLong;
-            decimal profit = isLong ? close - _entry : _entry - close;
-            decimal r = _risk == 0m ? 0m : profit / _risk;
-            ctx.Set("rMultiple", r);
+            if (_awaitingTargetLevel && _targetLevel is { } level && _targetOrder is { } targetId
+                && Services.Cache.Order(targetId) is { IsOpen: true, IsPending: false } target)
+            {
+                Price price = instrument.MakePrice(level);
+                if (position.IsLong ? price.Value > _entry : price.Value < _entry)
+                {
+                    _awaitingTargetLevel = false;
+                    _target = price.Value;
+                    if (target.Price != price)
+                    {
+                        Services.ModifyOrder(target, price: price);
+                    }
+                }
+            }
 
             int timeStop = P.Int("timeStopBars", 0);
             if (timeStop > 0 && ctx.Index - _openedAt >= timeStop)
             {
-                Services.CloseAllPositions(instrument.Id);
-                ctx.Emit("exit", $"time stop after {timeStop} bars");
+                if (!_timeStopSent)
+                {
+                    if (OpeningOrderStillWorking(position))
+                    {
+                        return;
+                    }
+                    _timeStopSent = true;
+                    Services.ClosePosition(position);
+                    ctx.Emit("exit", $"time stop after {timeStop} bars");
+                }
+
                 return;
             }
+
+            if (MarketPrice(ctx) is not { } close)
+            {
+                return;
+            }
+
+            bool isLong = position.IsLong;
+            decimal profit = isLong ? close - _entry : _entry - close;
+            decimal r = _risk == 0m ? 0m : profit / _risk;
+            ctx.Set("rMultiple", r);
 
             NodeParams trail = P.Obj("trail");
             if (!trail.Bool("enabled", true) || _stopOrder is not { } stopId)
@@ -632,38 +829,66 @@ internal static class RiskNodes
                 return;
             }
 
-            if (r < trail.Dec("afterR", 1m))
+            if (Services.Cache.Order(stopId) is not { IsOpen: true, IsPending: false } stopOrder)
+            {
+                return;
+            }
+
+            if (stopOrder.TriggerPrice is { } actual &&
+                (_stop is null || (isLong ? actual.Value > _stop : actual.Value < _stop)))
+            {
+                _stop = actual.Value;
+                if (_requestedTrail == actual.Value)
+                {
+                    _trailing = true;
+                    _requestedTrail = null;
+                }
+            }
+
+            if (!_trailing && _requestedTrail is null && r < trail.Dec("afterR", 1m))
             {
                 return;
             }
 
             decimal value = trail.Dec("value", 0m);
-            decimal candidate = trail.Str("to", "breakeven") switch
+            string mode = trail.Str("to", "breakeven");
+            if (mode == "atr" && _atr is not > 0m)
             {
-                "atr" => close - (isLong ? 1 : -1) * (ctx.Dec("atr") ?? 0m) * (value == 0m ? 1m : value),
+                return;
+            }
+
+            decimal candidate = mode switch
+            {
+                "atr" => close - (isLong ? 1 : -1) * _atr!.Value * (value == 0m ? 1m : value),
                 "percent" => close * (1m - (isLong ? 1 : -1) * value / 100m),
                 _ => _entry * (1m + (isLong ? 1 : -1) * value / 100m),
             };
             candidate = instrument.MakePrice(candidate).Value;
-            bool improves = _stop is { } current && (isLong ? candidate > current : candidate < current);
+            bool improves = (_requestedTrail ?? _stop) is { } current && (isLong ? candidate > current : candidate < current);
             if (!improves)
             {
                 return;
             }
 
-            Order? stopOrder = Services.Cache.Order(stopId);
-            if (stopOrder is { IsOpen: true })
+            Price trigger = instrument.MakePrice(candidate);
+            _requestedTrail = candidate;
+            Services.ModifyOrder(stopOrder, price: ActionNodes.MovedLimit(instrument, stopOrder, trigger), triggerPrice: trigger);
+            if (_requestedTrail.HasValue && stopOrder.TriggerPrice == trigger)
             {
-                Services.ModifyOrder(stopOrder, triggerPrice: instrument.MakePrice(candidate));
                 _stop = candidate;
                 _trailing = true;
-                ctx.Emit("trail", $"stop moved to {F(candidate)} at {F(r)}R");
+                _requestedTrail = null;
             }
+
+            ctx.Emit("trail", $"stop change requested at {F(candidate)} ({F(r)}R)");
         }
 
-        private void Release(EvalContext ctx, Instrument instrument)
+        private void CancelExits()
         {
-            foreach (ClientOrderId? id in new[] { _stopOrder, _targetOrder })
+            var ids = new[] { _stopOrder, _targetOrder };
+            _stopOrder = null;
+            _targetOrder = null;
+            foreach (ClientOrderId? id in ids)
             {
                 if (id is { } orderId && Services.Cache.Order(orderId) is { IsOpen: true } order)
                 {
@@ -671,6 +896,11 @@ internal static class RiskNodes
                 }
             }
 
+        }
+
+        private void Release(EvalContext ctx, Instrument instrument)
+        {
+            CancelExits();
             ctx.Emit("exit", $"position {_managed} closed; remaining exit orders cancelled");
             _pendingClosed = true;
             _managed = null;
@@ -679,6 +909,9 @@ internal static class RiskNodes
             _stop = null;
             _target = null;
             _trailing = false;
+            _requestedTrail = null;
+            _timeStopSent = false;
+            _closingAfterRefusal = false;
         }
     }
 
@@ -693,12 +926,17 @@ internal static class RiskNodes
         {
             Instrument instrument = RequireInstrument();
             NodeParams sizing = P.Obj("sizing");
-            decimal entry = ctx.Dec("entry") ?? ctx.Last;
+            if ((ctx.IsConnected("entry") ? ctx.Dec("entry") : MarketPrice(ctx)) is not { } entry)
+            {
+                ctx.Set("ok", false);
+                return;
+            }
+
             Quantity? quantity = Sizing.Compute(Services, instrument, sizing, entry, ctx.Dec("stop"), m => ctx.Emit("sizing", m));
             ctx.Set("ok", quantity is not null);
             if (quantity is { } q)
             {
-                ctx.Set("quantity", q.Value);
+                ctx.SetSizedQuantity(q.Value, entry);
             }
         }
     }
@@ -729,37 +967,116 @@ internal static class RiskNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            int count = Services.Cache.OrdersOpenCount(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId);
+            int count = Services.Cache.Orders(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId)
+                .Count(o => o.IsOpen || o.Status == OrderStatus.Submitted);
             ctx.Set("count", (decimal)count);
             ctx.Set("ok", count < P.Int("max", 2));
         }
     }
 
-    private sealed class DailyLossNode : NodeBase
+    private sealed class DailyLossNode : NodeBase, IStatefulNode, IPositionEventObserver
     {
         private DateOnly? _day;
         private decimal _baseline;
+        private decimal? _restoredPnl;
+        private decimal _lastRealized;
 
         public DailyLossNode(NodeBuildContext ctx)
             : base(ctx)
         {
+            _lastRealized = Realized;
+        }
+
+        public void OnPositionEvent(PositionEvent e)
+        {
+            if (e.MarketKey != Ctx.MarketKey)
+            {
+                return;
+            }
+
+            DateOnly day = DateOnly.FromDateTime(e.EventTime.ToDateTimeOffset().UtcDateTime);
+            decimal realized = Realized;
+            if (_day is null || day > _day)
+            {
+                // A stop can execute before the first evaluation of the new UTC day.
+                _baseline = _lastRealized;
+                _day = day;
+                _restoredPnl = null;
+            }
+            else if (day < _day)
+            {
+                _baseline += realized - _lastRealized;
+            }
+            else if (_restoredPnl is { } saved)
+            {
+                _baseline = _lastRealized - saved;
+                _restoredPnl = null;
+            }
+
+            _lastRealized = realized;
+        }
+
+        private decimal Realized => Services.Portfolio.RealizedPnl(Ctx.MarketKey)?.Amount ?? 0m;
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
+        {
+            day = _day,
+            pnl = _restoredPnl ?? (Realized - _baseline),
+        });
+
+        public void LoadState(JsonElement state)
+        {
+            _day = state.GetProperty("day").Deserialize<DateOnly?>();
+            _restoredPnl = _day.HasValue ? state.GetProperty("pnl").GetDecimal() : null;
         }
 
         public override void Evaluate(EvalContext ctx)
         {
-            decimal realized = Services.Portfolio.RealizedPnl(Ctx.MarketKey)?.Amount ?? 0m;
-            DateOnly day = DateOnly.FromDateTime(BarMath.Time(ctx.Bar).UtcDateTime);
-            if (_day != day)
+            decimal realized = Realized;
+            DateOnly day = DateOnly.FromDateTime(ctx.EventTime.ToDateTimeOffset().UtcDateTime);
+            // Warm-up may replay yesterday before the first live frame of the saved day.
+            if (day < _day)
             {
-                _day = day;
-                _baseline = realized;
+                ctx.Set("todayPnl", 0m);
+                ctx.Set("ok", false);
+                return;
             }
 
+            if (_restoredPnl.HasValue || _day != day)
+            {
+                // The portfolio may be restored with its original cumulative total or restarted from zero.
+                _baseline = realized - (day == _day ? _restoredPnl.GetValueOrDefault() : 0m);
+                _day = day;
+                _restoredPnl = null;
+            }
+
+            _lastRealized = realized;
             decimal today = realized - _baseline;
             decimal limit = P.Dec("limit", 100m);
             if (P.Str("unit", "quote") == "percentOfBalance" && Instrument is { } instrument && Sizing.FreeBalance(Services, instrument) is { } balance)
             {
-                limit = balance * limit / 100m;
+                limit = Sizing.Percentage(balance, limit);
+            }
+
+            if (Instrument is { } market && market.SettlementCurrency != market.QuoteCurrency)
+            {
+                decimal? rate = Services.Cache.ExchangeRate(market.SettlementCurrency, market.QuoteCurrency);
+                if (rate is null && market.IsInverse && market.SettlementCurrency == market.BaseCurrency)
+                {
+                    rate = MarketPrice(ctx);
+                }
+
+                if (rate is not > 0m)
+                {
+                    ctx.Set("ok", false);
+                    return;
+                }
+
+                today *= rate.Value;
+                if (P.Str("unit", "quote") == "percentOfBalance")
+                {
+                    limit *= rate.Value;
+                }
             }
 
             ctx.Set("todayPnl", today);
@@ -767,10 +1084,18 @@ internal static class RiskNodes
         }
     }
 
-    private sealed class CooldownNode : NodeBase, IPositionEventObserver
+    private sealed class CooldownNode : NodeBase, IPositionEventObserver, IStatefulNode
     {
         private long? _until;
         private bool _pendingTrigger;
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new { until = _until, pending = _pendingTrigger });
+
+        public void LoadState(JsonElement state)
+        {
+            _until = state.GetProperty("until").Deserialize<long?>();
+            _pendingTrigger = state.GetProperty("pending").GetBoolean();
+        }
 
         public CooldownNode(NodeBuildContext ctx)
             : base(ctx)
@@ -781,7 +1106,15 @@ internal static class RiskNodes
         {
             if (e is PositionClosed closed && closed.MarketKey == Ctx.MarketKey && (P.Bool("afterAnyClose", false) || closed.RealizedPnl.Amount < 0m))
             {
-                _pendingTrigger = true;
+                if (Services is IBarProgress progress)
+                {
+                    _until = progress.NextBarIndex + P.Int("bars", 12);
+                    _pendingTrigger = false;
+                }
+                else
+                {
+                    _pendingTrigger = true;
+                }
             }
         }
 
@@ -789,12 +1122,12 @@ internal static class RiskNodes
         {
             if (_pendingTrigger)
             {
-                _until = ctx.Index + P.Int("bars", 12);
+                _until = ctx.Index + (ctx.IsBarClose ? 0 : 1) + P.Int("bars", 12);
                 _pendingTrigger = false;
                 ctx.Emit("cooldown", $"cooling down for {P.Int("bars", 12)} bars");
             }
 
-            long left = _until is { } u ? Math.Max(0, u - ctx.Index) : 0;
+            long left = _until is { } u ? Math.Clamp(u - ctx.Index, 0, P.Int("bars", 12)) : 0;
             ctx.Set("barsLeft", (decimal)left);
             ctx.Set("ok", left == 0);
         }
@@ -809,7 +1142,9 @@ internal static class RiskNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            decimal exposure = Math.Abs(Services.Portfolio.NetExposure(Ctx.MarketKey)?.Amount ?? 0m);
+            decimal exposure = Instrument is { IsInverse: true } inverse
+                ? Math.Abs(Services.Portfolio.NetPosition(Ctx.MarketKey)) * inverse.Multiplier.Value
+                : Math.Abs(Services.Portfolio.NetExposure(Ctx.MarketKey)?.Amount ?? 0m);
             ctx.Set("exposure", exposure);
             ctx.Set("ok", exposure < P.Dec("maxNotional", 10_000m));
         }
@@ -836,7 +1171,7 @@ internal static class RiskNodes
         public override void Evaluate(EvalContext ctx)
         {
             Instrument? instrument = Instrument;
-            long now = ctx.Bar.EventTime.Value;
+            long now = ctx.EventTime.Value;
             long before = P.Int("before", 30) * UnixNanos.NanosPerMinute;
             long after = P.Int("after", 30) * UnixNanos.NanosPerMinute;
             AnnotationSeverity minSeverity = Severity(P.Str("minSeverity", "notice"));
@@ -858,7 +1193,7 @@ internal static class RiskNodes
                 }
 
                 long start = a.EventTime.Value - before;
-                long end = (a.TsEnd?.Value ?? a.EventTime.Value) + after;
+                long end = Math.Max(a.TsEnd?.Value ?? a.EventTime.Value, a.EventTime.Value) + after;
                 if (now >= start && now <= end)
                 {
                     near = true;

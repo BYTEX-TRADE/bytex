@@ -83,7 +83,7 @@ internal static class EventNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            long now = ctx.Bar.EventTime.Value;
+            long now = ctx.EventTime.Value;
             long before = P.Int("before", 30) * UnixNanos.NanosPerMinute;
             long after = P.Int("after", 30) * UnixNanos.NanosPerMinute;
             bool near = false;
@@ -92,7 +92,7 @@ internal static class EventNodes
             foreach (Annotation a in Matching(this, Ctx, Instrument))
             {
                 long start = a.EventTime.Value - before;
-                long end = (a.TsEnd?.Value ?? a.EventTime.Value) + after;
+                long end = Math.Max(a.TsEnd?.Value ?? a.EventTime.Value, a.EventTime.Value) + after;
                 if (now >= start && now <= end)
                 {
                     near = true;
@@ -124,8 +124,8 @@ internal static class EventNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            long now = ctx.Bar.EventTime.Value;
-            bool active = Matching(this, Ctx, Instrument).Any(a => a.TsEnd is { } end && now >= a.EventTime.Value && now <= end.Value);
+            long now = ctx.EventTime.Value;
+            bool active = Matching(this, Ctx, Instrument).Any(a => a.TsEnd is { } end && now >= a.EventTime.Value && now <= Math.Max(end.Value, a.EventTime.Value));
             ctx.Set("active", active);
         }
     }

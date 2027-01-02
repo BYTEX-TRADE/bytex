@@ -5,6 +5,7 @@ using System.Text;
 using Bytex.Core.Adapters;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
@@ -71,11 +72,59 @@ public sealed class DatabentoDataClient : DataClientBase
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
         _apiKey = Secrets.Require(config.ApiKey, EnvApiKey);
+        HistoricalRequestHandler = HandleHistoricalRequestAsync;
     }
 
-    public override Task ConnectAsync(CancellationToken ct) => Task.CompletedTask;
+    private async Task HandleHistoricalRequestAsync(RequestCommand request, CancellationToken ct)
+    {
+        try
+        {
+            if (request is RequestBars bars)
+            {
+                Instrument instrument = RequireInstrument(bars.CandleSeries.MarketKey);
+                var result = await DatabentoHistory.FetchBarsAsync(instrument, bars.CandleSeries, instrument.RawSymbol.Value,
+                    _config.Dataset, bars.Start, bars.End, bars.Limit, _apiKey, _config.BaseUrl, _config.SymbolType, Clock.Timestamp, ct)
+                    .ConfigureAwait(false);
+                SendResponse(bars, typeof(Bar), result.Cast<IData>().ToArray());
+                return;
+            }
 
-    public override Task DisconnectAsync(CancellationToken ct) => Task.CompletedTask;
+            UnixNanos end = request.End ?? Clock.Timestamp;
+            switch (request)
+            {
+                case RequestTradeTicks trades when trades.Start is { } start:
+                    var ticks = await LoadTradesAsync(trades.MarketKey, RequireInstrument(trades.MarketKey).RawSymbol.Value,
+                        start, end, ct).ConfigureAwait(false);
+                    SendResponse(trades, typeof(TradeTick), ticks.Where(t => t.EventTime >= start && t.EventTime <= end)
+                        .OrderBy(t => t.EventTime).Take(trades.Limit ?? int.MaxValue).Cast<IData>().ToArray());
+                    break;
+                case RequestQuoteTicks quotes when quotes.Start is { } from:
+                    var book = await LoadQuotesAsync(quotes.MarketKey, RequireInstrument(quotes.MarketKey).RawSymbol.Value,
+                        from, end, ct).ConfigureAwait(false);
+                    SendResponse(quotes, typeof(QuoteTick), book.Where(t => t.EventTime >= from && t.EventTime <= end)
+                        .OrderBy(t => t.EventTime).Take(quotes.Limit ?? int.MaxValue).Cast<IData>().ToArray());
+                    break;
+                case RequestTradeTicks or RequestQuoteTicks:
+                    SendErrorResponse(request, "A Databento tick range requires a start time.");
+                    break;
+                default:
+                    SendErrorResponse(request, $"{request.GetType().Name} is unsupported by Databento.");
+                    break;
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Log.LogError(e, "Databento history request failed");
+            SendErrorResponse(request, e.Message);
+        }
+    }
+
+    /// <summary>
+    /// Connects the historical client to its data sink.
+    /// </summary>
+    public override Task ConnectAsync(CancellationToken ct) => base.ConnectAsync(ct);
+
+    public override Task DisconnectAsync(CancellationToken ct) => base.DisconnectAsync(ct);
 
     /// <summary>
     /// Trades for one symbol over a period.
@@ -92,6 +141,11 @@ public sealed class DatabentoDataClient : DataClientBase
 
         await foreach (IReadOnlyDictionary<string, string> row in RowsAsync("trades", symbol, start, end, ct).ConfigureAwait(false))
         {
+            if (Undefined(row, "price") || Price(row, "price") <= 0m || Dec(Field(row, "size")) <= 0m)
+            {
+                continue;
+            }
+
             UnixNanos ts = Nanos(row, "ts_recv");
             trades.Add(new TradeTick(
                 instrument.Id,
@@ -120,6 +174,13 @@ public sealed class DatabentoDataClient : DataClientBase
 
         await foreach (IReadOnlyDictionary<string, string> row in RowsAsync("mbp-1", symbol, start, end, ct).ConfigureAwait(false))
         {
+            if (Undefined(row, "bid_px_00") || Undefined(row, "ask_px_00")
+                || Price(row, "bid_px_00") <= 0m || Price(row, "ask_px_00") <= 0m
+                || Dec(Field(row, "bid_sz_00")) <= 0m || Dec(Field(row, "ask_sz_00")) <= 0m)
+            {
+                continue;
+            }
+
             quotes.Add(new QuoteTick(
                 instrument.Id,
                 instrument.MakePrice(Price(row, "bid_px_00")),
@@ -149,22 +210,39 @@ public sealed class DatabentoDataClient : DataClientBase
 
         await foreach (IReadOnlyDictionary<string, string> row in RowsAsync(schema, symbol, start, end, ct).ConfigureAwait(false))
         {
-            bars.Add(BarFrom(row, instrument, candleSeries));
+            if (BarFrom(row, instrument, candleSeries) is { } bar)
+            {
+                bars.Add(bar);
+            }
         }
 
         return bars;
     }
 
     /// <summary>One of this vendor's aggregation rows as a bar, in one place so both ways of asking agree.</summary>
-    internal static Bar BarFrom(IReadOnlyDictionary<string, string> row, Instrument instrument, CandleSeries candleSeries)
+    internal static Bar? BarFrom(IReadOnlyDictionary<string, string> row, Instrument instrument, CandleSeries candleSeries)
     {
-        UnixNanos ts = Nanos(row, "ts_event");
+        if (Undefined(row, "open") || Undefined(row, "high") || Undefined(row, "low") || Undefined(row, "close"))
+        {
+            return null;
+        }
+
+        decimal open = Price(row, "open");
+        decimal high = Price(row, "high");
+        decimal low = Price(row, "low");
+        decimal close = Price(row, "close");
+        if (high < Math.Max(open, close) || low > Math.Min(open, close))
+        {
+            return null;
+        }
+
+        UnixNanos ts = Nanos(row, "ts_event").AddNanos(candleSeries.Spec.IntervalNanos);
         return new Bar(
             candleSeries,
-            instrument.MakePrice(Price(row, "open")),
-            instrument.MakePrice(Price(row, "high")),
-            instrument.MakePrice(Price(row, "low")),
-            instrument.MakePrice(Price(row, "close")),
+            instrument.MakePrice(open),
+            instrument.MakePrice(high),
+            instrument.MakePrice(low),
+            instrument.MakePrice(close),
             instrument.MakeQuantity(Dec(Field(row, "volume"))),
             ts,
             ts);
@@ -180,6 +258,11 @@ public sealed class DatabentoDataClient : DataClientBase
     /// </summary>
     public static string SchemaFor(CandleSeries candleSeries)
     {
+        if (candleSeries.Spec.PriceType != PriceType.Last)
+        {
+            throw new InvalidOperationException($"Databento OHLCV is trade-based and cannot supply {candleSeries.Spec.PriceType} bars.");
+        }
+
         return (candleSeries.Spec.Aggregation, candleSeries.Spec.Step) switch
         {
             (SamplingMethod.Second, 1) => "ohlcv-1s",
@@ -216,7 +299,11 @@ public sealed class DatabentoDataClient : DataClientBase
             throw new InvalidOperationException("This vendor serves many datasets and assumes none, so one has to be named: GLBX.MDP3, XNAS.ITCH and so on.");
         }
 
-        using HttpClient client = new() { BaseAddress = new Uri(baseUrl), Timeout = TimeSpan.FromMinutes(5) };
+        ArgumentException.ThrowIfNullOrWhiteSpace(symbol);
+        ArgumentException.ThrowIfNullOrWhiteSpace(symbolType);
+        if (end <= start) { yield break; }
+
+        using HttpClient client = new() { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromMinutes(5) };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Basic",
             Convert.ToBase64String(Encoding.ASCII.GetBytes(apiKey + ":")));
@@ -233,8 +320,17 @@ public sealed class DatabentoDataClient : DataClientBase
             ["compression"] = "none",
         });
 
-        using HttpResponseMessage response = await client.PostAsync("/v0/timeseries.get_range", form, ct).ConfigureAwait(false);
+        using HttpResponseMessage response = await client.PostAsync("v0/timeseries.get_range", form, ct).ConfigureAwait(false);
         string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+
+        if (response.StatusCode == HttpStatusCode.PartialContent)
+        {
+            string warning = response.Headers.TryGetValues("X-Warning", out var warnings)
+                ? Trim(string.Join(" ", warnings))
+                : "Partial symbol coverage";
+            throw new VenueHttpException(response.StatusCode, string.Empty,
+                $"Databento answered 206 for {symbol} ({schema} on {dataset}): {warning}");
+        }
 
         if (!response.IsSuccessStatusCode)
         {
@@ -244,20 +340,36 @@ public sealed class DatabentoDataClient : DataClientBase
                 $"Databento answered {(int)response.StatusCode} for {schema} on {dataset}: {Trim(body)}");
         }
 
-        string[] lines = body.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        string[] lines = body.TrimStart('\uFEFF').Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (lines.Length == 0)
         {
             yield break;
         }
 
         string[] header = [.. lines[0].Trim().Split(',')];
+        if (header.Distinct(StringComparer.Ordinal).Count() != header.Length)
+        {
+            throw new FormatException("Databento CSV contains duplicate column names.");
+        }
+
         foreach (string line in lines.Skip(1))
         {
             string[] values = line.Trim().Split(',');
+            if (values.Length != header.Length)
+            {
+                throw new FormatException($"Databento CSV row has {values.Length} columns, expected {header.Length}.");
+            }
+
             Dictionary<string, string> row = new(StringComparer.Ordinal);
-            for (int i = 0; i < header.Length && i < values.Length; i++)
+            for (int i = 0; i < header.Length; i++)
             {
                 row[header[i]] = values[i];
+            }
+
+            if (row.GetValueOrDefault("ts_event") == "18446744073709551615"
+                || row.GetValueOrDefault("ts_recv") == "18446744073709551615")
+            {
+                continue;
             }
 
             yield return row;
@@ -283,6 +395,9 @@ public sealed class DatabentoDataClient : DataClientBase
     /// <summary>A price, out of the fixed-point integer this vendor writes: every unit is a billionth.</summary>
     private static decimal Price(IReadOnlyDictionary<string, string> row, string column) =>
         Dec(Field(row, column)) / PriceScale;
+
+    private static bool Undefined(IReadOnlyDictionary<string, string> row, string column) =>
+        row.TryGetValue(column, out string? value) && (string.IsNullOrWhiteSpace(value) || value == "9223372036854775807");
 
     private static UnixNanos Nanos(IReadOnlyDictionary<string, string> row, string column) =>
         new(long.Parse(Field(row, column), NumberStyles.Integer, CultureInfo.InvariantCulture));

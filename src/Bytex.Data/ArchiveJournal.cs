@@ -14,6 +14,8 @@ internal sealed class ArchiveJournal(IObjectStore store)
     internal static readonly JsonSerializerOptions Json = new()
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
+        RespectRequiredConstructorParameters = true,
     };
 
     internal IReadOnlyList<(string Id, ArchiveCommit Commit)> Commits(string prefix)
@@ -23,20 +25,27 @@ internal sealed class ArchiveJournal(IObjectStore store)
         {
             if (!file.Key.EndsWith(".json", StringComparison.Ordinal)) { continue; }
             string id = Path.GetFileNameWithoutExtension(file.Key);
-            if (!Guid.TryParseExact(id, "N", out _)) { throw new InvalidDataException($"Invalid commit key: {file.Key}"); }
+            if (!Guid.TryParseExact(id, "N", out _) ||
+                !string.Equals(file.Key, $"{prefix}/commits/{id}.json", StringComparison.Ordinal))
+            {
+                throw new InvalidDataException($"Invalid commit key: {file.Key}");
+            }
             ArchiveCommit commit = JsonSerializer.Deserialize<ArchiveCommit>(store.ReadText(file.Key), Json)
                 ?? throw new InvalidDataException($"Empty manifest: {file.Key}");
             if (commit.Format != 2 || commit.Sequence < 0 || commit.Segments is null || commit.Replaces is null
+                || commit.SourceHash is { } hash && (hash.Length != 64 || !hash.All(Uri.IsHexDigit))
                 || commit.Segments.Length == 0 || commit.Replaces.Distinct(StringComparer.Ordinal).Count() != commit.Replaces.Length)
             {
                 throw new InvalidDataException($"Invalid manifest: {file.Key}");
             }
+            HashSet<string> segmentKeys = new(StringComparer.Ordinal);
             for (int i = 0; i < commit.Segments.Length; i++)
             {
                 ArchiveSegment segment = commit.Segments[i]
                     ?? throw new InvalidDataException($"Null segment metadata: {file.Key}");
                 ValidateObjectKey(prefix, segment.ObjectKey);
-                if (segment.Start > segment.End || segment.Rows is < 1 or > MarketArchive.MaxRowsPerFile
+                if (!segmentKeys.Add(segment.ObjectKey) || segment.Start > segment.End || segment.Rows is < 1 or > MarketArchive.MaxRowsPerFile
+                    || (i > 0 && segment.Start < commit.Segments[i - 1].End)
                     || segment.Bytes < 1 || segment.Ordinal != i || segment.Sha256 is null
                     || segment.Sha256.Length != 64 || !segment.Sha256.All(Uri.IsHexDigit))
                 {
@@ -93,8 +102,7 @@ internal sealed class ArchiveJournal(IObjectStore store)
             }
         }
         return [.. commits.OrderBy(c => c.Commit.Sequence).ThenBy(c => c.Id, StringComparer.Ordinal)
-            .SelectMany(c => c.Commit.Segments).Where(s => !replaced.Contains(s.ObjectKey))
-            .OrderBy(s => s.Start)];
+            .SelectMany(c => c.Commit.Segments).Where(s => !replaced.Contains(s.ObjectKey))];
     }
 
     internal void RefuseLegacy(string prefix)

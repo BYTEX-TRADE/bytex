@@ -87,6 +87,23 @@ public static class BybitVenue
     /// </summary>
     public const int KlinePage = 1000;
 
+    internal const string PriceBands = "bybit.tickSizeStep";
+
+    internal static bool IsValidPremium(Instrument instrument, Price? price)
+    {
+        if (price is not { } premium || !instrument.Info.TryGetValue(PriceBands, out string? bands)) { return true; }
+        using var doc = JsonDocument.Parse(bands);
+        foreach (var band in doc.RootElement.EnumerateArray())
+        {
+            decimal step = band.Dec("tickSize");
+            if (premium.Value >= band.Dec("min") && (band.Str("max").Length == 0 || premium.Value < band.Dec("max")))
+            {
+                return step > 0m && premium.Value % step == 0m;
+            }
+        }
+        return false;
+    }
+
     /// <summary>The most trades the venue returns for one recent-trade request.</summary>
     public const int TradePage = 1000;
 
@@ -174,10 +191,10 @@ public static class BybitVenue
     /// for an inverse instrument on its own.
     /// </para>
     /// </summary>
-    public const decimal InverseMakerFee = 0.0001m;
+    public const decimal InverseMakerFee = 0.0002m;
 
     /// <inheritdoc cref="InverseMakerFee"/>
-    public const decimal InverseTakerFee = 0.0006m;
+    public const decimal InverseTakerFee = 0.00055m;
 
     /// <summary>
     /// What the venue charges on an option, maker and taker, from its published standard schedule. These are the
@@ -414,7 +431,10 @@ public static class BybitVenue
         return s.EndsWith(PerpSuffix, StringComparison.Ordinal) ? s.Substring(0, s.Length - PerpSuffix.Length) : s;
     }
 
-    public static string Interval(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
+    public static string Interval(SamplingRule spec) =>
+        IntervalOrNull(spec) ?? throw new NotSupportedException($"Bybit does not support bar specification {spec}.");
+
+    internal static string? IntervalOrNull(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
     {
         (SamplingMethod.Minute, 1) => "1",
         (SamplingMethod.Minute, 3) => "3",
@@ -429,7 +449,7 @@ public static class BybitVenue
         (SamplingMethod.Day, 1) => "D",
         (SamplingMethod.Week, 1) => "W",
         (SamplingMethod.Month, 1) => "M",
-        _ => throw new NotSupportedException($"Bybit does not support bar specification {spec}."),
+        _ => null,
     };
 
     public static (string Key, string Secret) Credentials(IBybitSettings s) =>
@@ -476,6 +496,8 @@ public sealed class BybitHttp : IDisposable
 
     public bool HasCredentials => _apiKey is not null && _apiSecret is not null;
 
+    internal long VenueTimeMs => _clock.NowMs();
+
     public async Task<JsonElement> GetPublicAsync(string path, IReadOnlyDictionary<string, string>? query = null, CancellationToken ct = default)
     {
         string text = await _http.GetAsync(path, query, null, 1, ct).ConfigureAwait(false);
@@ -498,7 +520,10 @@ public sealed class BybitHttp : IDisposable
         }
     }
 
-    public async Task<JsonElement> PostSignedAsync(string path, object body, CancellationToken ct = default)
+    public Task<JsonElement> PostSignedAsync(string path, object body, CancellationToken ct = default)
+        => PostSignedAsync(path, body, ct, retry: true);
+
+    internal async Task<JsonElement> PostSignedAsync(string path, object body, CancellationToken ct, bool retry)
     {
         string json = JsonSerializer.Serialize(body);
         StringContent content = new(json, Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
@@ -513,7 +538,7 @@ public sealed class BybitHttp : IDisposable
 
         try
         {
-            string text = await _http.SendAsync(HttpMethod.Post, path, null, content, headers, 1, ct).ConfigureAwait(false);
+            string text = await _http.SendAsync(HttpMethod.Post, path, null, content, headers, 1, ct, retry).ConfigureAwait(false);
             return Unwrap(text);
         }
         catch (BybitApiException e) when (e.Code == BybitVenue.TimestampRefusedCode)
@@ -667,6 +692,7 @@ public sealed class BybitInstrumentProvider : InstrumentProviderBase
         int loaded = 0;
         foreach (string? underlying in Underlyings(filters))
         {
+            HashSet<string> cursors = new(StringComparer.Ordinal);
             string? cursor = null;
             do
             {
@@ -705,6 +731,10 @@ public sealed class BybitInstrumentProvider : InstrumentProviderBase
                 }
 
                 cursor = result.Str("nextPageCursor");
+                if (!string.IsNullOrEmpty(cursor) && !cursors.Add(cursor))
+                {
+                    throw new InvalidDataException("Bybit repeated an instrument cursor.");
+                }
             }
             while (!string.IsNullOrEmpty(cursor));
         }
@@ -801,6 +831,7 @@ public sealed class BybitInstrumentProvider : InstrumentProviderBase
             return limits;
         }
 
+        HashSet<string> cursors = new(StringComparer.Ordinal);
         string? cursor = null;
         do
         {
@@ -844,6 +875,10 @@ public sealed class BybitInstrumentProvider : InstrumentProviderBase
             }
 
             cursor = result.TryGetProperty("nextPageCursor", out JsonElement next) ? next.GetString() : null;
+            if (!string.IsNullOrEmpty(cursor) && !cursors.Add(cursor))
+            {
+                throw new InvalidDataException("Bybit repeated a risk-limit cursor.");
+            }
         }
         while (symbol is null && cursor is { Length: > 0 });
 
@@ -869,6 +904,19 @@ public sealed class BybitInstrumentProvider : InstrumentProviderBase
             : (implied, implied);
         JsonElement lotFilter = item.GetProperty("lotSizeFilter");
         decimal tickSize = priceFilter.Dec("tickSize");
+        // Market data must preserve every valid premium, including below the first
+        // change in tick. Keep the published bands alongside the finest quantum.
+        string? bands = null;
+        if (_productType == BybitProductType.Option && priceFilter.TryGetProperty("tickSizeStep", out var steps)
+            && steps.ValueKind == JsonValueKind.Array)
+        {
+            bands = steps.GetRawText();
+            foreach (var band in steps.EnumerateArray())
+            {
+                decimal tick = band.Dec("tickSize");
+                if (tick > 0m && (tickSize <= 0m || tick < tickSize)) { tickSize = tick; }
+            }
+        }
         decimal step = _productType == BybitProductType.Spot ? lotFilter.Dec("basePrecision") : lotFilter.Dec("qtyStep");
         if (tickSize <= 0m || step <= 0m)
         {
@@ -952,6 +1000,7 @@ public sealed class BybitInstrumentProvider : InstrumentProviderBase
             // Free: the two contract families state their own ceiling per symbol in the response the instrument
             // came from. Spot and option carry no leverageFilter, so maxLeverage is zero and this stays null.
             MaxLeverage = maxLeverage <= 0m ? null : maxLeverage,
+            Info = bands is null ? null : new Dictionary<string, string>(StringComparer.Ordinal) { [BybitVenue.PriceBands] = bands },
             EventTime = now,
             CreatedTime = now,
         };

@@ -27,31 +27,66 @@ public sealed record RedisCacheConfig
 }
 
 /// <summary>
-/// Stores engine state in Redis: orders and positions as event streams, accounts as their latest state,
+/// Stores engine state in Redis: orders and positions as event streams, accounts as ordered state changes,
 /// instruments and currencies as JSON, plus runtimeModule state and general key/value entries.
 ///
 /// <para>
 /// WHAT is stored, and under which key, is <see cref="KeyValueCacheDatabase"/>'s - shared with every other backing
 /// store, so that two of them cannot come to disagree about how an order is rebuilt. What is here is the Redis of
-/// it: the connection, the prefix this node writes under, and the ten operations <see cref="RedisStore"/> serves.
+/// it: the connection, the prefix this node writes under, and the operations <see cref="RedisStore"/> serves.
 /// </para>
 /// </summary>
 public sealed class RedisCacheDatabase : ICacheDatabase, IDisposable
 {
-    private readonly ConnectionMultiplexer? _connection;
+    private readonly IDisposable? _connection;
     private readonly KeyValueCacheDatabase _store;
 
     public RedisCacheDatabase(RedisCacheConfig config, ILoggerFactory? loggerFactory = null)
+        : this(config, loggerFactory, static settings =>
+        {
+            ConnectionMultiplexer connection = ConnectionMultiplexer.Connect(settings.ConnectionString);
+            return (connection, () => new RedisStore(connection.GetDatabase(settings.Database)));
+        })
     {
-        ArgumentNullException.ThrowIfNull(config);
-        _connection = ConnectionMultiplexer.Connect(config.ConnectionString);
-        _store = Build(config, new RedisStore(_connection.GetDatabase(config.Database)), loggerFactory);
+    }
+
+    internal RedisCacheDatabase(RedisCacheConfig config, ILoggerFactory? loggerFactory,
+        Func<RedisCacheConfig, (IDisposable Connection, Func<IRedisStore> Open)> connect)
+    {
+        Validate(config);
+        var (connection, open) = connect(config);
+        try
+        {
+            _store = Build(config, open(), loggerFactory);
+            _connection = connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
     }
 
     internal RedisCacheDatabase(RedisCacheConfig config, IRedisStore store, ILoggerFactory? loggerFactory = null)
     {
-        ArgumentNullException.ThrowIfNull(config);
+        Validate(config);
         _store = Build(config, store ?? throw new ArgumentNullException(nameof(store)), loggerFactory);
+    }
+
+    private static void Validate(RedisCacheConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        CheckPart(config.KeyPrefix, nameof(config.KeyPrefix));
+        CheckPart(config.ModuleHostId, nameof(config.ModuleHostId));
+
+        static void CheckPart(string part, string name)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(part, name);
+            if (part.Any(c => c == ':' || char.IsWhiteSpace(c) || char.IsControl(c)))
+            {
+                throw new ArgumentException("Cache key components cannot contain colons, whitespace or control characters.", name);
+            }
+        }
     }
 
     private static KeyValueCacheDatabase Build(RedisCacheConfig config, IKeyValueStore store, ILoggerFactory? loggerFactory) =>

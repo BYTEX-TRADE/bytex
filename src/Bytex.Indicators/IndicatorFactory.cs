@@ -52,14 +52,20 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
     }
 
     private static int Int(IReadOnlyDictionary<string, string> p, string key, int fallback) =>
-        p.TryGetValue(key, out string? v) && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i) ? i : fallback;
+        !p.TryGetValue(key, out string? v) ? fallback :
+            int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i) ? i : throw Invalid(key);
 
     private static bool Bool(IReadOnlyDictionary<string, string> p, string key, bool fallback) =>
-        p.TryGetValue(key, out string? v) && bool.TryParse(v, out bool b) ? b : fallback;
+        !p.TryGetValue(key, out string? v) ? fallback : bool.TryParse(v, out bool b) ? b : throw Invalid(key);
 
     private static decimal Dec(IReadOnlyDictionary<string, string> p, string key, decimal fallback) =>
-        p.TryGetValue(key, out string? v) && decimal.TryParse(v, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal d) ? d : fallback;
+        !p.TryGetValue(key, out string? v) ? fallback :
+            decimal.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal d) ? d : throw Invalid(key);
 
     private static PriceType PriceTypeOf(IReadOnlyDictionary<string, string> p) =>
-        p.TryGetValue("priceType", out string? v) && Enum.TryParse(v, true, out PriceType t) ? t : PriceType.Last;
+        !p.TryGetValue("priceType", out string? v) ? PriceType.Last :
+            Enum.TryParse(v, true, out PriceType t) && Enum.IsDefined(t) && t.ToString().Equals(v, StringComparison.OrdinalIgnoreCase)
+                ? t : throw Invalid("priceType");
+
+    private static ArgumentException Invalid(string key) => new($"Invalid value for indicator parameter '{key}'.", key);
 }

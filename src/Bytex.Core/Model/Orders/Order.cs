@@ -28,10 +28,15 @@ public abstract class Order
     private readonly List<TradeId> _tradeIds = new();
     private readonly Dictionary<Currency, Money> _commissions = new();
     private OrderStatus _previousStatus;
+    private decimal? _fillReferencePrice;
 
     protected Order(OrderInitialized init)
     {
         ArgumentNullException.ThrowIfNull(init);
+        if (init.OrderSide is not (OrderSide.Buy or OrderSide.Sell))
+        {
+            throw new ArgumentOutOfRangeException(nameof(init), "Order side must be Buy or Sell.");
+        }
         if (init.Quantity.IsZero)
         {
             throw new ArgumentException("Order quantity must be positive.", nameof(init));
@@ -57,6 +62,7 @@ public abstract class Order
         IsPostOnly = init.PostOnly;
         IsReduceOnly = init.ReduceOnly;
         IsQuoteQuantity = init.QuoteQuantity;
+        QuantityInBase = !init.QuoteQuantity;
         EmulationTrigger = init.EmulationTrigger;
         TriggerMarketKey = init.TriggerMarketKey;
         Contingency = init.Contingency;
@@ -97,6 +103,21 @@ public abstract class Order
 
     public Quantity Quantity { get; private set; }
 
+    /// <summary>
+    /// Reduces an order that has not left the process. Used when a launch limit caps the position in base-asset units.
+    /// </summary>
+    internal bool TrimQuantity(Quantity next)
+    {
+        if (Status != OrderStatus.Initialized || next.Value <= 0m || next.Value >= Quantity.Value)
+        {
+            return false;
+        }
+
+        Quantity = next;
+        LeavesQuantity = new Quantity(Math.Max(0m, next.Value - FilledQuantity.Value), Quantity.Precision);
+        return true;
+    }
+
     public Quantity FilledQuantity { get; private set; }
 
     public Quantity LeavesQuantity { get; private set; }
@@ -115,6 +136,19 @@ public abstract class Order
     public bool IsReduceOnly { get; }
 
     public bool IsQuoteQuantity { get; }
+
+    /// <summary>Whether Quantity and LeavesQuantity use the units of FilledQuantity.</summary>
+    internal bool QuantityInBase { get; private set; }
+
+    private decimal _quoteSpent;
+
+    private decimal Consumed => QuantityInBase ? FilledQuantity.Value : _quoteSpent;
+
+    private Quantity Remaining()
+    {
+        decimal amount = Math.Max(0m, Quantity.Value - Consumed);
+        return new Quantity(amount, Math.Max(Quantity.Precision, QuantityInBase ? FilledQuantity.Precision : Primitives.Price.InferPrecision(amount)));
+    }
 
     public TriggerType EmulationTrigger { get; }
 
@@ -159,6 +193,18 @@ public abstract class Order
     public IReadOnlyList<TradeId> TradeIds => _tradeIds;
 
     public IReadOnlyDictionary<Currency, Money> Commissions => _commissions;
+
+    /// <summary>Records the original sizing estimate before the order leaves its originator.</summary>
+    public void SetSizingReferencePrice(decimal price)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(price);
+        if (_events.Count != 1 || InitEvent.SizingReferencePrice.HasValue)
+        {
+            throw new InvalidOperationException("The sizing price can only be recorded once before submission.");
+        }
+
+        _events[0] = InitEvent with { SizingReferencePrice = price };
+    }
 
     public OrderInitialized InitEvent => (OrderInitialized)_events[0];
 
@@ -232,12 +278,20 @@ public abstract class Order
             throw new InvalidOrderTransitionException(ClientOrderId, Status, nameof(OrderInitialized));
         }
 
-        if (e is OrderFilled fill && _tradeIds.Contains(fill.TradeId))
+        if (e is OrderFilled fill)
         {
-            // Duplicate fill, ignore.
-            return;
+            if (fill.LastQty.Value <= 0m || fill.MarketKey != MarketKey || fill.OrderSide != Side)
+            {
+                throw new ArgumentException("Fill must have positive size and match the order market and side.", nameof(e));
+            }
+
+            if (_tradeIds.Contains(fill.TradeId))
+            {
+                return;
+            }
         }
 
+        bool wasClosed = IsClosed;
         switch (e)
         {
             case OrderUpdated updated:
@@ -245,7 +299,8 @@ public abstract class Order
                 break;
             case OrderModifyRejected:
             case OrderCancelRejected:
-                if (IsPending)
+                if ((e is OrderModifyRejected && Status == OrderStatus.PendingUpdate)
+                    || (e is OrderCancelRejected && Status == OrderStatus.PendingCancel))
                 {
                     Status = _previousStatus;
                 }
@@ -256,7 +311,7 @@ public abstract class Order
                 break;
         }
 
-        if (e.VenueOrderId is { } venueOrderId && (VenueOrderId is null || VenueOrderId.Value != venueOrderId))
+        if (e.VenueOrderId is { } venueOrderId && !_venueOrderIds.Contains(venueOrderId))
         {
             VenueOrderId = venueOrderId;
             _venueOrderIds.Add(venueOrderId);
@@ -275,14 +330,25 @@ public abstract class Order
             case OrderAccepted:
                 TsAccepted ??= e.EventTime;
                 break;
+            case OrderTriggered:
+                if (this is StopMarketOrder market)
+                {
+                    market.MarkTriggered(e.EventTime);
+                }
+                else if (this is StopLimitOrder limit)
+                {
+                    limit.MarkTriggered();
+                }
+
+                break;
             case OrderFilled f:
                 ApplyFilled(f);
                 break;
         }
 
-        if (IsClosed)
+        if (IsClosed != wasClosed)
         {
-            TsClosed = e.EventTime;
+            TsClosed = IsClosed ? e.EventTime : null;
         }
 
         TsLast = e.EventTime;
@@ -295,7 +361,8 @@ public abstract class Order
         if (eventType == typeof(OrderFilled))
         {
             OrderFilled fill = (OrderFilled)e;
-            bool complete = FilledQuantity.Value + fill.LastQty.Value >= Quantity.Value;
+            decimal increment = QuantityInBase ? fill.LastQty.Value : fill.LastQty.Value * (fill.QuotePerUnit ?? fill.LastPx.Value);
+            bool complete = Consumed + increment >= Quantity.Value;
             eventType = complete ? typeof(FilledMarker) : typeof(PartialFillMarker);
         }
 
@@ -309,27 +376,55 @@ public abstract class Order
             _previousStatus = Status is OrderStatus.PendingUpdate or OrderStatus.PendingCancel ? _previousStatus : Status;
         }
 
+        if (next == OrderStatus.Accepted && !FilledQuantity.IsZero)
+        {
+            return OrderStatus.PartiallyFilled;
+        }
         return next;
     }
 
     private void ApplyUpdated(OrderUpdated updated)
     {
-        if (IsPending)
+        if (IsClosed || Status == OrderStatus.Initialized)
+        {
+            throw new InvalidOrderTransitionException(ClientOrderId, Status, nameof(OrderUpdated));
+        }
+
+        if (updated.Quantity.Value < (updated.QuantityInBase ? FilledQuantity.Value : Consumed))
+        {
+            throw new ArgumentException("Amended quantity is less than the quantity already filled.", nameof(updated));
+        }
+
+        if (Status == OrderStatus.PendingUpdate)
         {
             Status = _previousStatus;
         }
 
-        if (updated.Quantity.Value > 0m && updated.Quantity != Quantity)
+        if (updated.Quantity.Value > 0m)
         {
+            QuantityInBase |= updated.QuantityInBase;
             Quantity = updated.Quantity;
-            LeavesQuantity = new Quantity(Math.Max(0m, Quantity.Value - FilledQuantity.Value), Quantity.Precision);
+            LeavesQuantity = Remaining();
+            if (LeavesQuantity.IsZero)
+            {
+                Status = OrderStatus.Filled;
+            }
         }
 
         OnUpdated(updated);
     }
 
+    internal const string SyntheticFill = "Synthesised from order status report";
+    internal UnixNanos? SyntheticThrough { get; private set; }
+
     private void ApplyFilled(OrderFilled fill)
     {
+        if (fill.Reconciliation && fill.Info == SyntheticFill &&
+            (SyntheticThrough is null || fill.EventTime > SyntheticThrough.Value))
+        {
+            SyntheticThrough = fill.EventTime;
+        }
+
         PositionId ??= fill.PositionId;
         LastTradeId = fill.TradeId;
         _tradeIds.Add(fill.TradeId);
@@ -339,8 +434,14 @@ public abstract class Order
         decimal previousAvg = AvgPx ?? 0m;
         AvgPx = newFilled == 0m ? null : ((previousAvg * previousFilled) + (fill.LastPx.Value * fill.LastQty.Value)) / newFilled;
 
-        FilledQuantity = new Quantity(newFilled, Quantity.Precision);
-        LeavesQuantity = new Quantity(Math.Max(0m, Quantity.Value - newFilled), Quantity.Precision);
+        byte precision = Math.Max(FilledQuantity.Precision, fill.LastQty.Precision);
+        FilledQuantity = new Quantity(newFilled, precision);
+        if (!QuantityInBase)
+        {
+            _quoteSpent += fill.LastQty.Value * (fill.QuotePerUnit ?? fill.LastPx.Value);
+        }
+
+        LeavesQuantity = Remaining();
 
         if (_commissions.TryGetValue(fill.Commission.Currency, out Money existing))
         {
@@ -351,10 +452,11 @@ public abstract class Order
             _commissions[fill.Commission.Currency] = fill.Commission;
         }
 
-        Price? reference = Price ?? TriggerPrice;
+        _fillReferencePrice = fill.FillReferencePrice ?? _fillReferencePrice;
+        decimal? reference = (Price ?? TriggerPrice)?.Value ?? _fillReferencePrice;
         if (reference is { } refPx && AvgPx is { } avg)
         {
-            Slippage = IsBuy ? avg - refPx.Value : refPx.Value - avg;
+            Slippage = IsBuy ? avg - refPx : refPx - avg;
         }
     }
 
@@ -417,6 +519,7 @@ public abstract class Order
         Add(OrderStatus.Emulated, released, OrderStatus.Released);
 
         Add(OrderStatus.Released, denied, OrderStatus.Denied);
+        Add(OrderStatus.Released, rejected, OrderStatus.Rejected);
         Add(OrderStatus.Released, submitted, OrderStatus.Submitted);
         Add(OrderStatus.Released, canceled, OrderStatus.Canceled);
 
@@ -457,6 +560,7 @@ public abstract class Order
         Add(OrderStatus.PendingCancel, canceled, OrderStatus.Canceled);
         Add(OrderStatus.PendingCancel, accepted, OrderStatus.Accepted);
         Add(OrderStatus.PendingCancel, expired, OrderStatus.Expired);
+        Add(OrderStatus.PendingCancel, triggered, OrderStatus.Triggered);
         Add(OrderStatus.PendingCancel, partial, OrderStatus.PartiallyFilled);
         Add(OrderStatus.PendingCancel, filled, OrderStatus.Filled);
 

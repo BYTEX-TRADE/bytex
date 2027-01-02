@@ -35,6 +35,52 @@ public class AccountTests
         new(State(AccountType.Margin, Currencies.USDT, [AccountBalance.Unlocked(Usdt("50000"))], margins));
 
     [Fact]
+    public void A_stock_sale_never_reserves_shares_as_quote_currency()
+    {
+        Equity stock = new(EsFutureSpec() with { Multiplier = null, PriceIncrement = Price.Parse("0.01") });
+        Money amount = MultiCurrencyCash().CalculateBalanceLocked(stock, OrderSide.Sell, Quantity.Parse("10"), Price.Parse("100"));
+        Assert.Equal(Money.Zero(Currencies.USD), amount);
+    }
+
+    [Fact]
+    public void Linear_contracts_charge_fees_and_margin_to_their_collateral_currency()
+    {
+        CryptoPerpetual contract = new(EthPerpSpec() with { SettlementCurrency = Currencies.USDC, QuoteCurrency = Currencies.USD });
+        var quantity = Quantity.Parse("1");
+        var price = Price.Parse("50000");
+        Assert.Equal(Money.Parse("50000 USD"), contract.NotionalValue(quantity, price));
+        Assert.Equal(Money.Parse("25 USDC"), contract.CalculateCommission(quantity, price, LiquiditySide.Taker));
+        Assert.Equal(Money.Parse("2500 USDC"), contract.CalculateInitialMargin(quantity, price));
+        Assert.Equal(Money.Parse("1250 USDC"), contract.CalculateMaintenanceMargin(quantity, price));
+        MarginRequest request = new(contract, quantity, price, 10m);
+        Assert.Equal(Money.Parse("5000 USDC"), RateMarginModel.Default.Initial(request));
+        Assert.Equal(Money.Parse("1250 USDC"), RateMarginModel.Default.Maintenance(request));
+    }
+
+    [Fact]
+    public void Holdings_snapshots_preserve_unknowns_and_replace_or_clear_reported_shares()
+    {
+        MarketKey key = new(new Symbol("ACME"), new Venue("XNAS"));
+        AccountState initial = State(AccountType.Cash, Currencies.USD, []);
+        CashAccount account = new(initial);
+        Assert.Null(account.Securities);
+        AccountState snapshot = initial with { Securities = [new(key, 3m, null)] };
+        string json = Bytex.Core.Serialization.BytexJson.Serialize(snapshot);
+        var restored = Bytex.Core.Serialization.BytexJson.Deserialize<AccountState>(json)!;
+        account.Apply(restored);
+        Assert.Equal(3m, account.Securities![key].Total);
+        Assert.Null(account.Securities[key].Free);
+        account.Apply(initial);
+        Assert.Equal(3m, account.Securities![key].Total);
+        account.Apply(initial with { Securities = [new(key, 5m, 2m)] });
+        Assert.Equal(3m, account.Securities![key].Free);
+        Assert.Throws<ArgumentException>(() => account.Apply(initial with { Securities = [new(key, 3m, null), new(key, 9m, 3m)] }));
+        Assert.Equal(5m, account.Securities![key].Total);
+        account.Apply(initial with { Securities = [] });
+        Assert.Empty(account.Securities!);
+    }
+
+    [Fact]
     public void Balance_Of_derives_free_as_total_minus_locked()
     {
         AccountBalance balance = AccountBalance.Of(new Money(1000m, Currencies.USD), new Money(250.50m, Currencies.USD));

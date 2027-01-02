@@ -509,8 +509,9 @@ internal static class ActionPack
     private const byte FixArrayPrefix = 0x90;
     private const byte FixStrPrefix = 0xa0;
 
-    /// <summary>The largest count a fix-prefixed map, array or string can carry in its own first byte.</summary>
+    /// <summary>The largest count a fix-prefixed map or array can carry in its own first byte.</summary>
     private const int MaxFixCount = 15;
+    private const int MaxFixStringBytes = 31;
 
     private const byte Nil = 0xc0;
     private const byte False = 0xc2;
@@ -587,7 +588,23 @@ internal static class ActionPack
             return;
         }
 
-        stream.WriteByte(wide16);
+        WriteLength(stream, count, wide16);
+    }
+
+    // For strings, arrays and maps the 32-bit marker immediately follows the 16-bit marker.
+    private static void WriteLength(Stream stream, int count, byte wide16)
+    {
+        if (count > ushort.MaxValue)
+        {
+            stream.WriteByte((byte)(wide16 + 1));
+            stream.WriteByte((byte)(count >> 24));
+            stream.WriteByte((byte)(count >> 16));
+        }
+        else
+        {
+            stream.WriteByte(wide16);
+        }
+
         stream.WriteByte((byte)(count >> 8));
         stream.WriteByte((byte)count);
     }
@@ -595,7 +612,7 @@ internal static class ActionPack
     private static void WriteString(Stream stream, string text)
     {
         byte[] bytes = Encoding.UTF8.GetBytes(text);
-        if (bytes.Length <= MaxFixCount)
+        if (bytes.Length <= MaxFixStringBytes)
         {
             stream.WriteByte((byte)(FixStrPrefix | bytes.Length));
         }
@@ -606,9 +623,7 @@ internal static class ActionPack
         }
         else
         {
-            stream.WriteByte(Str16);
-            stream.WriteByte((byte)(bytes.Length >> 8));
-            stream.WriteByte((byte)bytes.Length);
+            WriteLength(stream, bytes.Length, Str16);
         }
 
         stream.Write(bytes);
@@ -738,6 +753,10 @@ public static class HyperliquidSigner
     public static byte[] ConnectionId(byte[] packedAction, long nonce, ReadOnlySpan<byte> vaultAddress)
     {
         ArgumentNullException.ThrowIfNull(packedAction);
+        if (!vaultAddress.IsEmpty && vaultAddress.Length != 20)
+        {
+            throw new ArgumentException("A Hyperliquid vault address must contain exactly 20 bytes.", nameof(vaultAddress));
+        }
         List<byte> data = [.. packedAction];
         for (int shift = 56; shift >= 0; shift -= 8)
         {

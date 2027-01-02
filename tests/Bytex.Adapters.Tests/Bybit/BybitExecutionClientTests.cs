@@ -18,7 +18,7 @@ namespace Bytex.Adapters.Tests.Bybit;
 // Why: the Bybit V5 order API is JSON-bodied, header-signed and reports errors inside HTTP 200 envelopes.
 // Orders must carry the documented fields, venue refusals must become rejection events with the venue's
 // message, and the private stream must turn order/execution/wallet topics into the right engine events.
-public sealed class BybitExecutionClientTests
+public sealed partial class BybitExecutionClientTests
 {
     private static readonly string _ok = BybitPayloads.Envelope("{\"orderId\":\"1321003749386327552\",\"orderLinkId\":\"x\"}");
 
@@ -80,9 +80,12 @@ public sealed class BybitExecutionClientTests
     }
 
     [Theory]
-    [InlineData("market-buy", "category=spot;symbol=BTCUSDT;side=Buy;orderType=Market;qty=0.5", "marketUnit;reduceOnly")]
+    [InlineData("market-buy", "category=spot;symbol=BTCUSDT;side=Buy;orderType=Market;qty=0.5;marketUnit=baseCoin", "reduceOnly")]
     [InlineData("market-buy-quote-quantity", "category=spot;orderType=Market;qty=100;marketUnit=quoteCoin", "price")]
-    [InlineData("stop-market-sell", "category=spot;orderType=Market;triggerPrice=24000;orderFilter=StopOrder", "reduceOnly")]
+    [InlineData("stop-market-sell", "category=spot;orderType=Market;triggerPrice=24000;orderFilter=StopOrder;marketUnit=baseCoin", "reduceOnly")]
+    [InlineData("stop-market-buy-mark", "category=spot;orderType=Market;orderFilter=StopOrder;marketUnit=baseCoin", "reduceOnly")]
+    [InlineData("market-if-touched-sell", "category=spot;orderType=Market;orderFilter=StopOrder;marketUnit=baseCoin", "reduceOnly")]
+    [InlineData("limit-gtc", "category=spot;orderType=Limit", "marketUnit")]
     public async Task Spot_orders_carry_the_spot_category_and_spot_only_fields(string kind, string expected, string absent)
     {
         await using BybitExecRig rig = new(BybitProductType.Spot);
@@ -183,14 +186,13 @@ public sealed class BybitExecutionClientTests
     }
 
     [Fact]
-    public async Task Cancel_all_uses_the_venue_endpoint_for_the_symbol()
+    public async Task An_empty_strategy_does_not_cancel_Bybit_orders()
     {
         await using BybitExecRig rig = new(BybitProductType.Spot);
-        rig.Routes.On("POST", "/v5/order/cancel-all", BybitPayloads.Envelope("{\"list\":[]}"));
 
         await rig.Client.CancelAllOrdersAsync(new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, BybitExecRig.Strategy, rig.Instrument.Id, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None).WaitAsync(Wait.Timeout);
 
-        BybitExecRig.AssertBody(Assert.Single(rig.Server.Requests), "category=spot;symbol=BTCUSDT", string.Empty);
+        Assert.Empty(rig.Server.RequestsTo("/v5/order/cancel-all"));
     }
 
     // ----- Private stream -----
@@ -564,7 +566,10 @@ public sealed class BybitExecutionClientTests
         Assert.Equal(new Money(0.006m, Currencies.USDT), fill.Commission);
         Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
         Assert.Equal(1_672_282_722_429_000_000L, fill.EventTime.Value);
-        Assert.Equal("1672000000000", Assert.Single(rig.Server.RequestsTo("/v5/execution/list")).Query("startTime"));
+        var executions = rig.Server.RequestsTo("/v5/execution/list");
+        Assert.Equal("1672000000000", executions[0].Query("startTime"));
+        Assert.Equal("1700000000000", executions[^1].Query("endTime"));
+        Assert.All(executions, BybitExecRig.AssertSigned);
 
         PositionStatusReport position = Assert.Single(status.PositionReports);
         Assert.Equal(PositionSide.Short, position.PositionSide);

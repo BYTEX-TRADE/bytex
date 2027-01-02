@@ -63,6 +63,37 @@ public sealed class BitgetInstrumentProviderTests
     private static BitgetHttp Http(LoopbackServer server, BitgetProductType type) =>
         new(new BitgetDataClientConfig { ProductType = type, BaseUrlHttp = server.HttpBase });
 
+    [Fact]
+    public async Task Cross_currency_minimum_is_not_a_quote_minimum()
+    {
+        const string rows = """[{"symbol":"SOLBTC","quoteCoin":"BTC","baseCoin":"SOL","minTradeUSDT":"2","pricePrecision":"6","quantityPrecision":"3","status":"online"}]""";
+        await using LoopbackServer server = new(new Routes().On("GET", SpotSymbolsPath, BitgetPayloads.Envelope(rows)).Handle);
+        using BitgetHttp http = Http(server, BitgetProductType.Spot);
+        BitgetInstrumentProvider provider = new(http);
+        await provider.LoadAllAsync(CancellationToken.None);
+        Assert.Null(Assert.Single(provider.GetAll()).MinNotional);
+    }
+
+    [Fact]
+    public async Task Negative_places_retain_the_whole_unit_step()
+    {
+        const string spot = """[{"symbol":"SOLUSDT","quoteCoin":"USDT","baseCoin":"SOL","pricePrecision":"-2","quantityPrecision":"-1","status":"online"}]""";
+        const string perp = """[{"symbol":"BTCUSDT","symbolStatus":"normal","symbolType":"perpetual","quoteCoin":"USDT","baseCoin":"BTC","pricePlace":"-1","priceEndStep":"5","volumePlace":"1","sizeMultiplier":"0.1"}]""";
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", SpotSymbolsPath, BitgetPayloads.Envelope(spot))
+            .On("GET", ContractsPath, BitgetPayloads.Envelope(perp))
+            .On("GET", TiersPath, Tiers).Handle);
+        using BitgetHttp pairs = Http(server, BitgetProductType.Spot);
+        using BitgetHttp contracts = Http(server, BitgetProductType.UsdtFutures);
+        BitgetInstrumentProvider cash = new(pairs);
+        BitgetInstrumentProvider swaps = new(contracts);
+        await cash.LoadAllAsync(CancellationToken.None);
+        await swaps.LoadAllAsync(CancellationToken.None);
+        Assert.Equal(100m, Assert.Single(cash.GetAll()).PriceIncrement.Value);
+        Assert.Equal(10m, Assert.Single(cash.GetAll()).SizeIncrement.Value);
+        Assert.Equal(50m, Assert.Single(swaps.GetAll()).PriceIncrement.Value);
+    }
+
     // ----- spot -----
 
     [Fact]

@@ -420,8 +420,14 @@ public static class OkxVenue
     /// "Parameter bar error". A venue that refuses a length loudly is the good case; the bad one would be a venue
     /// answering something close to what was asked for.
     /// </summary>
-    public static string Interval(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
+    public static string Interval(SamplingRule spec) =>
+        IntervalOrNull(spec) ?? throw new NotSupportedException(
+            $"OKX does not keep {spec} candles. It keeps a second, 1, 3, 5, 15 and 30 minutes, 1, 2, 4, 6 and 12 "
+            + "hours, a day, a week and a month - and not 8 hours, which it refuses outright.");
+
+    internal static string? IntervalOrNull(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
     {
+        _ when spec.PriceType != PriceType.Last => throw new NotSupportedException("OKX trade candles require the last price."),
         (SamplingMethod.Second, 1) => "1s",
         (SamplingMethod.Minute, 1) => "1m",
         (SamplingMethod.Minute, 3) => "3m",
@@ -431,14 +437,12 @@ public static class OkxVenue
         (SamplingMethod.Hour, 1) => "1H",
         (SamplingMethod.Hour, 2) => "2H",
         (SamplingMethod.Hour, 4) => "4H",
-        (SamplingMethod.Hour, 6) => "6H",
-        (SamplingMethod.Hour, 12) => "12H",
-        (SamplingMethod.Day, 1) => "1D",
-        (SamplingMethod.Week, 1) => "1W",
-        (SamplingMethod.Month, 1) => "1M",
-        _ => throw new NotSupportedException(
-            $"OKX does not keep {spec} candles. It keeps a second, 1, 3, 5, 15 and 30 minutes, 1, 2, 4, 6 and 12 "
-            + "hours, a day, a week and a month - and not 8 hours, which it refuses outright."),
+        (SamplingMethod.Hour, 6) => "6Hutc",
+        (SamplingMethod.Hour, 12) => "12Hutc",
+        (SamplingMethod.Day, 1) => "1Dutc",
+        (SamplingMethod.Week, 1) => "1Wutc",
+        (SamplingMethod.Month, 1) => "1Mutc",
+        _ => null,
     };
 
     /// <summary>
@@ -561,6 +565,7 @@ public sealed record OkxCredentials(string Key, string Secret, string Passphrase
 public sealed class OkxHttp : IDisposable
 {
     private readonly HttpClientWrapper _http;
+    private readonly VenueClock _clock;
     private readonly OkxCredentials? _credentials;
     private readonly bool _demo;
     private readonly ILogger? _log;
@@ -571,6 +576,7 @@ public sealed class OkxHttp : IDisposable
         ArgumentNullException.ThrowIfNull(settings);
         _credentials = requireCredentials ? OkxVenue.Credentials(settings) : OkxVenue.OptionalCredentials(settings);
         _demo = settings.DemoTrading;
+        _clock = new VenueClock(OkxVenue.Venue.Value, logger);
         _http = new HttpClientWrapper(
             new Uri(OkxVenue.HttpBase(settings)),
             new RateLimiter(OkxVenue.RequestsPerWindow, OkxVenue.RequestWindow),
@@ -581,6 +587,16 @@ public sealed class OkxHttp : IDisposable
     }
 
     public bool HasCredentials => _credentials is not null;
+
+    internal DateTimeOffset VenueTime => DateTimeOffset.FromUnixTimeMilliseconds(_clock.NowMs());
+
+    internal Task MeasureClockAsync(CancellationToken ct) => _clock.MeasureAsync(ReadTimeAsync, ct);
+
+    private async Task<long> ReadTimeAsync(CancellationToken ct)
+    {
+        JsonElement rows = await GetPublicAsync("/api/v5/public/time", ct: ct).ConfigureAwait(false);
+        return rows.ValueKind == JsonValueKind.Array && rows.GetArrayLength() > 0 ? rows[0].Long("ts") : 0;
+    }
 
     /// <summary>
     /// Which of the venue's three markets this client is pointed at. Carried here so that a helper handed nothing but
@@ -645,6 +661,7 @@ public sealed class OkxHttp : IDisposable
         // The signature covers the path with its query exactly as it is sent, so the query is folded into the path
         // here rather than handed to the wrapper separately.
         string endpoint = query is { Count: > 0 } ? path + "?" + HttpClientWrapper.BuildQuery(query) : path;
+        if (signed) { await _clock.EnsureFreshAsync(ReadTimeAsync, ct).ConfigureAwait(false); }
         Dictionary<string, string> headers = signed ? Sign(method.Method, endpoint, json ?? string.Empty) : new Dictionary<string, string>(StringComparer.Ordinal);
         if (_demo)
         {
@@ -674,7 +691,7 @@ public sealed class OkxHttp : IDisposable
 
         // ISO 8601 to the millisecond, and the same string is both signed and sent. Every other venue here signs Unix
         // milliseconds, so a shared timestamp helper would have produced a signature this venue rejects.
-        string timestamp = DateTimeOffset.UtcNow.ToString(OkxVenue.TimestampFormat, CultureInfo.InvariantCulture);
+        string timestamp = VenueTime.ToString(OkxVenue.TimestampFormat, CultureInfo.InvariantCulture);
         return new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [OkxVenue.HeaderApiKey] = c.Key,
@@ -699,10 +716,27 @@ public sealed class OkxHttp : IDisposable
         string code = root.Str("code");
         if (code.Length > 0 && code != OkxVenue.Ok)
         {
-            throw new OkxApiException(code, root.Str("msg"), (int)HttpStatusCode.OK);
+            var error = Reason(root, code);
+            throw new OkxApiException(error.Code, error.Message, (int)HttpStatusCode.OK);
         }
 
         return root.TryGetProperty("data", out JsonElement data) ? data.Clone() : root.Clone();
+    }
+
+    private static (string Code, string Message) Reason(JsonElement response, string code)
+    {
+        if (response.TryGetProperty("data", out var rows) && rows.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var row in rows.EnumerateArray())
+            {
+                if (row.ValueKind == JsonValueKind.Object && row.Filled("sCode") && row.Str("sCode") != OkxVenue.Ok)
+                {
+                    return (row.Str("sCode"), row.Filled("sMsg") ? row.Str("sMsg") : response.Str("msg"));
+                }
+            }
+        }
+
+        return (code, response.Str("msg"));
     }
 
     private static (string Code, string Message)? TryError(string body)
@@ -711,7 +745,7 @@ public sealed class OkxHttp : IDisposable
         {
             using JsonDocument doc = JsonDocument.Parse(body);
             string code = doc.RootElement.ValueKind == JsonValueKind.Object ? doc.RootElement.Str("code") : string.Empty;
-            return code.Length > 0 ? (code, doc.RootElement.Str("msg")) : null;
+            return code.Length > 0 ? Reason(doc.RootElement, code) : null;
         }
         catch (JsonException)
         {

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Bytex.Adapters.Binance;
 using Bytex.Adapters.Tests.Fixtures;
 using Bytex.Core.Model;
@@ -228,7 +229,26 @@ internal sealed class BinanceExecRig : IAsyncDisposable
             .On("POST", listenKeyPath, _ => StubResponse.Json($"{{\"listenKey\":\"{keys[Math.Min(Interlocked.Increment(ref issued), keys.Length) - 1]}\"}}"))
             .On("PUT", listenKeyPath, "{}")
             .On("DELETE", listenKeyPath, "{}");
-        await Client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        var connecting = Client.ConnectAsync(CancellationToken.None);
+        if (AccountType == BinanceAccountType.Spot)
+        {
+            var session = await Server.NextSessionAsync();
+            using var subscription = JsonDocument.Parse(await session.ReceiveTextAsync());
+            var root = subscription.RootElement;
+            Assert.Equal("userDataStream.subscribe.signature", root.GetProperty("method").GetString());
+            var args = root.GetProperty("params");
+            Assert.Equal(ApiKey, args.GetProperty("apiKey").GetString());
+            var payload = string.Join("&", args.EnumerateObject().Where(p => p.Name != "signature")
+                .OrderBy(p => p.Name, StringComparer.Ordinal).Select(p => p.Name + "=" + p.Value));
+            string digest = Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(ApiSecret), Encoding.UTF8.GetBytes(payload)));
+            Assert.Equal(digest, args.GetProperty("signature").GetString());
+            Assert.False(connecting.IsCompleted);
+            await session.SendTextAsync(JsonSerializer.Serialize(new { id = root.GetProperty("id").GetInt64(), status = 200, result = new { subscriptionId = 0 } }));
+            await connecting.WaitAsync(Wait.Timeout);
+            return session;
+        }
+
+        await connecting.WaitAsync(Wait.Timeout);
         return await Server.NextSessionAsync();
     }
 

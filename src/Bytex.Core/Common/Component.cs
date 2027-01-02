@@ -1,3 +1,4 @@
+using Bytex.Core.Messaging;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
@@ -119,7 +120,19 @@ public abstract class Component : IComponent
             throw;
         }
 
-        Transition(ComponentState.Running);
+        CompleteStart(ComponentState.Starting);
+    }
+
+    private void CompleteStart(ComponentState expected)
+    {
+        if (State == expected)
+        {
+            Transition(ComponentState.Running);
+            if (IsRunning)
+            {
+                OnRunning();
+            }
+        }
     }
 
     public void Stop()
@@ -128,6 +141,7 @@ public abstract class Component : IComponent
         Transition(ComponentState.Stopping);
         try
         {
+            StopOwnedState();
             OnStop();
         }
         catch (Exception e)
@@ -138,23 +152,33 @@ public abstract class Component : IComponent
             throw;
         }
 
-        Transition(ComponentState.Stopped);
+        if (State == ComponentState.Stopping)
+        {
+            Transition(ComponentState.Stopped);
+        }
     }
 
     public void Resume()
     {
         Require("resume", ComponentState.Stopped, ComponentState.Degraded);
         Transition(ComponentState.Resuming);
-        OnResume();
-        Transition(ComponentState.Running);
+        InvokeTransitionHook(OnResume);
+        CompleteStart(ComponentState.Resuming);
     }
 
     public void Reset()
     {
         Require("reset", ComponentState.Ready, ComponentState.Stopped);
         Transition(ComponentState.Resetting);
-        OnReset();
-        Transition(ComponentState.Ready);
+        InvokeTransitionHook(() =>
+        {
+            ResetOwnedState();
+            OnReset();
+        });
+        if (State == ComponentState.Resetting)
+        {
+            Transition(ComponentState.Ready);
+        }
     }
 
     public void Dispose()
@@ -166,13 +190,48 @@ public abstract class Component : IComponent
 
         if (State is ComponentState.Running or ComponentState.Degraded)
         {
-            Stop();
+            try { Stop(); }
+            catch (Exception stopFailure)
+            {
+                try { DisposeStopped(); }
+                catch (Exception cleanupFailure) { throw new AggregateException(stopFailure, cleanupFailure); }
+                throw;
+            }
         }
+        DisposeStopped();
+    }
 
+    private void DisposeStopped()
+    {
         Require("dispose", ComponentState.PreInitialized, ComponentState.Ready, ComponentState.Stopped, ComponentState.Faulted);
         Transition(ComponentState.Disposing);
-        OnDispose();
-        Transition(ComponentState.Disposed);
+        try
+        {
+            OnDispose();
+        }
+        finally
+        {
+            if (_registrations is not null)
+            {
+                foreach (var registration in _registrations)
+                {
+                    if (registration.Bus is MessageBus concrete)
+                    {
+                        concrete.DeregisterIfCurrent(registration.Key, registration.Handler);
+                    }
+                    else
+                    {
+                        registration.Bus.Deregister(registration.Key);
+                    }
+                }
+
+                _registrations.Clear();
+            }
+
+            DisposeOwnedState();
+            Transition(ComponentState.Disposed);
+        }
+
         GC.SuppressFinalize(this);
     }
 
@@ -180,8 +239,11 @@ public abstract class Component : IComponent
     {
         Require("degrade", ComponentState.Running);
         Transition(ComponentState.Degrading);
-        OnDegrade();
-        Transition(ComponentState.Degraded);
+        InvokeTransitionHook(OnDegrade);
+        if (State == ComponentState.Degrading)
+        {
+            Transition(ComponentState.Degraded);
+        }
     }
 
     public void Fault()
@@ -202,7 +264,30 @@ public abstract class Component : IComponent
         }
     }
 
+    private void InvokeTransitionHook(Action hook)
+    {
+        try
+        {
+            hook();
+        }
+        catch (Exception e)
+        {
+            Log.LogError(e, "Component {Id} failed while {State}", Id, State);
+            Transition(ComponentState.Faulting);
+            Transition(ComponentState.Faulted);
+            throw;
+        }
+    }
+
+    internal virtual void OnRunning()
+    {
+    }
+
     protected virtual void OnStart()
+    {
+    }
+
+    internal virtual void StopOwnedState()
     {
     }
 
@@ -214,7 +299,24 @@ public abstract class Component : IComponent
     {
     }
 
+    // Framework-owned state must reset even when user code overrides OnReset without calling base.
+    internal virtual void ResetOwnedState()
+    {
+    }
+
     protected virtual void OnReset()
+    {
+    }
+
+    private List<(IMessageBus Bus, string Key, Action<object> Handler)>? _registrations;
+
+    internal void RegisterEndpoint(IMessageBus bus, string key, Action<object> handler)
+    {
+        bus.Register(key, handler);
+        (_registrations ??= []).Add((bus, key, handler));
+    }
+
+    internal virtual void DisposeOwnedState()
     {
     }
 

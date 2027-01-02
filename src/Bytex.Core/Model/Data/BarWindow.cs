@@ -71,11 +71,31 @@ public static class BarWindow
         // Nothing past the end, and nothing past now whatever the end says: a venue asked for a window reaching into
         // the future answers with the candle it is building.
         long lastOpen = Math.Min((end ?? now).Value, now.Value);
+        if (start is { } first && first.Value > lastOpen)
+        {
+            return [];
+        }
+
+        // Compare close times so an interval that straddles the UnixNanos minimum remains representable.
+        long lastClose = lastOpen > long.MaxValue - interval ? long.MaxValue : lastOpen + interval;
+        if (candleSeries.Spec.Aggregation == SamplingMethod.Month)
+        {
+            // A native month can run 28, 29, 30 or 31 days. Use the UTC calendar,
+            // including when the last eligible opening is exactly the requested end.
+            DateTimeOffset utc = DateTimeOffset.UnixEpoch.AddTicks(lastOpen / UnixNanos.NanosPerTick);
+            DateTimeOffset max = UnixNanos.MaxValue.ToDateTimeOffset();
+            int available = ((max.Year - utc.Year) * 12) + max.Month - utc.Month;
+            int months = candleSeries.Spec.Step;
+            DateTimeOffset boundary = months > available ? max : utc.AddMonths(months);
+            lastClose = boundary >= max
+                ? long.MaxValue
+                : UnixNanos.FromDateTimeOffset(boundary).Value + (lastOpen % UnixNanos.NanosPerTick);
+        }
 
         return
         [
             .. bars
-                .Where(b => b.EventTime.Value - interval <= lastOpen
+                .Where(b => !b.IsRevision && b.EventTime.Value <= lastClose
                     && b.EventTime.Value <= now.Value
                     && (start is null || b.EventTime.Value >= start.Value.Value))
                 .DistinctBy(b => b.EventTime)

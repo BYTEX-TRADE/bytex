@@ -304,55 +304,31 @@ public sealed class KucoinHttp : IDisposable
 
         try
         {
-            return await SendOnceAsync(method, path, query, json, signed, ct).ConfigureAwait(false);
+            return await SendOnceAsync(method, path, query, json, signed, KeyVersion, ct).ConfigureAwait(false);
         }
-        catch (KucoinApiException e) when (signed && TrySettleOnTheOtherKeyVersion(e))
+        catch (KucoinApiException e) when (signed && MayTryFallback(e))
         {
-            // The same request, signed as the other version. Only ever one extra attempt, and only while the version
-            // is still a guess: once a request has succeeded, or once one has failed for a reason that is not the
-            // version, this stops happening.
-            return await SendOnceAsync(method, path, query, json, signed, ct).ConfigureAwait(false);
+            // Keep the trial version local to this one request until the venue accepts it.
+            _logger?.LogInformation("KuCoin refused a signed request with {Code}, trying key version {Version}",
+                e.Code, KucoinVenue.FallbackApiKeyVersion);
+            return await SendOnceAsync(method, path, query, json, signed, KucoinVenue.FallbackApiKeyVersion, ct).ConfigureAwait(false);
         }
     }
 
-    /// <summary>
-    /// Whether this refusal is worth trying the other key version for, and if so switches to it. A key version is
-    /// only ever guessed when nothing stated one, and it is only ever guessed once.
-    /// </summary>
-    private bool TrySettleOnTheOtherKeyVersion(KucoinApiException refusal)
+    private bool MayTryFallback(KucoinApiException refusal)
     {
-        if (KucoinVenue.ErrorsThatAreNotTheKeyVersion.Contains(refusal.Code))
-        {
-            return false;
-        }
-
         lock (_versionGate)
         {
-            if (_versionSettled)
-            {
-                return false;
-            }
-
-            _keyVersion = _keyVersion == KucoinVenue.DefaultApiKeyVersion
-                ? KucoinVenue.FallbackApiKeyVersion
-                : KucoinVenue.DefaultApiKeyVersion;
-            _versionSettled = true;
+            return !_versionSettled && !KucoinVenue.ErrorsThatAreNotTheKeyVersion.Contains(refusal.Code);
         }
-
-        _logger?.LogInformation(
-            "KuCoin refused a signed request with {Code}; signing as key version {Version} from here on. Set {Variable} to skip this.",
-            refusal.Code,
-            _keyVersion,
-            KucoinVenue.EnvApiKeyVersion);
-
-        return true;
     }
 
-    private async Task<JsonElement> SendOnceAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, string? json, bool signed, CancellationToken ct)
+    private async Task<JsonElement> SendOnceAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query,
+        string? json, bool signed, string version, CancellationToken ct)
     {
         // The signature covers the path with its query exactly as it is sent, so the query is put into the path here.
         string endpoint = query is { Count: > 0 } ? path + "?" + HttpClientWrapper.BuildQuery(query) : path;
-        Dictionary<string, string>? headers = signed ? Sign(method.Method, endpoint, json ?? string.Empty) : null;
+        Dictionary<string, string>? headers = signed ? Sign(method.Method, endpoint, json ?? string.Empty, version) : null;
         StringContent? content = string.IsNullOrEmpty(json) ? null : new StringContent(json, Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
         string text;
         try
@@ -371,14 +347,18 @@ public sealed class KucoinHttp : IDisposable
             // It worked, so stop guessing.
             lock (_versionGate)
             {
-                _versionSettled = true;
+                if (!_versionSettled)
+                {
+                    _keyVersion = version;
+                    _versionSettled = true;
+                }
             }
         }
 
         return data;
     }
 
-    private Dictionary<string, string> Sign(string method, string endpoint, string body)
+    private Dictionary<string, string> Sign(string method, string endpoint, string body, string version)
     {
         KucoinCredentials c = _credentials ?? throw new InvalidOperationException("KuCoin API credentials are required for this request.");
         string timestamp = _clock.NowMs().ToString(CultureInfo.InvariantCulture);
@@ -389,7 +369,7 @@ public sealed class KucoinHttp : IDisposable
             ["KC-API-TIMESTAMP"] = timestamp,
             // From key version 2 on the passphrase travels signed with the secret, never in clear.
             ["KC-API-PASSPHRASE"] = HmacSigner.Sha256Base64(c.Secret, c.Passphrase),
-            ["KC-API-KEY-VERSION"] = KeyVersion,
+            ["KC-API-KEY-VERSION"] = version,
         };
     }
 
@@ -461,6 +441,14 @@ internal static class Json
 
     public static long Long(this JsonElement e, string name) => e.TryGetProperty(name, out JsonElement p) ? p.LongValue() : 0;
 
+    // Hidden and iceberg matches can say "taker" even when the maker fee was charged.
+    public static LiquiditySide Liquidity(JsonElement row) => row.Str("feeType") switch
+    {
+        "makerFee" => LiquiditySide.Maker,
+        "takerFee" => LiquiditySide.Taker,
+        _ => row.Str("liquidity") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker,
+    };
+
     public static long LongValue(this JsonElement p) => p.ValueKind switch
     {
         JsonValueKind.Number => p.GetInt64(),
@@ -496,8 +484,13 @@ internal static class Json
 /// </summary>
 public sealed class KucoinInstrumentProvider : InstrumentProviderBase
 {
-    /// <summary>The venue's base spot rate; a symbol's own rate is this times its fee coefficient.</summary>
-    private const decimal BaseFee = 0.001m;
+    // Classes A, B and C have different base fees. Older catalogs omit the category.
+    private static decimal BaseFee(JsonElement item) => item.Long("feeCategory") switch
+    {
+        2 => 0.002m,
+        3 => 0.003m,
+        _ => 0.001m,
+    };
 
     private readonly KucoinHttp _http;
 
@@ -594,8 +587,8 @@ public sealed class KucoinInstrumentProvider : InstrumentProviderBase
             MinQuantity = minQty > 0m ? new Quantity(minQty, sizePrecision) : null,
             MaxQuantity = maxQty > 0m && maxQty < KucoinVenue.NoSizeLimit ? new Quantity(maxQty, sizePrecision) : null,
             MinNotional = minFunds > 0m ? new Money(minFunds, quote) : null,
-            MakerFee = BaseFee * makerCoefficient,
-            TakerFee = BaseFee * takerCoefficient,
+            MakerFee = BaseFee(item) * makerCoefficient,
+            TakerFee = BaseFee(item) * takerCoefficient,
             // Nothing is borrowed on a cash pair, so the absent margin above is a fact about spot and not a figure
             // nobody read. Said here because the default is "unrecorded", which would be a different claim.
             MarginSource = MarginSource.NotMargined,

@@ -483,4 +483,23 @@ public class StrategyTests
         Assert.EndsWith("-001-042-1", order.ClientOrderId.Value, StringComparison.Ordinal);
         Assert.Contains("OnOrderAccepted", strategy.Calls);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Two_strategies_sharing_an_id_tag_reserve_distinct_order_and_list_ids_before_submit(bool compact)
+    {
+        using TradingRuntimeHarness h = new();
+        var first = h.AddStrategy(new StrategyConfig { StrategyId = new StrategyId("First-001"), UseHyphensInClientOrderIds = !compact });
+        var second = h.AddStrategy(new StrategyConfig { StrategyId = new StrategyId("Second-001"), UseHyphensInClientOrderIds = !compact });
+        h.TradingRuntime.Start();
+        var buy = first.Factory.Limit(TestIds.BtcUsdt, OrderSide.Buy, _one, Price.Parse("50000.00"));
+        var sell = second.Factory.Limit(TestIds.BtcUsdt, OrderSide.Sell, _one, Price.Parse("51000.00"));
+        Assert.NotEqual(buy.ClientOrderId, sell.ClientOrderId);
+        Assert.NotEqual(first.Factory.GenerateOrderListId(), second.Factory.GenerateOrderListId());
+        first.DoSubmit(buy);
+        second.DoSubmit(sell);
+        Assert.Same(buy, h.Cache.Order(buy.ClientOrderId));
+        Assert.Same(sell, h.Cache.Order(sell.ClientOrderId));
+    }
 }

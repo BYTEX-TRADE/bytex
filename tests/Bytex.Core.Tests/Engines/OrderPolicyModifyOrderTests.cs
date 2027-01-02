@@ -193,4 +193,31 @@ public class OrderPolicyModifyOrderTests
         Assert.Equal(OrderStatus.Accepted, order.Status);
         Assert.Equal(Quantity.Parse("1.000"), order.Quantity);
     }
+
+    [Theory]
+    [InlineData("1000.00", true)]
+    [InlineData("3.00", false)]
+    public void Quote_amendments_keep_quote_units_and_enforce_the_quote_minimum(string amount, bool allowed)
+    {
+        RiskHarness h = new();
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt(maxQuantity: Quantity.Parse("1.000"), minNotional: new Money(5m, Currencies.USDT)));
+        var order = h.AddAccepted(TestOrders.Limit("A", TestIds.BtcUsdt, OrderSide.Buy, "500.00", "50000.00", quoteQuantity: true));
+        h.Modify(order, amount);
+        Assert.Equal(allowed, h.Forwarded.Count == 1);
+        Assert.Equal(!allowed, h.ModifyRejected.Count == 1);
+    }
+
+    [Fact]
+    public void Replacement_total_below_executed_quantity_never_reaches_the_venue()
+    {
+        RiskHarness h = new();
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        var order = h.AddAccepted(TestOrders.Limit("A", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        order.Apply(TestEvents.Filled(order, "F", "0.600", "50000.00"));
+        h.Cache.UpdateOrder(order);
+        h.Modify(order, "0.500");
+        Assert.Empty(h.Forwarded);
+        Assert.Single(h.ModifyRejected);
+        Assert.Equal(.4m, order.LeavesQuantity.Value);
+    }
 }

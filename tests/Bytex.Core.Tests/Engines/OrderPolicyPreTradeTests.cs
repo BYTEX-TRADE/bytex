@@ -417,4 +417,88 @@ public class OrderPolicyPreTradeTests
 
         Assert.Single(h.Denied);
     }
+
+    [Fact]
+    public void A_zero_bid_denies_a_quote_sized_sale_once()
+    {
+        var h = HarnessWith(TestInstruments.BtcUsdt());
+        h.Cache.AddQuoteTick(new QuoteTick(TestIds.BtcUsdt, Price.Zero(2), Price.Parse("50000.00"),
+            Quantity.Parse("1"), Quantity.Parse("1"), TestOrders.T0, TestOrders.T0));
+        var order = TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Sell, "500.00", quoteQuantity: true);
+        h.Submit(order);
+        AssertDenied(h, order, "INVALID_QUOTE_CONVERSION");
+    }
+
+    [Theory]
+    [InlineData(true, OrderSide.Sell, "0.001", true)]
+    [InlineData(false, OrderSide.Sell, "0.001", false)]
+    [InlineData(true, OrderSide.Buy, "0.001", false)]
+    [InlineData(true, OrderSide.Sell, "0.002", false)]
+    public void The_opening_notional_floor_does_not_block_a_reducing_exit(bool reduce, OrderSide side, string size, bool accepted)
+    {
+        var instrument = WithNotionalFloor();
+        var h = HarnessWith(instrument);
+        h.AddPosition(instrument, OrderSide.Buy, "0.001", "49000.0");
+        var order = TestOrders.Limit("O-exit", instrument.Id, side, size, "50000.0", reduceOnly: reduce);
+        var command = h.Submit(order);
+        if (accepted)
+        {
+            AssertForwarded(h, command);
+        }
+        else
+        {
+            AssertDenied(h, order, "NOTIONAL_LESS_THAN_MIN");
+        }
+    }
+
+    private static CryptoPerpetual WithNotionalFloor() =>
+        new(new InstrumentSpec
+        {
+            Id = TestIds.BtcPerp,
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            BaseCurrency = Currencies.BTC,
+            QuoteCurrency = Currencies.USDT,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 1,
+            SizePrecision = 3,
+            PriceIncrement = Price.Parse("0.1"),
+            SizeIncrement = Quantity.Parse("0.001"),
+            MinNotional = Money.Parse("110 USDT"),
+        });
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void A_reduce_only_list_must_close_its_named_position(bool correctTarget, bool reducing)
+    {
+        var instrument = WithNotionalFloor();
+        var h = HarnessWith(instrument);
+        if (reducing)
+        {
+            h.Engine.SetTradingState(TradingState.Reducing);
+        }
+
+        h.AddPosition(instrument, OrderSide.Buy, "0.010", "900.0", "P-long");
+        if (correctTarget)
+        {
+            h.AddPosition(instrument, OrderSide.Sell, "0.010", "900.0", "P-short");
+        }
+
+        var sell = TestOrders.Limit("O-sell", instrument.Id, OrderSide.Sell, "0.010", "900.0", reduceOnly: true);
+        var list = new OrderList(new OrderListId("OL-exit"), [sell]);
+        SubmitOrderList command = new(sell.ModuleHostId, sell.StrategyId, list, new PositionId(correctTarget ? "P-long" : "P-wrong"),
+            null, null, Guid.NewGuid(), h.Clock.Timestamp);
+        h.Bus.Send(Endpoints.OrderPolicyExecute, command);
+        if (correctTarget)
+        {
+            AssertForwarded(h, command);
+        }
+        else
+        {
+            AssertDenied(h, sell, reducing ? "TRADING_REDUCING" : "NOTIONAL_LESS_THAN_MIN");
+        }
+    }
 }

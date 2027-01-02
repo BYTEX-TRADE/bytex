@@ -7,6 +7,7 @@ using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
 using Bytex.Data;
+using Bytex.Documents.Catalog;
 using Bytex.Documents.Runtime;
 using Bytex.Documents.Schema;
 using Bytex.Documents.Validation;
@@ -81,6 +82,8 @@ internal static class DocumentCommands
             StrategyDocument document;
             try
             {
+                using var members = JsonDocument.Parse(text, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+                RequireUniqueNames(members.RootElement);
                 document = DocumentJson.Deserialize(text);
             }
             catch (JsonException e)
@@ -91,7 +94,7 @@ internal static class DocumentCommands
             }
 
             string asked = parseResult.GetValue(environment) ?? nameof(TradingEnvironment.Backtest);
-            if (!Enum.TryParse(asked, true, out TradingEnvironment env) || !Enum.IsDefined(env))
+            if (!Enum.TryParse(asked, true, out TradingEnvironment env) || !Enum.GetNames<TradingEnvironment>().Contains(asked, StringComparer.OrdinalIgnoreCase))
             {
                 // Never fall back to a mode the caller did not ask for: the fallback was Backtest, the most
                 // permissive of the three, so a typo in "live" reported a document as fit to trade.
@@ -100,8 +103,36 @@ internal static class DocumentCommands
                     "Use one of: backtest, sandbox, live.");
             }
 
-            IValidationContext context = parseResult.GetValue(catalog) is { } catalogPath ? new CatalogValidationContext(new MarketArchive(catalogPath), env) : new EmptyValidationContext(env);
-            ValidationReport report = new DocumentValidator(PluginNodes.Catalog(parseResult.GetValue(plugins))).Validate(document, context);
+            NodeCatalog nodes;
+            try
+            {
+                nodes = PluginNodes.Catalog(parseResult.GetValue(plugins));
+            }
+            catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
+            {
+                return Refused("PLUGIN_UNREADABLE", $"The plugin catalog could not be loaded ({e.GetType().Name}).",
+                    "Check --plugins for a compatible managed plugin assembly.");
+            }
+
+            ValidationReport report;
+            try
+            {
+                IObjectStore? store = parseResult.GetValue(catalog) is { } location ? MigrationCommands.OpenSource(location) : null;
+                using IDisposable? lease = store as IDisposable;
+                IValidationContext context = store is null
+                    ? new EmptyValidationContext(env) : new CatalogValidationContext(new MarketArchive(store), env);
+                report = new DocumentValidator(nodes).Validate(document, context);
+            }
+            catch (DirectoryNotFoundException e) when (!ct.IsCancellationRequested)
+            {
+                return Refused("VALIDATION_FAILED", $"Catalog not found. {e.Message}", "Check the --catalog path.");
+            }
+            catch (Exception e) when (e is not OutOfMemoryException && !ct.IsCancellationRequested)
+            {
+                return Refused("VALIDATION_FAILED", $"Document or catalog validation failed ({e.GetType().Name}).",
+                    "Check the document, instrument definitions and --catalog location.");
+            }
+
             if (asJson)
             {
                 Console.WriteLine(Report(new { name = document.Name, valid = report.IsValid, stoppedAt = report.StoppedAt, findings = report.Findings }));
@@ -117,6 +148,41 @@ internal static class DocumentCommands
             }
 
             return report.IsValid ? 0 : 1;
+        });
+
+        Option<string> normalizeFile = new("--document", "-d") { Description = "Path to a V2 strategy document", Required = true };
+        Command normalize = new("normalize", "Print the canonical JSON representation of a V2 document with an explicit id");
+        normalize.Options.Add(normalizeFile);
+        normalize.SetAction(async (result, ct) =>
+        {
+            try
+            {
+                string input = await File.ReadAllTextAsync(result.GetValue(normalizeFile)!, ct).ConfigureAwait(false);
+                using var members = JsonDocument.Parse(input, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+                RequireUniqueNames(members.RootElement);
+                if (members.RootElement.ValueKind != JsonValueKind.Object || !members.RootElement.EnumerateObject().Any(p =>
+                    p.Name.Equals("id", StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind == JsonValueKind.String &&
+                    !string.IsNullOrWhiteSpace(p.Value.GetString())))
+                {
+                    Console.Error.WriteLine("Add a stable document id before normalizing the V2 document.");
+                    return 1;
+                }
+
+                StrategyDocument strategy = DocumentJson.Deserialize(input);
+                if (!DocumentValidator.SupportsVersion(strategy.SchemaVersion))
+                {
+                    Console.Error.WriteLine("Expected a supported schema version (2.x).");
+                    return 1;
+                }
+
+                Console.WriteLine(DocumentJson.Serialize(strategy));
+                return 0;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+            {
+                Console.Error.WriteLine(e.Message);
+                return 1;
+            }
         });
 
         Command catalogCmd = new("catalog", "Print the node catalog (types, ports, parameters) as JSON");
@@ -156,10 +222,34 @@ internal static class DocumentCommands
         });
 
         documents.Subcommands.Add(validate);
+        documents.Subcommands.Add(normalize);
         documents.Subcommands.Add(catalogCmd);
         documents.Subcommands.Add(schema);
         documents.Subcommands.Add(examples);
         return documents;
+    }
+
+    private static void RequireUniqueNames(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.Object)
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (JsonProperty property in value.EnumerateObject())
+            {
+                if (!names.Add(property.Name))
+                {
+                    throw new JsonException($"Duplicate member '{property.Name}'. Use one spelling and one value per document member.");
+                }
+                RequireUniqueNames(property.Value);
+            }
+        }
+        else if (value.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in value.EnumerateArray())
+            {
+                RequireUniqueNames(item);
+            }
+        }
     }
 
     /// <summary>Validation context backed by a Parquet catalog: instruments and bar data ranges.</summary>
@@ -184,7 +274,7 @@ internal static class DocumentCommands
         public (UnixNanos Start, UnixNanos End)? DataRange(CandleSeries candleSeries)
         {
             string key = candleSeries.ToString();
-            CatalogEntry? entry = _entries.Value.FirstOrDefault(e => string.Equals(e.Kind, "bars", StringComparison.OrdinalIgnoreCase) && string.Equals(e.Key, key, StringComparison.OrdinalIgnoreCase));
+            CatalogEntry? entry = _entries.Value.FirstOrDefault(e => string.Equals(e.Kind, "bars", StringComparison.OrdinalIgnoreCase) && string.Equals(e.Key, key, StringComparison.Ordinal));
             return entry is { Start: { } start, End: { } end } ? (start, end) : null;
         }
     }

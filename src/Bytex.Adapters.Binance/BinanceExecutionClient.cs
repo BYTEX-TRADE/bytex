@@ -24,9 +24,26 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     private readonly BinanceHttp _http;
     private readonly BinanceInstrumentProvider _instruments;
     private readonly bool _futures;
+    private readonly object _accountGate = new();
+    private readonly Dictionary<Currency, decimal> _held = [];
+    private readonly object _replaceGate = new();
+    private sealed class StreamHistory
+    {
+        public HashSet<(VenueOrderId Leg, TradeId Trade)> Trades { get; } = [];
+        public HashSet<VenueOrderId> Terminals { get; } = [];
+        public Dictionary<VenueOrderId, UnixNanos?> Replacing { get; } = [];
+        public Dictionary<VenueOrderId, (decimal Filled, decimal? Average)> Previous { get; } = [];
+    }
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Order, StreamHistory> _history = new();
+    private readonly object _rotationGate = new();
+    private CancellationTokenSource? _rotationLifetime;
+    private Task? _rotation;
     private WebSocketClient? _userStream;
     private string? _listenKey;
     private Task? _keepAlive;
+    private long _spotRequest;
+    private long? _spotSubscription;
+    private TaskCompletionSource<bool>? _spotReady;
     private CancellationTokenSource? _cts;
 
     public BinanceExecutionClient(ClientId clientId, BinanceExecutionClientConfig config, TradingRuntimeServices services)
@@ -66,7 +83,9 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     /// provider fetch them - so both are read.
     /// </summary>
     private IReadOnlyList<Instrument> Tradable() =>
-        [.. Services.Cache.Instruments(Venue).Concat(_instruments.GetAll()).DistinctBy(i => i.Id)];
+        [.. Services.Cache.Instruments(Venue).Concat(_instruments.GetAll())
+            .Where(i => i is CryptoPerpetual or CryptoFuture && i.IsInverse == (_config.AccountType == BinanceAccountType.CoinMFutures))
+            .DistinctBy(i => i.Id)];
 
     /// <summary>
     /// Sets the configured leverage at the venue, per symbol, before anything is traded.
@@ -93,11 +112,10 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
         // Before anything is sent. This venue would accept the request, grant what it allows, and trade on - so a
         // strategy written for more than it grants would run at a size it was never tested at, silently.
-        LeverageGuard.EnsureGranted(leverage, Tradable(), BinanceVenue.Venue.Value);
+        IReadOnlyList<Instrument> contracts = Tradable();
+        LeverageGuard.EnsureGranted(leverage, contracts, BinanceVenue.Venue.Value);
 
-        // What this client will actually trade, which is what the node holds rather than only what the provider was
-        // asked to load: a node given its instruments directly has an empty provider and still places orders.
-        foreach (Instrument instrument in Tradable())
+        foreach (Instrument instrument in contracts)
         {
             try
             {
@@ -154,13 +172,60 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
         await ApplyLeverageAsync(ct).ConfigureAwait(false);
         await PublishAccountStateAsync(ct).ConfigureAwait(false);
+        lock (_rotationGate) { _rotationLifetime ??= new CancellationTokenSource(); }
         await StartUserStreamAsync(ct).ConfigureAwait(false);
         NotifyConnected();
     }
 
     public override async Task DisconnectAsync(CancellationToken ct)
     {
+        await StopRotationAsync().ConfigureAwait(false);
+        await CloseStreamAsync(ct).ConfigureAwait(false);
+        NotifyDisconnected("disconnect requested");
+    }
+
+    private async Task StopRotationAsync()
+    {
+        Task? pending;
+        CancellationTokenSource? lifetime;
+        lock (_rotationGate)
+        {
+            lifetime = _rotationLifetime;
+            _rotationLifetime = null;
+            pending = _rotation;
+        }
+        lifetime?.Cancel();
+        if (pending is not null) { await pending.ConfigureAwait(false); }
+        lifetime?.Dispose();
+    }
+
+    private async Task RotateAsync(CancellationToken ct)
+    {
+        try
+        {
+            await CloseStreamAsync(ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            await StartUserStreamAsync(ct).ConfigureAwait(false);
+            lock (_rotationGate)
+            {
+                if (_rotationLifetime is not null && !ct.IsCancellationRequested) { NotifyConnected(); }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception e)
+        {
+            Log.LogWarning(e, "Failed to renew Binance user stream");
+            NotifyDisconnected("listen key renewal failed");
+        }
+    }
+
+    private async Task CloseStreamAsync(CancellationToken ct)
+    {
         _cts?.Cancel();
+        if (_keepAlive is not null) { await _keepAlive.ConfigureAwait(false); }
+        _keepAlive = null;
+        _cts?.Dispose();
+        _cts = null;
         if (_userStream is not null)
         {
             await _userStream.DisposeAsync().ConfigureAwait(false);
@@ -181,13 +246,14 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
             _listenKey = null;
         }
-
-        NotifyDisconnected("disconnect requested");
     }
 
     protected override void OnDispose()
     {
+        StopRotationAsync().GetAwaiter().GetResult();
         _cts?.Cancel();
+        _keepAlive?.GetAwaiter().GetResult();
+        _cts?.Dispose();
         _userStream?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _http.Dispose();
     }
@@ -196,13 +262,19 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
     private async Task StartUserStreamAsync(CancellationToken ct)
     {
+        if (!_futures)
+        {
+            await StartSpotStreamAsync(ct).ConfigureAwait(false);
+            return;
+        }
         string path = BinanceVenue.ListenKeyPath(_config.AccountType);
         using JsonDocument doc = await _http.SendKeyedAsync(HttpMethod.Post, path, null, ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
         _listenKey = doc.RootElement.Str("listenKey");
         _cts = new CancellationTokenSource();
-        _keepAlive = Task.Run(() => KeepAliveLoopAsync(_cts.Token), CancellationToken.None);
+        _keepAlive = KeepAliveLoopAsync(_cts.Token);
 
-        _userStream = new WebSocketClient(new WebSocketClientConfig { Url = new Uri($"{BinanceVenue.WsBase(_config)}/ws/{_listenKey}") }, Log)
+        _userStream = new WebSocketClient(new WebSocketClientConfig { Url = UserStreamUri(_listenKey) }, Log)
         {
             OnText = HandleUserMessageAsync,
             OnDisconnected = reason =>
@@ -214,13 +286,88 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             {
                 if (isReconnect)
                 {
-                    NotifyConnected();
+                    lock (_rotationGate)
+                    {
+                        if (_rotationLifetime is not null) { NotifyConnected(); }
+                    }
                 }
 
                 return Task.CompletedTask;
             },
         };
         await _userStream.ConnectAsync(ct).ConfigureAwait(false);
+    }
+
+    private Uri UserStreamUri(string? key)
+    {
+        if (!_futures)
+        {
+            var origin = _config.BaseUrlWs is null or BinanceVenue.SpotWsBase
+                ? BinanceVenue.SpotExecutionWsBase : _config.BaseUrlWs.TrimEnd('/');
+            return new Uri(origin + "/ws-api/v3");
+        }
+        var route = _config.AccountType == BinanceAccountType.UsdMFutures ? "/private/ws/" : "/ws/";
+        return new Uri(BinanceVenue.WsBase(_config).TrimEnd('/') + route + key);
+    }
+
+    private async Task StartSpotStreamAsync(CancellationToken ct)
+    {
+        var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _spotReady = ready;
+        var stream = new WebSocketClient(new WebSocketClientConfig { Url = UserStreamUri(null) }, Log);
+        _userStream = stream;
+        stream.OnText = HandleUserMessageAsync;
+        stream.OnConnected = _ =>
+        {
+            _spotSubscription = null;
+            stream.SendText(_http.SpotSubscription(Interlocked.Increment(ref _spotRequest)));
+            return Task.CompletedTask;
+        };
+        stream.OnDisconnected = reason =>
+        {
+            _spotSubscription = null;
+            NotifyDisconnected(reason);
+            return Task.CompletedTask;
+        };
+        try
+        {
+            await stream.ConnectAsync(ct).ConfigureAwait(false);
+            // OnConnected runs before the receive loop. Wait outside it to avoid
+            // blocking the acknowledgement that authorizes this stream.
+            await ready.Task.WaitAsync(TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            await stream.DisposeAsync().ConfigureAwait(false);
+            _userStream = null;
+            throw;
+        }
+    }
+
+    private bool SpotEvent(ref JsonElement root)
+    {
+        if (root.Has("id"))
+        {
+            if (root.Long("id") != Interlocked.Read(ref _spotRequest)) { return false; }
+            if (root.Long("status") != 200 || !root.TryGetProperty("result", out var result)
+                || result.ValueKind != JsonValueKind.Object || !result.Has("subscriptionId"))
+            {
+                _spotSubscription = null;
+                _spotReady?.TrySetException(new InvalidOperationException("Binance refused the spot user stream."));
+                NotifyDisconnected("Spot subscription refused");
+                return false;
+            }
+            _spotSubscription = result.Long("subscriptionId");
+            if (_spotReady?.TrySetResult(true) == false) { NotifyConnected(); }
+            return false;
+        }
+        if (_spotSubscription is not { } subscribed) { return false; }
+        if (root.TryGetProperty("event", out var payload))
+        {
+            if (!root.Has("subscriptionId") || root.Long("subscriptionId") != subscribed) { return false; }
+            root = payload;
+        }
+        return true;
     }
 
     private async Task KeepAliveLoopAsync(CancellationToken ct)
@@ -252,6 +399,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         {
             using JsonDocument doc = JsonDocument.Parse(text);
             JsonElement root = doc.RootElement;
+            if (!_futures && !SpotEvent(ref root)) { return Task.CompletedTask; }
             string eventType = root.Str("e");
             switch (eventType)
             {
@@ -267,20 +415,27 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 case "ACCOUNT_UPDATE":
                     HandleFuturesAccount(root);
                     break;
-                case "listenKeyExpired":
-                    Log.LogWarning("Binance listen key expired; reconnecting user stream");
-                    _ = Task.Run(async () =>
+                case "eventStreamTerminated" when !_futures:
+                    _spotSubscription = null;
+                    NotifyDisconnected("Spot subscription ended");
+                    _userStream?.SendText(_http.SpotSubscription(Interlocked.Increment(ref _spotRequest)));
+                    break;
+                case "listenKeyExpired" when _futures:
+                    lock (_rotationGate)
                     {
-                        await DisconnectAsync(CancellationToken.None).ConfigureAwait(false);
-                        await StartUserStreamAsync(CancellationToken.None).ConfigureAwait(false);
-                        NotifyConnected();
-                    });
+                        if (_rotationLifetime is null || _rotation is { IsCompleted: false }
+                            || (root.StrOpt("listenKey") is { } expired && expired != _listenKey)) { break; }
+                        Log.LogWarning("Binance listen key expired, reconnecting user stream");
+                        var token = _rotationLifetime.Token;
+                        // Never dispose the socket from its own receive loop.
+                        _rotation = Task.Run(() => RotateAsync(token));
+                    }
                     break;
             }
         }
         catch (Exception e)
         {
-            Log.LogWarning(e, "Failed to parse Binance user message: {Text}", LogText.Truncate(text, LogText.MaxMessageLength));
+            Log.LogWarning(e, "Failed to parse Binance user message");
         }
 
         return Task.CompletedTask;
@@ -311,12 +466,29 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         string execType = o.Str("x");
         string status = o.Str("X");
 
+        if (order.IsClosed && execType != "TRADE") { return; }
+        var history = _history.GetValue(order, static _ => new StreamHistory());
+        if (execType is "CANCELED" or "TRADE_PREVENTION" or "EXPIRED" or "REJECTED")
+        {
+            lock (_replaceGate)
+            {
+                if (execType == "CANCELED" && history.Replacing.ContainsKey(venueOrderId))
+                {
+                    history.Replacing[venueOrderId] ??= ts;
+                    return;
+                }
+                if (!history.Terminals.Add(venueOrderId)) { return; }
+            }
+        }
         switch (execType)
         {
-            case "NEW":
+            case "NEW" when order.Status is OrderStatus.Submitted or OrderStatus.Initialized:
                 GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
             case "CANCELED":
+                GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                break;
+            case "TRADE_PREVENTION":
                 GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
             case "EXPIRED":
@@ -343,13 +515,21 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     }
 
                     decimal commissionAmount = o.Has("n") ? o.Dec("n") : 0m;
-                    string commissionAsset = o.StrOpt("N") ?? instrument.QuoteCurrency.Code;
-                    Money commission = new(commissionAmount, Currency.FromCode(commissionAsset));
+                    Money commission = new(commissionAmount, CommissionCurrency(o.StrOpt("N"), instrument));
                     bool maker = o.Bool("m");
                     OrderSide side = o.Str("S") == "BUY" ? OrderSide.Buy : OrderSide.Sell;
                     OrderType type = MapOrderType(o.Str("o"), _futures);
-                    GenerateOrderFilled(strategyId, marketKey, clientOrderId, venueOrderId, null, new TradeId(o.Long("t").ToString(CultureInfo.InvariantCulture)), side, type,
-                        instrument.MakeQuantity(o.Dec("l")), instrument.MakePrice(o.Dec("L")), instrument.QuoteCurrency, commission, maker ? LiquiditySide.Maker : LiquiditySide.Taker, o.Has("T") ? o.Ms("T") : ts);
+                    var trade = new TradeId(o.Long("t").ToString(CultureInfo.InvariantCulture));
+                    var size = instrument.MakeQuantity(o.Dec("l"));
+                    var price = instrument.MakePrice(o.Dec("L"));
+                    if (price.Value <= 0m || size.Value <= 0m) { return; }
+                    var fillTime = o.Has("T") ? o.Ms("T") : ts;
+                    lock (_replaceGate)
+                    {
+                        if (order.TradeIds.Contains(trade) || !history.Trades.Add((venueOrderId, trade))) { return; }
+                    }
+                    GenerateOrderFilled(strategyId, marketKey, clientOrderId, venueOrderId, null, trade, side, type,
+                        size, price, instrument.QuoteCurrency, commission, maker ? LiquiditySide.Maker : LiquiditySide.Taker, fillTime);
                     break;
                 }
 
@@ -358,7 +538,9 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
                     if (instrument is not null)
                     {
-                        GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, instrument.MakeQuantity(o.Dec("q")), instrument.MakePrice(o.Dec("p")), o.Has("sp") ? instrument.MakePrice(o.Dec("sp")) : null, ts);
+                        GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, instrument.MakeQuantity(o.Dec("q")),
+                            o.Has("p") && o.Dec("p") > 0m ? instrument.MakePrice(o.Dec("p")) : null,
+                            o.Has("sp") && o.Dec("sp") > 0m ? instrument.MakePrice(o.Dec("sp")) : null, ts);
                     }
 
                     break;
@@ -389,10 +571,15 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             Currency currency = Currency.FromCode(b.Str("a"));
             decimal wallet = b.Dec("wb");
             decimal cross = b.Has("cw") ? b.Dec("cw") : wallet;
-            balances.Add(AccountBalance.Of(new Money(wallet, currency), new Money(Math.Max(0m, wallet - cross), currency)));
+            // cw is the cross wallet, not available margin. Keep the last confirmed
+            // reservation until a fresh REST balance supersedes it.
+            decimal held;
+            lock (_accountGate) { held = _held.GetValueOrDefault(currency); }
+            decimal locked = Math.Clamp(Math.Max(held, wallet - cross), 0m, Math.Max(0m, wallet));
+            balances.Add(AccountBalance.Of(new Money(wallet, currency), new Money(locked, currency)));
         }
 
-        GenerateAccountState(balances, [], reported: true, root.Ms("E"));
+        GenerateAccountState(balances, [], reported: true, root.Ms("E"), defaultLeverage: _config.Leverage);
     }
 
     private async Task PublishAccountStateAsync(CancellationToken ct)
@@ -408,7 +595,9 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     Currency currency = Currency.FromCode(b.Str("asset"));
                     decimal balance = b.Dec("balance");
                     decimal available = b.Has("availableBalance") ? b.Dec("availableBalance") : balance;
-                    balances.Add(AccountBalance.Of(new Money(balance, currency), new Money(Math.Max(0m, balance - available), currency)));
+                    decimal held = Math.Clamp(balance - available, 0m, Math.Max(0m, balance));
+                    lock (_accountGate) { _held[currency] = held; }
+                    balances.Add(AccountBalance.Of(new Money(balance, currency), new Money(held, currency)));
                 }
             }
             else
@@ -418,17 +607,12 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 {
                     decimal free = b.Dec("free");
                     decimal locked = b.Dec("locked");
-                    if (free == 0m && locked == 0m)
-                    {
-                        continue;
-                    }
-
                     Currency currency = Currency.FromCode(b.Str("asset"));
                     balances.Add(AccountBalance.Of(new Money(free + locked, currency), new Money(locked, currency)));
                 }
             }
 
-            GenerateAccountState(balances, [], reported: true, Clock.Timestamp);
+            GenerateAccountState(balances, [], reported: true, Clock.Timestamp, defaultLeverage: _futures ? _config.Leverage : null);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -445,6 +629,32 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         if (instrument is null)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, $"instrument {order.MarketKey} unknown to Binance client", Clock.Timestamp);
+            return;
+        }
+
+        if (order.DisplayQuantity is not null && (_futures || order.Type != OrderType.Limit))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Only a Binance spot limit order supports a display quantity.", Clock.Timestamp);
+            return;
+        }
+
+        if (order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc or TimeInForce.Fok) && !(_futures && order.TimeInForce == TimeInForce.Gtd))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "This Binance product cannot represent the requested lifetime.", Clock.Timestamp);
+            return;
+        }
+
+        if (order.IsPostOnly && (order.TimeInForce != TimeInForce.Gtc || (!_futures && order.Type != OrderType.Limit)))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Binance cannot preserve post-only for this lifetime and order type.", Clock.Timestamp);
+            return;
+        }
+
+        if (_futures && order.Type is not (OrderType.Market or OrderType.Limit)
+            && (order.TriggerType == TriggerType.Default ? _config.DefaultTriggerType : order.TriggerType)
+                is not (TriggerType.Default or TriggerType.MarkPrice or TriggerType.LastPrice))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Binance futures supports only mark-price or last-price triggers.", Clock.Timestamp);
             return;
         }
 
@@ -480,6 +690,14 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, doc.RootElement.StrOpt("msg") ?? "rejected", Clock.Timestamp);
             }
         }
+        catch (VenueHttpException e) when ((int)e.StatusCode >= 500)
+        {
+            await ResolveUncertainPlacementAsync(order, ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            await ResolveUncertainPlacementAsync(order, ct).ConfigureAwait(false);
+        }
         catch (VenueHttpException e)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, ErrorMessage(e), Clock.Timestamp);
@@ -487,6 +705,22 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         catch (Exception e) when (e is not OperationCanceledException)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.Message, Clock.Timestamp);
+        }
+    }
+
+    private async Task ResolveUncertainPlacementAsync(Order order, CancellationToken ct)
+    {
+        // The venue may have received the order even when its response was lost. Ask for the order and its fills
+        // through normal reconciliation. A negative lookup can race a user-stream acknowledgement.
+        Log.LogWarning("Binance placement of {ClientOrderId} is unconfirmed. Checking order status", order.ClientOrderId);
+        try
+        {
+            await QueryOrderAsync(new QueryOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+                order.ClientOrderId, null, ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Log.LogWarning("Binance could not confirm {ClientOrderId}. Check the venue and reconcile before retrying", order.ClientOrderId);
         }
     }
 
@@ -610,7 +844,12 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 }
 
                 decimal callbackRate = trailing.TrailingOffset / Scales.BasisPointsPerPercent;
-                q["callbackRate"] = Json.Fmt(Math.Clamp(callbackRate, BinanceVenue.MinCallbackRate, BinanceVenue.MaxCallbackRate));
+                if (callbackRate is < BinanceVenue.MinCallbackRate or > BinanceVenue.MaxCallbackRate)
+                {
+                    error = "Binance callbackRate must be between 0.1 and 10 percent.";
+                    return null;
+                }
+                q["callbackRate"] = Json.Fmt(callbackRate);
                 if (trailing.ActivationPrice is { } activation)
                 {
                     q["activationPrice"] = Json.Fmt(activation.Value);
@@ -640,33 +879,54 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         Order? order = Services.Cache.Order(command.ClientOrderId);
         if (order is null)
         {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                "No order with this client order ID is cached.", Clock.Timestamp);
             return;
         }
 
+        VenueOrderId? venueId = command.VenueOrderId ?? order.VenueOrderId;
         Instrument? instrument = _instruments.Find(order.MarketKey) ?? Services.Cache.Instrument(order.MarketKey);
         if (instrument is null || order.Type != OrderType.Limit)
         {
-            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, "only limit orders can be modified", Clock.Timestamp);
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, "only limit orders can be modified", Clock.Timestamp);
             return;
         }
 
-        GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+        if (command.TriggerPrice is not null || (command.Quantity is null && command.Price is null))
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId,
+                "A limit amendment requires a quantity or price and cannot change a trigger.", Clock.Timestamp);
+            return;
+        }
+
+        Quantity quantity = command.Quantity ?? order.Quantity;
+        decimal priorFilled = order.FilledQuantity.Value;
+        decimal? priorAverage = order.AvgPx;
+        decimal remaining = quantity.Value - priorFilled;
+        if (remaining <= 0m)
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId,
+                "The amended total must exceed the quantity already filled", Clock.Timestamp);
+            return;
+        }
+
+        (VenueOrderId Leg, UnixNanos Time)? canceledLeg = null;
+        GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, Clock.Timestamp);
         try
         {
-            Quantity quantity = command.Quantity ?? order.Quantity;
             Price price = command.Price ?? order.Price!.Value;
             if (_futures)
             {
                 Dictionary<string, string> q = new()
                 {
                     ["symbol"] = instrument.RawSymbol.Value,
-                    ["origClientOrderId"] = VenueOid(order.ClientOrderId),
+                    [command.VenueOrderId.HasValue ? "orderId" : "origClientOrderId"] = command.VenueOrderId?.Value ?? VenueOid(order.ClientOrderId),
                     ["side"] = order.IsBuy ? "BUY" : "SELL",
                     ["quantity"] = Json.Fmt(quantity.Value),
                     ["price"] = Json.Fmt(price.Value),
                 };
                 using JsonDocument doc = await _http.PutSignedAsync(OrderPath, q, 1, ct).ConfigureAwait(false);
-                GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, quantity, price, null, Clock.Timestamp);
+                GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, quantity, price, null, Clock.Timestamp);
             }
             else
             {
@@ -674,44 +934,129 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 {
                     ["symbol"] = instrument.RawSymbol.Value,
                     ["side"] = order.IsBuy ? "BUY" : "SELL",
-                    ["type"] = "LIMIT",
+                    ["type"] = order.IsPostOnly ? "LIMIT_MAKER" : "LIMIT",
                     ["cancelReplaceMode"] = "STOP_ON_FAILURE",
-                    ["cancelOrigClientOrderId"] = VenueOid(order.ClientOrderId),
-                    ["timeInForce"] = "GTC",
-                    ["quantity"] = Json.Fmt(quantity.Value),
+                    [command.VenueOrderId.HasValue ? "cancelOrderId" : "cancelOrigClientOrderId"] = command.VenueOrderId?.Value ?? VenueOid(order.ClientOrderId),
+                    // Spot replaces the resting order. The engine and the futures amend endpoint use the total.
+                    ["quantity"] = Json.Fmt(remaining),
                     ["price"] = Json.Fmt(price.Value),
                     ["newClientOrderId"] = VenueOid(order.ClientOrderId),
                 };
-                using JsonDocument doc = await _http.PostSignedAsync("/api/v3/order/cancelReplace", q, 1, ct).ConfigureAwait(false);
-                GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, quantity, price, null, Clock.Timestamp);
+                if (!order.IsPostOnly)
+                {
+                    q["timeInForce"] = order.TimeInForce switch
+                    {
+                        TimeInForce.Gtc => "GTC",
+                        TimeInForce.Ioc => "IOC",
+                        TimeInForce.Fok => "FOK",
+                        _ => throw new InvalidOperationException("Unsupported Binance spot replacement time in force."),
+                    };
+                }
+                if (order.DisplayQuantity is { } display) { q["icebergQty"] = Json.Fmt(Math.Min(display.Value, remaining)); }
+
+                // The old leg can be cancelled on the stream before the HTTP reply arrives.
+                VenueOrderId? previous = order.VenueOrderId ?? command.VenueOrderId;
+                var history = _history.GetValue(order, static _ => new StreamHistory());
+                if (previous is { } old)
+                {
+                    lock (_replaceGate) { history.Replacing.Add(old, null); }
+                }
+                VenueOrderId? active = previous;
+                try
+                {
+                    using var response = await _http.PostSignedAsync("/api/v3/order/cancelReplace", q, 1, ct).ConfigureAwait(false);
+                    var root = response.RootElement;
+                    if (root.StrOpt("newOrderResult") is { } status && status != "SUCCESS")
+                    {
+                        throw new InvalidOperationException("Binance did not place the replacement order.");
+                    }
+                    if (root.TryGetProperty("newOrderResponse", out var placed) && placed.ValueKind == JsonValueKind.Object
+                        && placed.Has("orderId") && placed.Long("orderId") > 0)
+                    {
+                        active = new VenueOrderId(placed.Long("orderId").ToString(CultureInfo.InvariantCulture));
+                        if (priorFilled > 0 && active != previous)
+                        {
+                            lock (_replaceGate)
+                            {
+                                history.Previous[active.Value] = (priorFilled, priorAverage);
+                            }
+                        }
+                    }
+                    if (previous is { } retired)
+                    {
+                        lock (_replaceGate)
+                        {
+                            history.Replacing.Remove(retired);
+                            history.Terminals.Add(retired);
+                        }
+                    }
+                }
+                catch
+                {
+                    if (previous is { } failed)
+                    {
+                        lock (_replaceGate)
+                        {
+                            if (history.Replacing.Remove(failed, out var observed) && observed is { } canceledAt
+                                && history.Terminals.Add(failed))
+                            {
+                                canceledLeg = (failed, canceledAt);
+                            }
+                        }
+                    }
+                    throw;
+                }
+                GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, active, quantity, price, null, Clock.Timestamp);
             }
+        }
+        catch (OperationCanceledException)
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId,
+                "Modify outcome unconfirmed. Reconcile with Binance before retrying.", Clock.Timestamp);
+            if (ct.IsCancellationRequested) { throw; }
         }
         catch (VenueHttpException e)
         {
-            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, ErrorMessage(e), Clock.Timestamp);
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, ErrorMessage(e), Clock.Timestamp);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, e.Message, Clock.Timestamp);
+        }
+        finally
+        {
+            // A timeout alone proves nothing about cancellation. A matching stream
+            // event, however, confirms that the old venue leg is no longer working.
+            if (canceledLeg is { } confirmed)
+            {
+                GenerateOrderCanceled(order.StrategyId, order.MarketKey, order.ClientOrderId, confirmed.Leg, confirmed.Time);
+            }
         }
     }
 
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
-        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+        VenueOrderId? venueId = command.VenueOrderId ?? Services.Cache.Order(command.ClientOrderId)?.VenueOrderId;
+        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, Clock.Timestamp);
         try
         {
-            Dictionary<string, string> q = new() { ["symbol"] = BinanceVenue.ToRawSymbol(command.MarketKey), ["origClientOrderId"] = VenueOid(command.ClientOrderId) };
+            Dictionary<string, string> q = new() { ["symbol"] = BinanceVenue.ToRawSymbol(command.MarketKey), [command.VenueOrderId.HasValue ? "orderId" : "origClientOrderId"] = command.VenueOrderId?.Value ?? VenueOid(command.ClientOrderId) };
             using JsonDocument doc = await _http.DeleteSignedAsync(OrderPath, q, 1, ct).ConfigureAwait(false);
             // The cancel confirmation arrives on the user stream.
         }
+        catch (OperationCanceledException)
+        {
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId,
+                "Cancel outcome unconfirmed. Reconcile with Binance before retrying.", Clock.Timestamp);
+            if (ct.IsCancellationRequested) { throw; }
+        }
         catch (VenueHttpException e)
         {
-            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, ErrorMessage(e), Clock.Timestamp);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, ErrorMessage(e), Clock.Timestamp);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, e.Message, Clock.Timestamp);
         }
     }
 
@@ -740,30 +1085,33 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     public override async Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct)
     {
         IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, since, null, openOnly: true, ct).ConfigureAwait(false);
+        IReadOnlyList<PositionStatusReport> positions = await GeneratePositionStatusReportsAsync(null, null, null, ct).ConfigureAwait(false);
+        var markets = orders.Select(o => o.MarketKey).Concat(positions.Select(p => p.MarketKey))
+            .Concat(Services.Cache.OrdersOpen(Venue).Select(o => o.MarketKey))
+            .Concat(Services.Cache.PositionsOpen(Venue).Select(p => p.MarketKey)).Distinct();
         List<FillReport> fills = new();
-        foreach (MarketKey marketKey in orders.Select(o => o.MarketKey).Distinct())
+        foreach (MarketKey marketKey in markets)
         {
+            Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
+            if (instrument is null || (_futures
+                ? instrument is not (CryptoPerpetual or CryptoFuture) || instrument.IsInverse != (_config.AccountType == BinanceAccountType.CoinMFutures)
+                : instrument.InstrumentClass != InstrumentClass.Spot)) { continue; }
             fills.AddRange(await GenerateFillReportsAsync(marketKey, null, since, null, ct).ConfigureAwait(false));
         }
 
-        IReadOnlyList<PositionStatusReport> positions = await GeneratePositionStatusReportsAsync(null, null, null, ct).ConfigureAwait(false);
         return new ExecutionMassStatus(ClientId, AccountId, Venue, orders, fills, positions, Clock.Timestamp, Guid.NewGuid());
     }
 
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
         Dictionary<string, string> q = new() { ["symbol"] = BinanceVenue.ToRawSymbol(marketKey) };
-        if (clientOrderId is { } c)
-        {
-            // Through VenueOid, like the other six sites that put a client order id on this venue's wire. This one
-            // sent the engine's own id, so with a broker id configured it asked about an id the venue has never seen:
-            // the venue answers "no such order", and a host checking one order - because a fill is missing, or before
-            // a cancel - is told the order is gone when it is working.
-            q["origClientOrderId"] = VenueOid(c);
-        }
-        else if (venueOrderId is { } v)
+        if (venueOrderId is { } v)
         {
             q["orderId"] = v.Value;
+        }
+        else if (clientOrderId is { } c)
+        {
+            q["origClientOrderId"] = VenueOid(c);
         }
         else
         {
@@ -773,7 +1121,14 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         try
         {
             using JsonDocument doc = await _http.GetSignedAsync(OrderPath, q, BinanceVenue.Weights.Order, ct).ConfigureAwait(false);
-            return ParseOrderReport(doc.RootElement);
+            var report = ParseOrderReport(doc.RootElement);
+            if (report is null || report.MarketKey != marketKey || (venueOrderId is { } requested && report.VenueOrderId != requested)) { return null; }
+            if (clientOrderId is { } local && venueOrderId is { } known && Services.Cache.Order(local) is { } cached
+                && cached.MarketKey == marketKey && cached.VenueOrderId == known)
+            {
+                return report with { ClientOrderId = local };
+            }
+            return report;
         }
         catch (VenueHttpException e)
         {
@@ -825,7 +1180,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         foreach (JsonElement o in all.RootElement.EnumerateArray())
         {
             OrderStatusReport? report = ParseOrderReport(o);
-            if (report is not null)
+            if (report is not null && (!start.HasValue || report.TsAccepted >= start.Value)
+                && (!end.HasValue || report.TsAccepted <= end.Value))
             {
                 reports.Add(report);
             }
@@ -855,14 +1211,55 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             avgPx = cumQuote / executed;
         }
 
+        var orderStatus = MapStatus(o.Str("status"));
+        VenueOrderId venueId = new(o.Long("orderId").ToString(CultureInfo.InvariantCulture));
+        decimal original = o.Dec("origQty");
+        if (!_futures && original == 0m && executed > 0m) { original = executed; }
+        if (!_futures && clientId.Length > 0 && Services.Cache.Order(EngineId(clientId)) is { } order
+            && order.MarketKey == marketKey && order.AccountId == AccountId)
+        {
+            // Binance returns quantities for this leg alone. Retain the previous legs'
+            // fills once, even when the stream has already applied a fill on this leg.
+            (decimal Filled, decimal? Average) previous = default;
+            lock (_replaceGate)
+            {
+                if (_history.TryGetValue(order, out var saved)) { saved.Previous.TryGetValue(venueId, out previous); }
+            }
+            if (order.VenueOrderId == venueId && order.VenueOrderIds.Count > 1)
+            {
+                var earlier = order.Events.OfType<OrderFilled>().Where(e => e.VenueOrderId is { } id && id != venueId).ToArray();
+                decimal volume = earlier.Sum(e => e.LastQty.Value);
+                // The old leg can receive one last fill while the request is in flight.
+                if (volume > previous.Filled) { previous = (volume, earlier.Sum(e => e.LastQty.Value * e.LastPx.Value) / volume); }
+            }
+            if (previous.Filled > 0)
+            {
+                avgPx = previous.Average is { } prior && (executed == 0 || avgPx > 0)
+                    ? ((prior * previous.Filled) + (avgPx * executed)) / (previous.Filled + executed) : 0m;
+                original += previous.Filled;
+                executed += previous.Filled;
+                if (orderStatus == OrderStatus.Accepted) { orderStatus = OrderStatus.PartiallyFilled; }
+            }
+        }
+
         long time = o.Has("time") ? o.Long("time") : o.Has("transactTime") ? o.Long("transactTime") : 0;
         long update = o.Has("updateTime") ? o.Long("updateTime") : time;
+        bool trailing = _futures && o.Str("type") == "TRAILING_STOP_MARKET" && o.Has("priceRate") && o.DecAny("priceRate") > 0m;
+        TimeInForce tif = MapTif(o.StrOpt("timeInForce"));
+        UnixNanos? expiry = _futures && tif == TimeInForce.Gtd && o.TryGetProperty("goodTillDate", out JsonElement date)
+            && long.TryParse(date.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out long ms)
+            && ms > 0 && ms <= long.MaxValue / UnixNanos.NanosPerMillisecond
+            ? UnixNanos.FromMilliseconds(ms)
+            : null;
         return new OrderStatusReport(
-            AccountId, marketKey, string.IsNullOrEmpty(clientId) ? null : EngineId(clientId), new VenueOrderId(o.Long("orderId").ToString(CultureInfo.InvariantCulture)),
-            o.Str("side") == "BUY" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("type"), _futures), MapTif(o.StrOpt("timeInForce")), MapStatus(o.Str("status")),
-            instrument.MakeQuantity(o.Dec("origQty")), instrument.MakeQuantity(executed), UnixNanos.FromMilliseconds(time), UnixNanos.FromMilliseconds(update), Clock.Timestamp, Guid.NewGuid(),
-            price > 0m ? instrument.MakePrice(price) : null, stopPrice > 0m ? instrument.MakePrice(stopPrice) : null, TriggerType.Default, null, TrailingOffsetType.Price, null,
-            avgPx > 0m ? avgPx : null, o.StrOpt("timeInForce") == "GTX", o.Bool("reduceOnly"));
+            AccountId, marketKey, string.IsNullOrEmpty(clientId) ? null : EngineId(clientId), venueId,
+            o.Str("side") == "BUY" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("type"), _futures), tif, orderStatus,
+            instrument.MakeQuantity(original), instrument.MakeQuantity(executed), UnixNanos.FromMilliseconds(time), UnixNanos.FromMilliseconds(update), Clock.Timestamp, Guid.NewGuid(),
+            price > 0m ? instrument.MakePrice(price) : null, stopPrice > 0m ? instrument.MakePrice(stopPrice) : null, TriggerType.Default,
+            trailing ? o.DecAny("priceRate") * Scales.BasisPointsPerPercent : null,
+            trailing ? TrailingOffsetType.BasisPoints : TrailingOffsetType.Price,
+            !_futures && o.Has("icebergQty") && o.DecAny("icebergQty") > 0m ? instrument.MakeQuantity(o.DecAny("icebergQty")) : null,
+            avgPx > 0m ? avgPx : null, o.StrOpt("timeInForce") == "GTX" || (!_futures && o.Str("type") == "LIMIT_MAKER"), o.Bool("reduceOnly"), ExpireTime: expiry);
     }
 
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)
@@ -896,18 +1293,56 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
         string path = BinanceVenue.UserTradesPath(_config.AccountType);
         List<FillReport> fills = new();
-        using JsonDocument doc = await _http.GetSignedAsync(path, q, BinanceVenue.Weights.OrderQuery, ct).ConfigureAwait(false);
-        foreach (JsonElement t in doc.RootElement.EnumerateArray())
+        await foreach (var t in FillRows(path, q, start, end, ct).ConfigureAwait(false))
         {
+            if (venueOrderId is { } requested && t.Long("orderId").ToString(CultureInfo.InvariantCulture) != requested.Value) { continue; }
             bool isBuyer = t.Has("isBuyer") ? t.Bool("isBuyer") : t.StrOpt("side") == "BUY";
             bool isMaker = t.Has("isMaker") ? t.Bool("isMaker") : t.Bool("maker");
-            Currency commissionCurrency = Currency.FromCode(t.StrOpt("commissionAsset") ?? instrument.QuoteCurrency.Code);
+            Currency commissionCurrency = CommissionCurrency(t.StrOpt("commissionAsset"), instrument);
             fills.Add(new FillReport(AccountId, marketKey.Value, new VenueOrderId(t.Long("orderId").ToString(CultureInfo.InvariantCulture)), new TradeId(t.Long("id").ToString(CultureInfo.InvariantCulture)),
                 isBuyer ? OrderSide.Buy : OrderSide.Sell, instrument.MakeQuantity(t.Dec("qty")), instrument.MakePrice(t.Dec("price")), new Money(t.Dec("commission"), commissionCurrency),
                 isMaker ? LiquiditySide.Maker : LiquiditySide.Taker, t.Ms("time"), Clock.Timestamp, Guid.NewGuid()));
         }
 
         return fills;
+    }
+
+    private static Currency CommissionCurrency(string? code, Instrument instrument) =>
+        string.IsNullOrWhiteSpace(code) ? instrument.QuoteCurrency : Currency.FromCode(code);
+
+    private async IAsyncEnumerable<JsonElement> FillRows(string path, Dictionary<string, string> query,
+        UnixNanos? start, UnixNanos? end, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        const int pageSize = 1000;
+        long cursor = -1;
+        HashSet<long> seen = [];
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            query["limit"] = pageSize.ToString(CultureInfo.InvariantCulture);
+            using JsonDocument doc = await _http.GetSignedAsync(path, query, BinanceVenue.Weights.OrderQuery, ct).ConfigureAwait(false);
+            long newest = -1;
+            bool pastEnd = false;
+            foreach (var row in doc.RootElement.EnumerateArray())
+            {
+                long id = row.Long("id");
+                newest = Math.Max(newest, id);
+                UnixNanos at = row.Ms("time");
+                if (end.HasValue && at > end.Value) { pastEnd = true; continue; }
+                if ((start.HasValue && at < start.Value) || !seen.Add(id)) { continue; }
+                yield return row;
+            }
+            if (!start.HasValue || doc.RootElement.GetArrayLength() < pageSize || pastEnd) { yield break; }
+            if (newest < cursor || newest < 0) { throw new InvalidDataException("Binance trade cursor did not advance."); }
+            cursor = checked(newest + 1);
+            // The venue forbids fromId with the time and order filters. Keep
+            // applying the original bounds to every page in the caller.
+            query = new Dictionary<string, string>
+            {
+                ["symbol"] = query["symbol"],
+                ["fromId"] = cursor.ToString(CultureInfo.InvariantCulture),
+            };
+        }
     }
 
     public override async Task<IReadOnlyList<PositionStatusReport>> GeneratePositionStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, CancellationToken ct)
@@ -918,7 +1353,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         }
 
         Dictionary<string, string> q = new();
-        if (marketKey is { } id)
+        if (marketKey is { } id && _config.AccountType == BinanceAccountType.UsdMFutures)
         {
             q["symbol"] = BinanceVenue.ToRawSymbol(id);
         }
@@ -934,6 +1369,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             }
 
             MarketKey posId = BinanceVenue.ToMarketKey(p.Str("symbol"), _config.AccountType);
+            if (marketKey.HasValue && posId != marketKey.Value) { continue; }
             Instrument? instrument = _instruments.Find(posId) ?? Services.Cache.Instrument(posId);
             if (instrument is null)
             {
@@ -941,7 +1377,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             }
 
             reports.Add(new PositionStatusReport(AccountId, posId, amount > 0m ? PositionSide.Long : PositionSide.Short, instrument.MakeQuantity(Math.Abs(amount)),
-                p.Has("updateTime") ? p.Ms("updateTime") : Clock.Timestamp, Clock.Timestamp, Guid.NewGuid(), null, p.Has("entryPrice") ? p.Dec("entryPrice") : null));
+                p.Has("updateTime") && p.Long("updateTime") > 0 ? p.Ms("updateTime") : Clock.Timestamp, Clock.Timestamp, Guid.NewGuid(), null,
+                p.Has("entryPrice") && p.DecAny("entryPrice") is > 0m and var entry ? entry : null));
         }
 
         return reports;
@@ -1015,7 +1452,7 @@ public sealed class BinancePlugin : Core.Plugins.IPlugin, Core.Adapters.IVenuePl
     public string Id => "bytex.binance";
 
     /// <summary>
-    /// Binance as three families on three hosts. Spot, USD-margined futures and coin-margined futures differ in
+    /// Binance as three market families. Spot, USD-margined futures and coin-margined futures differ in
     /// every fact here - where they answer, what they charge, what they publish - which is why none of it is stated
     /// for "Binance". The two futures families differ from each other in most of them as well, and by more than
     /// their address: their fee schedules, their datasets and the classes they hold are all their own.
@@ -1039,6 +1476,7 @@ public sealed class BinancePlugin : Core.Plugins.IPlugin, Core.Adapters.IVenuePl
                 Collateral = VenueCollateral.None,
                 HttpBase = BinanceVenue.SpotHttpBase,
                 WsBase = BinanceVenue.SpotWsBase,
+                ExecutionWsBase = BinanceVenue.SpotExecutionWsBase,
                 Key = BinanceKey,
                 Config = new Dictionary<string, string> { ["accountType"] = nameof(BinanceAccountType.Spot) },
                 DefaultFees = new Core.Adapters.VenueFees(BinanceVenue.SpotMakerFee, BinanceVenue.SpotTakerFee),

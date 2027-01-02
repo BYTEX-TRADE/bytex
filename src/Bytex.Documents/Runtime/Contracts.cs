@@ -8,6 +8,7 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Portfolios;
 using Bytex.Core.Timing;
@@ -16,6 +17,8 @@ using Bytex.Documents.Annotations;
 using Bytex.Documents.Catalog;
 using Bytex.Documents.Schema;
 using Microsoft.Extensions.Logging;
+
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Bytex.Documents.Tests")]
 
 namespace Bytex.Documents.Runtime;
 
@@ -137,6 +140,53 @@ public interface IStrategyServices
     IReadOnlyList<Annotation> Annotations { get; }
 }
 
+internal interface IBarProgress
+{
+    long NextBarIndex { get; }
+}
+
+internal interface IPositionStrategyServices : IStrategyServices
+{
+    void SubmitOrder(Order order, PositionId positionId);
+
+    void ClosePosition(Position position);
+}
+
+internal static class PositionStrategyServiceExtensions
+{
+    internal static void SubmitOrder(this IStrategyServices services, Order order, PositionId positionId)
+    {
+        if (services is IPositionStrategyServices directed)
+        {
+            directed.SubmitOrder(order, positionId);
+            return;
+        }
+
+        if (services.Cache.PositionsOpen(marketKey: order.MarketKey, strategyId: services.StrategyId).Count > 1)
+        {
+            throw new InvalidOperationException("The strategy host must route this order to its named hedge leg.");
+        }
+
+        services.SubmitOrder(order);
+    }
+
+    internal static void ClosePosition(this IStrategyServices services, Position position)
+    {
+        if (services is IPositionStrategyServices directed)
+        {
+            directed.ClosePosition(position);
+            return;
+        }
+
+        if (services.Cache.PositionsOpen(marketKey: position.MarketKey, strategyId: services.StrategyId).Count > 1)
+        {
+            throw new InvalidOperationException("The strategy host must close this named hedge leg.");
+        }
+
+        services.CloseAllPositions(position.MarketKey);
+    }
+}
+
 /// <summary>Everything a factory needs to build a node's evaluator.</summary>
 public sealed class NodeBuildContext
 {
@@ -182,6 +232,9 @@ public sealed class NodeBuildContext
 public sealed class Frame
 {
     private readonly Dictionary<string, object?> _values = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, decimal> _sizingPrices = new(StringComparer.Ordinal);
+
+    internal bool IsWarmup { get; set; }
 
     /// <summary>
     /// The bar index: how many bars of the primary type this strategy has evaluated. It does NOT advance on a tick
@@ -204,9 +257,30 @@ public sealed class Frame
     /// <summary>The trade that caused this frame, where one did.</summary>
     public TradeTick? Trade { get; internal set; }
 
-    public void Clear() => _values.Clear();
+    public void Clear()
+    {
+        _values.Clear();
+        _sizingPrices.Clear();
+    }
 
-    public void Set(string key, object? value) => _values[key] = value;
+    public void Set(string key, object? value)
+    {
+        _values[key] = value;
+        _sizingPrices.Remove(key);
+    }
+
+    internal void SetSizedQuantity(string key, decimal quantity, decimal price)
+    {
+        Set(key, quantity);
+        if (price > 0m)
+        {
+            _sizingPrices[key] = price;
+        }
+    }
+
+    internal HashSet<string> Pulses { get; } = new(StringComparer.Ordinal);
+
+    internal decimal? SizingPrice(string key) => _sizingPrices.TryGetValue(key, out decimal price) ? price : null;
 
     public bool TryGet(string key, out object? value) => _values.TryGetValue(key, out value);
 
@@ -241,6 +315,8 @@ public sealed class EvalContext
     /// <summary>What caused this frame (R13.7).</summary>
     public FrameTrigger Trigger => _frame.Trigger;
 
+    internal UnixNanos EventTime => Trade?.EventTime ?? Quote?.EventTime ?? Bar.EventTime;
+
     /// <summary>
     /// Whether this frame is a closed bar. A node whose answer is only meaningful on completed bars reads this and
     /// holds what it said last; <c>cond.cross</c> is the built-in example.
@@ -261,7 +337,7 @@ public sealed class EvalContext
     /// </summary>
     public decimal Last => _frame.Trigger switch
     {
-        FrameTrigger.Quote when _frame.Quote is { } q => (q.Bid.Value + q.Ask.Value) / 2m,
+        FrameTrigger.Quote when _frame.Quote is { } q => BarMath.Midpoint(q.Bid.Value, q.Ask.Value),
         FrameTrigger.Trade when _frame.Trade is { } t => t.Price.Value,
         _ => _frame.Bar.Close.Value,
     };
@@ -269,6 +345,8 @@ public sealed class EvalContext
     public IStrategyServices Services { get; }
 
     public bool IsConnected(string input) => _inputs.ContainsKey(input);
+
+    internal bool IsPulse(string input) => _inputs.TryGetValue(input, out string? key) && _frame.Pulses.Contains(key);
 
     public object? Input(string input) => _inputs.TryGetValue(input, out string? key) && _frame.TryGet(key, out object? v) ? v : null;
 
@@ -294,6 +372,12 @@ public sealed class EvalContext
     public PositionId? Position(string input) => Input(input) as PositionId?;
 
     public void Set(string output, object? value) => _frame.Set(_nodeId + ":" + output, value);
+
+    internal void SetSizedQuantity(decimal quantity, decimal price) => _frame.SetSizedQuantity(_nodeId + ":quantity", quantity, price);
+
+    internal decimal? SizingPrice(decimal localPrice) => Dec("quantity") is null
+        ? localPrice
+        : _frame.SizingPrice(_inputs["quantity"]);
 
     public void Emit(string kind, string message, IReadOnlyDictionary<string, string>? values = null) => Services.Emit(_nodeId, kind, message, values);
 }

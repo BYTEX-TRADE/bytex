@@ -25,6 +25,10 @@ internal static class CsvImport
 
     public static CsvColumns Columns(string timestampFormat, bool noHeader, string? mapping, string separator)
     {
+        if (string.IsNullOrWhiteSpace(timestampFormat))
+        {
+            throw new ArgumentException("--timestamp-format requires a non-blank format.", nameof(timestampFormat));
+        }
         CsvColumns columns = new()
         {
             TimestampFormat = timestampFormat,
@@ -46,6 +50,7 @@ internal static class CsvImport
             return columns;
         }
 
+        HashSet<string> mapped = new(StringComparer.Ordinal);
         foreach (string pair in mapping.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             string[] parts = pair.Split('=', 2, StringSplitOptions.TrimEntries);
@@ -62,7 +67,16 @@ internal static class CsvImport
                     nameof(mapping));
             }
 
-            if (noHeader && !int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+            if (!mapped.Add(field))
+            {
+                throw new ArgumentException($"--columns assigns '{field}' more than once.", nameof(mapping));
+            }
+
+            if (noHeader && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int index))
+            {
+                parts[1] = index.ToString(CultureInfo.InvariantCulture);
+            }
+            else if (noHeader)
             {
                 throw new ArgumentException(
                     $"'{parts[1]}' is a column name, and a file with no header has none: give {field} its position instead, counting from 0.",
@@ -72,13 +86,19 @@ internal static class CsvImport
             columns = With(columns, field, parts[1]);
         }
 
+        if (mapped.Count == 0)
+        {
+            throw new ArgumentException("--columns needs at least one field=source pair.", nameof(mapping));
+        }
+
         return columns;
     }
 
     private static char Separator(string separator) => separator switch
     {
         "tab" or "TAB" or "Tab" or @"\t" => '\t',
-        { Length: 1 } one => one[0],
+        { Length: 1 } one when one[0] is not ('"' or '\r' or '\n') => one[0],
+        { Length: 1 } => throw new ArgumentException("--separator cannot be a quote, line feed or carriage return.", nameof(separator)),
         _ => throw new ArgumentException($"'{separator}' is not a separator: give one character, or 'tab'.", nameof(separator)),
     };
 

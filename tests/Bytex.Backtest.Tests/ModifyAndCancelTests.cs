@@ -9,6 +9,29 @@ namespace Bytex.Backtest.Tests;
 // (including crossing it), and a cancelled order must never trade afterwards.
 public sealed class ModifyAndCancelTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_amendment_can_reuse_its_original_hold_but_cannot_overdraw(bool margin)
+    {
+        SimOptions options = new()
+        {
+            StartingBalances = [new Core.Model.Primitives.Money(100m, Core.Model.Primitives.Currencies.USDT)],
+            BypassRisk = true,
+            DefaultLeverage = 1m,
+        };
+        using SimHarness sim = margin ? SimHarness.Perp(options) : SimHarness.Spot(options);
+        LimitOrder? order = null;
+        sim.Quote(1000, 100, 101)
+            .At(1200, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(90m))))
+            .At(1300, s => s.Modify(order!, price: sim.Px(95m)))
+            .At(1400, s => s.Modify(order!, quantity: sim.Qty(3m)))
+            .Quote(2000, 100, 101).Run();
+        Assert.Equal(1m, order!.Quantity.Value);
+        Assert.Equal(sim.Px(95m), order.Price);
+        Assert.Single(sim.Events.OfType<OrderModifyRejected>());
+    }
+
     [Fact]
     public void Modifying_the_price_of_a_resting_order_moves_it_to_the_new_price()
     {

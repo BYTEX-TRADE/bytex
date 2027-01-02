@@ -48,7 +48,24 @@ public sealed class VenueClock
     private readonly SemaphoreSlim _gate = new(1, 1);
     private long _offsetMs;
     private DateTimeOffset _measuredAt = DateTimeOffset.MinValue;
-    private volatile bool _stale;
+    private long _invalidation;
+    private long _measuredGeneration;
+
+    private sealed class Probe
+    {
+        internal long SentAt;
+    }
+
+    private static readonly AsyncLocal<Probe?> ActiveProbe = new();
+
+    // The delegate may be queued locally or retried. Time only the attempt that supplies the sample.
+    internal static void RecordDispatch()
+    {
+        if (ActiveProbe.Value is { } probe)
+        {
+            probe.SentAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        }
+    }
 
     public VenueClock(string venue, ILogger? logger = null)
     {
@@ -72,7 +89,7 @@ public sealed class VenueClock
     /// Forces the next <see cref="EnsureFreshAsync"/> to measure again. Called when a venue has refused a timestamp:
     /// whatever the offset was, it is now known to be wrong.
     /// </summary>
-    public void MarkStale() => _stale = true;
+    public void MarkStale() => Interlocked.Increment(ref _invalidation);
 
     /// <summary>
     /// Whether a measurement is due.
@@ -85,14 +102,15 @@ public sealed class VenueClock
     /// machine's clock, which is what the engine did before this existed.
     /// </para>
     /// </summary>
-    private bool NeedsMeasuring() => _stale || (IsMeasured && DateTimeOffset.UtcNow - _measuredAt >= SyncInterval);
+    private bool NeedsMeasuring() => Interlocked.Read(ref _invalidation) != Interlocked.Read(ref _measuredGeneration)
+        || (IsMeasured && DateTimeOffset.UtcNow - _measuredAt >= SyncInterval);
 
     /// <summary>
     /// Measures now, whatever the last measurement said. This is what connecting calls.
     /// </summary>
     public Task MeasureAsync(Func<CancellationToken, Task<long>> readVenueMs, CancellationToken ct)
     {
-        _stale = true;
+        MarkStale();
         return EnsureFreshAsync(readVenueMs, ct);
     }
 
@@ -123,9 +141,23 @@ public sealed class VenueClock
                 return;
             }
 
-            long before = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            long venueMs = await readVenueMs(ct).ConfigureAwait(false);
+            long generation = Interlocked.Read(ref _invalidation);
+            var prior = ActiveProbe.Value;
+            var probe = new Probe { SentAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
+            ActiveProbe.Value = probe;
+            long venueMs;
+            try
+            {
+                venueMs = await readVenueMs(ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                ActiveProbe.Value = prior;
+            }
+
+            long before = probe.SentAt;
             long after = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            if (venueMs <= 0) { throw new InvalidDataException("A venue time must be after the Unix epoch."); }
 
             // The midpoint of the round trip, so the network delay is split between the two legs instead of being
             // charged to the offset as if the venue's answer had arrived instantly.
@@ -133,7 +165,7 @@ public sealed class VenueClock
             long offset = venueMs - hostMs;
             Interlocked.Exchange(ref _offsetMs, offset);
             _measuredAt = DateTimeOffset.UtcNow;
-            _stale = false;
+            Interlocked.Exchange(ref _measuredGeneration, generation);
 
             if (Math.Abs(offset) > 0)
             {
@@ -146,9 +178,9 @@ public sealed class VenueClock
                     (after - before).ToString(CultureInfo.InvariantCulture));
             }
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            _log?.LogWarning(e, "Could not read {Venue}'s time; signing with this machine's clock unadjusted", _venue);
+            _log?.LogWarning(e, "Could not read {Venue}'s time; retaining the previous clock offset", _venue);
         }
         finally
         {

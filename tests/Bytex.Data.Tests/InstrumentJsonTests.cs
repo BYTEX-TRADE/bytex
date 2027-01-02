@@ -116,4 +116,46 @@ public class InstrumentJsonTests
     {
         Assert.Throws<ArgumentNullException>(() => InstrumentJson.Serialize(null!));
     }
+
+    [Fact]
+    public void Custom_currency_definitions_preserve_exact_limits_and_never_mutate_the_registry()
+    {
+        Currency quote = new("LABMIC12", 12, 971, "Research unit", CurrencyType.Crypto);
+        Currency asset = new("LABBASE", 6, 972, "Research asset", CurrencyType.Crypto);
+        Currency underlying = new("LABUNDER", 4, 973, "Underlying", CurrencyType.CommodityBacked);
+        CryptoFuture original = new(new InstrumentSpec
+        {
+            Id = TestInstruments.DatedCryptoFuture().Id,
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Future,
+            QuoteCurrency = quote,
+            BaseCurrency = asset,
+            SettlementCurrency = quote,
+            PricePrecision = 2,
+            SizePrecision = 2,
+            PriceIncrement = Price.Parse("0.01"),
+            SizeIncrement = Quantity.Parse("0.01"),
+            MinNotional = new Money(.000000001234m, quote),
+            MaxNotional = new Money(1.000000000005m, quote),
+        }, underlying, TestInstruments.Activation, TestInstruments.Expiration);
+        var existing = Currency.Find(quote.Code);
+        CryptoFuture read = Assert.IsType<CryptoFuture>(InstrumentJson.Deserialize(InstrumentJson.Serialize(original)));
+        Assert.Equal(original.MinNotional!.Value.Amount, read.MinNotional!.Value.Amount);
+        Assert.Equal(original.MaxNotional!.Value.Amount, read.MaxNotional!.Value.Amount);
+        Assert.True(quote.IsSameDefinition(read.QuoteCurrency));
+        Assert.True(quote.IsSameDefinition(read.SettlementCurrency));
+        Assert.True(asset.IsSameDefinition(read.BaseCurrency));
+        Assert.True(underlying.IsSameDefinition(read.Underlying));
+        Assert.Same(existing, Currency.Find(quote.Code));
+    }
+
+    [Fact]
+    public void A_misspelled_fee_is_rejected_by_the_catalog_input_decoder()
+    {
+        string json = InstrumentJson.Serialize(TestInstruments.BtcUsdt());
+        string typo = json.Replace("\"takerFee\"", "\"takerFees\"", StringComparison.Ordinal);
+        Assert.NotEqual(json, typo);
+        var error = Assert.Throws<System.Text.Json.JsonException>(() => InstrumentJson.Deserialize(typo));
+        Assert.Contains("takerFees", error.Message, StringComparison.Ordinal);
+    }
 }

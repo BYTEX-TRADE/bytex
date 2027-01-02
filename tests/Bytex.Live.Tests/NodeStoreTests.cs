@@ -34,7 +34,7 @@ public sealed class NodeStoreTests : IDisposable
         public ValueTask DisposeAsync() => Node.DisposeAsync();
     }
 
-    private async Task<Rig> StartAsync(bool restoreState = true, string moduleHost = "TESTER-001")
+    private async Task<Rig> StartAsync(bool restoreState = true, string moduleHost = "TESTER-001", bool addStopStrategy = false, bool failSave = false)
     {
         Journal journal = new();
         PluginRegistry registry = new();
@@ -54,6 +54,7 @@ public sealed class NodeStoreTests : IDisposable
         }, registry);
         node.AddInstrument(instrument);
         CountingStrategy strategy = new(instrument.Id);
+        if (addStopStrategy) { node.AddStrategy(new StopStrategy(instrument, failSave)); }
         node.AddStrategy(strategy);
         await node.StartAsync().WaitAsync(_timeout);
         return new Rig(node, strategy, dataFactory.Created.Single().Client, instrument);
@@ -177,5 +178,112 @@ public sealed class NodeStoreTests : IDisposable
 
         Assert.Null(node.Store);
         Assert.False(Directory.Exists(_directory));
+    }
+
+    [Theory]
+    [InlineData("node.clock", true)]
+    [InlineData("node.clock", false)]
+    [InlineData("NODE.Clock", true)]
+    [InlineData("NODE.Clock", false)]
+    public async Task Module_names_and_clock_state_never_alias_across_restarts(string name, bool componentFirst)
+    {
+        RuntimeModuleId id = new(name);
+        NodeStoreConfig config = new() { Directory = _directory };
+        const string clock = "[{\"timer\":\"next\"}]";
+        await using (NodeStore store = new(config))
+        {
+            if (componentFirst) { store.SaveComponentState("clock", clock); }
+            store.SaveState(id, new Dictionary<string, byte[]> { ["module"] = [5, 6] });
+            if (!componentFirst) { store.SaveComponentState("clock", clock); }
+        }
+        await using NodeStore restored = new(config);
+        Assert.Equal(clock, restored.LoadComponentState("clock"));
+        Assert.Equal(new byte[] { 5, 6 }, restored.LoadState(id)!["module"]);
+        Assert.True(File.Exists(Path.Combine(restored.StateDirectory, "node.clock.json")));
+    }
+
+    [Fact]
+    public async Task A_module_cannot_read_the_reserved_legacy_component_path()
+    {
+        await using NodeStore store = new(new NodeStoreConfig { Directory = _directory });
+        File.WriteAllText(Path.Combine(store.StateDirectory, "node.clock.json"), "{\"key\":\"AQ==\"}");
+        Assert.Null(store.LoadState(new RuntimeModuleId("node.clock")));
+        Assert.Equal("{\"key\":\"AQ==\"}", store.LoadComponentState("clock"));
+    }
+
+    private sealed class StopStrategy(Instrument instrument, bool failSave)
+        : Core.Trading.Strategy(new Core.Trading.StrategyConfig { StrategyId = new StrategyId("Stop-001") })
+    {
+        protected override void OnStart() => SubmitOrder(OrderFactory.Market(instrument.Id, OrderSide.Buy, instrument.MakeQuantity(.01m)));
+        protected override void OnStop() => CloseAllPositions(instrument.Id);
+        protected override IDictionary<string, byte[]> OnSave() => failSave
+            ? throw new ArgumentException("Cannot describe state.")
+            : new Dictionary<string, byte[]> { ["ok"] = [1] };
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Shutdown_journals_the_closing_trade_even_if_a_strategy_cannot_save(bool failSave)
+    {
+        await using Rig rig = await StartAsync(addStopStrategy: true, failSave: failSave);
+        await rig.Node.Loop.InvokeAsync(() => { }).WaitAsync(_timeout);
+        Assert.Single(rig.Node.TradingRuntime.Cache.PositionsOpen());
+        await rig.Node.StopAsync().WaitAsync(_timeout);
+        Assert.False(rig.Node.IsRunning);
+        Assert.False(rig.Data.IsConnected);
+        Assert.All(rig.Node.ExecutionClients, c => Assert.False(c.IsConnected));
+        Assert.Empty(rig.Node.TradingRuntime.Cache.PositionsOpen());
+        var records = rig.Node.Store!.Read().ToArray();
+        Assert.Equal(2, records.Count(r => r.Source == "OrderFilled"));
+        Assert.Single(records, r => r.Source == "PositionClosed");
+        Assert.True(File.Exists(Path.Combine(rig.Node.Store.StateDirectory, "Counter-001.json")));
+    }
+
+    [Fact]
+    public async Task Issue5190_Multiple_disposal_calls_preserve_one_journal_entry()
+    {
+        var store = new NodeStore(new NodeStoreConfig { Directory = _directory, JournalDays = 0 });
+        store.Append(new JournalRecord(new Bytex.Core.Model.Primitives.UnixNanos(1), "first"));
+        await store.DisposeAsync();
+        await store.DisposeAsync();
+        Assert.Equal("first", Assert.Single(store.Read()).Kind);
+        Assert.Equal(0, store.Dropped);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Issue5192_Flush_validates_duration_without_adding_it_to_a_date(bool negative)
+    {
+        await using NodeStore store = new(new NodeStoreConfig { Directory = _directory });
+        await store.FlushAsync();
+        if (negative)
+        {
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.FlushAsync(TimeSpan.FromTicks(-1)));
+        }
+        else
+        {
+            await store.FlushAsync(TimeSpan.MaxValue).WaitAsync(_timeout);
+            await store.FlushAsync(TimeSpan.Zero).WaitAsync(_timeout);
+        }
+    }
+
+    [Fact]
+    public async Task Issue5403_Unbounded_retention_and_an_absent_journal_are_safe()
+    {
+        var config = new NodeStoreConfig { Directory = _directory, JournalDays = int.MaxValue };
+        await using (NodeStore original = new(config))
+        {
+            original.Append(new JournalRecord(new Bytex.Core.Model.Primitives.UnixNanos(1), "preserve"));
+        }
+        await using NodeStore reopened = new(config);
+        Assert.Equal("preserve", Assert.Single(reopened.Read()).Kind);
+        string moved = Path.Combine(_directory, "retained");
+        Directory.Move(reopened.JournalDirectory, moved);
+        Assert.Empty(reopened.Read());
+        Assert.False(Directory.Exists(reopened.JournalDirectory));
+        Directory.Move(moved, reopened.JournalDirectory);
+        Assert.Equal("preserve", Assert.Single(reopened.Read()).Kind);
     }
 }

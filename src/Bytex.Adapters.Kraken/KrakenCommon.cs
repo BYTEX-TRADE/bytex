@@ -318,7 +318,7 @@ public static class KrakenVenue
 
         // A loopback recording is one server serving both halves, so the substitution is only applied to the venue's
         // own host. Rewriting 127.0.0.1 would point the private socket at a machine that is not there.
-        if (publicBase.IsLoopback)
+        if (!publicBase.Host.Equals(new Uri(DefaultWsBase).Host, StringComparison.OrdinalIgnoreCase))
         {
             return publicBase;
         }
@@ -676,8 +676,8 @@ internal static class Json
     public static UnixNanos Iso(this JsonElement e, string name) =>
         e.TryGetProperty(name, out JsonElement p)
         && p.ValueKind == JsonValueKind.String
-        && DateTimeOffset.TryParse(p.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTimeOffset at)
-            ? UnixNanos.FromDateTimeOffset(at)
+        && UnixNanos.TryParse(p.GetString(), out var at)
+            ? at
             : default;
 
     public static UnixNanos Ms(this JsonElement e, string name) => UnixNanos.FromMilliseconds(e.Long(name));
@@ -726,6 +726,19 @@ public sealed class KrakenInstrumentProvider : InstrumentProviderBase
 {
     private readonly KrakenHttp _http;
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, MarketKey> _pairNames = new(StringComparer.OrdinalIgnoreCase);
+
+    internal Instrument? FindRestPair(string name) =>
+        _pairNames.TryGetValue(name, out MarketKey id) ? Find(id) : null;
+
+    private void AddPair(JsonProperty pair, Instrument instrument)
+    {
+        Add(instrument);
+        _pairNames[pair.Name] = instrument.Id;
+        if (pair.Value.Str("altname") is { Length: > 0 } alternate) { _pairNames[alternate] = instrument.Id; }
+        if (pair.Value.Str("wsname") is { Length: > 0 } wire) { _pairNames[wire] = instrument.Id; }
+    }
+
     public KrakenInstrumentProvider(KrakenHttp http, InstrumentProviderConfig? config = null, ILogger? logger = null)
         : base(KrakenVenue.Venue, config, logger)
     {
@@ -754,7 +767,7 @@ public sealed class KrakenInstrumentProvider : InstrumentProviderBase
                 continue;
             }
 
-            Add(instrument);
+            AddPair(pair, instrument);
             loaded++;
         }
 
@@ -789,7 +802,7 @@ public sealed class KrakenInstrumentProvider : InstrumentProviderBase
             // filter today, and the futures catalog of the same venue does not, so nothing here relies on it.
             if (Parse(pair.Value, ref ignored) is { } instrument && instrument.Id == id)
             {
-                Add(instrument);
+                AddPair(pair, instrument);
             }
         }
     }
@@ -825,8 +838,7 @@ public sealed class KrakenInstrumentProvider : InstrumentProviderBase
         // socket's instrument channel publishes the increment - 1e-8 against lot_decimals 8 on BTC/USD, which is how
         // this reading was confirmed rather than assumed.
         (byte pricePrecision, _) = VenuePrecision.FromDeclaredPlaces(item.Long("pair_decimals"));
-        (byte sizePrecision, _) = VenuePrecision.FromDeclaredPlaces(item.Long("lot_decimals"));
-        decimal step = Json.IncrementFor(sizePrecision);
+        (byte sizePrecision, decimal step) = VenuePrecision.FromDeclaredPlaces(item.Long("lot_decimals"));
         Currency baseCurrency = Currency.FromCode(wire[..slash], 8);
         Currency quote = Currency.FromCode(wire[(slash + 1)..], 8);
         decimal minQty = item.Dec("ordermin");

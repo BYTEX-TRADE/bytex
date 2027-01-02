@@ -67,7 +67,7 @@ public sealed class Portfolio : Component, IPortfolio
         _cache = cache;
         _writableCache = cache as Cache;
         _bus = bus;
-        _bus.Register(Endpoints.PortfolioUpdateAccount, m => UpdateAccount((AccountState)m));
+        RegisterEndpoint(_bus, Endpoints.PortfolioUpdateAccount, m => UpdateAccount((AccountState)m));
     }
 
     public Account? Account(Venue venue) => _cache.AccountForVenue(venue);
@@ -81,7 +81,12 @@ public sealed class Portfolio : Component, IPortfolio
         Account? account = _cache.Account(state.AccountId);
         if (account is null)
         {
-            account = state.AccountType == AccountType.Margin ? new MarginAccount(state) : new CashAccount(state);
+            account = state.AccountType switch
+            {
+                AccountType.Margin => new MarginAccount(state),
+                AccountType.Cash => new CashAccount(state),
+                _ => throw new ArgumentOutOfRangeException(nameof(state), "Unknown account type."),
+            };
             _writableCache?.AddAccount(account);
             Log.LogInformation("Initialized account {Account}", account);
         }
@@ -103,6 +108,7 @@ public sealed class Portfolio : Component, IPortfolio
             return locked;
         }
 
+        Dictionary<ClientOrderId, Money> linkedHolds = new();
         foreach (Order order in _cache.OrdersOpen(venue))
         {
             Instrument? instrument = _cache.Instrument(order.MarketKey);
@@ -111,14 +117,47 @@ public sealed class Portfolio : Component, IPortfolio
                 continue;
             }
 
+            if (order.IsQuoteQuantity && order.IsBuy)
+            {
+                Accumulate(locked, new Money(order.LeavesQuantity.Value, instrument.QuoteCurrency));
+                continue;
+            }
+
             Price? price = order.Price ?? order.TriggerPrice ?? _cache.Price(order.MarketKey, order.IsBuy ? PriceType.Ask : PriceType.Bid);
-            if (price is null)
+            if (price is null && (order.IsBuy || order.IsQuoteQuantity))
             {
                 continue;
             }
 
-            Money amount = cash.CalculateBalanceLocked(instrument, order.Side, order.LeavesQuantity, price.Value);
-            Accumulate(locked, amount);
+            Quantity quantity = order.LeavesQuantity;
+            if (order.IsQuoteQuantity)
+            {
+                if (price is not { Value: > 0m } reference || instrument.Multiplier.IsZero)
+                {
+                    continue;
+                }
+
+                quantity = instrument.MakeQuantity(quantity.Value / (reference.Value * instrument.Multiplier.Value));
+            }
+
+            Money amount = cash.CalculateBalanceLocked(instrument, order.Side, quantity, price.GetValueOrDefault());
+            if (order.IsReduceOnly && !order.IsQuoteQuantity && order.IsSell && order.ParentOrderId is not null &&
+                order.Contingency is ContingencyType.Oco or ContingencyType.Ouo &&
+                order.LinkedOrderIds is [var siblingId] && _cache.Order(siblingId) is { IsOpen: true, IsReduceOnly: true, IsSell: true } sibling &&
+                sibling.ParentOrderId == order.ParentOrderId && sibling.OrderListId == order.OrderListId &&
+                sibling.StrategyId == order.StrategyId && sibling.MarketKey == order.MarketKey && sibling.AccountId == order.AccountId &&
+                sibling.Contingency == order.Contingency && sibling.LinkedOrderIds is [var other] && other == order.ClientOrderId)
+            {
+                linkedHolds[order.ClientOrderId] = amount;
+                if (linkedHolds.TryGetValue(siblingId, out Money previous) && previous.Currency == amount.Currency)
+                {
+                    amount = new Money(Math.Max(0m, amount.Amount - previous.Amount), amount.Currency);
+                }
+            }
+            if (!amount.IsZero)
+            {
+                Accumulate(locked, amount);
+            }
         }
 
         return locked;
@@ -219,7 +258,9 @@ public sealed class Portfolio : Component, IPortfolio
     private Money? UnrealizedPnl(Position position)
     {
         PriceType priceType = position.IsLong ? PriceType.Bid : PriceType.Ask;
-        Price? last = _cache.Price(position.MarketKey, priceType) ?? _cache.Price(position.MarketKey, PriceType.Last);
+        Price? last = _cache.Price(position.MarketKey, priceType)
+            ?? _cache.Price(position.MarketKey, PriceType.Last)
+            ?? _cache.Price(position.MarketKey, PriceType.Mark);
         return last is { } price ? position.UnrealizedPnl(price) : null;
     }
 

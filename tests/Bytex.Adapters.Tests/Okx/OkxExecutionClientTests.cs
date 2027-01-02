@@ -29,7 +29,7 @@ namespace Bytex.Adapters.Tests.Okx;
 //
 // What could NOT be measured is stated rather than implied: every endpoint below needs a key, so the private shapes
 // are the venue's specification and the fixtures say so.
-public sealed class OkxExecutionClientTests
+public sealed partial class OkxExecutionClientTests
 {
     private const string InstrumentsPath = "/api/v5/public/instruments";
     private const string TiersPath = "/api/v5/public/position-tiers";
@@ -287,6 +287,37 @@ public sealed class OkxExecutionClientTests
         await rig.SubmitAsync(order);
 
         Assert.Equal("quote_ccy", Body(rig.LastOrder()).GetProperty("tgtCcy").GetString());
+    }
+
+    [Theory]
+    [InlineData(OrderSide.Buy, false)]
+    [InlineData(OrderSide.Sell, false)]
+    [InlineData(OrderSide.Buy, true)]
+    public async Task Spot_limit_orders_never_treat_a_quote_budget_as_a_base_size(OrderSide side, bool released)
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        Instrument pair = rig.Instrument(_pair);
+        LimitOrder order = rig.Orders.Limit(_pair, side, pair.MakeQuantity(100m), pair.MakePrice(50000m), quoteQuantity: true);
+        if (released)
+        {
+            TrackedOrders.Release(order, pair.MakePrice(50000m));
+        }
+
+        await rig.SubmitAsync(order);
+
+        OrderEvent refusal = Assert.Single(rig.Sink.AllOrderEvents);
+        if (released)
+        {
+            order.Apply(Assert.IsType<OrderDenied>(refusal));
+            Assert.Equal(OrderStatus.Denied, order.Status);
+        }
+        else
+        {
+            Assert.IsType<OrderRejected>(refusal);
+        }
+
+        Assert.Empty(rig.Server.RequestsTo(OrderPath));
     }
 
     [Fact]
@@ -789,6 +820,25 @@ public sealed class OkxExecutionClientTests
         Assert.Contains(reports, r => r.PositionSide == PositionSide.Flat && r.Quantity.Value == 0m);
     }
 
+    [Theory]
+    [InlineData("short", "300", PositionSide.Short)]
+    [InlineData("long", "300", PositionSide.Long)]
+    [InlineData("short", "0", PositionSide.Flat)]
+    public async Task Hedge_mode_contract_counts_preserve_the_position_leg(string leg, string contracts, PositionSide side)
+    {
+        await using Rig rig = new(OkxInstrumentType.Swap);
+        await rig.ConnectAsync();
+        rig.Routes.On("GET", PositionsPath, OkxPayloads.Envelope($$"""
+            [{"instType":"SWAP","instId":"BTC-USDT-SWAP","posSide":"{{leg}}","pos":"{{contracts}}","avgPx":"100"}]
+            """));
+
+        PositionStatusReport report = Assert.Single(await rig.Client
+            .GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None).WaitAsync(Wait.Timeout));
+
+        Assert.Equal(side, report.PositionSide);
+        Assert.Equal(side == PositionSide.Flat ? 0m : 3m, report.Quantity.Value);
+    }
+
     [Fact]
     public async Task A_negative_position_is_a_short()
     {
@@ -873,6 +923,10 @@ public sealed class OkxExecutionClientTests
         // the only thing left at the venue.
         await using Rig rig = new();
         await rig.LoggedInAsync();
+        var owned = rig.Orders.Limit(_pair, OrderSide.Buy, rig.Instrument(_pair).MakeQuantity(0.1m),
+            rig.Instrument(_pair).MakePrice(100m), clientOrderId: new ClientOrderId("O1"));
+        TrackedOrders.Accept(owned, rig.Client.AccountId, "312269865356374016");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(owned);
         rig.Routes
             .On("GET", PendingPath, _ => StubResponse.Json(OkxPayloads.PendingOrders("O1")))
             .On("POST", CancelBatchPath, OkxPayloads.Envelope("""[{"clOrdId":"O1","ordId":"312269865356374016","sCode":"0","sMsg":""}]"""));
@@ -885,6 +939,31 @@ public sealed class OkxExecutionClientTests
         using JsonDocument body = JsonDocument.Parse(batch.Body);
         Assert.Equal(JsonValueKind.Array, body.RootElement.ValueKind);
         Assert.Equal("O1", body.RootElement[0].GetProperty("clOrdId").GetString());
+    }
+
+    [Fact]
+    public async Task One_sided_cancellation_filters_the_pending_batch_before_sending_it()
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        var owned = rig.Orders.Limit(_pair, OrderSide.Buy, rig.Instrument(_pair).MakeQuantity(0.1m),
+            rig.Instrument(_pair).MakePrice(100m), clientOrderId: new ClientOrderId("Buy1"));
+        TrackedOrders.Accept(owned, rig.Client.AccountId, "312269865356374016");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(owned);
+        using JsonDocument pending = JsonDocument.Parse(OkxPayloads.PendingOrders("Buy1"));
+        string buy = pending.RootElement.GetProperty("data")[0].GetRawText();
+        string sell = buy.Replace("Buy1", "Sell1", StringComparison.Ordinal)
+            .Replace("buy", "sell", StringComparison.Ordinal)
+            .Replace("312269865356374016", "312269865356374017", StringComparison.Ordinal);
+        rig.Routes.On("GET", PendingPath, OkxPayloads.Envelope($"[{buy},{sell}]"))
+            .On("POST", CancelBatchPath, OkxPayloads.Envelope("[]"));
+
+        await rig.Client.CancelAllOrdersAsync(
+            new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, OrderSide.Buy, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        using JsonDocument batch = JsonDocument.Parse(Assert.Single(rig.Server.RequestsTo(CancelBatchPath)).Body);
+        Assert.Equal("Buy1", Assert.Single(batch.RootElement.EnumerateArray()).GetProperty("clOrdId").GetString());
     }
 
     [Fact]

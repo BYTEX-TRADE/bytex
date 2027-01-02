@@ -69,8 +69,31 @@ public sealed record DocumentMonitorFrame(long Index, long BarTs, string? Phase,
 
 internal static class WarmupPlan
 {
-    /// <summary>Parameters that make a node look back over bars; the largest one on a bar type, plus one, is what that bar type needs.</summary>
-    private static readonly string[] _lookbackKeys = ["lookback", "period", "slow", "k", "bars"];
+    // Count complete inputs before the evaluation bar. Match multi-window indicators' readiness.
+    internal static int Lookback(NodeTypeDescriptor descriptor, NodeParams p)
+    {
+        int Read(string name)
+        {
+            string? text = descriptor.Params.FirstOrDefault(s => s.Name == name && s.Type == ParamType.Int)?.Default;
+            int fallback = int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : 0;
+            decimal raw = p.Dec(name, fallback);
+            return raw is > 0 and < 1_000_000m ? (int)Math.Round(raw) : 0;
+        }
+
+        int period = Read("period");
+        return descriptor.Type switch
+        {
+            "ind.ichimoku" => Math.Max(Read("conversion"), Math.Max(Read("base"), Read("spanB"))) + Read("base"),
+            "ind.macd" => Math.Max(Read("slow"), Math.Max(Read("fast"), Read("signal"))),
+            "ind.keltner" => Math.Max(period, Read("atrPeriod")),
+            "ind.stoch" => Read("k") + Read("d") - 1,
+            "ind.hma" => period + (int)Math.Sqrt(period) - 1,
+            "ind.adx" => 2 * period,
+            "level.swing" => 2 * Read("strength") + 1,
+            "level.prevBar" => Read("back"),
+            _ => Math.Max(period, Math.Max(Read("lookback"), Read("bars"))),
+        };
+    }
 
     /// <summary>Exponential averages keep moving well past their period; three times the need lets them settle.</summary>
     private const int ConvergenceFactor = 3;
@@ -84,12 +107,16 @@ internal static class WarmupPlan
         {
             NodeParams p = new(node.Node.Params, plan.Parameters, plan.TextParameters);
             CandleSeries candleSeries = node.SourceCandleSeries ?? plan.PrimaryCandleSeries;
-            foreach (string key in _lookbackKeys)
+            int lookback = Lookback(node.Descriptor, p);
+            needed[candleSeries] = Math.Max(needed.GetValueOrDefault(candleSeries), lookback);
+
+            // A sampled node consumes a source close only at the next primary evaluation.
+            CandleSeries primary = plan.PrimaryCandleSeries;
+            if (node.SamplesBars && lookback > 0 && primary.Spec.IsTimeAggregated && candleSeries.Spec.IsTimeAggregated
+                && primary.Spec.IntervalNanos > 0 && candleSeries.Spec.IntervalNanos > primary.Spec.IntervalNanos)
             {
-                if (p.Has(key) && p.DecOrNull(key) is { } v && v > needed.GetValueOrDefault(candleSeries) && v < 1_000_000m)
-                {
-                    needed[candleSeries] = (int)v;
-                }
+                decimal span = (decimal)lookback * candleSeries.Spec.IntervalNanos / primary.Spec.IntervalNanos;
+                needed[primary] = Math.Max(needed[primary], (int)Math.Min(int.MaxValue - 1m, decimal.Ceiling(span)));
             }
         }
 
@@ -101,7 +128,7 @@ internal static class WarmupPlan
         return needed;
     }
 
-    public static int RequestSize(int needed) => Math.Min(MaxRequest, needed * ConvergenceFactor);
+    public static int RequestSize(int needed) => needed > MaxRequest ? needed : Math.Min(MaxRequest, needed * ConvergenceFactor);
 
     /// <summary>
     /// The <c>end</c> of the history request. The last bar wanted is the one that closed at the latest boundary before
@@ -111,16 +138,30 @@ internal static class WarmupPlan
     /// </summary>
     public static UnixNanos RequestEnd(CandleSeries candleSeries, UnixNanos now, Bar? firstLive)
     {
-        long interval = candleSeries.Spec.IntervalNanos;
+        long interval = candleSeries.Spec.IsTimeAggregated ? candleSeries.Spec.IntervalNanos : 0L;
         if (interval <= 0)
         {
             return now;
         }
 
-        long lastClose = now.Value / interval * interval;
-        if (firstLive is { } live && live.CandleSeries == candleSeries)
+        long cutoff = firstLive is { } live ? Math.Min(now.Value, live.EventTime.Value - 1) : now.Value;
+        if (cutoff <= 0)
         {
-            lastClose = Math.Min(lastClose, live.EventTime.Value - interval);
+            return default;
+        }
+
+        long lastClose;
+        if (candleSeries.Spec.Aggregation == SamplingMethod.Month)
+        {
+            DateTimeOffset time = new UnixNanos(cutoff).ToDateTimeOffset();
+            int months = (time.Year - 1970) * 12 + time.Month - 1;
+            lastClose = UnixNanos.FromDateTimeOffset(DateTimeOffset.UnixEpoch.AddMonths(months - months % candleSeries.Spec.Step)).Value;
+        }
+        else
+        {
+            // Unix epoch is Thursday. Use the first Monday as the weekly origin.
+            long origin = candleSeries.Spec.Aggregation == SamplingMethod.Week ? 4 * UnixNanos.NanosPerDay : 0L;
+            lastClose = cutoff < origin ? 0L : (cutoff - origin) / interval * interval + origin;
         }
 
         return new UnixNanos(Math.Max(0, lastClose - 1_000_000L));
@@ -130,10 +171,10 @@ internal static class WarmupPlan
     {
         null => string.Empty,
         bool b => b ? "true" : "false",
-        decimal d => d.ToString("0.########", CultureInfo.InvariantCulture),
-        Price p => p.Value.ToString("0.########", CultureInfo.InvariantCulture),
-        Quantity q => q.Value.ToString("0.########", CultureInfo.InvariantCulture),
-        Bar bar => bar.Close.Value.ToString("0.########", CultureInfo.InvariantCulture),
+        decimal d => d.ToString("0.############################", CultureInfo.InvariantCulture),
+        Price p => p.Value.ToString("0.############################", CultureInfo.InvariantCulture),
+        Quantity q => q.Value.ToString("0.############################", CultureInfo.InvariantCulture),
+        Bar bar => bar.Close.Value.ToString("0.############################", CultureInfo.InvariantCulture),
         IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
         _ => value.ToString() ?? string.Empty,
     };
@@ -154,14 +195,14 @@ internal static class WarmupPlan
                     result[property.Name] = property.Value.GetString()!;
                     break;
                 case JsonValueKind.Number:
-                    result[property.Name] = property.Value.GetDecimal().ToString("0.########", CultureInfo.InvariantCulture);
+                    result[property.Name] = property.Value.GetDecimal().ToString("0.############################", CultureInfo.InvariantCulture);
                     break;
                 case JsonValueKind.True or JsonValueKind.False:
                     result[property.Name] = property.Value.GetBoolean() ? "true" : "false";
                     break;
                 case JsonValueKind.Object when property.Value.TryGetProperty("$param", out JsonElement name) && name.ValueKind == JsonValueKind.String
                     && parameters.TryGetValue(name.GetString()!, out decimal resolved):
-                    result[property.Name] = resolved.ToString("0.########", CultureInfo.InvariantCulture);
+                    result[property.Name] = resolved.ToString("0.############################", CultureInfo.InvariantCulture);
                     break;
                 default:
                     break;
@@ -176,12 +217,16 @@ internal static class WarmupPlan
         List<ConditionSnapshot> conditions = new();
         foreach (PlannedNode node in plan.Nodes)
         {
-            if (node.Descriptor.Kind != NodeKind.Condition || (node.PhaseId is { } own && own != phase))
+            if (node.Descriptor.Kind != NodeKind.Condition || !node.IsActive(phase))
             {
                 continue;
             }
 
-            bool? output = frame.TryGet(node.Node.Id + ":out", out object? o) ? o as bool? : null;
+            // The monitor has always shown a cold comparison as not met. The evaluation frame
+            // retains the missing value, so a downstream negation cannot turn it into an entry.
+            bool? output = frame.TryGet(node.Node.Id + ":out", out object? o)
+                ? o is null && node.Node.Type == "cond.compare" ? false : o as bool?
+                : null;
             Dictionary<string, string> inputs = new(StringComparer.Ordinal);
             foreach ((string port, string source) in node.Inputs)
             {

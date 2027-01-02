@@ -95,6 +95,7 @@ class Bytex.Backtest.BacktestDataConfig : System.IEquatable<Bytex.Backtest.Backt
     .ctor()
     CandleSeries : System.Nullable<Bytex.Core.Model.Data.CandleSeries> { get; init; }
     CatalogPath : System.String { get; init; }
+    CatalogRevision : System.String { get; init; }
     DataKind : System.String { get; init; }
     End : System.Nullable<Bytex.Core.Model.Primitives.UnixNanos> { get; init; }
     Equals(Bytex.Backtest.BacktestDataConfig other) -> System.Boolean
@@ -164,8 +165,12 @@ class Bytex.Backtest.BacktestNode
     RunAsync(Bytex.Backtest.BacktestRunConfig run, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task<Bytex.Backtest.BacktestResult>
     RunAsync(System.Collections.Generic.IEnumerable<Bytex.Backtest.BacktestRunConfig> runs, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bytex.Backtest.BacktestResult>>
     RunBatchAsync(Bytex.Backtest.BacktestBatchConfig batch, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task<Bytex.Backtest.BacktestBatch>
+    RunHistoricalAsync(Bytex.Backtest.BacktestRunConfig run, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task<Bytex.Backtest.HistoricalRunResult>
+    RunHistoricalBatchAsync(Bytex.Backtest.BacktestBatchConfig batch, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bytex.Backtest.HistoricalRunResult>>
     RunSearchAsync(Bytex.Backtest.BacktestSearchConfig search, Bytex.Core.Model.Primitives.Currency currency, System.Func<Bytex.Backtest.BacktestBatchRow, System.Decimal> fitness, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task<Bytex.Backtest.BacktestSearch>
     RunSearchAsync(Bytex.Backtest.BacktestSearchConfig search, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task<Bytex.Backtest.BacktestSearch>
+    RunVaultHistoricalAsync(Bytex.Backtest.BacktestRunConfig run, Bytex.Data.VaultArchiveGrant grant, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task<Bytex.Backtest.VaultHistoricalReceipt>
+    RunVaultHistoricalBatchAsync(Bytex.Backtest.BacktestBatchConfig batch, Bytex.Data.VaultArchiveGrant grant, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task<Bytex.Backtest.VaultHistoricalReceipt>
 class Bytex.Backtest.BacktestParameterSet : System.IEquatable<Bytex.Backtest.BacktestParameterSet>
     .ctor()
     Equals(Bytex.Backtest.BacktestParameterSet other) -> System.Boolean
@@ -195,6 +200,7 @@ class Bytex.Backtest.BacktestResult
     Applied : System.Collections.Generic.IReadOnlyList<System.String> { get; init; }
     BacktestEnd : System.Nullable<Bytex.Core.Model.Primitives.UnixNanos> { get; init; }
     BacktestStart : System.Nullable<Bytex.Core.Model.Primitives.UnixNanos> { get; init; }
+    ClosePositionsAtEnd : System.Nullable<System.Boolean> { get; init; }
     Currencies : System.Collections.Generic.IReadOnlyList<Bytex.Backtest.CurrencyStatistics> { get; init; }
     Elapsed : System.TimeSpan { get; init; }
     EquityCurves : System.Collections.Generic.IReadOnlyDictionary<Bytex.Core.Model.Primitives.Currency, System.Collections.Generic.IReadOnlyList<Bytex.Backtest.EquityPoint>> { get; init; }
@@ -223,6 +229,7 @@ class Bytex.Backtest.BacktestResult
 class Bytex.Backtest.BacktestRunConfig : System.IEquatable<Bytex.Backtest.BacktestRunConfig>
     .ctor()
     ChunkSize : System.Nullable<System.Int32> { get; init; }
+    ClosePositionsAtEnd : System.Boolean { get; init; }
     Data : System.Collections.Generic.IReadOnlyList<Bytex.Backtest.BacktestDataConfig> { get; init; }
     End : System.Nullable<Bytex.Core.Model.Primitives.UnixNanos> { get; init; }
     Engine : Bytex.Backtest.BacktestEngineConfig { get; init; }
@@ -355,6 +362,7 @@ class Bytex.Backtest.BacktestVenueConfig : System.IEquatable<Bytex.Backtest.Back
     GetHashCode() -> System.Int32
     Latency : System.TimeSpan { get; init; }
     Liquidate : System.Boolean { get; init; }
+    LiveBook : System.Boolean { get; init; }
     MarginModel : Bytex.Backtest.MarginModelConfig { get; init; }
     MaxBarWalkSteps : System.Int32 { get; init; }
     Modules : System.Collections.Generic.IReadOnlyList<Bytex.Backtest.SimulationModuleConfig> { get; init; }
@@ -512,6 +520,20 @@ class Bytex.Backtest.FundingReportRow : System.IEquatable<Bytex.Backtest.Funding
     ToString() -> System.String
     op_Equality(Bytex.Backtest.FundingReportRow left, Bytex.Backtest.FundingReportRow right) -> System.Boolean
     op_Inequality(Bytex.Backtest.FundingReportRow left, Bytex.Backtest.FundingReportRow right) -> System.Boolean
+class Bytex.Backtest.HistoricalRunResult : System.IEquatable<Bytex.Backtest.HistoricalRunResult>
+    .ctor(Bytex.Backtest.BacktestResult Result, System.String DataSha256, System.String ConfigurationSha256, System.Int64 Count, System.Int64 WarmupCount)
+    ConfigurationSha256 : System.String { get; init; }
+    Count : System.Int64 { get; init; }
+    DataSha256 : System.String { get; init; }
+    Deconstruct(Bytex.Backtest.BacktestResult& Result, System.String& DataSha256, System.String& ConfigurationSha256, System.Int64& Count, System.Int64& WarmupCount) -> System.Void
+    Equals(Bytex.Backtest.HistoricalRunResult other) -> System.Boolean
+    Equals(System.Object obj) -> System.Boolean
+    GetHashCode() -> System.Int32
+    Result : Bytex.Backtest.BacktestResult { get; init; }
+    ToString() -> System.String
+    WarmupCount : System.Int64 { get; init; }
+    op_Equality(Bytex.Backtest.HistoricalRunResult left, Bytex.Backtest.HistoricalRunResult right) -> System.Boolean
+    op_Inequality(Bytex.Backtest.HistoricalRunResult left, Bytex.Backtest.HistoricalRunResult right) -> System.Boolean
 interface Bytex.Backtest.IPerformanceStatistic
     Compute(Bytex.Backtest.StatisticInput input) -> System.Nullable<System.Decimal>
     Name : System.String { get; }
@@ -661,13 +683,17 @@ class Bytex.Backtest.OrderReportRow : System.IEquatable<Bytex.Backtest.OrderRepo
     Deconstruct(Bytex.Core.Model.Identifiers.ClientOrderId& ClientOrderId, System.Nullable<Bytex.Core.Model.Identifiers.VenueOrderId>& VenueOrderId, Bytex.Core.Model.Identifiers.StrategyId& StrategyId, Bytex.Core.Model.Identifiers.MarketKey& MarketKey, Bytex.Core.Model.OrderSide& Side, Bytex.Core.Model.OrderType& Type, Bytex.Core.Model.Primitives.Quantity& Quantity, Bytex.Core.Model.Primitives.Quantity& FilledQuantity, System.Nullable<Bytex.Core.Model.Primitives.Price>& Price, System.Nullable<Bytex.Core.Model.Primitives.Price>& TriggerPrice, Bytex.Core.Model.TimeInForce& TimeInForce, Bytex.Core.Model.OrderStatus& Status, System.Nullable<System.Decimal>& AvgPx, System.Decimal& Slippage, Bytex.Core.Model.Primitives.UnixNanos& CreatedTime, Bytex.Core.Model.Primitives.UnixNanos& TsLast) -> System.Void
     Equals(Bytex.Backtest.OrderReportRow other) -> System.Boolean
     Equals(System.Object obj) -> System.Boolean
+    EstimatedQuoteNotional : System.Nullable<Bytex.Core.Model.Primitives.Money> { get; init; }
+    ExecutedQuoteNotional : System.Nullable<Bytex.Core.Model.Primitives.Money> { get; init; }
     FilledQuantity : Bytex.Core.Model.Primitives.Quantity { get; init; }
     From(Bytex.Core.Model.Orders.Order o) -> Bytex.Backtest.OrderReportRow
     GetHashCode() -> System.Int32
     MarketKey : Bytex.Core.Model.Identifiers.MarketKey { get; init; }
     Price : System.Nullable<Bytex.Core.Model.Primitives.Price> { get; init; }
     Quantity : Bytex.Core.Model.Primitives.Quantity { get; init; }
+    QuoteCommission : System.Nullable<Bytex.Core.Model.Primitives.Money> { get; init; }
     Side : Bytex.Core.Model.OrderSide { get; init; }
+    SizingReferencePrice : System.Nullable<System.Decimal> { get; init; }
     Slippage : System.Decimal { get; init; }
     Status : Bytex.Core.Model.OrderStatus { get; init; }
     StrategyId : Bytex.Core.Model.Identifiers.StrategyId { get; init; }
@@ -711,6 +737,7 @@ class Bytex.Backtest.PositionReportRow : System.IEquatable<Bytex.Backtest.Positi
     EntrySide : Bytex.Core.Model.PositionSide { get; init; }
     Equals(Bytex.Backtest.PositionReportRow other) -> System.Boolean
     Equals(System.Object obj) -> System.Boolean
+    ExitReason : System.String { get; init; }
     From(Bytex.Core.Model.Positions.Position p, Bytex.Core.Caching.Cache cache) -> Bytex.Backtest.PositionReportRow
     GetHashCode() -> System.Int32
     MarketKey : Bytex.Core.Model.Identifiers.MarketKey { get; init; }
@@ -803,6 +830,7 @@ class Bytex.Backtest.SimulatedVenueConfig : System.IEquatable<Bytex.Backtest.Sim
     LatencyModel : Bytex.Backtest.LatencyModel { get; init; }
     Leverages : System.Collections.Generic.IReadOnlyDictionary<Bytex.Core.Model.Identifiers.MarketKey, System.Decimal> { get; init; }
     Liquidate : System.Boolean { get; init; }
+    LiveBook : System.Boolean { get; init; }
     MarginModel : Bytex.Core.Model.Accounts.IMarginModel { get; init; }
     MaxBarWalkSteps : System.Int32 { get; init; }
     Modules : System.Collections.Generic.IReadOnlyList<Bytex.Backtest.ISimulationModule> { get; init; }
@@ -909,3 +937,17 @@ struct Bytex.Backtest.TradingSession : System.IEquatable<Bytex.Backtest.TradingS
     ToString() -> System.String
     op_Equality(Bytex.Backtest.TradingSession left, Bytex.Backtest.TradingSession right) -> System.Boolean
     op_Inequality(Bytex.Backtest.TradingSession left, Bytex.Backtest.TradingSession right) -> System.Boolean
+class Bytex.Backtest.VaultHistoricalReceipt : System.IEquatable<Bytex.Backtest.VaultHistoricalReceipt>
+    .ctor(System.String ArchiveRevision, System.String TransportPin, System.String SourceDigest, System.String Generation, System.Collections.Generic.IReadOnlyList<Bytex.Backtest.HistoricalRunResult> Runs)
+    ArchiveRevision : System.String { get; init; }
+    Deconstruct(System.String& ArchiveRevision, System.String& TransportPin, System.String& SourceDigest, System.String& Generation, System.Collections.Generic.IReadOnlyList<Bytex.Backtest.HistoricalRunResult>& Runs) -> System.Void
+    Equals(Bytex.Backtest.VaultHistoricalReceipt other) -> System.Boolean
+    Equals(System.Object obj) -> System.Boolean
+    Generation : System.String { get; init; }
+    GetHashCode() -> System.Int32
+    Runs : System.Collections.Generic.IReadOnlyList<Bytex.Backtest.HistoricalRunResult> { get; init; }
+    SourceDigest : System.String { get; init; }
+    ToString() -> System.String
+    TransportPin : System.String { get; init; }
+    op_Equality(Bytex.Backtest.VaultHistoricalReceipt left, Bytex.Backtest.VaultHistoricalReceipt right) -> System.Boolean
+    op_Inequality(Bytex.Backtest.VaultHistoricalReceipt left, Bytex.Backtest.VaultHistoricalReceipt right) -> System.Boolean

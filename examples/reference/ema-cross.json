@@ -14,10 +14,10 @@
     "fills": 157,
     "positions": 51,
     "closedPositions": 50,
-    "endingBalance": "971765.94944096",
-    "realizedPnl": "-1030.30555904",
-    "commissions": "2571.30349514",
-    "maxDrawdown": "1751.30434184",
+    "endingBalance": "971235.50598522",
+    "realizedPnl": "-1552.45401478",
+    "commissions": "2571.27891141",
+    "maxDrawdown": "2023.25090890",
     "simulation": [
       "bookDepth",
       "partialFills"

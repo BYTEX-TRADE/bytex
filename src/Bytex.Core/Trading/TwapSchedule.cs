@@ -64,6 +64,27 @@ public sealed class TwapSchedule : OrderSchedule
     /// <summary>The orders being worked in slices at this moment.</summary>
     public IReadOnlyCollection<ClientOrderId> Working => _working.Keys;
 
+    internal override void ResetOwnedState()
+    {
+        foreach (var id in _working.Keys)
+        {
+            CancelTimer(TimerFor(id));
+        }
+
+        _working.Clear();
+        base.ResetOwnedState();
+    }
+
+    internal override void StopOwnedState()
+    {
+        foreach (ClientOrderId id in _working.Keys.ToArray())
+        {
+            if (Cache.Order(id) is { IsClosed: false } parent) { CancelOrder(parent); }
+            Stop(id, "the schedule stopped");
+        }
+        base.StopOwnedState();
+    }
+
     protected override void OnOrder(Order order)
     {
         if (order.Type is not (OrderType.Market or OrderType.Limit))
@@ -101,18 +122,29 @@ public sealed class TwapSchedule : OrderSchedule
         // The first slice goes now: a horizon that began with a wait would end one interval late, and the pace is what
         // the instruction was about.
         Send(order, slicing);
-        if (slicing.Remaining > 0)
+        if (slicing.Remaining > 0 && _working.ContainsKey(order.ClientOrderId))
         {
             SetTimer(TimerFor(order.ClientOrderId), interval, callback: _ => Continue(order.ClientOrderId));
+        }
+        else
+        {
+            _working.Remove(order.ClientOrderId);
         }
     }
 
     protected override void OnOrderEvent(OrderEvent e)
     {
         // The instruction was taken back, or it could not be taken at all: nothing more is worked for it.
-        if (_working.ContainsKey(e.ClientOrderId) && Cache.Order(e.ClientOrderId) is { IsClosed: true })
+        if (Cache.Order(e.ClientOrderId) is { IsClosed: true, ExecSpawnId: null } parent)
         {
-            Stop(e.ClientOrderId, "the order it was working is " + Cache.Order(e.ClientOrderId)!.Status.ToString().ToLowerInvariant());
+            Stop(parent.ClientOrderId, "the parent is " + parent.Status.ToString().ToLowerInvariant());
+            if (e is OrderCanceled or OrderExpired)
+            {
+                foreach (Order child in Cache.OrdersForExecSpawn(parent.ClientOrderId).Where(child => !child.IsClosed && child.Status != OrderStatus.PendingCancel).ToArray())
+                {
+                    CancelOrder(child);
+                }
+            }
         }
     }
 
@@ -145,7 +177,7 @@ public sealed class TwapSchedule : OrderSchedule
         }
 
         Order slice = parent.Type == OrderType.Market
-            ? SpawnMarket(parent, quantity, parent.TimeInForce == TimeInForce.Day ? TimeInForce.Gtc : parent.TimeInForce, parent.IsReduceOnly)
+            ? SpawnMarket(parent, quantity, parent.TimeInForce, parent.IsReduceOnly)
             : SpawnLimit(parent, quantity, parent.Price!.Value, parent.TimeInForce, parent.ExpireTime, parent.IsPostOnly, parent.IsReduceOnly);
 
         SubmitOrder(slice, Cache.PositionIdFor(parent.ClientOrderId));
@@ -164,66 +196,76 @@ public sealed class TwapSchedule : OrderSchedule
 
     /// <summary>A time span the order carries for itself, or null when it leaves the pace to the configuration.</summary>
     private static TimeSpan? Span(Order order, string key) =>
-        order.OrderScheduleParams is { } p && p.TryGetValue(key, out string? text) && TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out TimeSpan span)
-            ? span
+        order.OrderScheduleParams is { } p && p.TryGetValue(key, out string? text)
+            ? TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out TimeSpan span) ? span : TimeSpan.Zero
             : null;
 
     /// <summary>
-    /// How one order is cut up: as many slices as the interval fits into the horizon, each the same size, with
-    /// whatever rounding left over going out with the last one so the whole order is worked and no more.
+    /// Divide the full size into tradable lots and distribute the remainder over distinct slices.
     /// </summary>
     private sealed class Slicing
     {
-        private Slicing(int slices, Quantity slice, decimal remaining)
-        {
-            Slices = slices;
-            Slice = slice;
-            Remaining = remaining;
-            _left = slices;
-        }
-
+        private readonly decimal _increment;
         private int _left;
+        private int _extras;
+
+        private Slicing(int slices, Quantity slice, decimal total, decimal increment, int extras)
+        {
+            Slices = _left = slices;
+            Slice = slice;
+            Remaining = total;
+            _increment = increment;
+            _extras = extras;
+        }
 
         public int Slices { get; }
 
         public Quantity Slice { get; }
 
-        /// <summary>What is still to go out, in base units.</summary>
         public decimal Remaining { get; private set; }
 
         public static Slicing For(Order order, Instrument instrument, TimeSpan horizon, TimeSpan interval)
         {
             decimal total = order.Quantity.Value;
-            int wanted = Math.Max(1, (int)Math.Ceiling(horizon.Ticks / (decimal)interval.Ticks));
-
-            // A slice the venue would refuse is not a slice: with a minimum size, the order is cut into as many pieces
-            // as it can be cut into, and the pace is kept by sending fewer, larger ones rather than a stream of
-            // rejections.
-            if (instrument.MinQuantity is { } min && min.Value > 0m)
+            byte precision = order.IsQuoteQuantity ? order.Quantity.Precision : instrument.SizePrecision;
+            decimal step = instrument.SizeIncrement.Value;
+            if (order.IsQuoteQuantity)
             {
-                wanted = Math.Max(1, Math.Min(wanted, (int)Math.Floor(total / min.Value)));
+                step = instrument.IsInverse ? instrument.SizeIncrement.Value * instrument.Multiplier.Value :
+                    new decimal(1, 0, 0, false, precision);
+                precision = Math.Max(precision, Price.InferPrecision(step));
             }
 
-            Quantity slice = instrument.MakeQuantity(total / wanted);
-            if (slice.Value <= 0m)
+            decimal minimum = (order.IsQuoteQuantity ? instrument.MinNotional?.Amount : instrument.MinQuantity?.Value) ?? step;
+            decimal minimumLots = Math.Max(1m, decimal.Ceiling(minimum / step));
+            decimal lots = decimal.Floor(total / step);
+            decimal intervals = decimal.Ceiling(horizon.Ticks / (decimal)interval.Ticks);
+            int count = (int)Math.Clamp(Math.Min(intervals, decimal.Floor(lots / minimumLots)), 1m, int.MaxValue);
+            if (count == 1 || (total % step != 0m && !(order.IsQuoteQuantity && instrument.IsInverse)))
             {
-                // The whole order is smaller than one step of size: it goes out as it is, in one.
-                return new Slicing(1, order.Quantity, total);
+                return new Slicing(1, order.Quantity, total, step, 0);
             }
 
-            return new Slicing(wanted, slice, total);
+            decimal even = decimal.Floor(lots / count);
+            return new Slicing(count, new Quantity(even * step, precision), total, step, (int)(lots % count));
         }
 
-        /// <summary>The next slice to send: the even size, or everything left when this is the last one.</summary>
         public Quantity Next()
         {
-            if (Remaining <= 0m)
+            if (_left == 0)
             {
                 return new Quantity(0m, Slice.Precision);
             }
 
+            decimal size = Slice.Value;
+            if (_extras > 0)
+            {
+                size += _increment;
+                _extras--;
+            }
+
+            if (_left == 1) { size = Remaining; }
             _left--;
-            decimal size = _left <= 0 || Remaining - Slice.Value <= 0m ? Remaining : Slice.Value;
             Remaining -= size;
             return new Quantity(size, Slice.Precision);
         }

@@ -20,6 +20,9 @@ public sealed record BacktestDataConfig
 {
     public required string CatalogPath { get; init; }
 
+    /// <summary>Expected SHA-256 revision of a pinned catalog snapshot. Omit to open the configured catalog without a revision requirement.</summary>
+    public string? CatalogRevision { get; init; }
+
     /// <summary>
     /// Which of the catalog's data sets to feed the run: <c>quotes</c>, <c>trades</c>, <c>bars</c>,
     /// <c>book_deltas</c>, <c>book_depth</c> or <c>funding</c>. Every kind the catalog can store can be read
@@ -111,6 +114,9 @@ public sealed record BacktestVenueConfig
     /// <summary>What depth this venue keeps: one level, or the whole book it is fed.</summary>
     public BookType BookType { get; init; } = BookType.L1;
 
+    /// <inheritdoc cref="SimulatedVenueConfig.LiveBook"/>
+    public bool LiveBook { get; init; }
+
     /// <summary>
     /// Whether this venue refuses to amend an order, so a strategy has to cancel and replace. Some venues do, and a
     /// run against one that does not is a run whose order flow could not happen there.
@@ -159,6 +165,7 @@ public sealed record BacktestVenueConfig
         FillSizing = FillSizing,
         BarVolumeShare = BarVolumeShare,
         BookType = BookType,
+        LiveBook = LiveBook,
         RefusesOrderAmends = RefusesOrderAmends,
         SupportContingentOrders = SupportContingentOrders,
         FeeModel = Charge(),
@@ -283,21 +290,26 @@ public sealed record FeeModelConfig
     /// <summary>The maker amount for <see cref="PerContract"/>, when it differs from the taker one.</summary>
     public string? MakerAmount { get; init; }
 
-    public FeeModel Build() => Kind.ToLowerInvariant() switch
+    internal string NormalizedKind() => Kind?.ToLowerInvariant()
+        ?? throw new InvalidOperationException("A fee model requires a kind.");
+
+    public FeeModel Build() => NormalizedKind() switch
     {
         "makertaker" => new MakerTakerFeeModel(),
         "percent" => new PercentFeeModel(Rate),
-        "fixed" => new FixedFeeModel(Money.Parse(Amount ?? throw new InvalidOperationException(
-            "A fixed fee model needs the amount it charges per fill, as \"1.5 USDT\"."))),
+        "fixed" => new FixedFeeModel(RequiredAmount(Amount, "A fixed fee model needs the amount it charges per fill, as \"1.5 USDT\".")),
         "percontract" => MakerAmount is { } maker
             ? new PerContractFeeModel(
-                Money.Parse(Amount ?? throw new InvalidOperationException("A per-contract fee model needs its taker amount.")),
-                Money.Parse(maker))
-            : new PerContractFeeModel(Money.Parse(Amount ?? throw new InvalidOperationException(
-                "A per-contract fee model needs the amount it charges per contract, as \"0.5 USDT\"."))),
+                RequiredAmount(Amount, "A per-contract fee model needs its taker amount."),
+                RequiredAmount(maker, "A per-contract fee model needs a nonblank maker amount."))
+            : new PerContractFeeModel(RequiredAmount(Amount,
+                "A per-contract fee model needs the amount it charges per contract, as \"0.5 USDT\".")),
         _ => throw new InvalidOperationException(
             $"'{Kind}' is not a fee model this engine has. It has {MakerTaker}, {Percent}, {Fixed} and {PerContract}."),
     };
+
+    private static Money RequiredAmount(string? value, string error) =>
+        string.IsNullOrWhiteSpace(value) ? throw new InvalidOperationException(error) : Money.Parse(value);
 }
 
 public sealed record MarginModelConfig
@@ -310,8 +322,12 @@ public sealed record MarginModelConfig
     /// <summary>The tiers, for a tiered model: from a notional, the fraction to open and the fraction to keep.</summary>
     public IReadOnlyList<MarginTierConfig> Tiers { get; init; } = [];
 
-    public IMarginModel Build() => Kind.ToLowerInvariant() switch
+    internal string NormalizedKind() => Kind?.ToLowerInvariant()
+        ?? throw new ArgumentException("A margin model requires a kind.", nameof(Kind));
+
+    public IMarginModel Build() => NormalizedKind() switch
     {
+        Rate when Tiers is { Count: > 0 } => throw new ArgumentException("Only a tiered margin model can specify tiers.", nameof(Tiers)),
         Rate => RateMarginModel.Default,
         Tiered => new TieredMarginModel(Tiers.Select(t => new MarginTier(t.NotionalFrom, t.Initial, t.Maintenance))),
         _ => throw new ArgumentException($"'{Kind}' is not a margin model this engine has; it has '{Rate}' and '{Tiered}'.", nameof(Kind)),
@@ -329,7 +345,8 @@ public sealed record MarginTierConfig(decimal NotionalFrom, decimal Initial, dec
 public sealed record BacktestRunConfig
 {
     /// <summary>
-    /// How many elements a run is fed at a time, or null to read the whole period at once.
+    /// Target number of elements per batch, or null to read the whole period at once. A batch includes
+    /// every remaining event at its final timestamp so dispatch order and equity samples stay intact.
     ///
     /// <para>
     /// Set it and the run pulls from the catalog as it goes, merging its data configs by timestamp and letting go of
@@ -345,6 +362,10 @@ public sealed record BacktestRunConfig
     /// </para>
     /// </summary>
     public int? ChunkSize { get; init; }
+
+    /// <summary>Cancel resting orders and close all positions at the last simulated time, using Paper execution rules.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ClosePositionsAtEnd { get; init; }
 
     public BacktestEngineConfig Engine { get; init; } = new();
 
@@ -367,8 +388,10 @@ public sealed record BacktestRunConfig
 /// <summary>
 /// Runs one or more <see cref="BacktestRunConfig"/>s, loading data from catalogs and building strategies through the plugin registry.
 /// </summary>
-public sealed class BacktestNode
+public sealed partial class BacktestNode
 {
+    internal Action<BacktestEngine>? BeforeReport { get; set; }
+
     private readonly PluginRegistry _registry;
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger _log;
@@ -384,8 +407,22 @@ public sealed class BacktestNode
 
     public async Task<IReadOnlyList<BacktestResult>> RunAsync(IEnumerable<BacktestRunConfig> runs, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(runs);
+        var planned = runs.ToList();
+        HashSet<string> outputs = new(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        foreach (BacktestRunConfig run in planned)
+        {
+            ValidateOutput(run.OutputDirectory, run.Engine.RunId);
+            if (run.OutputDirectory is { } output &&
+                !outputs.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(output, run.Engine.RunId)))))
+            {
+                throw new InvalidOperationException($"Multiple runs would write the same report directory for '{run.Engine.RunId}'.");
+            }
+        }
+
         List<BacktestResult> results = new();
-        foreach (BacktestRunConfig run in runs)
+        foreach (BacktestRunConfig run in planned)
         {
             ct.ThrowIfCancellationRequested();
             results.Add(await RunAsync(run, ct).ConfigureAwait(false));
@@ -406,6 +443,7 @@ public sealed class BacktestNode
         // Expanded before anything runs, so a path that cannot be followed or a sweep with no values is refused now
         // rather than after an hour of runs.
         IReadOnlyList<(BacktestRunConfig Run, BacktestBatchRun Description)> planned = BacktestBatchPlanner.Expand(batch);
+        ValidateOutput(batch.Run.OutputDirectory, batch.ReportName);
         BacktestBatchRun[] finished = new BacktestBatchRun[planned.Count];
         _log.LogInformation("Batch {RunId}: {Runs} run(s), {Parallel} at a time", batch.Run.Engine.RunId, planned.Count, batch.MaxParallel);
 
@@ -415,15 +453,27 @@ public sealed class BacktestNode
             async (item, token) =>
             {
                 (BacktestRunConfig run, BacktestBatchRun description) = item.Plan;
+                IReadOnlyList<string> faulted = [];
                 try
                 {
                     BacktestResult result = await RunAsync(run, token).ConfigureAwait(false);
+                    faulted = result.AllFaults;
+                    if (faulted.Count != 0)
+                    {
+                        string kind = result.FaultedModules.Count == 0 ? "strategies" : "components";
+                        throw new InvalidOperationException($"Faulted {kind}: {string.Join(", ", faulted)}.");
+                    }
+
                     finished[item.At] = description with { Result = result };
                 }
-                catch (Exception e) when (e is not OperationCanceledException)
+                catch (Exception e) when (e is not OperationCanceledException || !token.IsCancellationRequested)
                 {
                     _log.LogError(e, "Run {RunId} of the batch failed", description.RunId);
-                    finished[item.At] = description with { Failure = e.Message };
+                    finished[item.At] = description with
+                    {
+                        FaultedStrategies = faulted,
+                        Failure = string.IsNullOrWhiteSpace(e.Message) ? e.GetType().Name : e.Message,
+                    };
                     if (batch.StopOnFailure)
                     {
                         throw;
@@ -462,11 +512,14 @@ public sealed class BacktestNode
         // Checked before anything runs: a space that cannot be drawn from is refused now rather than after a
         // generation of runs has been paid for.
         BacktestSearchPlanner.Validate(search);
+        ValidateOutput(search.Run.OutputDirectory, search.Run.Engine.RunId);
 
         Random random = new(search.Seed);
         Dictionary<string, BacktestSearchCandidate> seen = new(StringComparer.Ordinal);
         List<BacktestSearchGeneration> generations = new(search.Generations);
         IReadOnlyList<BacktestParameterSet> points = BacktestSearchPlanner.FirstGeneration(search, random);
+        bool completed = false;
+        bool measured = false;
         decimal? bestSoFar = null;
         int without = 0;
         bool stoppedEarly = false;
@@ -507,6 +560,8 @@ public sealed class BacktestNode
                 {
                     made[BacktestSearchPlanner.Key(toRun[at])] = generation.Runs[at];
                     BacktestBatchRow row = rows[at];
+                    completed |= generation.Runs[at].Result is not null;
+                    measured |= row.Failure.Length == 0;
                     seen[BacktestSearchPlanner.Key(toRun[at])] = new BacktestSearchCandidate
                     {
                         Generation = index,
@@ -564,6 +619,11 @@ public sealed class BacktestNode
             }
         }
 
+        if (completed && !measured)
+        {
+            throw new InvalidOperationException($"No completed candidate reports the requested currency {currency.Code}.");
+        }
+
         BacktestSearch searched = new(search, generations, stoppedEarly);
 
         // A generation's table covers a generation. Nothing covered the search until this: what it tried, in what
@@ -592,15 +652,23 @@ public sealed class BacktestNode
     public async Task<BacktestResult> RunAsync(BacktestRunConfig run, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(run);
-        using BacktestEngine engine = await BuildEngineAsync(run, ct).ConfigureAwait(false);
+        ValidateOutput(run.OutputDirectory, run.Engine.RunId);
+        ValidateWindow(run);
+        var catalogs = OpenCatalogs(run.Data);
+        using BacktestEngine engine = await BuildEngineAsync(run, catalogs, ct).ConfigureAwait(false);
         if (run.ChunkSize is { } chunk)
         {
-            await RunInChunksAsync(engine, run, chunk, ct).ConfigureAwait(false);
+            await RunInChunksAsync(engine, run, catalogs, chunk, ct).ConfigureAwait(false);
         }
         else
         {
-            engine.Run(run.Start, run.End);
+            engine.Run(run.Start, run.End, streaming: run.ClosePositionsAtEnd);
         }
+        if (run.ClosePositionsAtEnd)
+        {
+            engine.EndWithPaperClose();
+        }
+        BeforeReport?.Invoke(engine);
         BacktestResult result = engine.GetResult();
         if (run.OutputDirectory is { } output)
         {
@@ -621,7 +689,7 @@ public sealed class BacktestNode
     /// fails quietly.
     /// </para>
     /// </summary>
-    private static async Task RunInChunksAsync(BacktestEngine engine, BacktestRunConfig run, int chunk, CancellationToken ct)
+    private static async Task RunInChunksAsync(BacktestEngine engine, BacktestRunConfig run, IReadOnlyDictionary<string, MarketArchive> catalogs, int chunk, CancellationToken ct)
     {
         if (chunk <= 0)
         {
@@ -633,19 +701,16 @@ public sealed class BacktestNode
         {
             foreach (BacktestDataConfig dataConfig in run.Data)
             {
-                IAsyncEnumerator<IData> source = StreamFor(dataConfig, run, ct).GetAsyncEnumerator(ct);
-                if (await source.MoveNextAsync().ConfigureAwait(false))
+                IAsyncEnumerator<IData> source = StreamFor(catalogs[dataConfig.CatalogPath], dataConfig, run, ct).GetAsyncEnumerator(ct);
+                sources.Add(source);
+                if (!await source.MoveNextAsync().ConfigureAwait(false))
                 {
-                    sources.Add(source);
-                }
-                else
-                {
+                    sources.RemoveAt(sources.Count - 1);
                     await source.DisposeAsync().ConfigureAwait(false);
                 }
             }
 
             List<IData> batch = new(chunk);
-            bool ran = false;
             while (sources.Count > 0)
             {
                 // The earliest head across the sources. With a handful of configs a scan is cheaper than a heap and
@@ -659,37 +724,42 @@ public sealed class BacktestNode
                     }
                 }
 
-                batch.Add(sources[earliest].Current);
+                // A book snapshot or several data sources may share one timestamp. Dispatch them together.
+                IData next = sources[earliest].Current;
+                if (batch.Count >= chunk && next.CreatedTime > batch[^1].CreatedTime &&
+                    (run.End is null || batch[^1].CreatedTime < run.End.Value))
+                {
+                    engine.AddData(batch);
+                    // Only the final batch may advance the clock to the requested end of the run.
+                    engine.Run(run.Start, batch[^1].CreatedTime, streaming: true);
+                    engine.ReleaseDispatched();
+                    if (engine.StoppedOnFault)
+                    {
+                        if (!run.ClosePositionsAtEnd)
+                        {
+                            engine.End();
+                        }
+                        return;
+                    }
+                    batch.Clear();
+                }
+
+                batch.Add(next);
                 if (!await sources[earliest].MoveNextAsync().ConfigureAwait(false))
                 {
                     await sources[earliest].DisposeAsync().ConfigureAwait(false);
                     sources.RemoveAt(earliest);
                 }
-
-                if (batch.Count < chunk)
-                {
-                    continue;
-                }
-
-                engine.AddData(batch);
-                engine.Run(run.Start, run.End, streaming: true);
-                engine.ReleaseDispatched();
-                batch = new List<IData>(chunk);
-                ran = true;
             }
 
-            if (batch.Count > 0)
-            {
-                engine.AddData(batch);
-                engine.Run(run.Start, run.End, streaming: true);
-                engine.ReleaseDispatched();
-                ran = true;
-            }
-
-            if (!ran)
+            if (batch.Count == 0)
             {
                 throw new InvalidOperationException("No data has been added to the backtest engine.");
             }
+            engine.AddData(batch);
+            // Stop only after the final batch so strategy shutdown orders match the buffered path.
+            engine.Run(run.Start, run.End, streaming: run.ClosePositionsAtEnd);
+            engine.ReleaseDispatched();
         }
         finally
         {
@@ -701,11 +771,10 @@ public sealed class BacktestNode
     }
 
     /// <summary>The catalog's streaming read for one data config, as the element type a run is fed.</summary>
-    private static async IAsyncEnumerable<IData> StreamFor(BacktestDataConfig dataConfig, BacktestRunConfig run, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    private static async IAsyncEnumerable<IData> StreamFor(MarketArchive catalog, BacktestDataConfig dataConfig, BacktestRunConfig run, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
-        MarketArchive catalog = new(dataConfig.CatalogPath);
-        UnixNanos? start = dataConfig.Start ?? run.Start;
-        UnixNanos? end = dataConfig.End ?? run.End;
+        var (start, end) = StreamBounds(dataConfig, run);
+        if (start > end) { yield break; }
 
         IAsyncEnumerable<IData> source = dataConfig.DataKind.ToLowerInvariant() switch
         {
@@ -738,8 +807,71 @@ public sealed class BacktestNode
     public async Task<BacktestEngine> BuildEngineAsync(BacktestRunConfig run, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(run);
-        BacktestEngine engine = new(run.Engine, _loggerFactory);
+        ValidateWindow(run);
+        return await BuildEngineAsync(run, OpenCatalogs(run.Data), ct).ConfigureAwait(false);
+    }
 
+    private static void ValidateOutput(string? outputDirectory, string name)
+    {
+        if (outputDirectory is null) { return; }
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
+        ReportWriter.ValidateOutputName(name);
+    }
+
+    private static void ValidateWindow(BacktestRunConfig run)
+    {
+        if (run.ChunkSize is <= 0) { throw new ArgumentException("Chunk size must be positive.", nameof(run)); }
+        if (run.Start > run.End || run.Data.Any(stream => stream.Start > stream.End))
+        {
+            throw new ArgumentException("A run or stream range cannot start after its end.", nameof(run));
+        }
+    }
+
+    private static Dictionary<string, MarketArchive> OpenCatalogs(IReadOnlyList<BacktestDataConfig> streams)
+    {
+        // Keys are configured locations; distinct object-store prefixes can differ by case.
+        Dictionary<string, MarketArchive> catalogs = new(StringComparer.Ordinal);
+        foreach (var stream in streams)
+        {
+            if (stream.MarketKey is { } market && stream.CandleSeries is { } series && market != series.MarketKey)
+            {
+                throw new InvalidDataException($"Stream market {market} disagrees with candle series market {series.MarketKey}.");
+            }
+            if (!catalogs.TryGetValue(stream.CatalogPath, out var catalog))
+            {
+                catalog = new MarketArchive(stream.CatalogPath);
+                catalogs.Add(stream.CatalogPath, catalog);
+            }
+
+            if (stream.CatalogRevision is { } expected && !string.Equals(expected, catalog.SnapshotRevision, StringComparison.OrdinalIgnoreCase))
+            {
+                string actual = catalog.SnapshotRevision ?? "unpinned catalog";
+                throw new InvalidOperationException($"Catalog '{stream.CatalogPath}' expected snapshot revision '{expected}', found '{actual}'.");
+            }
+        }
+
+        return catalogs;
+    }
+
+    private async Task<BacktestEngine> BuildEngineAsync(BacktestRunConfig run, IReadOnlyDictionary<string, MarketArchive> catalogs, CancellationToken ct)
+    {
+        BacktestEngine engine = new(run.Engine, _loggerFactory);
+        try
+        {
+            await PopulateEngineAsync(engine, run, catalogs, ct).ConfigureAwait(false);
+            return engine;
+        }
+        catch
+        {
+            try { engine.Dispose(); }
+            catch (Exception cleanup) { _log.LogError(cleanup, "Failed to clean up an incomplete backtest engine"); }
+            throw;
+        }
+    }
+
+    private async Task PopulateEngineAsync(BacktestEngine engine, BacktestRunConfig run,
+        IReadOnlyDictionary<string, MarketArchive> catalogs, CancellationToken ct)
+    {
         HashSet<MarketKey> marketKeys = new();
         foreach (BacktestDataConfig dataConfig in run.Data)
         {
@@ -747,15 +879,6 @@ public sealed class BacktestNode
             if (id is { } marketKey)
             {
                 marketKeys.Add(marketKey);
-            }
-        }
-
-        Dictionary<string, MarketArchive> catalogs = new(StringComparer.OrdinalIgnoreCase);
-        foreach (BacktestDataConfig dataConfig in run.Data)
-        {
-            if (!catalogs.ContainsKey(dataConfig.CatalogPath))
-            {
-                catalogs[dataConfig.CatalogPath] = new MarketArchive(dataConfig.CatalogPath);
             }
         }
 
@@ -770,9 +893,10 @@ public sealed class BacktestNode
             engine.AddInstrument(instrument);
         }
 
+        ISimulationModuleFactory[] factories = [new BuiltinSimulationModuleFactory(), .. _registry.Plugins.OfType<ISimulationModuleFactory>()];
         foreach (BacktestVenueConfig venue in run.Venues)
         {
-            engine.AddVenue(venue.ToVenueConfig());
+            engine.AddVenue(venue.ToVenueConfig(factories));
         }
 
         // A chunked run is fed from the catalog as it goes, so loading the whole period here would both defeat the
@@ -781,8 +905,8 @@ public sealed class BacktestNode
         foreach (BacktestDataConfig dataConfig in run.ChunkSize is null ? run.Data : [])
         {
             MarketArchive catalog = catalogs[dataConfig.CatalogPath];
-            UnixNanos? start = dataConfig.Start ?? run.Start;
-            UnixNanos? end = dataConfig.End ?? run.End;
+            var (start, end) = StreamBounds(dataConfig, run);
+            if (start > end) { continue; }
             IEnumerable<IData> data = dataConfig.DataKind.ToLowerInvariant() switch
             {
                 "quotes" => (await catalog.QuoteTicksAsync(Require(dataConfig.MarketKey, dataConfig), start, end, ct).ConfigureAwait(false)).Cast<IData>(),
@@ -809,8 +933,11 @@ public sealed class BacktestNode
 
         _log.LogInformation("Built backtest engine {RunId}: {Venues} venues, {Instruments} instruments, {Data} data elements, {Strategies} strategies",
             run.Engine.RunId, run.Venues.Count, marketKeys.Count, engine.Data.Count, run.Strategies.Count);
-        return engine;
     }
+
+    private static (UnixNanos? Start, UnixNanos? End) StreamBounds(BacktestDataConfig stream, BacktestRunConfig run) =>
+        (stream.Start is null || run.Start > stream.Start ? run.Start : stream.Start,
+         stream.End is null || run.End < stream.End ? run.End : stream.End);
 
     private static MarketKey Require(MarketKey? id, BacktestDataConfig config) =>
         id ?? throw new InvalidOperationException($"Data config for '{config.DataKind}' requires an instrument id.");

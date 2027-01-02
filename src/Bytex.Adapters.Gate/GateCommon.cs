@@ -260,7 +260,12 @@ public static class GateVenue
     /// correctly.
     /// </para>
     /// </summary>
-    public static string Interval(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
+    public static string Interval(SamplingRule spec) =>
+        IntervalOrNull(spec) ?? throw new NotSupportedException(
+            $"Gate does not keep {spec} candles. It keeps 10 and 30 seconds, 1, 3, 5, 15 and 30 minutes, 1, 2, 4, 6, "
+            + "8 and 12 hours, a day, three days and a week.");
+
+    internal static string? IntervalOrNull(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
     {
         (SamplingMethod.Second, 10) => "10s",
         (SamplingMethod.Second, 30) => "30s",
@@ -278,9 +283,7 @@ public static class GateVenue
         (SamplingMethod.Day, 1) => "1d",
         (SamplingMethod.Day, 3) => "3d",
         (SamplingMethod.Week, 1) => "7d",
-        _ => throw new NotSupportedException(
-            $"Gate does not keep {spec} candles. It keeps 10 and 30 seconds, 1, 3, 5, 15 and 30 minutes, 1, 2, 4, 6, "
-            + "8 and 12 hours, a day, three days and a week."),
+        _ => null,
     };
 
     /// <summary>
@@ -358,7 +361,8 @@ public sealed class GateHttp : IDisposable
             new Uri(GateVenue.HttpBase(settings)),
             new RateLimiter(GateVenue.RequestsPerWindow, GateVenue.RequestWindow),
             new RetryPolicy(),
-            logger);
+            logger,
+            defaultHeaders: settings.ProductType == GateProductType.Spot ? null : GateFuturesVenue.DecimalSizes);
         ProductType = settings.ProductType;
         _clock = new VenueClock(GateVenue.Venue.Value, logger);
     }
@@ -442,6 +446,7 @@ public sealed class GateHttp : IDisposable
         catch (VenueHttpException e)
         {
             (string label, string message) = ReadError(e.Body);
+            if (signed && label == "REQUEST_EXPIRED") { _clock.MarkStale(); }
             throw new GateApiException(label, message, (int)e.StatusCode);
         }
 
@@ -504,6 +509,44 @@ public sealed class GateHttp : IDisposable
         catch (JsonException)
         {
             return (string.Empty, LogText.Truncate(body, LogText.MaxBodyLength));
+        }
+    }
+
+    // Spot numbers pages from one. Derivatives use an offset into the result.
+    // Always advance by raw rows, even when a page overlaps the preceding one.
+    internal async IAsyncEnumerable<JsonElement> PagesAsync(string path, Dictionary<string, string> query,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        const int limit = 100;
+        int offset = 0;
+        query["limit"] = limit.ToString(CultureInfo.InvariantCulture);
+        HashSet<(string Symbol, string Order, string Id)> seen = [];
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (ProductType == GateProductType.Spot)
+            {
+                query["page"] = (offset / limit + 1).ToString(CultureInfo.InvariantCulture);
+            }
+            else
+            {
+                query["offset"] = offset.ToString(CultureInfo.InvariantCulture);
+            }
+
+            JsonElement page = await GetSignedAsync(path, query, ct).ConfigureAwait(false);
+            if (page.ValueKind != JsonValueKind.Array) { throw new InvalidDataException($"Gate returned no array for {path}."); }
+            int previous = seen.Count;
+            foreach (JsonElement row in page.EnumerateArray())
+            {
+                string symbol = row.Str(ProductType == GateProductType.Spot ? "currency_pair" : "contract");
+                string id = row.Has("trade_id") ? row.Str("trade_id") : row.Str("id");
+                if (id.Length == 0) { throw new InvalidDataException($"Gate returned an unidentified row for {path}."); }
+                if (seen.Add((symbol, row.Str("order_id"), id))) { yield return row; }
+            }
+
+            if (page.GetArrayLength() < limit) { yield break; }
+            if (seen.Count == previous) { throw new InvalidDataException($"Gate repeated a full page for {path}."); }
+            offset = checked(offset + page.GetArrayLength());
         }
     }
 
@@ -612,19 +655,6 @@ internal static class Json
         return (byte)(dot < 0 ? 0 : text.Length - dot - 1);
     }
 
-    /// <summary>An increment of the given number of decimal places, which is the form the engine holds.</summary>
-    public static decimal IncrementOf(int places) => places <= 0 ? 1m : 1m / Pow10(places);
-
-    private static decimal Pow10(int places)
-    {
-        decimal value = 1m;
-        for (int i = 0; i < places; i++)
-        {
-            value *= 10m;
-        }
-
-        return value;
-    }
 }
 
 /// <summary>
@@ -704,7 +734,8 @@ public sealed class GateInstrumentProvider : InstrumentProviderBase
             return;
         }
 
-        if (item.ValueKind == JsonValueKind.Object && Parse(item) is { } instrument && instrument.Id == id)
+        if (item.ValueKind == JsonValueKind.Object && item.Str("trade_status") == GateVenue.SpotTradable
+            && Parse(item) is { } instrument && instrument.Id == id)
         {
             Add(instrument);
         }
@@ -718,10 +749,8 @@ public sealed class GateInstrumentProvider : InstrumentProviderBase
             return null;
         }
 
-        byte pricePrecision = (byte)Math.Max(0, item.Long("precision"));
-        byte sizePrecision = (byte)Math.Max(0, item.Long("amount_precision"));
-        decimal tick = Json.IncrementOf(pricePrecision);
-        decimal step = Json.IncrementOf(sizePrecision);
+        (byte pricePrecision, decimal tick) = VenuePrecision.FromDeclaredPlaces(item.Long("precision"));
+        (byte sizePrecision, decimal step) = VenuePrecision.FromDeclaredPlaces(item.Long("amount_precision"));
         Currency quote = Currency.FromCode(item.Str("quote"), 8);
         Currency baseCurrency = Currency.FromCode(item.Str("base"), 8);
         decimal minBase = item.Dec("min_base_amount");

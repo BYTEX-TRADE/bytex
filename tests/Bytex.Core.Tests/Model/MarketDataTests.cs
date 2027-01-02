@@ -16,6 +16,44 @@ public class MarketDataTests
         new(_btc, Price.Parse(bid), Price.Parse(ask), Quantity.Parse(bidSize), Quantity.Parse(askSize), T0, At(1));
 
     [Fact]
+    public void Mixed_scales_preserve_the_exact_mid_price()
+    {
+        Assert.Equal(50000.005m, Quote("50000", "50000.01").Mid.Value);
+        Assert.Equal(50000.005m, Quote("50000.00", "50000.01").Mid.Value);
+    }
+
+    [Fact]
+    public void Fractional_mid_sizes_accumulate_instead_of_rounding_each_tick()
+    {
+        Quantity first = Quote("1", "2", "1", "2").ExtractSize(PriceType.Mid);
+        Assert.Equal(3m, first.Value + first.Value);
+        Assert.Equal(1.505m, Quote("1", "2", "1", "2.01").ExtractSize(PriceType.Mid).Value);
+    }
+
+    [Fact]
+    public void Unchanged_prices_ignore_decimal_padding()
+    {
+        CandleSeries series = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider");
+        Bar flat = new(series, Price.Parse("100"), Price.Parse("100.00"), Price.Parse("100.0"),
+            Price.Parse("100.000"), Quantity.Parse("0"), T0, T0);
+        Assert.True(flat.IsSinglePrice);
+    }
+
+    [Fact]
+    public void Topic_metadata_is_frozen_and_escapes_its_own_delimiters()
+    {
+        Dictionary<string, string> tags = new() { ["a"] = "1.b=2" };
+        var original = DataType.Of<Signal>(tags);
+        tags["a"] = "3";
+        Assert.Equal("1.b=2", original.Metadata["a"]);
+        var split = DataType.Of<Signal>(new Dictionary<string, string> { ["a"] = "1", ["b"] = "2" });
+        var encoded = DataType.Of<Signal>(new Dictionary<string, string> { ["a"] = "1%2Eb%3D2" });
+        var key = DataType.Of<Signal>(new Dictionary<string, string> { ["a=1.b"] = "2" });
+        Assert.Equal(4, new[] { original, split, encoded, key }.Distinct().Count());
+        Assert.Equal("Signal.a=1.b=2", split.Topic);
+    }
+
+    [Fact]
     public void Quote_mid_is_the_exact_average_with_one_extra_decimal()
     {
         QuoteTick quote = Quote("100.01", "100.04");

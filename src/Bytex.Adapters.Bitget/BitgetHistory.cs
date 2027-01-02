@@ -82,7 +82,7 @@ public static class BitgetHistory
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(instrument);
 
-        long interval = candleSeries.Spec.IntervalNanos;
+        long interval = candleSeries.Spec.IsTimeAggregated ? candleSeries.Spec.IntervalNanos : 0;
         if (interval <= 0)
         {
             throw new ArgumentException($"Bar type {candleSeries} is not time-aggregated; Bitget history has time bars only.", nameof(candleSeries));
@@ -98,7 +98,8 @@ public static class BitgetHistory
         long endExclusiveMs = ((lastOpen + interval) / UnixNanos.NanosPerMillisecond) + 1;
 
         List<Bar> bars = [];
-        while (bars.Count < wanted && endExclusiveMs > 0)
+        HashSet<long> eligible = [];
+        while ((start is not null || eligible.Count < wanted) && endExclusiveMs > 0)
         {
             JsonElement data = await CandlesAsync(http, candleSeries, endExclusiveMs, ct).ConfigureAwait(false);
             int count = 0;
@@ -109,6 +110,11 @@ public static class BitgetHistory
                 long openMs = row[0].LongValue();
                 oldest = Math.Min(oldest, openMs);
                 UnixNanos close = UnixNanos.FromMilliseconds(openMs).AddNanos(interval);
+                if (!ValidCandle(row) || close > now || close.Value - interval > lastOpen || !eligible.Add(openMs))
+                {
+                    continue;
+                }
+
                 bars.Add(new Bar(
                     candleSeries,
                     instrument.MakePrice(row[1].DecValue()),
@@ -124,9 +130,9 @@ public static class BitgetHistory
                     close));
             }
 
-            // A page that did not fill has reached the end of what the venue holds, and a page that reached the start
-            // of the window has nothing older worth asking for.
-            if (count < BitgetVenue.HistoryCandlePage || oldest == long.MaxValue || (startMs is { } s && oldest <= s))
+            // Bitget caps long intervals by elapsed days as well as row count. A short page may
+            // have a predecessor. Require strictly older pages even if the server ignores endTime.
+            if (count == 0 || oldest >= endExclusiveMs || (startMs is { } s && oldest <= s))
             {
                 break;
             }
@@ -138,6 +144,13 @@ public static class BitgetHistory
         }
 
         return BarWindow.Capped(BarWindow.Closed(bars, candleSeries, start, end, now), start, wanted);
+    }
+
+    internal static bool ValidCandle(JsonElement row)
+    {
+        if (row.ValueKind != JsonValueKind.Array || row.GetArrayLength() < 6) { return false; }
+        decimal open = row[1].DecValue(), high = row[2].DecValue(), low = row[3].DecValue(), close = row[4].DecValue();
+        return low > 0m && low <= Math.Min(open, close) && high >= Math.Max(open, close) && row[5].DecValue() >= 0m;
     }
 
     private static Task<JsonElement> CandlesAsync(BitgetHttp http, CandleSeries candleSeries, long endExclusiveMs, CancellationToken ct)
@@ -201,6 +214,7 @@ public static class BitgetHistory
         }
 
         List<FundingRateUpdate> rates = [];
+        HashSet<long> timestamps = [];
         for (int page = BitgetVenue.FirstPage; page < BitgetVenue.FirstPage + BitgetVenue.MaxFundingPages; page++)
         {
             Dictionary<string, string> query = http.Query(
@@ -221,7 +235,7 @@ public static class BitgetHistory
                 count++;
                 long ms = row.Long("fundingTime");
                 oldest = Math.Min(oldest, ms);
-                if ((startMs is { } from && ms < from) || (endMs is { } to && ms > to))
+                if ((startMs is { } from && ms < from) || (endMs is { } to && ms > to) || !timestamps.Add(ms))
                 {
                     continue;
                 }
@@ -233,12 +247,15 @@ public static class BitgetHistory
             if (count < BitgetVenue.FundingPage
                 || oldest == long.MaxValue
                 || (startMs is { } begins && oldest <= begins)
-                || (limit is { } asked && rates.Count >= asked))
+                || (startMs is null && limit is { } asked && rates.Count >= asked))
             {
                 break;
             }
         }
 
-        return [.. rates.DistinctBy(r => r.EventTime).OrderBy(r => r.EventTime.Value)];
+        var ordered = rates.OrderBy(r => r.EventTime.Value);
+        return limit is not { } max
+            ? [.. ordered]
+            : [.. (startMs is null ? ordered.TakeLast(max) : ordered.Take(max))];
     }
 }

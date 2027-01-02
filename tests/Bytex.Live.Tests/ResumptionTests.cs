@@ -5,6 +5,7 @@ using Bytex.Core.Plugins;
 using Bytex.Core.Trading;
 using Bytex.Live.Persistence;
 using Bytex.Live.Tests.Support;
+using Bytex.Persistence.Redis;
 
 namespace Bytex.Live.Tests;
 
@@ -112,6 +113,104 @@ public sealed class ResumptionTests : IDisposable
     private string StatePath => Path.Combine(_directory, "state", "REMEMBER-001.json");
 
     private string ClockPath => Path.Combine(_directory, "state", "node.clock.json");
+
+    [Theory]
+    [InlineData(true, true, true, 2)]
+    [InlineData(false, true, true, 0)]
+    [InlineData(true, false, true, 0)]
+    [InlineData(true, true, false, 0)]
+    public async Task A_controlled_stop_persists_before_removal_and_a_hot_add_obeys_restore_settings(
+        bool save, bool restore, bool load, int expected)
+    {
+        var config = Config(TimeSpan.Zero);
+        await using (var first = new Rig().Node(config with { TradingRuntime = config.TradingRuntime with { SaveState = save } }))
+        {
+            RememberingStrategy original = new();
+            first.AddStrategy(original);
+            await first.StartAsync().WaitAsync(_timeout);
+            await first.Loop.InvokeAsync(() => { original.Advance(); original.Advance(); });
+            Control.NodeController controller = new(first);
+            Assert.True((await controller.StopAsync(original.StrategyId).WaitAsync(_timeout)).Done);
+            Assert.Equal(save ? 2 : -1, Saved());
+            Assert.True((await controller.RemoveAsync(original.StrategyId).WaitAsync(_timeout)).Done);
+        }
+
+        await using var second = new Rig().Node(Config(TimeSpan.Zero, restore) with
+        {
+            TradingRuntime = config.TradingRuntime with { LoadState = load },
+        });
+        await second.StartAsync().WaitAsync(_timeout);
+        Control.NodeController next = new(second);
+        RememberingStrategy added = new();
+        Assert.True((await next.AddAsync(added).WaitAsync(_timeout)).Done);
+        Assert.Equal(0, added.Phase);
+        Assert.True((await next.StartAsync(added.StrategyId).WaitAsync(_timeout)).Done);
+        Assert.Equal(expected, added.Phase);
+    }
+
+    [Theory]
+    [InlineData(false, 2)]
+    [InlineData(true, 3)]
+    public async Task Hot_restart_keeps_current_state_and_a_replacement_loads_the_saved_checkpoint(bool save, int checkpoint)
+    {
+        var config = Config(TimeSpan.Zero);
+        await using var node = new Rig().Node(config with
+        {
+            TradingRuntime = config.TradingRuntime with { SaveState = save, LoadState = true },
+        });
+        RememberingStrategy original = new();
+        node.Store!.SaveState(original.RuntimeModuleId, new Dictionary<string, byte[]> { ["phase"] = "2"u8.ToArray() });
+        await node.StartAsync().WaitAsync(_timeout);
+        Control.NodeController controller = new(node);
+        Assert.True((await controller.AddAsync(original).WaitAsync(_timeout)).Done);
+        Assert.True((await controller.StartAsync(original.StrategyId).WaitAsync(_timeout)).Done);
+        Assert.Equal(2, original.Phase);
+        await node.Loop.InvokeAsync(original.Advance).WaitAsync(_timeout);
+        Assert.True((await controller.StopAsync(original.StrategyId).WaitAsync(_timeout)).Done);
+        Assert.Equal(checkpoint, Saved());
+
+        Assert.True((await controller.StartAsync(original.StrategyId).WaitAsync(_timeout)).Done);
+        Assert.Equal(3, original.Phase);
+        Assert.True((await controller.StopAsync(original.StrategyId).WaitAsync(_timeout)).Done);
+        Assert.True((await controller.RemoveAsync(original.StrategyId).WaitAsync(_timeout)).Done);
+        RememberingStrategy replacement = new();
+        Assert.True((await controller.AddAsync(replacement).WaitAsync(_timeout)).Done);
+        Assert.Equal(0, replacement.Phase);
+        Assert.True((await controller.StartAsync(replacement.StrategyId).WaitAsync(_timeout)).Done);
+        Assert.Equal(checkpoint, replacement.Phase);
+    }
+
+    [Theory]
+    [InlineData(false, "2")]
+    [InlineData(true, "3")]
+    public async Task Shutdown_preserves_the_database_checkpoint_until_a_hot_added_strategy_starts(bool start, string expected)
+    {
+        var config = Rig.Config();
+        using RedisCacheDatabase database = new(
+            new RedisCacheConfig { ModuleHostId = config.TradingRuntime.ModuleHostId.Value }, new MemoryRedisStore());
+        RememberingStrategy strategy = new();
+        database.SaveRuntimeModuleState(strategy.RuntimeModuleId, new Dictionary<string, byte[]> { ["phase"] = "2"u8.ToArray() });
+        await using TradingNode node = new(config with
+        {
+            TradingRuntime = config.TradingRuntime with { Cache = new() { Persist = true } },
+        }, new Rig().Registry, cacheDatabase: database);
+        node.AddInstrument(TestInstruments.BtcUsdt("FAKE"));
+        await node.StartAsync().WaitAsync(_timeout);
+        Control.NodeController controller = new(node);
+        Assert.True((await controller.AddAsync(strategy).WaitAsync(_timeout)).Done);
+        Assert.Equal(0, strategy.Phase);
+        if (start)
+        {
+            Assert.True((await controller.StartAsync(strategy.StrategyId).WaitAsync(_timeout)).Done);
+            Assert.Equal(2, strategy.Phase);
+            await node.Loop.InvokeAsync(strategy.Advance).WaitAsync(_timeout);
+        }
+
+        await node.StopAsync().WaitAsync(_timeout);
+        var saved = database.LoadRuntimeModuleState(strategy.RuntimeModuleId);
+        Assert.NotNull(saved);
+        Assert.Equal(expected, Encoding.UTF8.GetString(saved["phase"]));
+    }
 
     [Fact]
     public async Task What_a_strategy_knows_reaches_the_disk_before_anything_asks_the_node_to_stop()

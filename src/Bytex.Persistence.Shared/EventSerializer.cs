@@ -48,23 +48,40 @@ internal static class EventSerializer
     public static OrderEvent? DeserializeOrderEvent(string json)
     {
         Envelope? envelope = JsonSerializer.Deserialize<Envelope>(json, Options);
-        if (envelope is null || !OrderEventTypes.TryGetValue(envelope.Type, out Type? type))
+        if (envelope is not { Type: not null, Payload.ValueKind: JsonValueKind.Object }
+            || !OrderEventTypes.TryGetValue(envelope.Type, out Type? type))
         {
             return null;
         }
 
-        return (OrderEvent?)JsonSerializer.Deserialize(envelope.Payload.GetRawText(), type, Options);
+        var order = (OrderEvent?)JsonSerializer.Deserialize(envelope.Payload.GetRawText(), type, Options);
+        if (order is null || string.IsNullOrWhiteSpace(order.ModuleHostId.Value) || string.IsNullOrWhiteSpace(order.StrategyId.Value)
+            || order.MarketKey == default || string.IsNullOrWhiteSpace(order.ClientOrderId.Value) || order.EventId == Guid.Empty
+            || order is OrderInitialized { Options: null } or OrderInitialized { LinkedOrderIds: null } or OrderInitialized { Tags: null }
+            || (order is OrderFilled fill && string.IsNullOrWhiteSpace(fill.TradeId.Value)))
+        {
+            throw new JsonException($"Incomplete {envelope.Type} record: missing identity or required collection.");
+        }
+
+        return order;
     }
 
     public static AccountState? DeserializeAccountState(string json)
     {
         Envelope? envelope = JsonSerializer.Deserialize<Envelope>(json, Options);
-        if (envelope is null || envelope.Type != nameof(AccountState))
+        if (envelope is not { Type: nameof(AccountState), Payload.ValueKind: JsonValueKind.Object })
         {
             return null;
         }
 
-        return JsonSerializer.Deserialize<AccountState>(envelope.Payload.GetRawText(), Options);
+        var account = JsonSerializer.Deserialize<AccountState>(envelope.Payload.GetRawText(), Options);
+        if (account is not { Balances: not null, Margins: not null, Info: not null }
+            || account.EventId == Guid.Empty || string.IsNullOrWhiteSpace(account.AccountId.Value))
+        {
+            throw new JsonException("Incomplete AccountState record: missing identity or required collection.");
+        }
+
+        return account;
     }
 
     private sealed record Envelope(string Type, JsonElement Payload);

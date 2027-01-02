@@ -78,6 +78,10 @@ public sealed class OkxInstrumentProvider : InstrumentProviderBase
                 continue;
             }
 
+            if (!item.Str("state").Equals("live", StringComparison.OrdinalIgnoreCase)
+                || item.Str("instType") != InstType || !item.Filled("instId")
+                || item.Dec("tickSz") <= 0m || item.Dec("lotSz") <= 0m) { continue; }
+
             records.Add(item.Clone());
         }
 
@@ -338,7 +342,8 @@ public sealed class OkxInstrumentProvider : InstrumentProviderBase
         Currency quote = Currency.FromCode(item.Str("quoteCcy"), 8);
         Currency baseCurrency = Currency.FromCode(item.Str("baseCcy"), 8);
         decimal maxLimitSize = item.Dec("maxLmtSz");
-        decimal maxLimitAmount = item.Dec("maxLmtAmt");
+        // maxLmtAmt is denominated in USD. Without a conversion rate it cannot be a cap in BTC, TRY, etc.
+        decimal maxLimitAmount = quote.Code is "USD" or "USDT" or "USDC" ? item.Dec("maxLmtAmt") : 0m;
         UnixNanos now = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow);
 
         return new CurrencyPair(new InstrumentSpec
@@ -408,6 +413,7 @@ public sealed class OkxInstrumentProvider : InstrumentProviderBase
             ? Currency.FromCode(underlying[(dash + 1)..], 8)
             : settlement;
 
+        decimal maximumLeverage = margin?.MaxLeverage is > 0m and var tier ? tier : item.Dec("lever");
         decimal maxLimitSize = item.Dec("maxLmtSz");
         UnixNanos now = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow);
         InstrumentSpec spec = new()
@@ -445,12 +451,13 @@ public sealed class OkxInstrumentProvider : InstrumentProviderBase
             // LeverageGuard reads this property and skips an instrument without it, so while the figure lived only in
             // Info an over-limit leverage was accepted in silence: the venue grants what it will and the strategy
             // trades at a size it was never tested at. A zero means the venue published none.
-            MaxLeverage = (margin?.MaxLeverage ?? item.Dec("lever")) is > 0m and var ceiling ? ceiling : null,
+            MaxLeverage = maximumLeverage > 0m ? maximumLeverage : null,
             Info = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 [OkxVenue.ContractValueInfo] = (contractValue * multiplier).ToString(CultureInfo.InvariantCulture),
-                [OkxVenue.MaxLeverageInfo] = (margin?.MaxLeverage ?? item.Dec("lever")).ToString(CultureInfo.InvariantCulture),
+                [OkxVenue.MaxLeverageInfo] = maximumLeverage.ToString(CultureInfo.InvariantCulture),
                 [OkxVenue.UnderlyingInfo] = underlying,
+                ["ruleType"] = item.Str("ruleType"),
             },
             EventTime = now,
             CreatedTime = now,

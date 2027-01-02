@@ -40,6 +40,10 @@ internal static class SigV4
     public static void Sign(HttpRequestMessage request, string canonicalPath, string payloadHash, S3Credentials credentials, string region, DateTimeOffset now)
     {
         ArgumentException.ThrowIfNullOrEmpty(canonicalPath);
+        if (!canonicalPath.StartsWith('/'))
+        {
+            throw new ArgumentException("Canonical request paths must start with '/'.", nameof(canonicalPath));
+        }
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(credentials);
         Uri uri = request.RequestUri ?? throw new ArgumentException("The request has no URI to sign.", nameof(request));
@@ -47,6 +51,10 @@ internal static class SigV4
         string amzDate = now.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
         string dateStamp = now.UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
 
+        request.Headers.Authorization = null;
+        request.Headers.Remove("x-amz-date");
+        request.Headers.Remove("x-amz-content-sha256");
+        request.Headers.Remove("x-amz-security-token");
         request.Headers.TryAddWithoutValidation("x-amz-date", amzDate);
         request.Headers.TryAddWithoutValidation("x-amz-content-sha256", payloadHash);
         if (!string.IsNullOrEmpty(credentials.SessionToken))
@@ -60,7 +68,8 @@ internal static class SigV4
         SortedDictionary<string, string> headers = new(StringComparer.Ordinal) { ["host"] = host };
         foreach ((string name, IEnumerable<string> values) in Enumerate(request))
         {
-            headers[name.ToLowerInvariant()] = string.Join(",", values.Select(v => v.Trim()));
+            headers[name.ToLowerInvariant()] = string.Join(",", values.Select(v =>
+                string.Join(' ', v.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries))));
         }
 
         string canonicalHeaders = string.Concat(headers.Select(h => $"{h.Key}:{h.Value}\n"));
@@ -114,7 +123,8 @@ internal static class SigV4
     public static string EncodePath(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        return path.Length == 0 ? "/" : string.Join('/', path.Split('/').Select(Encode));
+        string rooted = path.StartsWith('/') ? path : "/" + path;
+        return string.Join('/', rooted.Split('/').Select(Encode));
     }
 
     /// <summary>Query parameters sorted by name, each encoded, as the service will sort them before checking.</summary>
@@ -130,15 +140,15 @@ internal static class SigV4
         foreach (string part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
             int equals = part.IndexOf('=', StringComparison.Ordinal);
-            pairs.Add(equals < 0
-                ? (Uri.UnescapeDataString(part), string.Empty)
-                : (Uri.UnescapeDataString(part[..equals]), Uri.UnescapeDataString(part[(equals + 1)..])));
+            string key = equals < 0 ? part : part[..equals];
+            string value = equals < 0 ? string.Empty : part[(equals + 1)..];
+            pairs.Add((Encode(Uri.UnescapeDataString(key)), Encode(Uri.UnescapeDataString(value))));
         }
 
         return string.Join('&', pairs
             .OrderBy(p => p.Key, StringComparer.Ordinal)
             .ThenBy(p => p.Value, StringComparer.Ordinal)
-            .Select(p => $"{Encode(p.Key)}={Encode(p.Value)}"));
+            .Select(p => $"{p.Key}={p.Value}"));
     }
 
     /// <summary>
@@ -195,6 +205,7 @@ public sealed record S3Credentials(string AccessKey, string SecretKey, string? S
                 $"No credentials for object storage: set {EnvAccessKey} and {EnvSecretKey}, or pass them to the store.");
         }
 
-        return new S3Credentials(access, secret, Environment.GetEnvironmentVariable(EnvSessionToken));
+        string? token = Environment.GetEnvironmentVariable(EnvSessionToken)?.Trim();
+        return new S3Credentials(access, secret, string.IsNullOrEmpty(token) ? null : token);
     }
 }

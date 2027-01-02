@@ -67,7 +67,7 @@ internal static class Reference
     public static decimal?[] Hma(IReadOnlyList<decimal> x, int period)
     {
         int half = Math.Max(1, period / 2);
-        int root = Math.Max(1, (int)Math.Round(Math.Sqrt(period)));
+        int root = Math.Max(1, (int)Math.Sqrt(period));
         decimal?[] fast = Wma(x, half);
         decimal?[] slow = Wma(x, period);
         List<decimal> raw = [];
@@ -96,7 +96,7 @@ internal static class Reference
 
     /// <summary>
     /// Wilder RSI: the first average gain/loss is the simple mean of the first N changes, later ones are
-    /// smoothed as (previous * (N - 1) + current) / N. No losses at all gives 100.
+    /// smoothed as (previous * (N - 1) + current) / N. A flat seed has neither gains nor losses.
     /// </summary>
     public static decimal?[] RsiWilder(IReadOnlyList<decimal> x, int period)
     {
@@ -126,7 +126,7 @@ internal static class Reference
                 averageLoss = (averageLoss * (period - 1) + loss) / period;
             }
 
-            result[i] = averageLoss == 0m ? 100m : 100m - 100m / (1m + averageGain / averageLoss);
+            result[i] = averageLoss == 0m ? (averageGain == 0m ? 50m : 100m) : 100m - 100m / (1m + averageGain / averageLoss);
         }
 
         return result;

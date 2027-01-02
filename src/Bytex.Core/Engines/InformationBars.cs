@@ -72,7 +72,7 @@ public abstract class InformationBarAggregator : BarAggregator
         {
             SamplingMethod.Tick => 1m,
             SamplingMethod.Volume => size.Value,
-            _ => size.Value * price.Value,
+            _ => size.Value * UnitValue(price),
         };
 
         Builder.Update(price, size, eventTime);
@@ -80,8 +80,8 @@ public abstract class InformationBarAggregator : BarAggregator
 
         if (Crossed())
         {
-            Emit(eventTime);
             ResetFlow();
+            Emit(eventTime);
         }
     }
 
@@ -116,12 +116,15 @@ public abstract class InformationBarAggregator : BarAggregator
     /// Forgets the tick rule's memory as well as the flow. A series restarted after a gap has no previous price that
     /// means anything, and carrying one over would sign the first update of the new series from the old one.
     /// </summary>
+    internal override void ClearProgress() => ResetState();
+
     public virtual void ResetState()
     {
         _lastSign = 0;
         _lastPrice = 0m;
         _hasLastPrice = false;
         ResetFlow();
+        Builder.Reset();
     }
 }
 
@@ -150,6 +153,10 @@ public sealed class ImbalanceBarAggregator : InformationBarAggregator
     public ImbalanceBarAggregator(Instrument instrument, CandleSeries candleSeries, Action<Bar> handler, IClock clock)
         : base(instrument, candleSeries, handler, clock)
     {
+        if (candleSeries.Spec.Aggregation is not (SamplingMethod.TickImbalance or SamplingMethod.VolumeImbalance or SamplingMethod.ValueImbalance))
+        {
+            throw new ArgumentException("Expected an imbalance sampling rule.", nameof(candleSeries));
+        }
     }
 
     /// <summary>The running imbalance, positive where buys have outweighed sells.</summary>
@@ -185,6 +192,10 @@ public sealed class RunsBarAggregator : InformationBarAggregator
     public RunsBarAggregator(Instrument instrument, CandleSeries candleSeries, Action<Bar> handler, IClock clock)
         : base(instrument, candleSeries, handler, clock)
     {
+        if (candleSeries.Spec.Aggregation is not (SamplingMethod.TickRuns or SamplingMethod.VolumeRuns or SamplingMethod.ValueRuns))
+        {
+            throw new ArgumentException("Expected a runs sampling rule.", nameof(candleSeries));
+        }
     }
 
     /// <summary>What has gone the buyers' way since the last bar.</summary>

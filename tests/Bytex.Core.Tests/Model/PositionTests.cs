@@ -14,6 +14,30 @@ namespace Bytex.Core.Tests.Model;
 public class PositionTests
 {
     [Fact]
+    public void The_opening_fill_must_match_the_valuation_instrument()
+    {
+        OrderFilled fill = Fill(EthPerp(), OrderSide.Buy, "2.000", "2000.00", "open");
+        Assert.Throws<ArgumentException>(() => new Position(XbtUsdInverse(), fill));
+    }
+
+    [Fact]
+    public void An_unrelated_or_empty_execution_cannot_change_a_position()
+    {
+        CryptoPerpetual perp = EthPerp();
+        Position position = new(perp, Fill(perp, OrderSide.Buy, "2.000", "2000.00", "open"));
+        OrderFilled exit = Fill(perp, OrderSide.Sell, "2.000", "2010.00", "exit", Usdt("2"));
+        Assert.Throws<ArgumentException>(() => position.Apply(exit with { PositionId = new PositionId("P-2") }));
+        Assert.Throws<ArgumentException>(() => position.Apply(exit with { StrategyId = new StrategyId("OTHER-001") }));
+        Assert.Throws<ArgumentException>(() => position.Apply(exit with { AccountId = new AccountId("ALT-001") }));
+        Assert.Throws<ArgumentException>(() => position.Apply(exit with { LastQty = Quantity.Zero(3) }));
+        Assert.Single(position.TradeIds);
+        Assert.Equal(2m, position.SignedQuantity);
+        position.Apply(exit);
+        Assert.True(position.IsClosed);
+        Assert.Equal(Usdt("18"), position.RealizedPnl);
+    }
+
+    [Fact]
     public void The_opening_buy_creates_a_long_position()
     {
         CryptoPerpetual perp = EthPerp();

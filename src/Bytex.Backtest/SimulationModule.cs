@@ -130,8 +130,8 @@ public sealed class BuiltinSimulationModuleFactory : ISimulationModuleFactory
 
         return new RolloverInterestModule(
             TimeSpan.Parse(Required(parameters, "rolloverTimeOfDay", name), System.Globalization.CultureInfo.InvariantCulture),
-            decimal.Parse(Required(parameters, "longDailyRate", name), System.Globalization.CultureInfo.InvariantCulture),
-            decimal.Parse(Required(parameters, "shortDailyRate", name), System.Globalization.CultureInfo.InvariantCulture));
+            decimal.Parse(Required(parameters, "longDailyRate", name), NumberStyles.Number & ~NumberStyles.AllowThousands, CultureInfo.InvariantCulture),
+            decimal.Parse(Required(parameters, "shortDailyRate", name), NumberStyles.Number & ~NumberStyles.AllowThousands, CultureInfo.InvariantCulture));
     }
 
     private static string Required(IReadOnlyDictionary<string, string> parameters, string key, string name) =>
@@ -140,6 +140,11 @@ public sealed class BuiltinSimulationModuleFactory : ISimulationModuleFactory
             : throw new InvalidOperationException(
                 $"The {name} behaviour needs '{key}'. Only the venue knows it, so it is asked for rather than assumed: "
                 + "a rollover time of day in UTC, and a daily rate for each side as a fraction of notional.");
+}
+
+internal interface IRolloverExposure
+{
+    IEnumerable<(MarketKey Market, decimal Signed, decimal? Notional)> Legs { get; }
 }
 
 public sealed class RolloverInterestModule : ISimulationModule
@@ -164,11 +169,15 @@ public sealed class RolloverInterestModule : ISimulationModule
     /// <inheritdoc/>
     public string Name => SimulationCapabilities.RolloverInterest;
 
+    internal void Reset() => _chargedThrough = null;
+
     /// <inheritdoc/>
     public void OnTime(UnixNanos now, ISimulatedVenueState venue)
     {
         ArgumentNullException.ThrowIfNull(venue);
-        DateTimeOffset clock = DateTimeOffset.FromUnixTimeMilliseconds(now.Value / UnixNanos.NanosPerMillisecond);
+        // Floor to a UTC tick, including negative timestamps before the Unix epoch.
+        long ticks = Math.DivRem(now.Value, UnixNanos.NanosPerTick, out long nanos);
+        DateTimeOffset clock = DateTimeOffset.UnixEpoch.AddTicks(nanos < 0 ? ticks - 1 : ticks);
 
         // The rollover most recently passed. A run that jumps a week - a gap in the data, or bars an hour apart -
         // must not be charged seven times for one crossing and must not skip six, so what is tracked is the last day
@@ -194,7 +203,9 @@ public sealed class RolloverInterestModule : ISimulationModule
 
     private void ChargeOnce(UnixNanos now, ISimulatedVenueState venue, DateOnly day)
     {
-        foreach ((MarketKey marketKey, decimal signed) in venue.OpenPositions)
+        var exposure = venue is IRolloverExposure source ? source.Legs :
+            venue.OpenPositions.Select(leg => (leg.MarketKey, leg.SignedQuantity, venue.Notional(leg.MarketKey)));
+        foreach ((MarketKey marketKey, decimal signed, decimal? value) in exposure)
         {
             if (signed == 0m)
             {
@@ -206,7 +217,7 @@ public sealed class RolloverInterestModule : ISimulationModule
                 continue;
             }
 
-            if (venue.Notional(marketKey) is not { } notional)
+            if (value is not { } notional)
             {
                 venue.Log.LogWarning(
                     "Rollover on {Day} for {MarketKey} found no price to value the position at, so no interest was charged",

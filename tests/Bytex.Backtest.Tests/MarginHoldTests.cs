@@ -31,6 +31,51 @@ public sealed class MarginHoldTests
     };
 
     [Fact]
+    public void A_position_flip_holds_only_the_excess_and_refuses_an_unfunded_reversal()
+    {
+        using SimHarness sim = SimHarness.Perp(Tight(bypassRisk: true));
+        sim.Quote(1000, 50_000m, 50_000m)
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1400, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(1.1m), sim.Px(51_000m))))
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(20m))))
+            .Quote(2000, 50_000m, 50_000m).Run();
+        Assert.Equal(1m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Single(sim.Events.OfType<OrderRejected>());
+        Assert.Equal(new Money(2755m, Currencies.USDT), sim.Account.BalanceLocked(Currencies.USDT));
+    }
+
+    [Fact]
+    public void A_stop_in_a_margin_account_is_budgeted_at_its_trigger()
+    {
+        using SimHarness sim = SimHarness.Perp(Tight(bypassRisk: true));
+        sim.Quote(1000, 50_000m, 50_000m)
+            .At(1200, s => s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(54_000m))))
+            .Quote(2000, 50_000m, 50_000m).Run();
+        Assert.Equal(new Money(2700m, Currencies.USDT), sim.Account.BalanceLocked(Currencies.USDT));
+    }
+
+
+    [Fact]
+    public void Hold_updates_include_the_open_positions_margin_until_close()
+    {
+        using SimHarness sim = SimHarness.Perp();
+        sim.Quote(1000, 50_000m, 50_000m)
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1500, s =>
+            {
+                var next = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(48_000m)));
+                s.Modify(next, price: sim.Px(47_000m));
+                s.Cancel(next);
+            })
+            .At(1800, s => s.CloseAll(sim.Id))
+            .Quote(2000, 50_000m, 50_000m).Run();
+        var holds = sim.Events.OfType<AccountState>().Where(e => e.EventTime == Scripted.Ms(1500)).ToList();
+        Assert.Equal(3, holds.Count);
+        Assert.All(holds, e => Assert.Equal(2500m, Assert.Single(e.Margins).Initial.Amount));
+        Assert.Empty(sim.Events.OfType<AccountState>().Last().Margins);
+    }
+
+    [Fact]
     public void Two_orders_cannot_be_backed_by_the_same_balance()
     {
         using SimHarness sim = SimHarness.Perp(Tight());

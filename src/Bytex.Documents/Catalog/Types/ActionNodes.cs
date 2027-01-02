@@ -20,14 +20,14 @@ internal static class ActionNodes
         "How much to trade. The mode decides what the number beside it means, and the four modes mean four different things, so read the mode before reading the number.",
         P.Enum("mode", "fixed", "Mode", "What the size is counted in.",
             P.Choice("fixed", "Fixed amount", "The number is the quantity itself, in the instrument's base units: 0.5 on BTCUSDT is half a bitcoin, whatever the account holds.", "base units", "value", min: "0"),
-            P.Choice("notional", "Amount to spend", "The number is what the position should be worth in the quote currency: 500 on BTCUSDT buys 500 USDT worth at the price it goes in at.", "quote currency", "value", min: "0"),
-            P.Choice("percentOfBalance", "Percent of the balance to spend", "The number is the share of the free quote balance to put into the position: 10 spends a tenth of it and leaves the rest untouched.", "% of the free balance", "value", min: "0", max: "100", step: "1"),
+            P.Choice("notional", "Target value at the sizing price", "A target of 500 on BTCUSDT sizes the quantity using 500 USDT at the signal price. Fills and fees determine the final spend.", "quote currency", "value", min: "0"),
+            P.Choice("percentOfBalance", "Target share of the free balance", "A value of 10 sizes the quantity at the signal price using one tenth of the free quote balance. Execution prices and fees can change the final spend.", "% of the free balance", "value", min: "0", max: "100", step: "1"),
             P.Choice("riskPercent", "Percent of the balance to risk on the stop", "The number is what a stop-out may cost, not what to spend: the quantity is chosen so that the distance from the entry to the stop input works out to this share of the balance. The nearer the stop, the larger the position it buys \u2014 1 with a stop one percent away stakes the whole balance \u2014 so a ceiling is the only thing that bounds it: set maxPercentOfBalance or maxNotional beside it. Without one, the only bound is what the free balance can pay for at 1x. Needs the stop input; without it nothing is sent.", "% of the balance lost if the stop is hit", "value", min: "0", max: "100", step: "0.1")),
         P.Dec("value", 1m, 0m, null, null, "Value"),
-        P.Dec("maxNotional", 0m, 0m, null, null, "Never more than", "quote currency",
-            "A ceiling on the order whatever the mode works out: the most the position may be worth, in the quote currency. 0 is no ceiling."),
-        P.Dec("maxPercentOfBalance", 0m, 0m, 100m, 0.1m, "Never more than", "% of the free balance",
-            "A ceiling on the order whatever the mode works out, as a share of the free quote balance. 0 is no ceiling. This is what keeps riskPercent with a near stop from staking the whole account: set both and the smaller one holds."));
+        P.Dec("maxNotional", 0m, 0m, null, null, "Estimated value ceiling", "quote currency",
+            "Maximum estimated order value at the sizing price. Fills can execute above or below the estimate. Zero disables this ceiling."),
+        P.Dec("maxPercentOfBalance", 0m, 0m, 100m, 0.1m, "Estimated balance share ceiling", "% of the free balance",
+            "Maximum estimated order value at the sizing price as a share of the free quote balance. The smaller enabled ceiling applies before execution. Zero disables this ceiling."));
 
     internal static readonly ParamSpec OffsetParam = P.Obj("offset", false, "Price offset", "Moves the order away from the price input. The unit decides what the number beside it counts.",
         P.Enum("unit", "ticks", "Unit", "What the offset is counted in.",
@@ -337,15 +337,16 @@ internal static class ActionNodes
 
     internal static TimeInForce Tif(string s) => s switch { "ioc" => TimeInForce.Ioc, "fok" => TimeInForce.Fok, "day" => TimeInForce.Day, _ => TimeInForce.Gtc };
 
-    internal static decimal ApplyOffset(NodeParams offset, Instrument instrument, decimal price, decimal? atr, int direction)
+    internal static decimal ApplyOffset(NodeParams offset, Instrument instrument, decimal price, decimal? atr, int direction,
+        string defaultUnit = "ticks", decimal defaultValue = 0m)
     {
-        decimal value = offset.Dec("value", 0m);
+        decimal value = offset.Dec("value", defaultValue);
         if (value == 0m)
         {
             return price;
         }
 
-        decimal delta = offset.Str("unit", "ticks") switch
+        decimal delta = offset.Str("unit", defaultUnit) switch
         {
             "percent" => price * value / 100m,
             "atr" => (atr ?? 0m) * value,
@@ -355,13 +356,13 @@ internal static class ActionNodes
         return price + direction * delta;
     }
 
+    private static bool CanCancel(Order order) =>
+        order.Status == OrderStatus.Submitted || (order.IsOpen && order.Status != OrderStatus.PendingCancel);
+
     /// <summary>Tracks one strategy order from submission to a terminal state and turns its events into pulses.</summary>
 
-    private sealed class OrderNode : NodeBase, IOrderEventObserver, IStatefulNode
+    private sealed class OrderNode : TriggeredNode, IOrderEventObserver, IStatefulNode
     {
-        private readonly Edge _edge = new();
-
-        public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
         private readonly TrackedOrder _order = new();
 
         public OrderNode(NodeBuildContext ctx)
@@ -381,9 +382,9 @@ internal static class ActionNodes
         {
             Instrument instrument = RequireInstrument();
             _order.Refresh(Services);
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            bool fire = Triggered(ctx);
             bool onlyWhenFlat = P.Bool("onlyWhenFlat", true);
-            if (fire && onlyWhenFlat && !Services.Portfolio.IsFlat(instrument.Id))
+            if (fire && onlyWhenFlat && Services.Cache.PositionsOpenCount(marketKey: instrument.Id, strategyId: Services.StrategyId) != 0)
             {
                 fire = false;
                 ctx.Emit("skip", "trigger ignored: position already open");
@@ -420,7 +421,7 @@ internal static class ActionNodes
             if (cancelAfter > 0 && _order.IsWorking && _order.Id is { } id && ctx.Index - _order.SubmittedAt >= cancelAfter)
             {
                 Order? working = Services.Cache.Order(id);
-                if (working is not null && working.IsOpen)
+                if (working is not null && CanCancel(working))
                 {
                     Services.CancelOrder(working);
                     ctx.Emit("cancel", $"order cancelled after {cancelAfter} bars without a fill");
@@ -462,8 +463,27 @@ internal static class ActionNodes
         {
             OrderSide side = Side(P.Str("side", "buy"));
             // The price the frame is about, which on a bar close is the bar's close and on a tick is the tick (R13.7).
-            decimal basePrice = ctx.Dec("price") ?? ctx.Last;
+            if ((ctx.IsConnected("price") && ctx.Dec("price") is null) || (ctx.IsConnected("quantity") && ctx.Dec("quantity") is null))
+            {
+                ctx.Emit("skip", "trigger ignored: missing connected price or quantity");
+                return;
+            }
+
             string orderType = P.Str("orderType", "market");
+            if (orderType != "market" && P.Obj("offset").Str("unit", "ticks") == "atr"
+                && ctx.IsConnected("atr") && ctx.Dec("atr") is null)
+            {
+                ctx.Emit("skip", "trigger ignored: missing connected ATR");
+                return;
+            }
+
+            decimal? mark = MarketPrice(ctx);
+            if ((orderType == "market" ? mark : ctx.Dec("price") ?? mark) is not { } basePrice)
+            {
+                ctx.Emit("skip", "trigger ignored: no price for the selected instrument");
+                return;
+            }
+
             int direction = side == OrderSide.Buy ? -1 : 1;
             if (orderType is "stopMarket" or "stopLimit")
             {
@@ -474,10 +494,11 @@ internal static class ActionNodes
             Price price = instrument.MakePrice(priceValue);
 
             Quantity? quantity = ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q) : null;
+            decimal sizingPrice = orderType == "market" ? basePrice : price.Value;
             if (quantity is null)
             {
                 NodeParams sizing = P.Obj("sizing");
-                quantity = Sizing.Compute(Services, instrument, sizing, orderType == "market" ? ctx.Last : price.Value, ctx.Dec("stop"), m => ctx.Emit("sizing", m));
+                quantity = Sizing.Compute(Services, instrument, sizing, sizingPrice, ctx.Dec("stop"), m => ctx.Emit("sizing", m), side, P.Bool("reduceOnly", false));
             }
 
             if (quantity is null || quantity.Value.Value <= 0m)
@@ -517,12 +538,17 @@ internal static class ActionNodes
             Order order = orderType switch
             {
                 "limit" => Services.OrderFactory.Limit(instrument.Id, side, quantity.Value, price, tif, postOnly: postOnly, reduceOnly: reduceOnly, orderScheduleId: orderScheduleId, orderScheduleParams: orderScheduleParams, tags: tags),
-                "stopMarket" => Services.OrderFactory.StopMarket(instrument.Id, side, quantity.Value, price, reduceOnly: reduceOnly, tags: tags),
-                "stopLimit" => Services.OrderFactory.StopLimit(instrument.Id, side, quantity.Value, price, price, reduceOnly: reduceOnly, tags: tags),
-                "marketIfTouched" => Services.OrderFactory.MarketIfTouched(instrument.Id, side, quantity.Value, price, reduceOnly: reduceOnly, tags: tags),
-                "limitIfTouched" => Services.OrderFactory.LimitIfTouched(instrument.Id, side, quantity.Value, price, price, reduceOnly: reduceOnly, tags: tags),
+                "stopMarket" => Services.OrderFactory.StopMarket(instrument.Id, side, quantity.Value, price, timeInForce: tif, reduceOnly: reduceOnly, tags: tags),
+                "stopLimit" => Services.OrderFactory.StopLimit(instrument.Id, side, quantity.Value, price, price, timeInForce: tif, postOnly: postOnly, reduceOnly: reduceOnly, tags: tags),
+                "marketIfTouched" => Services.OrderFactory.MarketIfTouched(instrument.Id, side, quantity.Value, price, timeInForce: tif, reduceOnly: reduceOnly, tags: tags),
+                "limitIfTouched" => Services.OrderFactory.LimitIfTouched(instrument.Id, side, quantity.Value, price, price, timeInForce: tif, postOnly: postOnly, reduceOnly: reduceOnly, tags: tags),
                 _ => Services.OrderFactory.Market(instrument.Id, side, quantity.Value, tif == TimeInForce.Day ? TimeInForce.Gtc : tif, reduceOnly: reduceOnly, orderScheduleId: orderScheduleId, orderScheduleParams: orderScheduleParams, tags: tags),
             };
+
+            if (ctx.SizingPrice(sizingPrice) is > 0m and { } reference)
+            {
+                order.SetSizingReferencePrice(reference);
+            }
 
             // Track before submitting: with zero latency the simulated venue fills synchronously, and the fill must find
             // its owner. A worked order is followed until the algorithm has had its say - the horizon, and one interval
@@ -548,11 +574,8 @@ internal static class ActionNodes
         }
     }
 
-    private sealed class BracketNode : NodeBase, IOrderEventObserver, IPositionEventObserver, IStatefulNode
+    private sealed class BracketNode : TriggeredNode, IOrderEventObserver, IPositionEventObserver, IStatefulNode
     {
-        private readonly Edge _edge = new();
-
-        public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
         private readonly TrackedOrder _entry = new();
         private bool _pendingClosed;
 
@@ -561,7 +584,7 @@ internal static class ActionNodes
         {
         }
 
-        public void OnOrderEvent(OrderEvent e) => _entry.OnOrderEvent(e);
+        public void OnOrderEvent(OrderEvent e) => _entry.OnOrderEvent(e, Services.Cache);
 
         public void OnPositionEvent(PositionEvent e)
         {
@@ -571,19 +594,45 @@ internal static class ActionNodes
             }
         }
 
-        public JsonElement SaveState() => _entry.Save();
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new { entry = _entry.Save(), closed = _pendingClosed });
 
-        public void LoadState(JsonElement state) => _entry.Load(state);
+        public void LoadState(JsonElement state)
+        {
+            _entry.Load(state.TryGetProperty("entry", out var entry) ? entry : state);
+            _pendingClosed = state.TryGetProperty("closed", out var closed) && closed.ValueKind == JsonValueKind.True;
+        }
 
         public override void Evaluate(EvalContext ctx)
         {
             Instrument instrument = RequireInstrument();
             _entry.Refresh(Services);
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
-            if (fire && P.Bool("onlyWhenFlat", true) && !Services.Portfolio.IsFlat(instrument.Id))
+            bool reportedFill = _entry.PendingFilled;
+            PositionId? reportedPosition = _entry.PositionId;
+            bool fire = Triggered(ctx);
+            if (fire && P.Bool("onlyWhenFlat", true) && Services.Cache.PositionsOpenCount(marketKey: instrument.Id, strategyId: Services.StrategyId) != 0)
             {
                 fire = false;
                 ctx.Emit("skip", "trigger ignored: position already open");
+            }
+
+            if (fire && (_entry.IsWorking || (ctx.IsConnected("quantity") && ctx.Dec("quantity") is null)))
+            {
+                fire = false;
+                ctx.Emit("skip", _entry.IsWorking ? "entry is already working" : "missing connected quantity");
+            }
+
+            if (fire && ctx.IsConnected("entry") && ctx.Dec("entry") is null)
+            {
+                fire = false;
+                ctx.Emit("skip", "trigger ignored: missing limit entry price");
+            }
+
+            decimal? entryValue = ctx.Dec("entry");
+            decimal? reference = entryValue ?? MarketPrice(ctx);
+            if (fire && reference is null)
+            {
+                fire = false;
+                ctx.Emit("skip", "trigger ignored: no price for the selected instrument");
             }
 
             if (fire && (ctx.Dec("stop") is not { } stop || ctx.Dec("target") is not { } target))
@@ -596,22 +645,26 @@ internal static class ActionNodes
                 decimal stopValue = ctx.Dec("stop")!.Value;
                 decimal targetValue = ctx.Dec("target")!.Value;
                 OrderSide side = Side(P.Str("side", "buy"));
-                decimal? entryValue = ctx.Dec("entry");
-                decimal reference = entryValue ?? ctx.Last;
                 bool isBuy = side == OrderSide.Buy;
-                decimal entryPrice = instrument.MakePrice(reference).Value;
+                decimal entryPrice = instrument.MakePrice(reference!.Value).Value;
                 decimal stopPrice = instrument.MakePrice(stopValue).Value;
                 decimal targetPrice = instrument.MakePrice(targetValue).Value;
                 Quantity? quantity = ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q) : null;
-                if (quantity is null)
+                bool positive = entryPrice > 0m && stopPrice > 0m && targetPrice > 0m;
+                bool validLevels = positive && (isBuy ? stopPrice < entryPrice && targetPrice > entryPrice : stopPrice > entryPrice && targetPrice < entryPrice);
+                if (quantity is null && validLevels)
                 {
                     NodeParams sizing = P.Obj("sizing");
-                    quantity = Sizing.Compute(Services, instrument, sizing, reference, stopValue, m => ctx.Emit("sizing", m));
+                    quantity = Sizing.Compute(Services, instrument, sizing, entryPrice, stopPrice, m => ctx.Emit("sizing", m), side);
                 }
 
                 // A bracket is an entry with a stop behind it and a target beyond it. A level on the wrong side would fill or be
                 // refused the moment the entry fills, leaving a trade nobody designed; the setup is not taken and the log says why.
-                if (isBuy ? targetPrice <= entryPrice : targetPrice >= entryPrice)
+                if (!positive)
+                {
+                    ctx.Emit("skip", "a bracket requires positive entry, stop and target prices");
+                }
+                else if (isBuy ? targetPrice <= entryPrice : targetPrice >= entryPrice)
                 {
                     ctx.Emit("skip", $"trigger ignored: target {F(targetPrice)} is not {(isBuy ? "above" : "below")} the entry {F(entryPrice)}");
                 }
@@ -619,14 +672,20 @@ internal static class ActionNodes
                 {
                     ctx.Emit("skip", $"trigger ignored: stop {F(stopPrice)} is not {(isBuy ? "below" : "above")} the entry {F(entryPrice)}");
                 }
-                else if (quantity is null)
+                else if (quantity is null || quantity.Value.IsZero)
                 {
                     ctx.Emit("skip", "trigger ignored: sizing produced no quantity");
                 }
                 else
                 {
                     OrderList list = Services.OrderFactory.BracketOrder(instrument.Id, side, quantity.Value, instrument.MakePrice(stopValue), instrument.MakePrice(targetValue),
-                        entryValue is { } ep ? instrument.MakePrice(ep) : null, timeInForce: Tif(P.Str("tif", "gtc")));
+                        entryValue is { } ep ? instrument.MakePrice(ep) : null, entryType: entryValue.HasValue ? OrderType.Limit : OrderType.Market,
+                        timeInForce: Tif(P.Str("tif", "gtc")));
+                    if (ctx.SizingPrice(entryPrice) is > 0m and { } sizingReference)
+                    {
+                        list.First.SetSizingReferencePrice(sizingReference);
+                    }
+
                     _entry.Track(list.First, ctx.Index);
                     ctx.Emit("order", $"{side} bracket {quantity.Value}: stop {F(stopValue)}, target {F(targetValue)}",
                         new Dictionary<string, string>(StringComparer.Ordinal) { ["listId"] = list.Id.Value, ["quantity"] = F(quantity.Value.Value) });
@@ -635,9 +694,9 @@ internal static class ActionNodes
             }
 
             ctx.Set("submitted", _entry.PendingSubmitted);
-            ctx.Set("filled", _entry.PendingFilled);
+            ctx.Set("filled", reportedFill || _entry.PendingFilled);
             ctx.Set("closed", _pendingClosed);
-            if (_entry.PositionId is { } pid)
+            if ((_entry.PositionId ?? reportedPosition) is { } pid)
             {
                 ctx.Set("position", pid);
             }
@@ -655,18 +714,14 @@ internal static class ActionNodes
     /// node's own orders: it cancels what is left of them when the position closes, so a new position starts with a
     /// new ladder rather than inheriting a stale one.
     /// </summary>
-    private sealed class DcaNode : NodeBase, IOrderEventObserver, IPositionEventObserver, IStatefulNode
+    private sealed class DcaNode : TriggeredNode, IOrderEventObserver, IPositionEventObserver, IStatefulNode
     {
-        private readonly Edge _edge = new();
 
-        public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
-
-        private readonly List<TrackedOrder> _rungs = new();
+        private List<TrackedOrder> _rungs = new();
         private PositionId? _managed;
         private int _filled;
         private bool _pendingPlaced;
-        private bool _pendingClosed;
-        private decimal? _nextPrice;
+        private Dictionary<ClientOrderId, decimal> _prices = new();
 
         public DcaNode(NodeBuildContext ctx)
             : base(ctx)
@@ -677,7 +732,7 @@ internal static class ActionNodes
         {
             foreach (TrackedOrder rung in _rungs)
             {
-                rung.OnOrderEvent(e);
+                rung.OnOrderEvent(e, Services.Cache);
             }
         }
 
@@ -685,7 +740,41 @@ internal static class ActionNodes
         {
             if (_managed is { } id && e is PositionClosed closed && closed.PositionId == id)
             {
-                _pendingClosed = true;
+                // A stop can close the position before another rung trades on the same price update.
+                Cancel("the position closed");
+            }
+            else if (e is PositionChanged && _managed == e.PositionId && Services.Cache.Position(e.PositionId) is { IsOpen: true } position)
+            {
+                EnforceCap(position);
+            }
+        }
+
+        private void EnforceCap(Position position)
+        {
+            decimal cap = P.Dec("maxTotalSize", 0m);
+            if (cap <= 0m)
+            {
+                return;
+            }
+
+            decimal remaining = cap - position.Quantity.Value;
+            foreach (TrackedOrder rung in _rungs.ToArray())
+            {
+                if (rung.Id is not { } id || Services.Cache.Order(id) is not { IsClosed: false } order)
+                {
+                    continue;
+                }
+                if (order.LeavesQuantity.Value > remaining)
+                {
+                    if (order.Status != OrderStatus.PendingCancel)
+                    {
+                        Services.CancelOrder(order);
+                    }
+                }
+                else
+                {
+                    remaining -= order.LeavesQuantity.Value;
+                }
             }
         }
 
@@ -693,30 +782,62 @@ internal static class ActionNodes
         {
             managed = _managed?.Value,
             filled = _filled,
-            rungs = _rungs.Select(r => r.Id?.Value).Where(v => v is not null).ToArray(),
+            rungs = _rungs.Where(r => r.IsWorking).Select(r => r.Id?.Value).Where(v => v is not null).ToArray(),
+            orders = _rungs.Select(r => new
+            {
+                order = r.Save(),
+                price = r.Id is { } id && _prices.TryGetValue(id, out decimal price) ? price : (decimal?)null,
+            }).ToArray(),
         });
 
         public void LoadState(JsonElement state)
         {
+            PositionId? nextManaged = null;
+            List<TrackedOrder> nextRungs = new();
+            Dictionary<ClientOrderId, decimal> nextPrices = new();
             if (state.TryGetProperty("managed", out JsonElement managed) && managed.ValueKind == JsonValueKind.String)
             {
-                _managed = new PositionId(managed.GetString()!);
+                nextManaged = new PositionId(managed.GetString()!);
             }
 
-            _filled = state.TryGetProperty("filled", out JsonElement filled) && filled.ValueKind == JsonValueKind.Number ? filled.GetInt32() : 0;
-            if (state.TryGetProperty("rungs", out JsonElement rungs) && rungs.ValueKind == JsonValueKind.Array)
+            int nextFilled = state.TryGetProperty("filled", out JsonElement filled) && filled.ValueKind == JsonValueKind.Number ? filled.GetInt32() : 0;
+            if (state.TryGetProperty("orders", out JsonElement orders))
+            {
+                if (orders.ValueKind != JsonValueKind.Array) { throw new InvalidDataException("Expected an array of safety orders."); }
+                foreach (JsonElement detail in orders.EnumerateArray())
+                {
+                    if (detail.ValueKind != JsonValueKind.Object || !detail.TryGetProperty("order", out var order))
+                    {
+                        throw new InvalidDataException("Missing safety order checkpoint.");
+                    }
+                    TrackedOrder tracked = new();
+                    tracked.Load(order);
+                    nextRungs.Add(tracked);
+                    if (tracked.Id is { } id && detail.TryGetProperty("price", out JsonElement price) && price.ValueKind == JsonValueKind.Number)
+                    {
+                        nextPrices[id] = price.GetDecimal();
+                    }
+                }
+            }
+            else if (state.TryGetProperty("rungs", out JsonElement rungs) && rungs.ValueKind == JsonValueKind.Array)
             {
                 foreach (JsonElement rung in rungs.EnumerateArray())
                 {
-                    if (rung.ValueKind != JsonValueKind.String)
+                    if (rung.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(rung.GetString()))
                     {
-                        continue;
+                        throw new InvalidDataException("A working safety order requires a client order id.");
                     }
 
                     TrackedOrder tracked = new() { Id = new ClientOrderId(rung.GetString()!), IsWorking = true };
-                    _rungs.Add(tracked);
+                    nextRungs.Add(tracked);
                 }
             }
+
+            _managed = nextManaged;
+            _filled = nextFilled;
+            _rungs = nextRungs;
+            _prices = nextPrices;
+            _pendingPlaced = false;
         }
 
         public override void Evaluate(EvalContext ctx)
@@ -725,20 +846,34 @@ internal static class ActionNodes
             foreach (TrackedOrder rung in _rungs)
             {
                 rung.Refresh(Services);
-                if (rung.PendingFilled)
+                if (Completed(rung, Services))
                 {
                     _filled++;
-                    rung.PendingFilled = false;
                 }
             }
 
-            Position? position = Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId).FirstOrDefault();
-            if (_pendingClosed || (_managed is not null && position is null))
+            Position? position = ctx.IsConnected("position")
+                ? ctx.Position("position") is { } wired ? Services.Cache.Position(wired) : null
+                : Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId).FirstOrDefault();
+            if (position is not null && (position.IsClosed || position.MarketKey != instrument.Id || position.StrategyId != Services.StrategyId))
             {
-                Cancel(ctx, "the position closed");
+                position = null;
             }
 
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            if (_managed is { } managed)
+            {
+                if (Services.Cache.Position(managed) is not { IsOpen: true } previous ||
+                    (position is not null && position.Id != managed))
+                {
+                    Cancel("the position closed or the selected position changed");
+                }
+                else
+                {
+                    EnforceCap(previous);
+                }
+            }
+
+            bool fire = Triggered(ctx);
             if (fire && position is null)
             {
                 fire = false;
@@ -760,9 +895,16 @@ internal static class ActionNodes
             ctx.Set("working", _rungs.Any(r => r.IsWorking));
             ctx.Set("filledCount", (decimal)_filled);
             ctx.Set("remaining", (decimal)_rungs.Count(r => r.IsWorking));
-            if (_nextPrice is { } next && _rungs.Any(r => r.IsWorking))
+            if (_rungs.FirstOrDefault(r => r.IsWorking)?.Id is { } id)
             {
-                ctx.Set("nextPrice", instrument.MakePrice(next));
+                if (Services.Cache.Order(id)?.Price is { } current)
+                {
+                    ctx.Set("nextPrice", current);
+                }
+                else if (_prices.TryGetValue(id, out decimal saved))
+                {
+                    ctx.Set("nextPrice", instrument.MakePrice(saved));
+                }
             }
 
             _pendingPlaced = false;
@@ -773,12 +915,12 @@ internal static class ActionNodes
             _managed = position.Id;
             _rungs.Clear();
             _filled = 0;
-            _nextPrice = null;
+            _prices.Clear();
 
             bool isLong = position.IsLong;
             int away = isLong ? -1 : 1;
             decimal entry = position.AvgPxOpen;
-            decimal step = ActionNodes.ApplyOffset(P.Obj("firstStep"), instrument, entry, ctx.Dec("atr"), away) - entry;
+            decimal step = ActionNodes.ApplyOffset(P.Obj("firstStep"), instrument, entry, ctx.Dec("atr"), away, "percent", 1m) - entry;
             if (step == 0m)
             {
                 ctx.Emit("skip", "no safety orders placed: the first step is zero, so every rung would sit on the entry");
@@ -799,6 +941,12 @@ internal static class ActionNodes
             for (int i = 0; i < count; i++)
             {
                 price = entry + distance;
+                if (price <= 0m || instrument.MakePrice(price).Value <= 0m)
+                {
+                    ctx.Emit("skip", $"safety order {i + 1} has no positive execution price");
+                    break;
+                }
+
                 Quantity quantity = instrument.MakeQuantity(size);
                 if (quantity.IsZero)
                 {
@@ -817,14 +965,23 @@ internal static class ActionNodes
                 TrackedOrder tracked = new();
                 tracked.Track(order, ctx.Index);
                 _rungs.Add(tracked);
-                Services.SubmitOrder(order);
-                if (placed == 0)
+                Services.SubmitOrder(order, position.Id);
+                tracked.Refresh(Services);
+                if (Completed(tracked, Services)) { _filled++; }
+                if (tracked.PendingRejected || (order.IsClosed && order.Status != OrderStatus.Filled))
                 {
-                    _nextPrice = price;
+                    // A canceled IOC can already have increased the position.
+                    total += order.FilledQuantity.Value;
+                    _rungs.Remove(tracked);
+                    ctx.Emit("reject", $"safety order {i + 1} of {count} was not accepted");
+                }
+                else
+                {
+                    _prices[order.ClientOrderId] = order.Price!.Value.Value;
+                    placed++;
+                    total += quantity.Value;
                 }
 
-                placed++;
-                total += quantity.Value;
                 size *= volumeScale;
                 distance *= stepScale;
             }
@@ -837,12 +994,12 @@ internal static class ActionNodes
             }
         }
 
-        private void Cancel(EvalContext ctx, string why)
+        private void Cancel(string why)
         {
             int cancelled = 0;
             foreach (TrackedOrder rung in _rungs)
             {
-                if (rung.Id is { } id && Services.Cache.Order(id) is { IsOpen: true } order)
+                if (rung.Id is { } id && Services.Cache.Order(id) is { } order && CanCancel(order))
                 {
                     Services.CancelOrder(order);
                     cancelled++;
@@ -851,11 +1008,10 @@ internal static class ActionNodes
 
             _rungs.Clear();
             _managed = null;
-            _pendingClosed = false;
-            _nextPrice = null;
+            _prices.Clear();
             if (cancelled > 0)
             {
-                ctx.Emit("cancel", $"{cancelled} safety {(cancelled == 1 ? "order" : "orders")} cancelled: {why}");
+                Services.Emit(NodeId, "cancel", $"{cancelled} safety {(cancelled == 1 ? "order" : "orders")} cancelled: {why}");
             }
         }
     }
@@ -867,7 +1023,7 @@ internal static class ActionNodes
     /// runtime keeps state per level. The grid stands for as long as it is enabled: switched off, or the strategy
     /// stopped, what is resting is taken back rather than left on the venue.
     /// </summary>
-    private sealed class GridNode : NodeBase, IOrderEventObserver, IStatefulNode, IStoppableNode
+    private sealed class GridNode : NodeBase, IOrderEventObserver, IStatefulNode, IStoppableNode, IPhaseAware
     {
         private readonly NodeLevels _levels = new();
         private bool _armed;
@@ -883,7 +1039,17 @@ internal static class ActionNodes
         {
         }
 
-        public void OnOrderEvent(OrderEvent e) => _levels.OnOrderEvent(e);
+        public void OnOrderEvent(OrderEvent e) => _levels.OnOrderEvent(e, Services.Cache);
+
+        public void OnPhaseEntered() => _refused = null;
+
+        public void OnPhaseExited()
+        {
+            if (_armed)
+            {
+                Disarm("the phase ended");
+            }
+        }
 
         public void OnStrategyStopping()
         {
@@ -902,12 +1068,13 @@ internal static class ActionNodes
 
         public void LoadState(JsonElement state)
         {
-            _armed = state.TryGetProperty("armed", out JsonElement armed) && armed.ValueKind == JsonValueKind.True;
-            _roundTrips = state.TryGetProperty("roundTrips", out JsonElement trips) && trips.ValueKind == JsonValueKind.Number ? trips.GetInt32() : 0;
-            if (state.TryGetProperty("levels", out JsonElement levels))
-            {
-                _levels.Load(levels);
-            }
+            NodeCheckpoint fields = new(state);
+            bool armed = fields.Flag("armed");
+            int trips = fields.RoundTrips();
+            if (state.TryGetProperty("levels", out JsonElement levels)) { _levels.Load(levels); }
+            else { _levels.Clear(); }
+            _armed = armed;
+            _roundTrips = trips;
         }
 
         public override void Evaluate(EvalContext ctx)
@@ -977,10 +1144,30 @@ internal static class ActionNodes
             for (int i = 0; i < count; i++)
             {
                 Price price = instrument.MakePrice(low + ((high - low) * i / (count - 1)));
-                if (instrument.MinNotional is { } min && instrument.NotionalValue(size, price).Amount < min.Amount)
+                bool buy = P.Str("side", "buy") == "buy";
+                decimal profit = P.Dec("profitPerGrid", 0.5m) / 100m;
+                decimal exit = instrument.MakePrice(price.Value * (buy ? 1m + profit : 1m - profit)).Value;
+                if (price.Value <= 0m || exit <= 0m || (buy ? exit <= price.Value : exit >= price.Value))
                 {
-                    ctx.Emit("skip", $"level {i + 1} of {count} at {F(price.Value)} not placed: {F(instrument.NotionalValue(size, price).Amount)} is below the venue's minimum of {F(min.Amount)}");
+                    ctx.Emit("skip", $"grid level {i + 1} has no profitable pair of positive ticks");
                     continue;
+                }
+
+
+                if (instrument.MinNotional is { } min)
+                {
+                    Money value = instrument.NotionalValue(size, price, useQuoteForInverse: min.Currency.Equals(instrument.QuoteCurrency));
+                    if (!value.Currency.Equals(min.Currency))
+                    {
+                        ctx.Emit("skip", $"level {i + 1} of {count} has no notional in {min.Currency}");
+                        continue;
+                    }
+
+                    if (value.Amount < min.Amount)
+                    {
+                        ctx.Emit("skip", $"level {i + 1} of {count} at {F(price.Value)} not placed: {F(value.Amount)} is below the venue's minimum of {F(min.Amount)}");
+                        continue;
+                    }
                 }
 
                 NodeLevel level = _levels.Ensure((i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1013,23 +1200,30 @@ internal static class ActionNodes
             bool isLong = P.Str("side", "buy") == "buy";
             decimal profit = P.Dec("profitPerGrid", 0.5m) / 100m;
             List<string> dead = new();
+            bool allRefused = true;
             foreach (NodeLevel level in _levels.All)
             {
-                if (level.Entry.PendingFilled)
+                allRefused &= level.Entry.PendingRejected;
+                if (Completed(level.Entry, Services))
                 {
-                    level.Entry.PendingFilled = false;
                     _pendingFilled = true;
                     Price target = instrument.MakePrice(isLong ? level.Price * (1m + profit) : level.Price * (1m - profit));
                     LimitOrder order = Services.OrderFactory.Limit(instrument.Id, isLong ? OrderSide.Sell : OrderSide.Buy, instrument.MakeQuantity(level.Size), target,
-                        Tif(P.Str("tif", "gtc")), postOnly: P.Bool("postOnly", true), tags: ["grid:" + level.Key, "grid:exit", "node:" + NodeId]);
+                        Tif(P.Str("tif", "gtc")), postOnly: P.Bool("postOnly", true), reduceOnly: true, tags: ["grid:" + level.Key, "grid:exit", "node:" + NodeId]);
                     level.Exit.Track(order, ctx.Index);
-                    Services.SubmitOrder(order);
+                    if (level.Entry.PositionId is { } positionId)
+                    {
+                        Services.SubmitOrder(order, positionId);
+                    }
+                    else
+                    {
+                        Services.SubmitOrder(order);
+                    }
                     ctx.Emit("order", $"level {level.Key} entered at {F(level.Price)}; taking the profit at {F(target.Value)}");
                 }
 
-                if (level.Exit.PendingFilled)
+                if (Completed(level.Exit, Services))
                 {
-                    level.Exit.PendingFilled = false;
                     level.RoundTrips++;
                     _roundTrips++;
                     _pendingClosed = true;
@@ -1045,6 +1239,11 @@ internal static class ActionNodes
                     ctx.Emit("reject", $"level {level.Key} at {F(level.Price)} left the grid: {reason}");
                     dead.Add(level.Key);
                 }
+                else if (!level.IsWorking && !level.Entry.PendingFilled && !level.Exit.PendingFilled)
+                {
+                    ctx.Emit("cancel", $"level {level.Key} at {F(level.Price)} left the grid with no working order");
+                    dead.Add(level.Key);
+                }
             }
 
             foreach (string key in dead)
@@ -1055,6 +1254,10 @@ internal static class ActionNodes
             if (_levels.Count == 0)
             {
                 _armed = false;
+                if (allRefused && ctx.Dec("from") is { } from && ctx.Dec("to") is { } to)
+                {
+                    _refused = (Math.Min(from, to), Math.Max(from, to));
+                }
                 ctx.Emit("skip", "the grid has no levels left");
             }
         }
@@ -1075,7 +1278,7 @@ internal static class ActionNodes
             {
                 foreach (TrackedOrder tracked in new[] { level.Entry, level.Exit })
                 {
-                    if (tracked.Id is { } id && Services.Cache.Order(id) is { IsOpen: true } order)
+                    if (tracked.Id is { } id && Services.Cache.Order(id) is { } order && CanCancel(order))
                     {
                         Services.CancelOrder(order);
                         cancelled++;
@@ -1089,14 +1292,54 @@ internal static class ActionNodes
         }
     }
 
-    private sealed class LadderNode : NodeBase, IOrderEventObserver
+    // A fill pulse can describe a partial execution. Only a terminal fill completes a level.
+    private static bool Completed(TrackedOrder tracked, IStrategyServices services)
     {
-        private readonly Edge _edge = new();
+        if (!tracked.PendingFilled)
+        {
+            return false;
+        }
 
-        public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
-        private readonly List<TrackedOrder> _orders = new();
+        tracked.Refresh(services);
+        tracked.PendingFilled = false;
+        return tracked.Id is { } id && services.Cache.Order(id)?.Status == OrderStatus.Filled;
+    }
+
+    private sealed class LadderNode : TriggeredNode, IOrderEventObserver, IStatefulNode
+    {
+        private List<TrackedOrder> _orders = new();
         private int _filled;
+        private PositionId? _position;
         private bool _pendingSubmitted;
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
+        {
+            filled = _filled,
+            position = _position?.Value,
+            orders = _orders.Select(order => order.Save()).ToArray(),
+        });
+
+        public void LoadState(JsonElement state)
+        {
+            List<TrackedOrder> nextOrders = new();
+            PositionId? position = state.TryGetProperty("position", out var saved) && saved.ValueKind == JsonValueKind.String ? new PositionId(saved.GetString()!) : null;
+            int nextFilled = state.TryGetProperty("filled", out JsonElement filled) ? filled.GetInt32() : 0;
+            if (state.TryGetProperty("orders", out JsonElement orders))
+            {
+                if (orders.ValueKind != JsonValueKind.Array) { throw new InvalidDataException("Expected an array of ladder orders."); }
+                foreach (JsonElement detail in orders.EnumerateArray())
+                {
+                    TrackedOrder order = new();
+                    order.Load(detail);
+                    nextOrders.Add(order);
+                }
+            }
+
+            _orders = nextOrders;
+            _position = position;
+            _filled = nextFilled;
+            _pendingSubmitted = false;
+        }
 
         public LadderNode(NodeBuildContext ctx)
             : base(ctx)
@@ -1107,7 +1350,7 @@ internal static class ActionNodes
         {
             foreach (TrackedOrder o in _orders)
             {
-                o.OnOrderEvent(e);
+                o.OnOrderEvent(e, Services.Cache);
             }
         }
 
@@ -1117,20 +1360,22 @@ internal static class ActionNodes
             foreach (TrackedOrder o in _orders)
             {
                 o.Refresh(Services);
-                if (o.PendingFilled)
+                if (Completed(o, Services))
                 {
                     _filled++;
-                    o.PendingFilled = false;
                 }
             }
 
+            _position = OpenPosition();
             bool working = _orders.Any(o => o.IsWorking);
-            if (_edge.Rising(ctx.Bool("trigger")) && !working && ctx.Dec("from") is { } from && ctx.Dec("to") is { } to)
+            if (Triggered(ctx) && !working && ctx.Dec("from") is { } from && ctx.Dec("to") is { } to)
             {
                 int levels = P.Int("levels", 4);
                 OrderSide side = Side(P.Str("side", "buy"));
                 NodeParams sizing = P.Obj("sizing");
-                Quantity? total = ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q) : Sizing.Compute(Services, instrument, sizing, (from + to) / 2m, null, m => ctx.Emit("sizing", m));
+                Quantity? total = ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q)
+                    : ctx.IsConnected("quantity") ? null
+                    : Sizing.Compute(Services, instrument, sizing, (from + to) / 2m, null, m => ctx.Emit("sizing", m), side);
                 if (total is null)
                 {
                     ctx.Emit("skip", "trigger ignored: sizing produced no quantity");
@@ -1138,26 +1383,48 @@ internal static class ActionNodes
                 else
                 {
                     Quantity each = instrument.MakeQuantity(total.Value.Value / levels);
-                    if (each.Value <= 0m)
+                    if (each.Value <= 0m || (instrument.MinQuantity is { } min && each.Value < min.Value))
                     {
-                        ctx.Emit("skip", "trigger ignored: size per level rounds to zero");
+                        ctx.Emit("skip", "trigger ignored: size per level is below the minimum tradable size");
                     }
                     else
                     {
                         _orders.Clear();
                         _filled = 0;
-                        ctx.Emit("order", $"{side} ladder of {levels} from {F(from)} to {F(to)}, {F(each.Value)} each");
+                        decimal step = instrument.SizeIncrement.Value;
+                        decimal residual = total.Value.Value - each.Value * levels;
+                        ctx.Emit("order", $"{side} ladder of {levels} from {F(from)} to {F(to)}, {F(total.Value.Value)} total");
                         for (int i = 0; i < levels; i++)
                         {
+                            Quantity size = each;
+                            if (residual >= step)
+                            {
+                                size = instrument.MakeQuantity(each.Value + step);
+                                residual -= step;
+                            }
                             decimal priceValue = levels == 1 ? from : from + (to - from) * i / (levels - 1);
-                            LimitOrder order = Services.OrderFactory.Limit(instrument.Id, side, each, instrument.MakePrice(priceValue), Tif(P.Str("tif", "gtc")), postOnly: P.Bool("postOnly", true), tags: ["node:" + NodeId]);
+                            Price price = instrument.MakePrice(priceValue);
+                            if (price.Value <= 0m) { continue; }
+                            if (instrument.MinNotional is { } floor)
+                            {
+                                Money value = instrument.NotionalValue(size, price, useQuoteForInverse: floor.Currency.Equals(instrument.QuoteCurrency));
+                                if (!value.Currency.Equals(floor.Currency) || value.Amount < floor.Amount) { continue; }
+                            }
+                            LimitOrder order = Services.OrderFactory.Limit(instrument.Id, side, size, price, Tif(P.Str("tif", "gtc")), postOnly: P.Bool("postOnly", true), tags: ["node:" + NodeId]);
+                            if (ctx.SizingPrice((from + to) / 2m) is > 0m and { } sizingPrice)
+                            {
+                                order.SetSizingReferencePrice(sizingPrice);
+                            }
+
                             TrackedOrder tracked = new();
                             tracked.Track(order, ctx.Index);
                             _orders.Add(tracked);
                             Services.SubmitOrder(order);
+                            tracked.Refresh(Services);
+                            if (Completed(tracked, Services)) { _filled++; }
                         }
 
-                        _pendingSubmitted = true;
+                        _pendingSubmitted = _orders.Count != 0;
                     }
                 }
             }
@@ -1165,21 +1432,22 @@ internal static class ActionNodes
             ctx.Set("submitted", _pendingSubmitted);
             ctx.Set("filledCount", (decimal)_filled);
             ctx.Set("working", _orders.Any(o => o.IsWorking));
-            PositionId? pid = _orders.Select(o => o.PositionId).FirstOrDefault(p => p is not null);
-            if (pid is { } id)
+            _position = OpenPosition();
+            if (_position is { } id)
             {
                 ctx.Set("position", id);
             }
 
             _pendingSubmitted = false;
         }
+
+        private PositionId? OpenPosition() =>
+            _orders.Select(o => o.PositionId).Append(_position)
+                .FirstOrDefault(id => id is { } pid && Services.Cache.Position(pid) is { IsOpen: true });
     }
 
-    private sealed class CancelNode : NodeBase
+    private sealed class CancelNode : TriggeredNode
     {
-        private readonly Edge _edge = new();
-
-        public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
 
         public CancelNode(NodeBuildContext ctx)
             : base(ctx)
@@ -1188,11 +1456,13 @@ internal static class ActionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            bool fire = Triggered(ctx);
             if (fire)
             {
                 string scope = P.Str("scope", "all");
-                IReadOnlyList<Order> open = Services.Cache.OrdersOpen(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId);
+                // The scheduling instruction remains local while its individual slices go to the venue.
+                var open = Services.Cache.Orders(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId)
+                    .Where(order => CanCancel(order) || (order.IsActiveLocal && order.OrderScheduleId is not null && !order.IsSpawned));
                 int count = 0;
                 foreach (Order order in open)
                 {
@@ -1218,46 +1488,63 @@ internal static class ActionNodes
         }
     }
 
-    private sealed class CloseNode : NodeBase, IOrderEventObserver, IStatefulNode
+    private sealed class CloseNode : TriggeredNode, IOrderEventObserver, IStatefulNode
     {
-        private readonly Edge _edge = new();
-
-        public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
 
         // The node places its own reduce-only order instead of asking the strategy to flatten, because an order it
         // owns is one it can follow: a document that closes a position usually wants to know at what price it got out.
         private readonly TrackedOrder _order = new();
+        private bool _waitingForEntry;
 
         public CloseNode(NodeBuildContext ctx)
             : base(ctx)
         {
         }
 
-        public void OnOrderEvent(OrderEvent e) => _order.OnOrderEvent(e);
+        public void OnOrderEvent(OrderEvent e) => _order.OnOrderEvent(e, Services.Cache);
 
-        public JsonElement SaveState() => _order.Save();
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new { order = _order.Save(), waitingForEntry = _waitingForEntry });
 
-        public void LoadState(JsonElement state) => _order.Load(state);
+        public void LoadState(JsonElement state)
+        {
+            _order.Load(state.TryGetProperty("order", out var order) ? order : state);
+            _waitingForEntry = state.TryGetProperty("waitingForEntry", out var pending) && pending.ValueKind == JsonValueKind.True;
+        }
 
         public override void Evaluate(EvalContext ctx)
         {
             _order.Refresh(Services);
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
-            if (fire && !Services.Portfolio.IsFlat(Ctx.MarketKey))
+            bool priorFill = _order.PendingFilled;
+            decimal? priorPrice = priorFill ? _order.FillPrice : null;
+            bool priorReject = _order.PendingRejected;
+            string? priorReason = _order.LastReason;
+            bool requested = Triggered(ctx) || _waitingForEntry;
+            if (requested)
             {
-                Close(ctx);
+                var positions = Services.Cache.PositionsOpen(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId);
+                _waitingForEntry = false;
+                foreach (Position position in positions)
+                {
+                    _waitingForEntry |= OpeningOrderStillWorking(position);
+                }
+
+                decimal net = positions.Sum(p => p.SignedQuantity);
+                if (!_waitingForEntry && net != 0m)
+                {
+                    Close(ctx, net, positions.Count == 1 ? positions[0].Id : null);
+                }
             }
 
-            ctx.Set("done", fire);
-            ctx.Set("filled", _order.PendingFilled);
-            if (_order.FillPrice is { } px)
+            ctx.Set("done", requested && !_waitingForEntry);
+            ctx.Set("filled", priorFill || _order.PendingFilled);
+            if ((priorPrice ?? _order.FillPrice) is { } px)
             {
                 ctx.Set("fillPrice", px);
             }
 
-            if (_order.PendingRejected)
+            if (priorReject || _order.PendingRejected)
             {
-                ctx.Emit("rejected", _order.LastReason ?? "the closing order was rejected");
+                ctx.Emit("rejected", (priorReject ? priorReason : _order.LastReason) ?? "the closing order was rejected");
             }
 
             _order.PendingSubmitted = false;
@@ -1265,10 +1552,9 @@ internal static class ActionNodes
             _order.PendingRejected = false;
         }
 
-        private void Close(EvalContext ctx)
+        private void Close(EvalContext ctx, decimal net, PositionId? positionId)
         {
             Instrument instrument = RequireInstrument();
-            decimal net = Services.Portfolio.NetPosition(instrument.Id);
             OrderSide side = net > 0m ? OrderSide.Sell : OrderSide.Buy;
             Quantity quantity = instrument.MakeQuantity(Math.Abs(net));
             if (quantity.IsZero)
@@ -1282,15 +1568,19 @@ internal static class ActionNodes
             _order.Track(order, ctx.Index);
             ctx.Emit("close", $"closing {quantity} at market",
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["clientOrderId"] = order.ClientOrderId.Value, ["quantity"] = F(quantity.Value) });
-            Services.SubmitOrder(order);
+            if (positionId is { } id)
+            {
+                Services.SubmitOrder(order, id);
+            }
+            else
+            {
+                Services.SubmitOrder(order);
+            }
         }
     }
 
-    private sealed class ModifyNode : NodeBase
+    private sealed class ModifyNode : TriggeredNode
     {
-        private readonly Edge _edge = new();
-
-        public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
 
         public ModifyNode(NodeBuildContext ctx)
             : base(ctx)
@@ -1299,7 +1589,7 @@ internal static class ActionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            bool fire = Triggered(ctx);
             if (fire && ctx.Dec("price") is { } priceValue)
             {
                 Instrument instrument = RequireInstrument();
@@ -1308,7 +1598,7 @@ internal static class ActionNodes
                 int count = 0;
                 foreach (Order order in Services.Cache.OrdersOpen(marketKey: instrument.Id, strategyId: Services.StrategyId))
                 {
-                    if (order.Type != OrderType.Limit || (tag is not null && !order.Tags.Contains(tag)))
+                    if (order.IsPending || price.Value <= 0m || order.Type != OrderType.Limit || (tag is not null && !order.Tags.Contains(tag)))
                     {
                         continue;
                     }
@@ -1330,6 +1620,12 @@ internal static class ActionNodes
     internal static IEnumerable<Order> ProtectiveStops(IStrategyServices services, MarketKey marketKey) =>
         services.Cache.OrdersOpen(marketKey: marketKey, strategyId: services.StrategyId).Where(o => o.Type is OrderType.StopMarket or OrderType.StopLimit && o.IsReduceOnly);
 
+    // A stop-limit's resting price must move the same number of ticks as its trigger.
+    internal static Price? MovedLimit(Instrument instrument, Order order, Price trigger) =>
+        order.Type == OrderType.StopLimit && order.Price is { } price && order.TriggerPrice is { } previous
+            ? instrument.MakePrice(price.Value + (trigger.Value - previous.Value))
+            : null;
+
     private sealed class TrailNode : NodeBase
     {
         public TrailNode(NodeBuildContext ctx)
@@ -1347,11 +1643,20 @@ internal static class ActionNodes
                 foreach (Order stop in ProtectiveStops(Services, instrument.Id).ToList())
                 {
                     int direction = stop.IsSell ? -1 : 1;
-                    decimal target = ApplyOffset(distance, instrument, reference, ctx.Dec("atr"), direction);
-                    Price newTrigger = instrument.MakePrice(target);
-                    if (stop.TriggerPrice is { } current && (stop.IsSell ? newTrigger.Value > current.Value : newTrigger.Value < current.Value))
+                    decimal? atr = ctx.Dec("atr");
+                    if (stop.IsPending || (distance.Str("unit", "percent") == "atr" && atr is not > 0m))
                     {
-                        Services.ModifyOrder(stop, triggerPrice: newTrigger);
+                        ctx.Set("stopPrice", stop.TriggerPrice?.Value);
+                        continue;
+                    }
+
+                    decimal target = ApplyOffset(distance, instrument, reference, atr, direction, "percent", 1m);
+                    Price newTrigger = instrument.MakePrice(target);
+                    Price? limit = MovedLimit(instrument, stop, newTrigger);
+                    if (newTrigger.Value > 0m && limit is not { Value: <= 0m } && stop.TriggerPrice is { } current
+                        && (stop.IsSell ? newTrigger.Value > current.Value : newTrigger.Value < current.Value))
+                    {
+                        Services.ModifyOrder(stop, price: limit, triggerPrice: newTrigger);
                         moved = true;
                         ctx.Set("stopPrice", newTrigger.Value);
                         ctx.Emit("trail", $"stop moved to {F(newTrigger.Value)}");
@@ -1367,11 +1672,8 @@ internal static class ActionNodes
         }
     }
 
-    private sealed class MoveStopNode : NodeBase
+    private sealed class MoveStopNode : TriggeredNode
     {
-        private readonly Edge _edge = new();
-
-        public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
 
         public MoveStopNode(NodeBuildContext ctx)
             : base(ctx)
@@ -1380,7 +1682,7 @@ internal static class ActionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            bool fire = Triggered(ctx);
             if (fire && ctx.Dec("price") is { } priceValue)
             {
                 Instrument instrument = RequireInstrument();
@@ -1388,12 +1690,15 @@ internal static class ActionNodes
                 bool onlyImprove = P.Bool("onlyImprove", true);
                 foreach (Order stop in ProtectiveStops(Services, instrument.Id).ToList())
                 {
-                    if (stop.TriggerPrice is { } current && onlyImprove && (stop.IsSell ? price.Value <= current.Value : price.Value >= current.Value))
+                    if (stop.IsPending || (stop.TriggerPrice is { } current &&
+                        (price.Value == current.Value || (onlyImprove && (stop.IsSell ? price.Value < current.Value : price.Value > current.Value)))))
                     {
                         continue;
                     }
 
-                    Services.ModifyOrder(stop, triggerPrice: price);
+                    Price? limit = MovedLimit(instrument, stop, price);
+                    if (price.Value <= 0m || limit is { Value: <= 0m }) { continue; }
+                    Services.ModifyOrder(stop, price: limit, triggerPrice: price);
                     ctx.Emit("moveStop", $"stop moved to {F(price.Value)}");
                 }
             }
@@ -1402,23 +1707,27 @@ internal static class ActionNodes
         }
     }
 
-    private sealed class ScaleOutNode : NodeBase, IOrderEventObserver
+    private sealed class ScaleOutNode : TriggeredNode, IOrderEventObserver, IStatefulNode
     {
-        private readonly Edge _edge = new();
-
-        public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
         private readonly TrackedOrder _order = new();
+
+        public JsonElement SaveState() => _order.Save();
+
+        public void LoadState(JsonElement state) => _order.Load(state);
 
         public ScaleOutNode(NodeBuildContext ctx)
             : base(ctx)
         {
         }
 
-        public void OnOrderEvent(OrderEvent e) => _order.OnOrderEvent(e);
+        public void OnOrderEvent(OrderEvent e) => _order.OnOrderEvent(e, Services.Cache);
 
         public override void Evaluate(EvalContext ctx)
         {
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            _order.Refresh(Services);
+            bool filled = _order.PendingFilled;
+            bool submitted = false;
+            bool fire = Triggered(ctx) && !_order.IsWorking;
             if (fire)
             {
                 Instrument instrument = RequireInstrument();
@@ -1426,27 +1735,27 @@ internal static class ActionNodes
                 if (position is not null)
                 {
                     Quantity quantity = instrument.MakeQuantity(position.Quantity.Value * P.Dec("fraction", 50m) / 100m);
-                    if (quantity.Value > 0m)
+                    decimal remainder = position.Quantity.Value - quantity.Value;
+                    decimal minimum = instrument.MinQuantity?.Value ?? instrument.SizeIncrement.Value;
+                    if (quantity.Value >= minimum && (remainder == 0m || remainder >= minimum))
                     {
                         MarketOrder order = Services.OrderFactory.Market(instrument.Id, position.IsLong ? OrderSide.Sell : OrderSide.Buy, quantity, reduceOnly: true, tags: ["node:" + NodeId]);
                         _order.Track(order, ctx.Index);
                         Services.SubmitOrder(order);
+                        submitted = true;
                         ctx.Emit("scaleOut", $"reducing by {F(quantity.Value)}");
                     }
                 }
             }
 
-            ctx.Set("done", fire);
-            ctx.Set("filled", _order.PendingFilled);
+            ctx.Set("done", submitted);
+            ctx.Set("filled", filled || _order.PendingFilled);
             _order.PendingFilled = false;
         }
     }
 
-    private sealed class SignalNode : NodeBase
+    private sealed class SignalNode : TriggeredNode
     {
-        private readonly Edge _edge = new();
-
-        public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
 
         public SignalNode(NodeBuildContext ctx)
             : base(ctx)
@@ -1455,7 +1764,7 @@ internal static class ActionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            bool fire = Triggered(ctx) && (!ctx.IsConnected("value") || ctx.Dec("value") is not null);
             if (fire)
             {
                 Services.PublishSignal(P.Str("name", "signal"), ctx.Dec("value") ?? P.Dec("value", 1m));
@@ -1465,11 +1774,8 @@ internal static class ActionNodes
         }
     }
 
-    private sealed class NoteNode : NodeBase
+    private sealed class NoteNode : TriggeredNode
     {
-        private readonly Edge _edge = new();
-
-        public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
 
         public NoteNode(NodeBuildContext ctx)
             : base(ctx)
@@ -1478,7 +1784,7 @@ internal static class ActionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            bool fire = Triggered(ctx);
             if (fire)
             {
                 ctx.Emit("note", P.Str("message", "note"));

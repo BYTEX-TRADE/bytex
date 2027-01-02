@@ -75,7 +75,7 @@ programs that were not compiled against the libraries at all.
 | Libraries | the package version | the surface under `api/` |
 | Node control protocol | `hello.version` (6) | the messages a host and a node exchange; see [design note 0009](design/0009-node-control-protocol.md) |
 | Node catalog | `NodeCatalog.CatalogVersion` (1.0) | the node types a strategy document may use; see [design note 0010](design/0010-node-catalog.md) |
-| Strategy document | the document's `schema` | the shape of a saved strategy; see [design note 0008](design/0008-strategy-documents.md) |
+| Strategy document | the document's `schemaVersion` (2.0) | the shape of a saved strategy; see [design note 0008](design/0008-strategy-documents.md) |
 
 A host reads the protocol version from `hello` before it relies on anything in the
 protocol, and additions to it are new message types or new payload fields - never
@@ -85,10 +85,10 @@ a changed meaning for an existing one.
 
 Said here rather than left to be discovered:
 
-- **What a Redis stream carries.** The record a node publishes its bus messages as
-  (`BusRecord`) is documented as unstable until 1.0 in the type itself. Anything
-  reading those streams pins that shape, and freezing it before the engine's own
-  types are frozen would be promising on their behalf.
+- **Redis message payloads.** The public `BusRecord` type is listed in the
+  [Redis API snapshot](../api/Bytex.Persistence.Redis.txt). Its `Payload` bytes
+  depend on the message type and encoding. Readers should check both fields
+  before decoding a record.
 - **Internal types**, including everything visible only to this repository's own
   tests. `InternalsVisibleTo` is not a promise to anybody outside it.
 - **The numbers a backtest produces.** A fix to the simulator changes results, and

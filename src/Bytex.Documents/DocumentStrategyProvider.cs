@@ -36,10 +36,10 @@ public sealed class DocumentStrategyProvider : IStrategyProvider
         try
         {
             DocumentStrategyConfig config = ParsePayload(definition);
-            ValidationReport report = new DocumentValidator(_catalog).Validate(config.Document);
+            ValidationReport report = new DocumentValidator(_catalog).ValidateConfigured(config);
             return report.IsValid ? ValidationResult.Valid : ValidationResult.Invalid(report.Blocks.Select(b => b.ToString()).ToArray());
         }
-        catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException)
+        catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
         {
             return ValidationResult.Invalid(e.Message);
         }
@@ -118,7 +118,15 @@ public sealed class DocumentStrategyProvider : IStrategyProvider
         if (config.StrategyId is null)
         {
             string tag = new string(config.Document.Name.Where(char.IsLetterOrDigit).Take(16).ToArray());
-            config = config with { StrategyId = new Core.Model.Identifiers.StrategyId($"{(tag.Length == 0 ? "Document" : tag)}-{config.Document.Id[..Math.Min(6, config.Document.Id.Length)]}") };
+            string id = config.Document.Id ?? string.Empty;
+            string suffix = id[..Math.Min(6, id.Length)];
+            // Preserve existing strategy identities when the document already supplies a usable suffix.
+            if (!suffix.Any(char.IsLetterOrDigit) || suffix.EndsWith('-') || suffix.Any(char.IsWhiteSpace))
+            {
+                suffix = new string(id.Where(char.IsLetterOrDigit).Take(6).ToArray());
+                if (suffix.Length == 0) { suffix = "001"; }
+            }
+            config = config with { StrategyId = new Core.Model.Identifiers.StrategyId($"{(tag.Length == 0 ? "Document" : tag)}-{suffix}") };
         }
 
         return config;
@@ -135,7 +143,7 @@ public sealed class DocumentStrategyProvider : IStrategyProvider
     /// </summary>
     private static JsonElement WithDocumentFrom(JsonElement payload, string path)
     {
-        if (payload.TryGetProperty("document", out _))
+        if (payload.EnumerateObject().Any(p => p.Name.Equals("document", StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidOperationException(
                 "This payload says where its document is twice: 'documentPath' names a file and 'document' carries "

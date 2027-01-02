@@ -154,6 +154,57 @@ public sealed class BacktestBatchTests : IDisposable
         Assert.Equal("Ema-Swept", payload.GetProperty("strategyId").GetString());
     }
 
+    [Theory]
+    [InlineData("12,13")]
+    [InlineData("8-")]
+    [InlineData("24+")]
+    public void Ambiguous_numeric_text_remains_a_string(string text)
+    {
+        JsonElement payload = BacktestBatchPlanner.SetValue(JsonSerializer.SerializeToElement(new { value = "x" }), "value", text);
+        Assert.Equal(text, payload.GetProperty("value").GetString());
+    }
+
+    [Fact]
+    public void Two_strategies_sweeping_the_same_key_keep_both_values()
+    {
+        var run = Run();
+        var grid = new BacktestBatchConfig
+        {
+            Run = run with { Strategies = [run.Strategies[0], run.Strategies[0]] },
+            Sweeps =
+            [
+                new BacktestSweep { Strategy = 0, Path = "tradeSize", Values = ["1", "3"] },
+                new BacktestSweep { Strategy = 1, Path = "tradeSize", Values = ["2"] },
+            ],
+        };
+        var rows = BacktestBatchPlanner.Expand(grid);
+        Assert.Equal("1", rows[0].Description.Parameters["[0].tradeSize"]);
+        Assert.Equal("2", rows[0].Description.Parameters["[1].tradeSize"]);
+        Assert.NotEqual(rows[0].Description.ParameterText, rows[1].Description.ParameterText);
+    }
+
+    [Fact]
+    public async Task Closed_trade_counts_follow_the_settlement_currency()
+    {
+        await WriteCatalogAsync();
+        var batch = await Node().RunBatchAsync(new BacktestBatchConfig { Run = Run() });
+        Assert.Equal(3, Assert.Single(batch.Rows(Currencies.USDT)).Trades);
+        Assert.Equal(0, Assert.Single(batch.Rows(Currencies.BTC)).Trades);
+        Assert.Equal(0, Assert.Single(batch.Rows(Currencies.USD)).Trades);
+    }
+
+    [Fact]
+    public async Task An_array_cannot_overwrite_an_earlier_runs_output_directory()
+    {
+        await WriteCatalogAsync();
+        string output = Path.Combine(_root, "results");
+        var first = Run("shared", output: output);
+        var second = Run("shared", tradeSize: 4m, output: Path.Combine(output, "."));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Node().RunAsync([first, second]));
+        Assert.False(Directory.Exists(output));
+        Assert.Equal(2, (await Node().RunAsync([first, second with { OutputDirectory = Path.Combine(_root, "second") }])).Count);
+    }
+
     [Fact]
     public void A_sweep_reaches_a_value_the_payload_did_not_have_yet()
     {

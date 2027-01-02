@@ -30,7 +30,7 @@ a phase machine, stored as JSON.
 ### Document
 
 ```
-schemaVersion  "1.0"                       additive within 1.x
+schemaVersion  "2.0"                       public V2 strategy format
 id, name, description
 metadata       { template, tags, createdWith, difficulty, runMode, marketRegime, author }   runMode: constant | firedOnce
 instruments[]  { ref, marketKey }       the first is the primary instrument
@@ -109,8 +109,9 @@ a backtest exactly as they arrived live.
 
 - A strategy built in a visual tool is a file the open engine reads without
   that tool.
-- `schemaVersion` is `1.0` and additive within 1.x: a reader of a 1.x document
-  may meet members it does not know and must ignore them.
+- New public documents use `schemaVersion` `2.0`. Validation accepts 2.x versions.
+  The strict reader rejects unknown document properties. Use `bytex migrate document`
+  on a copy of a legacy 1.0 document to translate its identifiers and fields.
 - The format admits documents that cannot run - an edge between incompatible
   ports, a phase nothing enters. That is deliberate: judging a document is the
   validator's decision, not the format's.
