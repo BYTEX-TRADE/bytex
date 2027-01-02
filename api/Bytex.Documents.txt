@@ -324,6 +324,7 @@ class Bytex.Documents.Runtime.DocumentStrategy : Bytex.Core.Trading.Strategy<Byt
     OnStop() -> System.Void
     OnTradeTick(Bytex.Core.Model.Data.TradeTick tick) -> System.Void
     Plan : Bytex.Documents.Runtime.EvaluationPlan { get; }
+    Register(Bytex.Core.Model.Identifiers.ModuleHostId moduleHostId, Bytex.Core.Timing.IClock clock, Bytex.Core.Caching.ICache cache, Bytex.Core.Messaging.IMessageBus bus, Bytex.Core.Portfolios.IPortfolio portfolio, Microsoft.Extensions.Logging.ILoggerFactory loggerFactory, System.Action<System.Action> post = null) -> System.Void
     RequiredOrderSchedules() -> System.Collections.Generic.IEnumerable<Bytex.Core.Trading.OrderSchedule>
     StopReason : System.String { get; }
     TickFrames : System.Int64 { get; }

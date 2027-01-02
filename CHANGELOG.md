@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Strategy documents
+
+- A document whose payload names no environment now follows the mode rules of the host it is added to. A live or sandbox host refuses it at `AddStrategy`, and with it the node build, when it uses a node that mode does not allow, or on a live host when it uses AI-classified events as a condition without `modes.live.allowAiAnnotationConditions`. Before, such a document started, and live hosts ignored the AI-classified events. `DocumentStrategy` overrides `Register` for this check.
+
 ## [1.0.3]
 
 ### Node control on macOS

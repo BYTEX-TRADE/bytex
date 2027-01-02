@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Bytex.Core.Caching;
 using Bytex.Core.Indicators;
+using Bytex.Core.Messaging;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
@@ -328,6 +329,25 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
     /// strategy is. A document that says nothing under a live node is live, which is what the node already knew.
     /// </summary>
     internal TradingEnvironment Mode => Config.Environment ?? RunningIn;
+
+    /// <summary>
+    /// A payload that names no environment takes the host's, which is known from here on. Refusing now leaves the
+    /// host without the strategy, and its saved state as it was.
+    /// </summary>
+    public override void Register(ModuleHostId moduleHostId, IClock clock, ICache cache, IMessageBus bus, IPortfolio portfolio,
+        ILoggerFactory loggerFactory, Action<Action>? post = null)
+    {
+        if (Config.Environment is null && RunningIn != TradingEnvironment.Backtest)
+        {
+            ValidationReport report = new DocumentValidator(_catalog).ValidateConfigured(Config, RunningIn);
+            if (!report.IsValid)
+            {
+                throw new InvalidOperationException("The document is invalid: " + string.Join("; ", report.Blocks.Select(b => b.ToString())));
+            }
+        }
+
+        base.Register(moduleHostId, clock, cache, bus, portfolio, loggerFactory, post);
+    }
 
     protected override void OnStart()
     {
