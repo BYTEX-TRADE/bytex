@@ -289,13 +289,13 @@ public static class OkxVenue
     /// shortest wait that can possibly help, since that is the period the venue counts over; three attempts because a
     /// burst that is still too fast after three of them is a pace problem rather than a spike.
     /// </summary>
+    /// <summary>The window <see cref="RequestsPerWindow"/> is counted over.</summary>
+    public static readonly TimeSpan RequestWindow = TimeSpan.FromSeconds(2);
+
     public static readonly TimeSpan TooManyRequestsBackoff = RequestWindow;
 
     /// <inheritdoc cref="TooManyRequestsBackoff"/>
     public const int TooManyRequestsAttempts = 3;
-
-    /// <summary>The window <see cref="RequestsPerWindow"/> is counted over.</summary>
-    public static readonly TimeSpan RequestWindow = TimeSpan.FromSeconds(2);
 
     /// <summary>
     /// What the venue's socket expects as a keep-alive, and what it answers with. Plain text, not JSON, and measured:
@@ -905,3 +905,4 @@ internal static class Json
         return (byte)(dot < 0 ? 0 : text.Length - dot - 1);
     }
 }
+
