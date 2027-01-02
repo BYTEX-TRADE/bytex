@@ -646,6 +646,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     private void HandleCancelAll(CancelAllOrders command)
     {
         bool individual = _clients.Count > 1 || command.ClientId is not null;
+        List<Order> heldHere = new();
         foreach (Order order in _cache.Orders(marketKey: command.MarketKey, strategyId: command.StrategyId, side: command.OrderSide).ToArray())
         {
             if (individual)
@@ -666,13 +667,23 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             }
             else if (order.IsActiveLocal && !_routed.Contains(order.ClientOrderId))
             {
-                Process(new OrderCanceled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, order.AccountId, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
+                heldHere.Add(order);
             }
         }
 
         if (!individual)
         {
             Route(command, (c, ct) => c.CancelAllOrdersAsync(command, ct));
+        }
+
+        // Cancelling a held order calls its strategy, which may place a new one. The venue's cancel-all has to be
+        // on its way by then, or it takes that order too.
+        foreach (Order order in heldHere)
+        {
+            if (order.IsActiveLocal && !_routed.Contains(order.ClientOrderId))
+            {
+                Process(new OrderCanceled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, order.AccountId, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
+            }
         }
     }
 
