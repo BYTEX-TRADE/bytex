@@ -205,9 +205,12 @@ public sealed class BacktestEngine : IDisposable
         // grants reaches the engine through a state rather than through configuration on both sides.
         if (config.AccountType == AccountType.Margin && !ReferenceEquals(config.MarginModel, RateMarginModel.Default))
         {
-            void TeachTheModel(object _)
+            AccountId targetAccountId = exchange.AccountId;
+            void TeachTheModel(object message)
             {
-                if (_tradingRuntime.Cache.AccountForVenue(config.Venue) is MarginAccount account)
+                if (message is AccountState state
+                    && state.AccountId == targetAccountId
+                    && _tradingRuntime.Cache.Account(targetAccountId) is MarginAccount account)
                 {
                     account.MarginModel = config.MarginModel;
                 }
@@ -815,3 +818,5 @@ public sealed class BacktestEngine : IDisposable
         _tradingRuntime.Dispose();
     }
 }
+
+

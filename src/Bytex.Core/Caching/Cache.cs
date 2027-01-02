@@ -1321,7 +1321,12 @@ public sealed class Cache : ICache
     private void AddAccountInternal(Account account)
     {
         _accounts[account.Id] = account;
-        _venueAccounts[account.Id.Venue] = account.Id;
+        if (!_venueAccounts.TryGetValue(account.Id.Venue, out AccountId existing)
+            || existing == account.Id
+            || !existing.Value.StartsWith(account.Id.Venue.Value + "-", StringComparison.Ordinal))
+        {
+            _venueAccounts[account.Id.Venue] = account.Id;
+        }
     }
 
     public void UpdateAccount(Account account)
@@ -1467,3 +1472,4 @@ public sealed class Cache : ICache
         return ok;
     }
 }
+
