@@ -6,12 +6,15 @@ If you run Ethereum validators and want to stop, your ETH waits in a queue. That
 
 ExitPilot does three things: it says **which of your validators will be paid first**, **on which day**, and it **keeps today's price** for you until then.
 
-**The day.** Tested on 5,393 real validators, on 341 days that were not used to make the rule:
+**The day.** Real validators that were paid within a day of the forecast:
 
-| Forecast made on the day of the exit | Paid within a day of it | Middle miss |
+| Forecast made on the day of the exit | 5,393 validators on 341 other days | 1,600 validators in the long queue of 2025 |
 |---|---|---|
-| **ExitPilot** | **97.7%** | **1.3 hours** |
-| A simple guess: half a round after the ETH unlocks ([what is a round?](#the-queue-in-short)) | 26.3% | 44.3 hours |
+| **ExitPilot** | **97.7%**, middle miss **1.3 hours** | **92.3%**, middle miss **7.0 hours** |
+| The last round again, a simpler rule | 99.5%, middle miss 1.4 hours | 55.4%, middle miss 23.7 hours |
+| Half a round after the ETH unlocks, a guess ([what is a round?](#the-queue-in-short)) | 26.3%, middle miss 44.3 hours | 23.4%, middle miss 60.4 hours |
+
+On the other days, the simpler rule does slightly better, and clearly better on the few long waits among them. In the long queue the length of a round kept changing, and there ExitPilot is far ahead. But its rule was made on those days, so only the first column is an independent test.
 
 **The price.** Tested in Bytex on 100 real validators that left in 2025, during the longest queue so far:
 
@@ -154,7 +157,7 @@ All twelve are in `results/open-promises.csv`. Anyone can check them later.
 - **Protection can end early** if ETH rises faster than in 95% of earlier waits.
 - **An exchange can fail.** Then its share of the money is gone, as shown above.
 - **The day is less exact for long waits.** If the ETH unlocks more than 20 days after the exit, the margin is three days. Of 176 such validators in the test, 97.7% were paid within it, but only 46.6% within one day.
-- **A simpler rule for the day is sometimes better.** ExitPilot expects the length of a round to go on changing. Just repeating the last round was right within a day for 99.5% in the test, but only for 55.4% in the long queue of the main run, against 92.3% with ExitPilot's rule, which was made on those days. DETAILS.md compares them.
+- **A simpler rule for the day is sometimes better.** ExitPilot expects the length of a round to go on changing. Where that is wrong, just repeating the last round does better, as the first table shows. DETAILS.md compares the rules for long waits too.
 - **A turn close to the unlock is hard to call.** A small error then decides between two rounds, as for 20 of the 96 validators in the groups of 2 to 7 December 2026. The price doesn't depend on it.
 - **One price source.** All three exchanges use Binance's perpetual prices and funding rates.
 - **The owners are a model.** Only on 38 of the 100 days did the 16 validators have the same payout address.
