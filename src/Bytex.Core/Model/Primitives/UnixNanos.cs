@@ -77,6 +77,13 @@ public readonly record struct UnixNanos(long Value) : IComparable<UnixNanos>, IC
         }
 
         DateTimeOffset parsed = DateTimeOffset.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+        // DateTimeOffset fills a missing date in from the machine's clock, so a time of day alone would read differently
+        // from one day to the next. Without that default it lands in year 1, also when an offset carries it over midnight.
+        if (DateTime.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.NoCurrentDateDefault | DateTimeStyles.AdjustToUniversal).Year == 1)
+        {
+            throw new FormatException($"'{iso8601}' has a time of day and no date.");
+        }
+
         // The first representable instant lies 92 ns inside a tick whose start is out of range.
         long ticks = parsed.UtcTicks - DateTimeOffset.UnixEpoch.UtcTicks;
         return new UnixNanos(checked((long)((Int128)ticks * NanosPerTick + extraNanos)));
