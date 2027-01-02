@@ -75,10 +75,23 @@ The rules were fixed before the first run in Bytex and not changed afterwards.
 
 You need the .NET 10 SDK, no account and no API key. Run everything from the root of the repository. Windows and Linux give the same result.
 
+**First look, without any download.** Four owners and made-up prices. After the build it takes about 15 seconds:
+
 ```sh
-# 1. Build the engine and this entry
+# Build the engine and this entry
 dotnet build src/Bytex.Cli -c Release
 dotnet build examples/community/mithileshofficial06-exit-pilot/tools/ExitPilot.Tools -c Release
+# Make the small example and run it
+dotnet run --project examples/community/mithileshofficial06-exit-pilot/tools/ExitPilot.Tools -c Release --no-build -- sample
+dotnet run --project src/Bytex.Cli -c Release --no-build -- --plugins examples/community/mithileshofficial06-exit-pilot/src/ExitPilot/bin/Release/net10.0 backtest --config data/exit-pilot/sample/backtest.json --output ./reports
+```
+
+`reports/sample/receipts.csv` then holds one receipt for each owner.
+
+**The submitted run,** with real prices:
+
+```sh
+# 1. Build as above
 # 2. Prices: 18 files, 24 MB, each compared with its checksum
 dotnet run --project examples/community/mithileshofficial06-exit-pilot/tools/ExitPilot.Tools -c Release --no-build -- download
 dotnet run --project examples/community/mithileshofficial06-exit-pilot/tools/ExitPilot.Tools -c Release --no-build -- load
@@ -90,7 +103,7 @@ dotnet run --project examples/community/mithileshofficial06-exit-pilot/tools/Exi
 
 All of this takes about two and a half minutes on a Windows laptop, and half of that is building the engine. The last command prints that the two results are the same.
 
-[DETAILS.md](DETAILS.md) has the commands for everything else on this page, and a small example with made-up prices that needs no download.
+[DETAILS.md](DETAILS.md) has the commands for everything else on this page.
 
 ## What to check
 
