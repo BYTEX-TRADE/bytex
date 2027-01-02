@@ -1,0 +1,36 @@
+sireadell-closed-on-sunday
+PASS strategies that failed: 0
+PASS ClosedOnSunday-001: 608 of 608 fills are those of the replay, which has 608
+PASS ClosedOnSunday-001: one purchase a week and never more than its amount in 608 of 608 weeks; 0 could not be spent in full
+PASS ClosedOnSunday-001: 0 of 608 choices need a candle that ended after the order was sent, or break the rule
+
+ClosedOnSunday-001: what 100 dollars bought, in cents more than (minus: less than)
+  half and half      5.9  t   4.4  weeks 152  purchases  608  better  64 %
+  always Sunday      9.1  t   5.2  weeks 152  purchases  608  better  45 %
+  always Monday      2.9  t   1.5  weeks 152  purchases  608  better  19 %
+  one purchase: standard deviation 32, worst twentieth below -33, best twentieth above 48, middle 4.3
+
+ClosedOnSunday-001: average price paid for one coin
+  EURUSDT   rule 1.11819  Sunday 1.11872  Monday 1.11903  bought on Sunday 74 of 152  spent 15191.30 USDT  ahead of half and half by 9.28
+  PAXGUSDT  rule 3148.05028  Sunday 3150.30369  Monday 3149.64911  bought on Sunday 59 of 152  spent 15199.74 USDT  ahead of half and half by 5.38
+  USDTTRY   rule 38.76012  Sunday 38.79326  Monday 38.75233  bought on Sunday 61 of 152  spent 151727.46 TRY  ahead of half and half by 46.97
+  USDTBRL   rule 5.41186  Sunday 5.42191  Monday 5.41368  bought on Sunday 13 of 152  spent 15195.99 BRL  ahead of half and half by 16.66
+
+ClosedOnSunday-001: against half and half, by market and by year of the Friday, purchases in brackets
+                     2024        2025        2026         all     t   better  Sunday  Monday
+  EURUSDT        7.7 (52)    7.1 (52)    3.3 (48)   6.1 (152)   4.7     64 %     4.7     7.5
+  PAXGUSDT      13.4 (52)   12.7 (52)  -17.0 (48)   3.5 (152)   0.8     57 %     4.8     2.8
+  USDTTRY        4.3 (52)    4.0 (52)    0.8 (48)   3.1 (152)   2.3     55 %     8.2    -1.9
+  USDTBRL        8.5 (52)    9.4 (52)   15.4 (48)  11.0 (152)   4.9     80 %    18.8     3.3
+  all markets   8.5 (208)   8.3 (208)   0.6 (192)   5.9 (608)   4.4     64 %     9.1     2.9
+    its t             4.3         3.7         0.2
+
+ClosedOnSunday-001: against half and half, by kind of weekend
+  price moved 50 cents or more on 100       9.1  t   1.9  weeks  67  purchases   94  better  69 %
+  price moved less                          6.2  t   4.3  weeks 150  purchases  514  better  63 %
+  cheaper than on Friday                    6.4  t   2.1  weeks 130  purchases  207  better  56 %
+  dearer or equal                           7.2  t   5.5  weeks 150  purchases  401  better  68 %
+  a price was missing, bought on Monday     0.0  t   0.0  weeks   0  purchases    0  better   0 %
+  New York in summer time                   5.7  t   3.2  weeks 102  purchases  408  better  65 %
+  New York in winter time                   6.4  t   3.3  weeks  50  purchases  200  better  62 %
+  a holiday on the Friday or the Monday    20.0  t   1.5  weeks   4  purchases   16  better  69 %

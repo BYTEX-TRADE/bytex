@@ -1,0 +1,32 @@
+sireadell-closed-on-sunday: 608 purchases in 152 weeks. Gains are in cents for each 100 dollars, against half and half
+                     2024        2025        2026         all     t   better  Sunday  Monday
+  EURUSDT        7.7 (52)    7.1 (52)    3.3 (48)   6.1 (152)   4.7     64 %     4.7     7.5
+  PAXGUSDT      13.4 (52)   12.7 (52)  -17.0 (48)   3.5 (152)   0.8     57 %     4.8     2.8
+  USDTTRY        4.3 (52)    4.0 (52)    0.8 (48)   3.1 (152)   2.3     55 %     8.2    -1.9
+  USDTBRL        8.5 (52)    9.4 (52)   15.4 (48)  11.0 (152)   4.9     80 %    18.8     3.3
+  marked        8.5 (208)   8.3 (208)   0.6 (192)   5.9 (608)   4.4     64 %     9.1     2.9
+    its t             4.3         3.7         0.2
+  USDTZAR       -0.9 (52)    8.5 (52)    2.0 (48)   3.2 (152)   1.7     57 %    10.1    -3.5
+  USDTMXN       -4.2 (38)   -0.2 (52)    2.7 (48)  -0.3 (138)  -0.1     51 %    -3.3     2.9
+  USDTCOP       -0.3 (30)   -2.7 (52)    3.0 (48)  -0.0 (130)  -0.0     49 %    -2.9     2.9
+  USDTPLN        4.0 (52)    8.3 (52)    1.4 (26)   5.2 (130)   1.7     54 %    11.1    -0.4
+  USDTARS       -0.2 (52)   -9.0 (52)    0.3 (48)  -3.1 (152)  -0.9     51 %     0.6    -6.3
+  USDTUAH       -6.5 (52)   -3.1 (52)   -1.7 (38)  -3.9 (142)  -2.3     44 %     0.1    -7.8
+  second set   -1.0 (276)   0.3 (312)   1.5 (256)   0.2 (844)   0.2     51 %     2.8    -2.1
+    its t            -0.3         0.1         1.2
+  together      3.0 (484)   3.5 (520)   1.3 (448)  2.6 (1452)   2.4     56 %     5.4     0.0
+    its t             1.3         2.0         0.9
+  the same rule 1 days later      0.4  t   0.5  weeks 151  purchases  604  better  50 %
+  the same rule 2 days later     -0.4  t  -0.3  weeks 151  purchases  604  better  47 %
+  the same rule 3 days later      0.3  t   0.3  weeks 152  purchases  608  better  51 %
+  the same rule 4 days later     -0.6  t  -0.6  weeks 152  purchases  608  better  49 %
+  the same rule 5 days later     -0.6  t  -1.0  weeks 152  purchases  608  better  46 %
+  the same rule 6 days later      2.0  t   1.3  weeks 152  purchases  608  better  51 %
+MET     mark 1: gain 5.92, at least 2.00 wanted
+MET     mark 2: t 4.40, at least 1.65 wanted
+MET     mark 3: 9.12 better than always Sunday and 2.93 better than always Monday, both above 0 wanted
+MET     mark 4: above 0 in 4 of 4 markets, 3 of 4 wanted (EURUSDT 6.10, PAXGUSDT 3.54, USDTTRY 3.09, USDTBRL 10.96)
+MET     mark 5: 5.92 against 2.00 on the best of six other weekdays, 6 days later
+MET     mark 6: 9.12 after weekends that moved the price by 0.50 % or more, 6.24 after the others, more wanted
+MET     mark 7: above 0 in 3 of 3 years, two thirds wanted (2024 8.48, 2025 8.27, 2026 0.61)
+7 of 7 marks met

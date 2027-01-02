@@ -1,0 +1,13 @@
+BTCUSDT   35 files, 25560 candles, 2024-01-01 00:00 to 2026-12-01 00:00, 0 hours missing, 0 without a trade, 0 written twice, fingerprint 6c64e02bb2dc2ca5
+ETHUSDT   35 files, 25560 candles, 2024-01-01 00:00 to 2026-12-01 00:00, 0 hours missing, 0 without a trade, 0 written twice, fingerprint f272e3ad48cca2a8
+BNBUSDT   35 files, 25560 candles, 2024-01-01 00:00 to 2026-12-01 00:00, 0 hours missing, 0 without a trade, 0 written twice, fingerprint 0a7e1b8cad122d1c
+XRPUSDT   35 files, 25560 candles, 2024-01-01 00:00 to 2026-12-01 00:00, 0 hours missing, 0 without a trade, 0 written twice, fingerprint 7fc6060b742f33bb
+ADAUSDT   35 files, 25560 candles, 2024-01-01 00:00 to 2026-12-01 00:00, 0 hours missing, 0 without a trade, 0 written twice, fingerprint 196e330acd5b57a0
+LTCUSDT   35 files, 25560 candles, 2024-01-01 00:00 to 2026-12-01 00:00, 0 hours missing, 0 without a trade, 0 written twice, fingerprint f23e394199521ad0
+LINKUSDT  35 files, 25560 candles, 2024-01-01 00:00 to 2026-12-01 00:00, 0 hours missing, 0 without a trade, 0 written twice, fingerprint 5569a3934b61951a
+SOLUSDT   35 files, 25560 candles, 2024-01-01 00:00 to 2026-12-01 00:00, 0 hours missing, 0 without a trade, 0 written twice, fingerprint 8dc0f4664ea9e7c9
+DOGEUSDT  35 files, 25560 candles, 2024-01-01 00:00 to 2026-12-01 00:00, 0 hours missing, 0 without a trade, 0 written twice, fingerprint a8c1ff6bf286fd16
+DOTUSDT   35 files, 25560 candles, 2024-01-01 00:00 to 2026-12-01 00:00, 0 hours missing, 0 without a trade, 0 written twice, fingerprint c7706747c7ac4450
+AVAXUSDT  35 files, 25560 candles, 2024-01-01 00:00 to 2026-12-01 00:00, 0 hours missing, 0 without a trade, 0 written twice, fingerprint 78044113f1996285
+MATICUSDT 9 files, 6075 candles, 2024-01-01 00:00 to 2024-09-10 03:00, 0 hours missing, 0 without a trade, 0 written twice, fingerprint 52e60f8f17d36f7e
+394 monthly files match Binance's SHA-256, list fingerprint bd9812fc24fd3134; catalog written
