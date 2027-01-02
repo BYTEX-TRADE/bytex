@@ -1,0 +1,44 @@
+{
+  "engine": {
+    "runId": "feeguard-b-daily",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath",
+      "feeModel": { "kind": "makerTaker" }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.FeeGuard.FeeGuardRebalancer",
+      "payload": {
+        "strategyId": "FeeGuard-B-DailyFixed",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider",
+        "mode": "DailyFixed",
+        "targetBtcWeight": 0.50,
+        "minOrderNotional": 250
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
