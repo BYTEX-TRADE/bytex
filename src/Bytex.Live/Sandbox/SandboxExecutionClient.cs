@@ -620,6 +620,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 _freshBars.Add(series.MarketKey);
             }
         }
+        bool bellOnly = false;
         if (data is Bar final)
         {
             var stream = final.CandleSeries;
@@ -630,11 +631,12 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 _providerCloses[stream] = final.EventTime;
             }
             // Matching has already consumed ticks inside this interval. A completed OHLC path
-            // cannot say which extremes preceded any order placed between those ticks.
-            if (stream.Spec.IsTimeAggregated && _lastTicks.TryGetValue(stream.MarketKey, out var tick)
-                && tick > final.EventTime.AddNanos(-stream.Spec.IntervalNanos)) { return; }
+            // cannot say which extremes preceded any order placed between those ticks, but the
+            // bar still marks the interval's bell for orders that wait for it.
+            bellOnly = stream.Spec.IsTimeAggregated && _lastTicks.TryGetValue(stream.MarketKey, out var tick)
+                && tick > final.EventTime.AddNanos(-stream.Spec.IntervalNanos);
         }
-        if (data is Bar close && close.CandleSeries.IsProvider)
+        if (data is Bar close && close.CandleSeries.IsProvider && !bellOnly)
         {
             MarketKey market = close.CandleSeries.MarketKey;
             if (!_cleanupBars.TryGetValue(market, out var previous) || close.EventTime > previous.EventTime)
@@ -682,6 +684,9 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             case TradeTick trade:
                 _exchange.ProcessTradeTick(trade);
                 _cleanupTouches[trade.MarketKey] = ("trade", trade.EventTime.Value);
+                break;
+            case Bar bell when bellOnly:
+                _exchange.ProcessBarBell(bell);
                 break;
             case Bar bar:
                 _exchange.ProcessBar(bar);

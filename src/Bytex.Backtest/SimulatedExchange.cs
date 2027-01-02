@@ -475,6 +475,27 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     }
 
     /// <summary>
+    /// Rings a time bar's opening and closing bells for orders waiting on them, without walking the bar's prices: a
+    /// venue that has already matched the ticks inside the interval fills those orders at its current touch.
+    /// </summary>
+    internal void ProcessBarBell(Bar bar)
+    {
+        if (!bar.CandleSeries.Spec.IsTimeAggregated || bar.CandleSeries.Spec.PriceType == PriceType.Mark)
+        {
+            return;
+        }
+
+        MarketKey closing = bar.CandleSeries.MarketKey;
+        ProcessDueCommands(bar.EventTime, closing);
+        if (_engines.TryGetValue(closing, out OrderMatchingEngine? engine))
+        {
+            engine.ProcessBell(bar);
+        }
+
+        ExpireOrders(bar.EventTime, null);
+    }
+
+    /// <summary>
     /// Applies a published funding rate to an open perpetual position: the side that is long pays a positive rate and
     /// takes a negative one, on the notional the position is worth at the venue's last price, in the currency the
     /// instrument settles in. A venue publishes a rate whether anybody holds the contract or not, so nothing happens
