@@ -646,7 +646,9 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     private void HandleCancelAll(CancelAllOrders command)
     {
         bool individual = _clients.Count > 1 || command.ClientId is not null;
-        foreach (Order order in _cache.Orders(marketKey: command.MarketKey, strategyId: command.StrategyId, side: command.OrderSide).ToArray())
+        // Exits before their entry: cancelling a partly filled entry first would put its held exits to work.
+        foreach (Order order in _cache.Orders(marketKey: command.MarketKey, strategyId: command.StrategyId, side: command.OrderSide)
+            .OrderByDescending(order => order.ParentOrderId is not null).ToArray())
         {
             if (individual)
             {

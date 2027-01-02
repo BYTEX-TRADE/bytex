@@ -191,6 +191,32 @@ public sealed class ModifyAndCancelTests
         Assert.Equal(1, sim.Exchange.OpenOrderCount);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // with a second venue the cancels are sent one order at a time
+    public void Cancel_all_does_not_fire_the_stop_of_a_partly_filled_bracket_entry(bool secondVenue)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        if (secondVenue)
+        {
+            sim.Engine.AddVenue(new SimulatedVenueConfig { Venue = new Core.Model.Identifiers.Venue("OTHER") });
+        }
+
+        OrderList? bracket = null;
+        sim.Quote(1000, 100.00m, 100.10m, size: 1m)
+            .At(1500, s => bracket = s.SubmitList(s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(3m),
+                sim.Px(99.00m), sim.Px(110.00m), entryPrice: sim.Px(100.10m), entryType: OrderType.Limit)))
+            .Quote(2000, 98.00m, 100.20m) // the bid is through the stop, the entry still has 2 to buy
+            .At(2500, s => s.CancelAll(sim.Id))
+            .Quote(3000, 98.00m, 100.20m)
+            .Run();
+
+        Assert.Equal(sim.Qty(1m), sim.SingleFill(bracket!.First).LastQty);
+        Assert.All(bracket.Orders, order => Assert.Equal(OrderStatus.Canceled, order.Status));
+        Assert.Equal(1m, Assert.Single(sim.Positions).Quantity.Value);
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
     [Fact]
     public void Cancel_all_without_a_side_cancels_every_working_order_of_the_instrument_including_stops()
     {

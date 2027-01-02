@@ -1148,7 +1148,9 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             (command.OrderSide is null || order.Side == command.OrderSide) && !_forcedCloses.ContainsValue(order)).ToArray();
         Enqueue(_latency.CancelLatency, ts =>
         {
-            foreach (Order order in targets)
+            // Exits still waiting for their entry go first: cancelling the entry would hand them to the book, where a stop
+            // the market has already passed fires before its own cancel is reached.
+            foreach (Order order in targets.OrderByDescending(_pendingChildren.Contains))
             {
                 if (!_orders.TryGetValue(order.ClientOrderId, out var current) || !ReferenceEquals(current, order)) { continue; }
                 if (_inserting.Contains(order.ClientOrderId)) { _withdrawn.Add(order.ClientOrderId); }
