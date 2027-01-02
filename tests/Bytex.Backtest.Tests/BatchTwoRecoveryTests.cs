@@ -79,6 +79,41 @@ public sealed class BatchTwoRecoveryTests
         Assert.Equal(new[] { 1m, 1m, 1m }, next.Fills(order).Select(f => f.LastQty.Value));
     }
 
+    private static decimal Locked(SimHarness sim, Currency currency) =>
+        ((IReadOnlyDictionary<Currency, decimal>)typeof(SimulatedExchange)
+            .GetField("_locked", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(sim.Exchange)!).GetValueOrDefault(currency);
+
+    private static void StartParticipatingBuy(SimHarness sim) =>
+        sim.Bar(100, 100, 100, 100, 100, 10).At(200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(3))));
+
+    private static void BidAfterRestart(SimHarness sim) =>
+        sim.At(250, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1), sim.Px(99))))
+            .Bar(300, 100, 100, 100, 100, 10).Bar(400, 100, 100, 100, 100, 10);
+
+    [Fact]
+    public void RestoredMarketRemainderKeepsItsBalanceHoldBeforeTheNextPrice()
+    {
+        var options = new SimOptions { BarVolumeShare = .1m, BypassRisk = true, StartingBalances = [new Money(350, Currencies.USDT)] };
+        using var control = SimHarness.Spot(options);
+        StartParticipatingBuy(control);
+        BidAfterRestart(control);
+        control.Run();
+        var controlBid = Assert.Single(control.Engine.Cache.Orders(), o => o.Type == OrderType.Limit);
+        Assert.Equal(OrderStatus.Rejected, controlBid.Status);
+
+        using var first = SimHarness.Spot(options);
+        StartParticipatingBuy(first);
+        first.Engine.Run(end: Scripted.Ms(201));
+        decimal held = Locked(first, Currencies.USDT);
+        using var next = SimHarness.Spot(options);
+        var market = Assert.Single(Recover(next, first.Exchange.CaptureDurableState()));
+        Assert.Equal(held, Locked(next, Currencies.USDT));
+        BidAfterRestart(next);
+        next.Run();
+        var bid = Assert.Single(next.Engine.Cache.Orders(), o => o.Type == OrderType.Limit);
+        Assert.Equal((OrderStatus.Filled, controlBid.Status), (market.Status, bid.Status));
+    }
+
     [Fact]
     public void Issue5055_RecoveryReservesParkedNativeIdsAndRejectsAPopulatedVenue()
     {
