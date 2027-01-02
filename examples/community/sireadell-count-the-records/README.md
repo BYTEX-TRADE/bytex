@@ -16,7 +16,7 @@ Once a week, at the daily close, for each of twelve coins:
 
 1. Go through its last 101 closes and count the ones above every earlier close in that window. The first close counts as one.
 2. A coin toss price reaches the count N with a known chance. Take the smallest N it reaches at most 10 % of the time. The code works it
-   out from the formula, and nothing is fitted to market data.
+   out from the formula, which gives 23, and nothing is fitted to market data.
 3. The coin reached N: hold it with one twelfth of the account. It did not: that twelfth stays in dollars.
 
 The formula assumes up and down are equally likely and days are independent. Real coins break both a little, so "10 %" is a yardstick
@@ -29,8 +29,14 @@ Binance spot, daily candles. The coins are the twelve with the most USDT volume 
 MATIC to POL and swapped them one for one, and their candles go on under the new name. 2020 only fills the history.
 
 The test runs from 1 January 2021 to 30 November 2026: 100,000 USDT, no loan, 0.15 % per fill (0.1 % fee and 0.05 % slippage). The rule
-sees finished days only and its orders fill at the next daily open. Sales go first, and purchases that need their money follow one
-day later. Changes below 2 % of the account are left out.
+sees finished days only and its orders fill at the next daily open. `result.json` stamps such a fill with the end of that day. Sales go
+first, and purchases that need their money follow one day later. Changes below 2 % of the account are left out, unless a coin is sold
+entirely, and so are orders below 10 USDT.
+
+The weekly decision is taken at the close of Tuesday, UTC. The part a coin gets is a part of 98 % of the account, and purchases use at most 98 % of the dollars at
+hand. The rest stays in dollars, so that a higher opening price can't leave an order unpaid.
+
+These coins and years are not new to me. I have run other ideas on them (see my other entries), so a pass here could partly be luck.
 
 | Run | What it does |
 | --- | --- |
