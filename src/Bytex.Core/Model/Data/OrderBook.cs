@@ -27,6 +27,10 @@ public sealed class OrderBook
 
     public UnixNanos TsLast { get; private set; }
 
+    internal UnixNanos TsLastBid { get; private set; }
+
+    internal UnixNanos TsLastAsk { get; private set; }
+
     public int UpdateCount { get; private set; }
 
     public Price? BestBidPrice => _bids.Count == 0 ? null : _bids.First().Value.Price;
@@ -64,23 +68,46 @@ public sealed class OrderBook
     public void Apply(OrderBookDelta delta)
     {
         ValidateDelta(delta);
+        OrderSide? touched = delta.Action == BookAction.Clear ? null : delta.Order.Side;
+        if (delta.Action == BookAction.Delete && BookType == BookType.L3 && delta.Order.Side == default
+            && _orderIndex.TryGetValue(delta.Order.OrderId, out var existing))
+        {
+            touched = existing.Side;
+        }
+
         switch (delta.Action)
         {
             case BookAction.Clear:
                 Clear();
+                TsLastBid = delta.EventTime;
+                TsLastAsk = delta.EventTime;
                 break;
             case BookAction.Add:
             case BookAction.Update:
                 Add(delta.Order);
+                MarkSide(touched, delta.EventTime);
                 break;
             case BookAction.Delete:
                 Delete(delta.Order);
+                MarkSide(touched, delta.EventTime);
                 break;
         }
 
         Sequence = delta.Sequence;
         TsLast = delta.EventTime;
         UpdateCount++;
+    }
+
+    private void MarkSide(OrderSide? side, UnixNanos eventTime)
+    {
+        if (side == OrderSide.Buy)
+        {
+            TsLastBid = eventTime;
+        }
+        else if (side == OrderSide.Sell)
+        {
+            TsLastAsk = eventTime;
+        }
     }
 
     public void Apply(OrderBookDeltas deltas)
@@ -103,6 +130,8 @@ public sealed class OrderBook
             foreach (BookLevel ask in snapshot.Asks(1)) { SetSnapshotLevel(OrderSide.Sell, ask); }
             Sequence = deltas.Sequence;
             TsLast = deltas.EventTime;
+            TsLastBid = deltas.EventTime;
+            TsLastAsk = deltas.EventTime;
             UpdateCount += deltas.Deltas.Count;
             return;
         }
@@ -110,6 +139,12 @@ public sealed class OrderBook
         foreach (OrderBookDelta delta in deltas.Deltas)
         {
             Apply(delta);
+        }
+
+        if ((deltas.Flags & RecordFlags.Snapshot) != 0)
+        {
+            TsLastBid = deltas.EventTime;
+            TsLastAsk = deltas.EventTime;
         }
     }
 
@@ -136,6 +171,8 @@ public sealed class OrderBook
 
         Sequence = depth.Sequence;
         TsLast = depth.EventTime;
+        TsLastBid = depth.EventTime;
+        TsLastAsk = depth.EventTime;
         UpdateCount++;
     }
 
@@ -151,6 +188,8 @@ public sealed class OrderBook
         Add(new BookOrder(OrderSide.Buy, quote.Bid, quote.BidSize, 1));
         Add(new BookOrder(OrderSide.Sell, quote.Ask, quote.AskSize, 2));
         TsLast = quote.EventTime;
+        TsLastBid = quote.EventTime;
+        TsLastAsk = quote.EventTime;
         UpdateCount++;
     }
 

@@ -222,7 +222,8 @@ public sealed class BacktestResult
     {
         var book = cache.OrderBook(position.MarketKey);
         Price? depth = position.IsLong ? book?.BestBidPrice : book?.BestAskPrice;
-        if (book is not null && depth.HasValue && cache.QuoteTick(position.MarketKey) is { } quote && book.TsLast > quote.EventTime)
+        UnixNanos sideTime = book is null ? default : (position.IsLong ? book.TsLastBid : book.TsLastAsk);
+        if (book is not null && depth.HasValue && cache.QuoteTick(position.MarketKey) is { } quote && sideTime > quote.EventTime)
         {
             return depth;
         }

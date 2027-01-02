@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Serialization;
 
@@ -200,6 +201,57 @@ public sealed class ReportsAndSerializationTests
             .Run();
 
         Assert.Equal(new Money(-5m, Currencies.USDT), Assert.Single(sim.Engine.GetResult().Positions).UnrealizedPnl);
+    }
+
+    [Theory]
+    [InlineData(OrderSide.Buy)]
+    [InlineData(OrderSide.Sell)]
+    public void An_opposite_side_depth_delta_cannot_revive_a_stale_exit_side_over_a_newer_quote(OrderSide side)
+    {
+        using SimHarness sim = SimHarness.Perp();
+        bool buy = side == OrderSide.Buy;
+        OrderSide oppositeSide = buy ? OrderSide.Sell : OrderSide.Buy;
+        sim.Quote(1000, 100m, 100m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, side, sim.Qty(1m))))
+            .BookSnapshot(1800, bid: buy ? 90m : 109m, ask: buy ? 91m : 110m, size: 5m, levels: 2)
+            .Quote(2000, buy ? 110m : 89m, buy ? 111m : 90m);
+        // Only the opposite side of the L2 book updates after the newer quote.
+        sim.Engine.AddData([new OrderBookDelta(
+            sim.Id,
+            BookAction.Update,
+            new BookOrder(oppositeSide, sim.Instrument.MakePrice(buy ? 112m : 88m), sim.Qty(5m), 99UL),
+            RecordFlags.None,
+            99UL,
+            Scripted.Ms(3000),
+            Scripted.Ms(3000))]);
+        sim.Run();
+
+        // The exit side of the L2 book is still from t=1800, so the newer t=2000 quote must stand (+10 PnL).
+        Assert.Equal(new Money(10m, Currencies.USDT), Assert.Single(sim.Engine.GetResult().Positions).UnrealizedPnl);
+    }
+
+    [Theory]
+    [InlineData(OrderSide.Buy)]
+    [InlineData(OrderSide.Sell)]
+    public void An_exit_side_depth_delta_replaces_an_older_quote_in_open_position_marks(OrderSide side)
+    {
+        using SimHarness sim = SimHarness.Perp();
+        bool buy = side == OrderSide.Buy;
+        OrderSide exitSide = buy ? OrderSide.Buy : OrderSide.Sell;
+        sim.Quote(1000, 100m, 100m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, side, sim.Qty(1m))))
+            .Quote(2000, buy ? 110m : 89m, buy ? 111m : 90m);
+        sim.Engine.AddData([new OrderBookDelta(
+            sim.Id,
+            BookAction.Update,
+            new BookOrder(exitSide, sim.Instrument.MakePrice(buy ? 92m : 108m), sim.Qty(5m), 100UL),
+            RecordFlags.None,
+            100UL,
+            Scripted.Ms(3000),
+            Scripted.Ms(3000))]);
+        sim.Run();
+
+        Assert.Equal(new Money(-8m, Currencies.USDT), Assert.Single(sim.Engine.GetResult().Positions).UnrealizedPnl);
     }
 
     [Fact]
