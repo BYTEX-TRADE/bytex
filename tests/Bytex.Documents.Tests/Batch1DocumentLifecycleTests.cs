@@ -50,6 +50,25 @@ public sealed class Batch1DocumentLifecycleTests
     }
 
     [Fact]
+    public void Complete_run_still_closes_the_position_on_the_same_trigger()
+    {
+        // The entry fills on the first bar; on the fifth, one trigger both completes the run and closes the position.
+        // Whether the close runs must not depend on which of the two nodes the document happens to list first.
+        var document = Template with
+        {
+            Nodes = [Template.Nodes[0], Node("open", "flow.timer", new { fireImmediately = true, everyBars = 1000 }),
+                Node("buy", "act.order", new { side = "buy", orderType = "market", sizing = new { mode = "fixed", value = .01m } }),
+                Node("end", "flow.timer", new { everyBars = 5 }),
+                Node("finish", "flow.completeRun"), Node("flatten", "act.close")],
+            Edges = [Edge("open:tick", "buy:trigger"), Edge("end:tick", "finish:trigger"), Edge("end:tick", "flatten:trigger")],
+        };
+        var (result, strategy) = Fixtures.RunBacktest(document, 10);
+        Assert.Equal("finished", strategy.StopReason);
+        Assert.Contains(result.Orders, o => o.Side == OrderSide.Buy && o.Status == OrderStatus.Filled);
+        Assert.Contains(result.Orders, o => o.Side == OrderSide.Sell && o.Status == OrderStatus.Filled);
+    }
+
+    [Fact]
     public void Issue4389_A_tick_before_the_deferred_stop_cannot_start_another_frame()
     {
         using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "pending-stop" });
