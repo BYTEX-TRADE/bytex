@@ -257,3 +257,56 @@ public sealed class VolumeWeightedAveragePrice : Indicator
         Value = 0m;
     }
 }
+
+
+/// <summary>
+/// Triple exponential moving average (TEMA): 3*EMA1 - 3*EMA2 + EMA3, where each EMA uses
+/// the same period and is fed the output of the previous one. Reduces the lag of a single
+/// EMA without the extra phase shift of a simple double smoothing.
+/// </summary>
+public sealed class TripleExponentialMovingAverage : MovingAverage
+{
+    private readonly ExponentialMovingAverage _first;
+    private readonly ExponentialMovingAverage _second;
+    private readonly ExponentialMovingAverage _third;
+
+    public TripleExponentialMovingAverage(int period = MovingAverage.DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base("TEMA", period, priceType)
+    {
+        _first = new ExponentialMovingAverage(period, priceType);
+        _second = new ExponentialMovingAverage(period, priceType);
+        _third = new ExponentialMovingAverage(period, priceType);
+    }
+
+    /// <summary>The first-stage EMA value.</summary>
+    public decimal First => _first.Value;
+
+    /// <summary>The second-stage EMA value.</summary>
+    public decimal Second => _second.Value;
+
+    /// <summary>The third-stage EMA value.</summary>
+    public decimal Third => _third.Value;
+
+    public override void UpdateRaw(decimal value)
+    {
+        decimal first = _first.Preview(value);
+        decimal second = _second.Preview(first);
+        decimal third = _third.Preview(second);
+        _first.Commit(first);
+        _second.Commit(second);
+        _third.Commit(third);
+        Value = 3m * first - 3m * second + third;
+        HasInputs = true;
+        Count++;
+        // All three stages must have received Period inputs before the textbook TEMA is defined.
+        IsInitialized = _third.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _first.Reset();
+        _second.Reset();
+        _third.Reset();
+    }
+}
