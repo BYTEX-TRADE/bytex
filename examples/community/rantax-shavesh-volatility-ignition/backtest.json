@@ -1,0 +1,23 @@
+{
+  "engine": { "runId": "rantax-shavesh-volatility-ignition", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/SOLUSDT/hour/4/last/provider",
+      "start": "2020-08-11T00:00:00Z",
+      "end": "2026-11-30T23:59:59Z"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Volatility ignition",
+      "payload": { "documentPath": "./examples/community/rantax-shavesh-volatility-ignition/strategy.json", "strategyId": "VolIgnition-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
