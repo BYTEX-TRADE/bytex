@@ -64,6 +64,7 @@ public static class CsvLoader
         columns ??= new CsvColumns();
         Validate(columns);
         List<Bar> bars = new();
+        Dictionary<UnixNanos, (decimal Open, decimal High, decimal Low, decimal Close)> seenTimestamps = new();
         foreach (Dictionary<string, string> row in ReadRows(path, columns.Separator, columns.HasHeader))
         {
             UnixNanos ts = ParseTimestamp(Get(row, columns.Timestamp), columns.TimestampFormat);
@@ -72,6 +73,17 @@ public static class CsvLoader
             if (h < l || o > h || o < l || c > h || c < l)
             {
                 throw new FormatException($"Bar prices outside low/high bounds at {ts}.");
+            }
+            if (seenTimestamps.TryGetValue(ts, out var prev))
+            {
+                if (prev.Open != o || prev.High != h || prev.Low != l || prev.Close != c)
+                {
+                    throw new FormatException($"Duplicate timestamp {ts} with conflicting OHLC in bar data.");
+                }
+            }
+            else
+            {
+                seenTimestamps[ts] = (o, h, l, c);
             }
             Price open = instrument.MakePrice(o);
             Price high = instrument.MakePrice(h);
@@ -96,6 +108,14 @@ public static class CsvLoader
             UnixNanos ts = ParseTimestamp(Get(row, columns.Timestamp), columns.TimestampFormat);
             Price bid = instrument.MakePrice(Dec(Get(row, columns.Bid)));
             Price ask = instrument.MakePrice(Dec(Get(row, columns.Ask)));
+            if (bid.Value <= 0m || ask.Value <= 0m)
+            {
+                throw new FormatException($"Non-positive quote price at {ts}: bid={bid}, ask={ask}.");
+            }
+            if (bid.Value > ask.Value)
+            {
+                throw new FormatException($"Crossed quote at {ts}: bid={bid} > ask={ask}.");
+            }
             Quantity bidSize = new(Dec(GetOptional(row, columns.BidSize, Defaults.BidSize) ?? "1"), instrument.SizePrecision);
             Quantity askSize = new(Dec(GetOptional(row, columns.AskSize, Defaults.AskSize) ?? "1"), instrument.SizePrecision);
             ticks.Add(new QuoteTick(instrument.Id, bid, ask, bidSize, askSize, ts, ts));
@@ -116,6 +136,10 @@ public static class CsvLoader
         {
             UnixNanos ts = ParseTimestamp(Get(row, columns.Timestamp), columns.TimestampFormat);
             Price price = instrument.MakePrice(Dec(Get(row, columns.Price)));
+            if (price.Value <= 0m)
+            {
+                throw new FormatException($"Non-positive trade price {price} at {ts}.");
+            }
             Quantity size = new(Dec(Get(row, columns.Size)), instrument.SizePrecision);
             AggressorSide aggressor = ParseSide(GetOptional(row, columns.Side, Defaults.Side));
             string? id = GetOptional(row, columns.TradeId, Defaults.TradeId);
@@ -314,12 +338,27 @@ public static class CsvLoader
 
     private static decimal Dec(string text) => decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
 
-    private static AggressorSide ParseSide(string? text) => text?.Trim().ToUpperInvariant() switch
+    private static AggressorSide ParseSide(string? text)
     {
-        "BUY" or "BUYER" or "B" or "1" => AggressorSide.Buyer,
-        "SELL" or "SELLER" or "S" or "2" => AggressorSide.Seller,
-        _ => AggressorSide.None,
-    };
+        if (text == null)
+        {
+            return AggressorSide.None;
+        }
+        var t = text.Trim().ToUpperInvariant();
+        if (t == "")
+        {
+            return AggressorSide.None;
+        }
+        if (t == "BUY" || t == "BUYER" || t == "B" || t == "1")
+        {
+            return AggressorSide.Buyer;
+        }
+        if (t == "SELL" || t == "SELLER" || t == "S" || t == "2")
+        {
+            return AggressorSide.Seller;
+        }
+        throw new FormatException($"Unknown trade side '{text}'.");
+    }
 
     public static UnixNanos ParseTimestamp(string text, string format)
     {
