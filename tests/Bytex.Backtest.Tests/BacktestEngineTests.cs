@@ -478,13 +478,14 @@ public sealed class BacktestEngineTests
         new Core.Trading.RuntimeModuleConfig { RuntimeModuleId = new RuntimeModuleId("ChainedHistory-001") })
     {
         private readonly List<Guid> _requests = [];
+        private int _sent;
         public List<string> Seen { get; } = [];
 
         protected override void OnStart() => SubscribeBars(bars);
 
         protected override void OnBar(Bar bar)
         {
-            if (_requests.Count == 0)
+            if (_sent == 0)
             {
                 Request();
             }
@@ -493,7 +494,7 @@ public sealed class BacktestEngineTests
         protected override void OnDataResponse(DataResponse response)
         {
             Seen.Add($"answered {_requests.IndexOf(response.CorrelationId) + 1}");
-            if (_requests.Count < 3)
+            if (_sent < 3)
             {
                 Request();
             }
@@ -501,8 +502,10 @@ public sealed class BacktestEngineTests
 
         private void Request()
         {
+            // Counted before the call, so a reply that arrives inside it cannot keep the chain going.
+            int number = ++_sent;
             _requests.Add(RequestBars(bars));
-            Seen.Add($"sent {_requests.Count}");
+            Seen.Add($"sent {number}");
         }
     }
 
