@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Ulcer index indicator (`UlcerIndex`, factory name `ULCER`, document node `ind.ulcer`): root mean square percentage drawdown from the period's highest close, measuring downside volatility only.
+
 ## [1.0.3]
 
 ### Node control on macOS
