@@ -61,6 +61,25 @@ public sealed class S3BoundaryTests
         Assert.True(store.Exists("test"));
     }
 
+    [Theory]
+    [InlineData("cn-north-1", "one", "one.s3.cn-north-1.amazonaws.com.cn/test")]
+    [InlineData("cn-northwest-1", "one", "one.s3.cn-northwest-1.amazonaws.com.cn/test")]
+    [InlineData("cn-north-1", "two.parts", "s3.cn-north-1.amazonaws.com.cn/two.parts/test")]
+    [InlineData("us-gov-west-1", "one", "one.s3.us-gov-west-1.amazonaws.com/test")]
+    public void The_default_endpoint_uses_the_dns_suffix_of_the_region(string region, string bucket, string address)
+    {
+        Uri? sent = null;
+        using Wire wire = new(request =>
+        {
+            sent = request.RequestUri;
+            return new StringContent("");
+        });
+        using HttpClient client = new(wire);
+        using S3ObjectStore store = new(Config with { Region = region, Bucket = bucket }, Credentials, client);
+        Assert.True(store.Exists("test"));
+        Assert.Equal("https://" + address, sent!.AbsoluteUri);
+    }
+
     [Fact]
     public void Encoded_query_keys_and_values_determine_signature_order()
     {
