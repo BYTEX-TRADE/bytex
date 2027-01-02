@@ -398,6 +398,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     private readonly Dictionary<ClientOrderId, SubmitOrderList> _scheduledEntries = new();
 
+    // A released exit covers its entry's full size. What that entry can still add is part of the position it protects.
+    private Quantity WorkingEntry(Order exit, Position closing) =>
+        exit.ParentOrderId is { } parent && _cache.Order(parent) is { Contingency: ContingencyType.Oto, IsClosed: false } entry &&
+        entry.StrategyId == exit.StrategyId && entry.MarketKey == exit.MarketKey && !closing.IsOppositeSide(entry.Side)
+            ? entry.LeavesQuantity : Quantity.Zero(closing.Quantity.Precision);
+
     private void HandleSubmitOrder(SubmitOrder command)
     {
         Order order = command.Order;
@@ -408,7 +414,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         if (_shuttingDown && (!order.IsReduceOnly || command.PositionId is not { } closingId ||
             _cache.Position(closingId) is not { IsOpen: true } closing || !closing.IsOppositeSide(order.Side) ||
-            order.IsQuoteQuantity || order.Quantity > closing.Quantity))
+            order.IsQuoteQuantity || order.Quantity > closing.Quantity + WorkingEntry(order, closing)))
         {
             Deny(order, "NODE_STOPPING");
             return;

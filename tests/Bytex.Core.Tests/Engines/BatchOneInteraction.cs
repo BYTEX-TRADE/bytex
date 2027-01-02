@@ -146,4 +146,22 @@ public sealed class BatchOneInteraction
         h.Client.EmitFilled(close, "liquidation", "1.000", "122.00");
         Assert.Empty(h.Cache.PositionsOpen());
     }
+    [Fact]
+    public void ShutdownStillPlacesBracketExitsAfterPartialEntryFill()
+    {
+        using TradingRuntimeHarness h = new();
+        var strategy = h.StartWithStrategy();
+        var list = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"),
+            Price.Parse("90.00"), Price.Parse("110.00"), Price.Parse("100.00"), entryType: OrderType.Limit);
+        strategy.DoSubmitList(list);
+        h.Client.EmitSubmitted(list.First);
+        h.Client.EmitAccepted(list.First, "V-entry");
+        h.TradingRuntime.OrderCoordinator.BeginShutdown();
+        h.Client.EmitFilled(list.First, "partial", "0.400", "100.00");
+
+        var exits = list.Orders.Where(o => o.ParentOrderId == list.First.ClientOrderId).ToList();
+        Assert.Equal(2, exits.Count);
+        Assert.All(exits, exit => Assert.Null(exit.Events.OfType<OrderDenied>().FirstOrDefault()?.Reason));
+        Assert.Equal(2, h.Client.Received<SubmitOrder>().Count(c => c.Order.ParentOrderId == list.First.ClientOrderId));
+    }
 }
