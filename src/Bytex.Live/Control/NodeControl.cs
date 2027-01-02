@@ -556,14 +556,37 @@ public sealed class NodeControlServer : IAsyncDisposable
 
     private static string Text(decimal value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    /// <summary>How long the server waits before it asks again for a channel it could not open.</summary>
+    private static readonly TimeSpan OpenRetryInterval = TimeSpan.FromSeconds(1);
+
     private async Task RunAsync(CancellationToken ct)
     {
+        bool reported = false;
         while (!ct.IsCancellationRequested)
         {
             Stream? stream = null;
             try
             {
-                stream = await ControlTransport.AcceptAsync(_name, ct).ConfigureAwait(false);
+                try
+                {
+                    stream = await ControlTransport.AcceptAsync(_name, ct).ConfigureAwait(false);
+                }
+                catch (Exception e) when (e is IOException or SocketException)
+                {
+                    // Another node holding the name, or a path that cannot be bound, fails at once and goes on
+                    // failing. Said once, then asked again at a pace: the name may be given up while this node runs.
+                    if (!reported)
+                    {
+                        reported = true;
+                        _log.LogError("Control channel {Name} cannot be opened, so no host can reach this node: {Reason} Trying again every {Interval}.",
+                            _name, e.Message, OpenRetryInterval);
+                    }
+
+                    await Task.Delay(OpenRetryInterval, ct).ConfigureAwait(false);
+                    continue;
+                }
+
+                reported = false;
                 _log.LogInformation("Control channel {Name} connected", _name);
                 await ServeAsync(stream, ct).ConfigureAwait(false);
             }
