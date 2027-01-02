@@ -489,6 +489,18 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
             return;
         }
 
+        Quantity tracked = _instrument.MakeQuantity(_positionQuantity);
+        if (tracked.IsZero || (_instrument.MinQuantity is { } trackedMin && tracked.Value < trackedMin.Value))
+        {
+            // Total tracked inventory is sub-increment / below MinQuantity fee dust and cannot be sold.
+            _positionQuantity = 0m;
+            _exitRequested = false;
+            _averageEntry = 0m;
+            _highestClose = 0m;
+            _trailingStop = 0m;
+            return;
+        }
+
         decimal sellable = _positionQuantity;
         if (_instrument is CurrencyPair
             && _instrument.BaseCurrency is { } baseCurrency
