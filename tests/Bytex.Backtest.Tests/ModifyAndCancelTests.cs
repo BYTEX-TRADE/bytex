@@ -191,10 +191,17 @@ public sealed class ModifyAndCancelTests
         Assert.Equal(1, sim.Exchange.OpenOrderCount);
     }
 
-    [Fact]
-    public void Cancel_all_does_not_fire_the_stop_of_a_partly_filled_bracket_entry()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // with a second venue the cancels are sent one order at a time
+    public void Cancel_all_does_not_fire_the_stop_of_a_partly_filled_bracket_entry(bool secondVenue)
     {
         using SimHarness sim = SimHarness.Spot();
+        if (secondVenue)
+        {
+            sim.Engine.AddVenue(new SimulatedVenueConfig { Venue = new Core.Model.Identifiers.Venue("OTHER") });
+        }
+
         OrderList? bracket = null;
         sim.Quote(1000, 100.00m, 100.10m, size: 1m)
             .At(1500, s => bracket = s.SubmitList(s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(3m),
