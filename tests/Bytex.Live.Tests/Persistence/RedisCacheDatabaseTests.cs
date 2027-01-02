@@ -228,6 +228,37 @@ public sealed partial class RedisCacheDatabaseTests
     }
 
     [Fact]
+    public void Account_replay_recovers_identical_repeated_rows_and_skips_conflicting_ones()
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        MarketKey market = Instrument().Id;
+        AccountId goodId = new("SIM-REPEAT");
+        AccountBalance opening = AccountBalance.Of(new Money(1_000m, Currencies.USDT), Money.Zero(Currencies.USDT));
+        AccountBalance repeated = AccountBalance.Of(new Money(950m, Currencies.USDT), new Money(50m, Currencies.USDT));
+        MarginBalance margin = new(new Money(40m, Currencies.USDT), new Money(20m, Currencies.USDT), market);
+        AccountState e1 = new(goodId, AccountType.Margin, Currencies.USDT, true, [opening], [], new Dictionary<string, string>(), Guid.Parse("20500000-0000-0000-0000-000000000001"), _ts, _ts);
+        AccountState e2 = e1 with { Balances = [repeated, repeated], Margins = [margin, margin], EventTime = _ts.AddNanos(1), EventId = Guid.Parse("20500000-0000-0000-0000-000000000002") };
+        AccountState e3 = e1 with { Balances = [AccountBalance.Of(new Money(900m, Currencies.USDT), new Money(100m, Currencies.USDT))], Margins = [margin], EventTime = _ts.AddNanos(2), EventId = Guid.Parse("20500000-0000-0000-0000-000000000003") };
+        store.ReplaceList("bytex:TESTER-001:accounts:" + goodId.Value, 0,
+            [EventSerializer.Serialize(e1), EventSerializer.Serialize(e2), EventSerializer.Serialize(e3)]);
+        store.SetAdd("bytex:TESTER-001:index:accounts", goodId.Value);
+
+        AccountId conflictId = new("SIM-CONFLICT");
+        AccountState bad1 = e1 with { AccountId = conflictId, EventId = Guid.Parse("20500000-0000-0000-0000-000000000011") };
+        AccountState bad2 = bad1 with { Balances = [opening, repeated], EventTime = _ts.AddNanos(1), EventId = Guid.Parse("20500000-0000-0000-0000-000000000012") };
+        AccountState bad3 = bad1 with { Balances = [repeated], EventTime = _ts.AddNanos(2), EventId = Guid.Parse("20500000-0000-0000-0000-000000000013") };
+        store.ReplaceList("bytex:TESTER-001:accounts:" + conflictId.Value, 0,
+            [EventSerializer.Serialize(bad1), EventSerializer.Serialize(bad2), EventSerializer.Serialize(bad3)]);
+        store.SetAdd("bytex:TESTER-001:index:accounts", conflictId.Value);
+
+        Account recovered = Assert.Single(db.LoadAccounts());
+        Assert.Equal(goodId, recovered.Id);
+        Assert.Equal(3, recovered.EventCount);
+        Assert.Equal(900m, recovered.Balance(Currencies.USDT)!.Total.Amount);
+        Assert.Equal(40m, ((MarginAccount)recovered).Margins[market].Initial.Amount);
+    }
+
+    [Fact]
     public void RuntimeModule_state_round_trips_and_a_later_save_replaces_the_fields_of_the_earlier_one()
     {
         (RedisCacheDatabase db, _) = New();
