@@ -1,0 +1,737 @@
+{
+  "schemaVersion": "2.0",
+  "id": "ebrahemelmetwaly-ema-pullback",
+  "name": "EMA pullback trend continuation",
+  "description": "Waits for an established uptrend (close and EMA(21) above a rising EMA(100)), arms only when price pulls back shallowly below EMA(21) without breaking the trend, then buys the bar that reclaims EMA(21) while RSI and ADX agree and the close is not extended. The position is risk-sized from a 2 ATR stop, targets 2.5R, trails behind the close in ATR after 1.25R, and is time-stopped if continuation does not follow through.",
+  "metadata": {
+    "createdWith": "bytex documents (Engine v2)",
+    "difficulty": "intermediate",
+    "marketRegime": "trend-continuation",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "pullback",
+      "ema",
+      "continuation",
+      "community"
+    ],
+    "template": false
+  },
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "parameters": [
+    {
+      "name": "pullbackPeriod",
+      "type": "int",
+      "label": "Pullback EMA period (bars)",
+      "value": "21",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "trendPeriod",
+      "type": "int",
+      "label": "Trend EMA period (bars)",
+      "value": "100",
+      "min": "30",
+      "max": "300",
+      "step": "5"
+    },
+    {
+      "name": "maxPullbackPct",
+      "type": "decimal",
+      "label": "Deepest pullback below pullback EMA (%)",
+      "value": "0.4",
+      "min": "0.05",
+      "max": "2",
+      "step": "0.05"
+    },
+    {
+      "name": "pullbackMemoryBars",
+      "type": "int",
+      "label": "Bars an armed pullback stays valid",
+      "value": "20",
+      "min": "3",
+      "max": "120",
+      "step": "1"
+    },
+    {
+      "name": "adxMin",
+      "type": "decimal",
+      "label": "Minimum ADX",
+      "value": "18",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "rsiMin",
+      "type": "decimal",
+      "label": "Minimum RSI on reclaim",
+      "value": "45",
+      "min": "20",
+      "max": "70",
+      "step": "1"
+    },
+    {
+      "name": "rsiMax",
+      "type": "decimal",
+      "label": "Maximum RSI on reclaim (exhaustion guard)",
+      "value": "70",
+      "min": "50",
+      "max": "95",
+      "step": "1"
+    },
+    {
+      "name": "maxExtensionPct",
+      "type": "decimal",
+      "label": "Max close above pullback EMA on entry (%)",
+      "value": "0.25",
+      "min": "0.05",
+      "max": "2",
+      "step": "0.05"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of balance)",
+      "value": "0.05",
+      "min": "0.01",
+      "max": "0.5",
+      "step": "0.01"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Initial stop distance (ATR)",
+      "value": "2",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "2.5",
+      "min": "1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "trailAtr",
+      "type": "decimal",
+      "label": "Trailing stop behind close (ATR)",
+      "value": "2",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "180",
+      "min": "30",
+      "max": "1440",
+      "step": "10"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a losing close (bars)",
+      "value": "45",
+      "min": "1",
+      "max": "240",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "pullbackEma",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "pullbackPeriod"
+        }
+      }
+    },
+    {
+      "id": "trendEma",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      }
+    },
+    {
+      "id": "trendSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": 10,
+        "percent": true
+      }
+    },
+    {
+      "id": "distance",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "negDistance",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "-1"
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atrStopDistance",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "aboveTrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "emaStacked",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "trendRising",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "trendRegime",
+      "type": "cond.all"
+    },
+    {
+      "id": "belowPullbackEma",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "shallowPullback",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "maxPullbackPct"
+        }
+      }
+    },
+    {
+      "id": "pullbackTouch",
+      "type": "cond.all"
+    },
+    {
+      "id": "pullbackExpired",
+      "type": "cond.time.afterBars",
+      "params": {
+        "bars": {
+          "$param": "pullbackMemoryBars"
+        }
+      }
+    },
+    {
+      "id": "armed",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "reclaim",
+      "type": "cond.cross",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      }
+    },
+    {
+      "id": "adxOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "adxMin"
+        }
+      }
+    },
+    {
+      "id": "diOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "rsiRecovered",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "rsiMin"
+        }
+      }
+    },
+    {
+      "id": "rsiNotExhausted",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "rsiMax"
+        }
+      }
+    },
+    {
+      "id": "notExtended",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "maxExtensionPct"
+        }
+      }
+    },
+    {
+      "id": "entryCore",
+      "type": "cond.all"
+    },
+    {
+      "id": "entryQuality",
+      "type": "cond.all"
+    },
+    {
+      "id": "entryRisk",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      }
+    },
+    {
+      "id": "maxPositions",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "0.5",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "tag": "ema-pullback-trend-continuation"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        },
+        "trail": {
+          "afterR": "1.25",
+          "enabled": true,
+          "to": "atr",
+          "value": {
+            "$param": "trailAtr"
+          }
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "pullbackEma:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trendEma:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "trendEma:value",
+      "to": "trendSlope:value"
+    },
+    {
+      "from": "bars:close",
+      "to": "distance:value"
+    },
+    {
+      "from": "pullbackEma:value",
+      "to": "distance:reference"
+    },
+    {
+      "from": "distance:value",
+      "to": "negDistance:a"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrStopDistance:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrStopDistance:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "trendEma:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "pullbackEma:value",
+      "to": "emaStacked:a"
+    },
+    {
+      "from": "trendEma:value",
+      "to": "emaStacked:b"
+    },
+    {
+      "from": "trendSlope:value",
+      "to": "trendRising:a"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "trendRegime:a"
+    },
+    {
+      "from": "emaStacked:out",
+      "to": "trendRegime:b"
+    },
+    {
+      "from": "trendRising:out",
+      "to": "trendRegime:c"
+    },
+    {
+      "from": "distance:value",
+      "to": "belowPullbackEma:a"
+    },
+    {
+      "from": "negDistance:value",
+      "to": "shallowPullback:a"
+    },
+    {
+      "from": "trendRegime:out",
+      "to": "pullbackTouch:a"
+    },
+    {
+      "from": "belowPullbackEma:out",
+      "to": "pullbackTouch:b"
+    },
+    {
+      "from": "shallowPullback:out",
+      "to": "pullbackTouch:c"
+    },
+    {
+      "from": "pullbackTouch:out",
+      "to": "pullbackExpired:since"
+    },
+    {
+      "from": "pullbackTouch:out",
+      "to": "armed:set"
+    },
+    {
+      "from": "pullbackExpired:out",
+      "to": "armed:reset"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "pullbackEma:value",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxOk:a"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "diOk:a"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "diOk:b"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiRecovered:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiNotExhausted:a"
+    },
+    {
+      "from": "distance:value",
+      "to": "notExtended:a"
+    },
+    {
+      "from": "armed:out",
+      "to": "entryCore:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entryCore:b"
+    },
+    {
+      "from": "trendRegime:out",
+      "to": "entryCore:c"
+    },
+    {
+      "from": "entryCore:out",
+      "to": "entryQuality:a"
+    },
+    {
+      "from": "adxOk:out",
+      "to": "entryQuality:b"
+    },
+    {
+      "from": "diOk:out",
+      "to": "entryQuality:c"
+    },
+    {
+      "from": "rsiRecovered:out",
+      "to": "entryQuality:d"
+    },
+    {
+      "from": "entryQuality:out",
+      "to": "entryRisk:a"
+    },
+    {
+      "from": "rsiNotExhausted:out",
+      "to": "entryRisk:b"
+    },
+    {
+      "from": "notExtended:out",
+      "to": "entryRisk:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryRisk:d"
+    },
+    {
+      "from": "entryRisk:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "maxPositions:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Armed / entry",
+      "nodes": [
+        "aboveTrend",
+        "emaStacked",
+        "trendRising",
+        "trendRegime",
+        "belowPullbackEma",
+        "shallowPullback",
+        "pullbackTouch",
+        "pullbackExpired",
+        "armed",
+        "reclaim",
+        "adxOk",
+        "diOk",
+        "rsiRecovered",
+        "rsiNotExhausted",
+        "notExtended",
+        "entryCore",
+        "entryQuality",
+        "entryRisk",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
