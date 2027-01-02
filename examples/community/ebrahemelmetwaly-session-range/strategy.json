@@ -1,0 +1,563 @@
+{
+  "schemaVersion": "2.0",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "id": "ebrahemelmetwaly-session-range",
+  "name": "Session range breakout",
+  "description": "Opening-range style session breakout: the UTC session starts at 00:00 and its first hour only forms the range, with no entries. Between 01:00 and 08:00 UTC the strategy buys the first bar that makes a new session high and closes within 0.25 ATR of that high, at least 1 ATR above the session open and not already extended more than 8 ATR from it, only when volume and ATR are both expanding (volume z-score at least 0.5 over 50 bars, ATR z-score at least 0 over 50 bars). At most one entry per UTC session (cond.once reset by the session-start pulse), so a failed breakout is not retried until the next session, and no entry is taken late in the session. Invalidation is a return to the session open: the stop sits 0.5 ATR below the session open, the target is 2R, the stop trails 2 ATR behind the close after 1R, and a 300-bar time stop ends the trade inside the same session day.",
+  "metadata": {
+    "createdWith": "bytex documents (Engine v2)",
+    "difficulty": "intermediate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "breakout",
+      "session",
+      "opening-range",
+      "time-window",
+      "community"
+    ],
+    "template": false
+  },
+  "parameters": [
+    {
+      "name": "volumeZMin",
+      "type": "decimal",
+      "label": "Minimum volume z-score",
+      "value": "0.5",
+      "min": "0",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "atrZMin",
+      "type": "decimal",
+      "label": "Minimum ATR z-score (expansion)",
+      "value": "0",
+      "min": "-2",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "closeNearHighAtr",
+      "type": "decimal",
+      "label": "Close within this many ATR of the session high",
+      "value": "0.25",
+      "min": "0.05",
+      "max": "1",
+      "step": "0.05"
+    },
+    {
+      "name": "extensionAtrMax",
+      "type": "decimal",
+      "label": "Maximum extension above session open (ATR)",
+      "value": "8",
+      "min": "2",
+      "max": "30",
+      "step": "0.5"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of balance)",
+      "value": "0.05",
+      "min": "0.01",
+      "max": "0.5",
+      "step": "0.01"
+    },
+    {
+      "name": "stopBelowOpenAtr",
+      "type": "decimal",
+      "label": "Stop below session open (ATR)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "2",
+      "min": "1",
+      "max": "8",
+      "step": "0.1"
+    },
+    {
+      "name": "trailAtr",
+      "type": "decimal",
+      "label": "Trailing stop behind close (ATR)",
+      "value": "2",
+      "min": "0.5",
+      "max": "6",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "300",
+      "min": "30",
+      "max": "1440",
+      "step": "10"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "session",
+      "type": "level.session",
+      "params": {
+        "boundary": "00:00"
+      }
+    },
+    {
+      "id": "entryWindow",
+      "type": "cond.time.window",
+      "params": {
+        "from": "01:00",
+        "to": "08:00",
+        "days": "mon,tue,wed,thu,fri,sat,sun"
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atrZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": 50
+      }
+    },
+    {
+      "id": "volumeZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": 50
+      }
+    },
+    {
+      "id": "newSessionHigh",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte"
+      }
+    },
+    {
+      "id": "nearBuffer",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "closeNearHighAtr"
+        }
+      }
+    },
+    {
+      "id": "acceptanceLevel",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "closeNearHigh",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte"
+      }
+    },
+    {
+      "id": "establishedAboveOpen",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "extensionDist",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "extensionCap",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "extensionAtrMax"
+        }
+      }
+    },
+    {
+      "id": "notExtended",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "volumeExpansion",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "volumeZMin"
+        }
+      }
+    },
+    {
+      "id": "atrExpansion",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "atrZMin"
+        }
+      }
+    },
+    {
+      "id": "breakoutCore",
+      "type": "cond.all"
+    },
+    {
+      "id": "breakoutQuality",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "oncePerSession",
+      "type": "cond.once",
+      "params": {
+        "resetOnPhaseEntry": false
+      }
+    },
+    {
+      "id": "atrStopDistance",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopBelowOpenAtr"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "maxPositions",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "0.5",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "tag": "session-range-breakout"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopBelowOpenAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        },
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "atr",
+          "value": {
+            "$param": "trailAtr"
+          }
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "session:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrZ:value"
+    },
+    {
+      "from": "bars:volume",
+      "to": "volumeZ:value"
+    },
+    {
+      "from": "bars:high",
+      "to": "newSessionHigh:a"
+    },
+    {
+      "from": "session:high",
+      "to": "newSessionHigh:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "nearBuffer:a"
+    },
+    {
+      "from": "session:high",
+      "to": "acceptanceLevel:a"
+    },
+    {
+      "from": "nearBuffer:value",
+      "to": "acceptanceLevel:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "closeNearHigh:a"
+    },
+    {
+      "from": "acceptanceLevel:value",
+      "to": "closeNearHigh:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "extensionDist:a"
+    },
+    {
+      "from": "session:open",
+      "to": "extensionDist:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "extensionCap:a"
+    },
+    {
+      "from": "extensionDist:value",
+      "to": "notExtended:a"
+    },
+    {
+      "from": "extensionCap:value",
+      "to": "notExtended:b"
+    },
+    {
+      "from": "volumeZ:value",
+      "to": "volumeExpansion:a"
+    },
+    {
+      "from": "atrZ:value",
+      "to": "atrExpansion:a"
+    },
+    {
+      "from": "newSessionHigh:out",
+      "to": "breakoutCore:a"
+    },
+    {
+      "from": "closeNearHigh:out",
+      "to": "breakoutCore:b"
+    },
+    {
+      "from": "establishedAboveOpen:out",
+      "to": "breakoutCore:c"
+    },
+    {
+      "from": "notExtended:out",
+      "to": "breakoutCore:d"
+    },
+    {
+      "from": "breakoutCore:out",
+      "to": "breakoutQuality:a"
+    },
+    {
+      "from": "volumeExpansion:out",
+      "to": "breakoutQuality:b"
+    },
+    {
+      "from": "atrExpansion:out",
+      "to": "breakoutQuality:c"
+    },
+    {
+      "from": "entryWindow:out",
+      "to": "breakoutQuality:d"
+    },
+    {
+      "from": "breakoutQuality:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "maxPositions:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "oncePerSession:in"
+    },
+    {
+      "from": "session:sessionStart",
+      "to": "oncePerSession:reset"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrStopDistance:a"
+    },
+    {
+      "from": "session:open",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrStopDistance:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "oncePerSession:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "extensionDist:value",
+      "to": "establishedAboveOpen:a"
+    },
+    {
+      "from": "atr:value",
+      "to": "establishedAboveOpen:b"
+    },
+    {
+      "from": "session:open",
+      "to": "protect:stopLevel"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "entryWindow",
+        "newSessionHigh",
+        "closeNearHigh",
+        "establishedAboveOpen",
+        "notExtended",
+        "volumeExpansion",
+        "atrExpansion",
+        "breakoutCore",
+        "breakoutQuality",
+        "entry",
+        "oncePerSession"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
