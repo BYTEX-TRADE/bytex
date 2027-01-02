@@ -109,15 +109,16 @@ public class OrderPolicyLossWatchTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_breach_on_one_venue_does_not_lose_the_drawdown_high_of_another(bool firstVenueBreaching)
+    [InlineData(false, LossLimitBreach.DenyAdds)]
+    [InlineData(true, LossLimitBreach.DenyAdds)]
+    [InlineData(true, LossLimitBreach.StopTrading)]
+    public void A_breach_on_one_venue_does_not_lose_the_drawdown_high_of_another(bool firstVenueBreaching, LossLimitBreach onLossLimit)
     {
         RiskHarness h = Harness(new RiskLimits
         {
             MaxDrawdown = RiskLimit.Of(Thousand),
             DrawdownBaseline = DrawdownBaseline.SinceHigh,
-            OnLossLimit = LossLimitBreach.DenyAdds,
+            OnLossLimit = onLossLimit,
         });
         h.Cache.AddInstrument(TestInstruments.BtcUsdtOnBybit());
         h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BybitAccount, (Currencies.USDT, 10_000m, 0m))));
@@ -128,6 +129,9 @@ public class OrderPolicyLossWatchTests
         {
             PriceAt(h, TestIds.BtcUsdt, "48500.00");
         }
+
+        // A host that resumes a stopped node is judged order by order for the rest of the period.
+        h.Engine.SetTradingState(TradingState.Active);
 
         PriceAt(h, TestIds.BtcUsdtBybit, "53000.00");
         PriceAt(h, TestIds.BtcUsdtBybit, "51500.00");
