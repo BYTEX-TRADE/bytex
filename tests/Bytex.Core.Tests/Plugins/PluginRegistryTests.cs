@@ -312,6 +312,31 @@ public class PluginRegistryTests
     }
 
     [Fact]
+    public void A_native_library_in_a_plugin_directory_is_not_loaded_as_a_plugin_assembly()
+    {
+        // A plugin published for one runtime carries its native libraries next to its own assembly (e_sqlite3.dll and
+        // the like). They are dependencies, which the load context resolves through LoadUnmanagedDll; they are not
+        // assemblies, and reading one as an assembly must not stop the plugin beside it from loading.
+        string root = Path.Combine(Path.GetTempPath(), "bytex-plugins-" + Guid.NewGuid().ToString("N"));
+        string pluginDir = Path.Combine(root, "sample");
+        Directory.CreateDirectory(pluginDir);
+        try
+        {
+            string assembly = typeof(SamplePlugin).Assembly.Location;
+            File.Copy(assembly, Path.Combine(pluginDir, Path.GetFileName(assembly)));
+            File.WriteAllBytes(Path.Combine(pluginDir, "e_sqlite3.dll"), [(byte)'M', (byte)'Z', .. new byte[62]]);
+
+            IReadOnlyList<IPlugin> plugins = PluginLoader.LoadFromDirectory(root);
+
+            Assert.Contains(plugins, p => p.GetType().FullName == typeof(SamplePlugin).FullName && p.Id == "sample");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Service_collection_helpers_register_the_registry_and_plugins_as_singletons()
     {
         ServiceCollection services = new();
