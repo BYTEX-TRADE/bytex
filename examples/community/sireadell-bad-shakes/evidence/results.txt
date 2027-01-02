@@ -1,0 +1,22 @@
+rule: bad shakes                   return     -10.3 %  deepest fall  84.8 %  Sharpe +0.33  fills   666  fees    22,685
+control: good shakes               return    +114.2 %  deepest fall  85.3 %  Sharpe +0.55  fills   641  fees    59,575
+control: biggest losers            return     -19.2 %  deepest fall  87.8 %  Sharpe +0.32  fills   701  fees    27,180
+control: all twelve                return    +143.0 %  deepest fall  73.7 %  Sharpe +0.56  fills   161  fees     2,616
+rule at double cost                return     -22.7 %  deepest fall  86.6 %  Sharpe +0.30  fills   662  fees    42,680
+BTC bought and held                return    +102.9 %  deepest fall  76.6 %  Sharpe +0.49
+rule: bad shakes                   first half    +42.0 %   second half    -36.8 %
+control: good shakes               first half   +264.7 %   second half    -41.3 %
+control: biggest losers            first half    +57.2 %   second half    -48.6 %
+control: all twelve                first half   +272.7 %   second half    -34.8 %
+rule at double cost                first half    +31.4 %   second half    -41.1 %
+accounts rebuilt from the fills alone: largest gap 0.0000 %
+faulted: []
+
+FAIL  1 ends ahead after costs: -10.3 %
+FAIL  2 earns more than the good shakes: -10.3 % vs +114.2 %
+FAIL  3 earns more than the good shakes in both halves: +42.0 % vs +264.7 %; -36.8 % vs -41.3 %
+PASS  4 earns more than the biggest losers: -10.3 % vs -19.2 %
+FAIL  5 earns more than all twelve coins: -10.3 % vs +143.0 %
+FAIL  6 better Sharpe than all twelve coins: +0.33 vs +0.56
+FAIL  7 still ahead at double cost: -22.7 %
+THE ENTRY FAILS: 6 of 7 marks not met
