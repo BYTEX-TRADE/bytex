@@ -1,6 +1,7 @@
 # Slot machines
 
-**Not run yet.** This version holds the rule, the controls and the pass marks.
+**Result: the entry FAILS, with 2 of 7 pass marks met. From 2021 to November 2026 it made +10.8 % after costs. Two other sets of random draws
+made -81.3 % and +40.3 %, so the result is mostly luck. The same beliefs without any draw made +407.4 %.**
 
 You stand before twelve slot machines and do not know which one pays. Play only the best so far and you may miss a better one. Try them
 all and you waste coins. There is a neat answer from 1933, now used to test web pages and medicines: for each machine, draw one random
@@ -53,7 +54,42 @@ one lucky draw proves nothing, and mark 6 asks all three to end ahead.
 
 ## Results
 
-Not run yet. The rules, the controls and the pass marks above were committed first.
+| Run | Return | First half | Second half | Deepest fall | Sharpe | Fills | Fees, USDT |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| rule: Thompson sampling | +10.8 % | +183.6 % | -60.9 % | 88.8 % | +0.38 | 2250 | 204,199 |
+| rule, second set of draws | -81.3 % | -56.3 % | -57.3 % | 93.0 % | -0.06 | 2213 | 41,868 |
+| rule, third set of draws | +40.3 % | +166.3 % | -47.3 % | 82.2 % | +0.44 | 2179 | 184,252 |
+| control: no draw | +407.4 % | +482.0 % | -12.8 % | 72.4 % | +0.73 | 501 | 66,142 |
+| control: by lot | -34.9 % | +172.7 % | -76.1 % | 94.2 % | +0.24 | 2474 | 215,029 |
+| control: all twelve | +165.0 % | +294.2 % | -32.8 % | 73.8 % | +0.59 | 230 | 3,693 |
+| rule at double cost | -45.7 % | +100.1 % | -72.9 % | 94.3 % | +0.21 | 2252 | 310,164 |
+| BTC bought and held | +102.9 % |  |  | 76.6 % | +0.49 |  |  |
+
+The first half is 2021 to 2023. Sharpe is daily, times the square root of 365, with no interest on idle dollars.
+
+The entry fails: 5 of 7 marks not met:
+
+- PASS 1 ends ahead after costs: +10.8 %
+- FAIL 2 earns more than the greedy player: +10.8 % vs +407.4 %
+- FAIL 3 earns more than the greedy player in both halves: +183.6 % vs +482.0 %; -60.9 % vs -12.8 %
+- PASS 4 earns more than picking by lot: +10.8 % vs -34.9 %
+- FAIL 5 better Sharpe than all twelve coins: +0.38 vs +0.59
+- FAIL 6 ends ahead with all three sets of draws: +10.8 %, -81.3 %, +40.3 %
+- FAIL 7 still ahead at double cost: -45.7 %
+
+What I take from it:
+
+- Trying things out was expensive. A week is a very noisy pull, so the belief about each coin stays unsure for years and the draw keeps
+  sending money to poor coins. It behaves much like picking by lot.
+- It trades a lot: about 2,200 fills and a fee bill larger than the starting account. At double cost it loses 45.7 %.
+- The method is made for many cheap pulls. Six years of weeks are few pulls, and each one costs money.
+- The greedy control looks great, but it is a control. I did not plan it as the strategy, and its second half lost 12.8 %. Choosing it now
+  would be choosing after seeing the answer.
+
+`result.json` is the engine's own export of the rule's run. It starts with 100,000 USDT on 1 January 2020 and waits until the test begins.
+It shows `endingBalance` 2,085.69, which counts dollars only and leaves out the coins still held, `totalCommissions`
+204,198.57 and `maxDrawdownPercent` 88.83. The returns above come from the engine's daily account curve, coins
+at their last price. `score.py` also rebuilds each account from the fills alone, and the two agree.
 
 ## Nearest entries
 
