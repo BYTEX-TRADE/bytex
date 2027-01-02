@@ -127,6 +127,47 @@ public sealed class SandboxCheckpointTests
     }
 
     [Fact]
+    public async Task A_paper_node_restored_from_its_checkpoint_can_start_again_after_a_failed_start()
+    {
+        // A failed start disconnects what had connected and leaves the node for the caller to start again. The paper
+        // venue had already put its checkpoint into the cache on the first try, so the second try found that state,
+        // took it for someone else's and refused to start: one unreachable venue at start-up stranded the paper node.
+        using TestDirectory dir = new();
+        ClientOrderId resting;
+        await using (Rig first = new(dir.Path, halted: false))
+        {
+            await first.Start();
+            await first.Quote();
+            resting = await first.Read(() =>
+            {
+                Order limit = first.Strategy.Orders.Limit(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(.1m), first.Market.MakePrice(10m));
+                first.Strategy.Submit(limit);
+                Assert.Equal(OrderStatus.Accepted, limit.Status);
+                return limit.ClientOrderId;
+            });
+        }
+
+        await using Rig second = new(dir.Path);
+        second.Node.Build();
+        FakeExecutionClient other = new(new ClientId("OTHER-EXEC"), new Venue("OTHER"), second.Node.TradingRuntime.Services, new Journal()) { FailConnectTimes = 1 };
+        second.Node.AddExecutionClient(other);
+        await Assert.ThrowsAsync<IOException>(second.Start);
+
+        await second.Start();
+        await second.Quote();
+        await second.Read(() =>
+        {
+            Order limit = Assert.Single(second.Node.TradingRuntime.Cache.OrdersOpen());
+            Assert.Equal(resting, limit.ClientOrderId);
+            second.Node.Resume();
+            second.Node.TradingRuntime.MarketDataService.Process(TestInstruments.Quote(second.Market, 9m, 10m,
+                second.Node.TradingRuntime.Clock.Timestamp.Add(TimeSpan.FromMilliseconds(1))));
+            Assert.Equal(OrderStatus.Filled, limit.Status);
+            return true;
+        });
+    }
+
+    [Fact]
     public async Task Recovery_close_cannot_start_without_an_owned_checkpoint()
     {
         using TestDirectory dir = new();
