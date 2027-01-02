@@ -1,0 +1,93 @@
+{
+  "run": {
+    "engine": {
+      "runId": "sireadell-quiet-market-grid-stretches",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "venues": [
+      {
+        "venue": "SIM",
+        "accountType": "cash",
+        "startingBalances": [
+          "1000000 USDT",
+          "10 BTC"
+        ]
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./catalog-50k",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.document",
+        "name": "Quiet-market grid (document)",
+        "payload": {
+          "documentPath": "./examples/community/sireadell-quiet-market-grid/strategy.json",
+          "strategyId": "QuietMarketGrid-001",
+          "parameterOverrides": {}
+        }
+      }
+    ],
+    "outputDirectory": "./reports/stretches"
+  },
+  "instruments": [],
+  "periods": [
+    {
+      "start": "2025-01-01T00:01:00Z",
+      "end": "2025-01-04T11:20:00Z",
+      "label": "stretch 01"
+    },
+    {
+      "start": "2025-01-04T11:21:00Z",
+      "end": "2025-01-07T22:40:00Z",
+      "label": "stretch 02"
+    },
+    {
+      "start": "2025-01-07T22:41:00Z",
+      "end": "2025-01-11T10:00:00Z",
+      "label": "stretch 03"
+    },
+    {
+      "start": "2025-01-11T10:01:00Z",
+      "end": "2025-01-14T21:20:00Z",
+      "label": "stretch 04"
+    },
+    {
+      "start": "2025-01-14T21:21:00Z",
+      "end": "2025-01-18T08:40:00Z",
+      "label": "stretch 05"
+    },
+    {
+      "start": "2025-01-18T08:41:00Z",
+      "end": "2025-01-21T20:00:00Z",
+      "label": "stretch 06"
+    },
+    {
+      "start": "2025-01-21T20:01:00Z",
+      "end": "2025-01-25T07:20:00Z",
+      "label": "stretch 07"
+    },
+    {
+      "start": "2025-01-25T07:21:00Z",
+      "end": "2025-01-28T18:40:00Z",
+      "label": "stretch 08"
+    },
+    {
+      "start": "2025-01-28T18:41:00Z",
+      "end": "2025-02-01T06:00:00Z",
+      "label": "stretch 09"
+    },
+    {
+      "start": "2025-02-01T06:01:00Z",
+      "end": "2025-02-04T17:20:00Z",
+      "label": "stretch 10"
+    }
+  ],
+  "reportName": "stretches"
+}

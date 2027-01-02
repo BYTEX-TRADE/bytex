@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "sireadell-quiet-market-grid", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Quiet-market grid (document)",
+      "payload": { "documentPath": "./examples/community/sireadell-quiet-market-grid/strategy.json", "strategyId": "QuietMarketGrid-001", "parameterOverrides": {} }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
