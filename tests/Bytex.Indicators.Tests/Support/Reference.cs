@@ -41,6 +41,25 @@ internal static class Reference
         return result;
     }
 
+    /// <summary>
+    /// The third of three chained EMAs as one weighted sum of the prices, with no running average in it. The price
+    /// j inputs ago weighs alpha^3 * C(j + 2, 2) * (1 - alpha)^j, and the first price, which seeds every stage, also
+    /// carries whatever weight the earlier prices would have had.
+    /// </summary>
+    public static decimal ThirdEma(IReadOnlyList<decimal> x, int period, int index)
+    {
+        decimal alpha = 2m / (period + 1);
+        decimal sum = 0m;
+        decimal power = 1m;
+        for (int j = 0; j < index; j++)
+        {
+            sum += alpha * alpha * alpha * ((j + 1) * (j + 2) / 2) * power * x[index - j];
+            power *= 1m - alpha;
+        }
+
+        return sum + power * (1m + index * alpha + index * (index + 1) / 2 * alpha * alpha) * x[0];
+    }
+
     /// <summary>Linearly weighted mean: the newest value has weight <paramref name="period"/>, the oldest weight 1.</summary>
     public static decimal?[] Wma(IReadOnlyList<decimal> x, int period)
     {

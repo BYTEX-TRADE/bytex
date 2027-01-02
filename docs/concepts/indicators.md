@@ -19,6 +19,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
+| TRIX | `Trix(period)`, factory key `TRIX`, `period` 15 by default | `Value` (%), ready on input `period + 1`; [not settled until `4 × period`](#trix-ready-is-not-settled) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
@@ -40,6 +41,33 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### TRIX: ready is not settled
+
+TRIX is mostly read by its sign: above zero the smoothed price is rising, below
+zero it is falling. It is ready on input `period + 1`, but all three averages
+start from the very first price, and that price fades slowly. With a period of 15:
+
+| Prices seen | Sign is wrong in | First price still counts for | A steady 1% rise reads |
+|---:|---:|---:|---:|
+| 16 | 27.5% | 64.1% | 0.37% |
+| 30 | 10.2% | 23.8% | 0.78% |
+| 45 | 2.8% | 6.2% | 0.95% |
+| 60 | 0.6% | 1.4% | 0.99% |
+
+"Wrong" means a different sign from a TRIX that has seen the whole history, for
+price steps that are independent and have no trend. Periods from 5 to 50 behave
+alike, so **give TRIX `4 × period` prices before acting on its sign**. In C#, load
+them with `RequestBars` and pass each one to `Update` in `OnHistoricalData`.
+
+A later first value does not cure this. TA-Lib starts each average from a simple mean
+and gives its first TRIX on input `3 × period - 1`. With a period of 15 that is input
+44, and its sign is wrong in 4.4%. Here it is wrong in 3.0% on the same input. After
+about 15 times the period, both give the same value to ten decimals.
+
+If the previous average is zero, or the change does not fit a decimal, `Value` is
+0 and `IsInitialized` false for that input. `RateOfChange` throws on the second;
+TRIX moves on, because a reference near zero would then refuse every later price.
 
 ### Ichimoku: which cloud
 
