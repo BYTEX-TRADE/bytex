@@ -305,4 +305,21 @@ public sealed class ConditionalMatchingTests
         Assert.Equal(1m, fill.LastQty.Value);
         Assert.Equal(OrderStatus.Filled, order.Status);
     }
+
+    [Fact]
+    public void A_mark_candle_that_dips_through_a_mark_stop_triggers_it()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        StopMarketOrder? order = null;
+        var mark = Scripted.Bar(sim.Instrument, 3000, 100m, 100.5m, 98m, 99.5m) with
+        {
+            CandleSeries = new CandleSeries(sim.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Mark)),
+        };
+        sim.Engine.AddData([mark]);
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1500, s => order = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(99m), TriggerType.MarkPrice)))
+            .Quote(4000, 99.3m, 99.4m).Run();
+        Assert.Equal(Scripted.Ms(3000), Assert.Single(order!.Events.OfType<OrderTriggered>()).EventTime);
+        Assert.Equal(OrderStatus.Filled, order.Status);
+    }
 }

@@ -396,15 +396,37 @@ internal sealed class OrderMatchingEngine
         decimal close = bar.Close.Value;
 
         StatedOrderApplied = _barMode is BarExecutionMode.HighFirst or BarExecutionMode.LowFirst;
-        bool highFirst = _barMode switch
+        decimal[] anchors = HighFirst(bar) ? [open, high, low, close] : [open, low, high, close];
+        return _barMode == BarExecutionMode.TickSizePath ? Walk(anchors) : anchors;
+    }
+
+    private bool HighFirst(Bar bar)
+    {
+        decimal open = bar.Open.Value;
+        decimal high = bar.High.Value;
+        decimal low = bar.Low.Value;
+        return _barMode switch
         {
             BarExecutionMode.HighFirst => true,
             BarExecutionMode.LowFirst => false,
-            _ => high - open < open - low || (high - open == open - low && close < open),
+            _ => high - open < open - low || (high - open == open - low && bar.Close.Value < open),
         };
+    }
 
-        decimal[] anchors = highFirst ? [open, high, low, close] : [open, low, high, close];
-        return _barMode == BarExecutionMode.TickSizePath ? Walk(anchors) : anchors;
+    /// <summary>
+    /// A candle of reference prices (a mark candle) says the reference went through its high and its low on the way
+    /// from its open to its close, so an order triggered by that reference sees each of them, in the same order an
+    /// ordinary bar is walked. Like a single update, it adds no executable liquidity.
+    /// </summary>
+    internal void ProcessReferenceBar(TriggerType type, Bar bar)
+    {
+        Price[] anchors = _barMode == BarExecutionMode.CloseOnly
+            ? [bar.Close]
+            : HighFirst(bar) ? [bar.Open, bar.High, bar.Low, bar.Close] : [bar.Open, bar.Low, bar.High, bar.Close];
+        foreach (Price price in anchors)
+        {
+            ProcessReference(type, price, bar.EventTime);
+        }
     }
 
     /// <summary>

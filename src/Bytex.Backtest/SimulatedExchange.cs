@@ -465,7 +465,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         {
             if (bar.CandleSeries.Spec.PriceType == PriceType.Mark)
             {
-                engine.ProcessReference(TriggerType.MarkPrice, bar.Close, bar.EventTime);
+                engine.ProcessReferenceBar(TriggerType.MarkPrice, bar);
                 return;
             }
 
