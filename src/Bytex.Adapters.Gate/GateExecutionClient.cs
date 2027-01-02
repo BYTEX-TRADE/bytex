@@ -205,7 +205,9 @@ public sealed class GateExecutionClient : ExecutionClientBase
             case "update" when !order.IsClosed:
                 Quantity quantity = o.Dec("amount") > 0m ? instrument.MakeQuantity(o.Dec("amount")) : order.Quantity;
                 Price? price = o.Dec("price") > 0m ? instrument.MakePrice(o.Dec("price")) : order.Price;
-                if (order.Status == OrderStatus.PendingUpdate || order.Quantity != quantity || order.Price != price)
+                // A partial fill sends this frame too, still carrying the old terms while an amendment is pending.
+                bool partlyFilled = o.Has("left") && o.Dec("left") < o.Dec("amount");
+                if (order.Quantity.Value != quantity.Value || order.Price?.Value != price?.Value || (order.Status == OrderStatus.PendingUpdate && !partlyFilled))
                 {
                     GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, quantity, price, null, ts);
                 }
