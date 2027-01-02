@@ -705,7 +705,17 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         foreach ((CandleSeries candleSeries, WarmupProgress progress) in _warmup.Where(w => w.Value.Needed > 0))
         {
             progress.Pending = true;
-            Guid id = RequestBars(candleSeries, end: WarmupPlan.RequestEnd(candleSeries, Clock.Timestamp, firstLive), limit: WarmupPlan.RequestSize(progress.Needed));
+            UnixNanos now = Clock.Timestamp;
+            if (firstLive is { } live && live.CandleSeries != candleSeries &&
+                candleSeries == _plan!.PrimaryCandleSeries && candleSeries.Spec.IsTimeAggregated &&
+                live.EventTime == now.FloorTo(candleSeries.Spec.IntervalNanos))
+            {
+                // Only a secondary close at the latest primary boundary can share that live frame.
+                // An older close must not move the history request back past newer primary bars.
+                now = live.EventTime.AddNanos(-1);
+            }
+
+            Guid id = RequestBars(candleSeries, end: WarmupPlan.RequestEnd(candleSeries, now, firstLive), limit: WarmupPlan.RequestSize(progress.Needed));
             _warmupRequests[id] = candleSeries;
         }
 
