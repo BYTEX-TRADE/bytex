@@ -55,7 +55,11 @@ internal static class PaperShutdown
 
                 foreach (Position position in runtime.Cache.PositionsOpen(strategyId: owner))
                 {
-                    ClosePosition(runtime, factory, position, recovery);
+                    // An earlier close can fill inline, and a handler may close this one before its turn.
+                    if (position.IsOpen)
+                    {
+                        ClosePosition(runtime, factory, position, recovery);
+                    }
                 }
             }
             finally
