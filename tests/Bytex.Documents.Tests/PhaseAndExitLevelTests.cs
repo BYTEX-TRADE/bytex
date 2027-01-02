@@ -70,6 +70,55 @@ public sealed class PhaseAndExitLevelTests
         Assert.Equal(0, transitions.Count % 2);
     }
 
+    // A cycle written as one phase that moves back into itself: "once" lets the first true through until the phase is
+    // entered again, and the transition back into "cycle" is that entry, so every round trip opens the next one.
+    private const string CycleBackIntoItself = """
+        {
+          "schemaVersion": "2.0",
+          "id": "self-transition",
+          "name": "Cycle back into the same phase",
+          "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+          "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+          "parameters": [],
+          "nodes": [
+            { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+            { "id": "up", "type": "cond.compare", "params": { "op": "gt", "value": 0 } },
+            { "id": "first", "type": "cond.once" },
+            { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } },
+            { "id": "closer", "type": "act.close" }
+          ],
+          "edges": [
+            { "from": "bars:close", "to": "up:a" },
+            { "from": "up:out", "to": "first:in" },
+            { "from": "first:out", "to": "buy:trigger" },
+            { "from": "buy:filled", "to": "closer:trigger" }
+          ],
+          "phases": [
+            { "id": "cycle", "name": "Cycle", "nodes": [ "first", "buy" ], "initial": true }
+          ],
+          "transitions": [
+            { "from": "cycle", "to": "cycle", "on": "closer:filled" }
+          ],
+          "repeat": { "enabled": true }
+        }
+        """;
+
+    [Fact]
+    public void A_transition_back_into_the_same_phase_enters_that_phase_again()
+    {
+        StrategyDocument doc = DocumentJson.Deserialize(CycleBackIntoItself);
+        Assert.True(new DocumentValidator().Validate(doc).IsValid);
+
+        (BacktestResult result, DocumentStrategy strategy) = Fixtures.RunBacktest(doc, bars: 20);
+
+        // Every bar buys and closes inside the bar, and the close moves "cycle" into itself; the entry lets the next bar's
+        // true through, so each bar is one round trip and one logged transition.
+        int transitions = strategy.Decisions.Count(d => d.Kind == "transition" && d.Message == "phase cycle → cycle");
+        Assert.True(transitions > 1, $"expected a transition per round trip, got {transitions}");
+        Assert.Equal(transitions, result.Positions.Count);
+        Assert.Equal("cycle", strategy.CurrentPhase);
+    }
+
     private static string ExitDocument(string side, string stop, string target, string stopLevel, string targetLevel) => $$"""
         {
           "schemaVersion": "2.0",
