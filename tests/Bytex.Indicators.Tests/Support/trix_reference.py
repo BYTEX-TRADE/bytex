@@ -1,12 +1,13 @@
-"""Prints the expected numbers used by TrixTests.cs. Standard library only.
+"""Prints the expected numbers used by TrixTests.cs. Standard library only, except for the last command.
 
     python tests/Bytex.Indicators.Tests/Support/trix_reference.py
     python tests/Bytex.Indicators.Tests/Support/trix_reference.py BTCUSDT 1h
+    python tests/Bytex.Indicators.Tests/Support/trix_reference.py talib
 
 The first prints exact fractions, so nothing is rounded before it is printed. Its prices are read
 from Series.cs, the series the other indicator tests use. The second downloads public Binance
 candles and counts how often a TRIX that starts late has the wrong sign on them, from every start.
-No test runs it.
+The third prints what the TA-Lib library itself gives, and needs `pip install TA-Lib`. No test runs this file.
 """
 import json
 import re
@@ -118,6 +119,22 @@ def on_a_market(symbol, interval, period=15):
         print(f"{n}: {100 * wrong[n] / len(starts):.1f}% wrong, {wrong_way(period, n):.1f}% expected{other}")
 
 
+def from_ta_lib():
+    """TRIX from the TA-Lib library on a made-up series of 400 prices, which TrixTests.cs builds with the same formula."""
+    import numpy
+    import talib
+    prices = [100 + (7 * i * i + 13 * i) % 97 * 0.25 + i % 50 * 0.5 for i in range(400)]
+    print("TA-Lib", talib.__version__)
+    for period in (5, 15):
+        theirs = talib.TRIX(numpy.array(prices), period)
+        ours = [0.0] * period + [float(value) for value in trix([Fraction(p) for p in prices], period)]
+        apart = [abs(a - b) for a, b in zip(theirs, ours)]
+        first = next(i for i, value in enumerate(theirs) if value == value)
+        same = next(n for n in range(first, 400) if max(apart[n:]) < 1e-10)
+        print(f"TRIX({period}): first value on input {first + 1}, {apart[first]:.4f} from this one; the same within 1e-10 from input {same + 1}")
+        print("inputs 250, 300, 350, 400:", " ".join(f"{theirs[n - 1]:.13f}" for n in (250, 300, 350, 400)))
+
+
 def main():
     source = (Path(__file__).parent / "Series.cs").read_text(encoding="utf-8")
     rows = re.findall(r"^\s*new\(([\d.]+)m, ([\d.]+)m, ([\d.]+)m, ([\d.]+)m, ([\d.]+)m\),", source, re.M)
@@ -146,4 +163,4 @@ def main():
 
 
 if __name__ == "__main__":
-    on_a_market(*sys.argv[1:3]) if len(sys.argv) == 3 else main()
+    on_a_market(*sys.argv[1:3]) if len(sys.argv) == 3 else from_ta_lib() if sys.argv[1:] == ["talib"] else main()

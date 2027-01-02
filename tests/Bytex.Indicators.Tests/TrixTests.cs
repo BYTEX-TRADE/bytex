@@ -10,6 +10,7 @@ namespace Bytex.Indicators.Tests;
 //
 // Expected values come from two calculations that share no method: exact fractions from the definition
 // (Support/trix_reference.py prints them) and one weighted sum without any running average (Reference.ThirdEma).
+// A third check uses values printed by the TA-Lib library.
 public class TrixTests
 {
     private const string Exact5 =
@@ -109,6 +110,21 @@ public class TrixTests
         {
             decimal from = Reference.ThirdEma(closes, period, i - 1);
             Check.Close((Reference.ThirdEma(closes, period, i) - from) / from * 100m, got[i - period], because: $"input {i + 1} of 5000");
+        }
+    }
+
+    [Theory]
+    [InlineData(5, "0.4450131759002 0.7022892138297 0.2282897481133 0.2668866781345")]
+    [InlineData(Trix.DefaultPeriod, "0.3754446834292 0.2415948395576 0.3581436139687 0.2421647525998")]
+    public void Agrees_with_the_TA_Lib_library_once_both_have_settled(int period, string fromTaLib)
+    {
+        // Printed by TA-Lib 0.8.4 itself (trix_reference.py talib). It starts later and differently, and works in doubles.
+        decimal[] prices = [.. Enumerable.Range(0, 400).Select(i => 100m + ((((7 * i * i) + (13 * i)) % 97) * 0.25m) + (i % 50 * 0.5m))];
+        decimal[] got = Readings(period, prices);
+
+        foreach ((int input, decimal want) in new[] { 250, 300, 350, 400 }.Zip(Series.Parse(fromTaLib)))
+        {
+            Check.Close(want, got[input - 1 - period], 0.0000000001m, $"input {input}");
         }
     }
 
