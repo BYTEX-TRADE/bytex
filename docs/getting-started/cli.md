@@ -138,7 +138,9 @@ bytex run --config live.json --env-file keys/bybit.env
 ```
 
 The file holds `KEY=VALUE` lines; blank lines and lines starting with `#` are
-ignored, an `export ` prefix and surrounding quotes are accepted. The node logs
+ignored, an `export ` prefix and surrounding quotes are accepted, and a comment
+after a value (`KEY=VALUE # read-only, rotated in January`) is not part of the
+value. The node logs
 how many variables it loaded, never their names or values. Keep the file
 readable only by the user that runs the node.
 

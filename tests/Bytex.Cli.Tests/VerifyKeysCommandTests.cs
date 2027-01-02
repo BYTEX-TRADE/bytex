@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Bytex.Cli.Tests.Support;
 
@@ -115,6 +117,33 @@ public sealed class VerifyKeysCommandTests
         Assert.False(Fact(run.Json, "canTrade"));
         Assert.False(Fact(run.Json, "markets", "spot"));
         Assert.False(Fact(run.Json, "markets", "futures"));
+    }
+
+    // Why: annotating a credential in the file that holds it is the natural thing to do, and the comment was
+    // read as part of the value - the venue was handed a key with a sentence on the end of it and answered as
+    // though the key itself were wrong. Quoting the secret did not save it either, because the closing quote
+    // was no longer the last character on the line. A hash glued to a value is part of that value, though: a
+    // secret may contain one.
+    [Fact]
+    public async Task A_comment_after_a_value_in_the_env_file_is_not_part_of_the_credential()
+    {
+        string env = $"BYBIT_API_KEY={Key} # read-only key, created in January\n"
+            + $"export BYBIT_API_SECRET=\"{Secret}\" # rotated 2026-12-01\n"
+            + "UNUSED_HASH_VALUE=abc#123\n";
+
+        Run run = await VerifyAsync("BYBIT", env, r => Bybit(r, BybitKeyInfo()));
+
+        Assert.Equal(0, run.Cli.ExitCode);
+        Assert.True(run.Json.GetProperty("ok").GetBoolean());
+        Assert.Equal(Key, run.Requests[0].Header("X-BAPI-API-KEY"));
+
+        // The secret is proven through the signature it produced: signed with the quoted value alone, not with
+        // the quotes and the comment that followed them.
+        RecordedRequest request = run.Requests[0];
+        string signed = request.Header("X-BAPI-TIMESTAMP") + Key + request.Header("X-BAPI-RECV-WINDOW") + request.RawQuery;
+        string signature = Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(Secret), Encoding.UTF8.GetBytes(signed)));
+        Assert.Equal(signature, request.Header("X-BAPI-SIGN"));
+        Assert.DoesNotContain("read-only key", run.Cli.AllOutput, StringComparison.Ordinal);
     }
 
     [Fact]
