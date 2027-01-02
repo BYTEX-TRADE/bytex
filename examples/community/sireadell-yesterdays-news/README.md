@@ -1,6 +1,8 @@
 # Yesterday's news
 
-**Not run yet.** This version holds the rule, the controls and the pass marks.
+**Result: the entry FAILS, with 5 of 7 pass marks met. From 2021 to November 2026 the forgotten coins made +185.6 % after costs and the
+crowded ones lost 8.2 %. But the whole lead comes from 2021 to 2023. After that the forgotten half lost more (-52.3 % against -35.0 %), and
+its deepest fall was 81.9 %.**
 
 When everybody talks about a coin, most people who wanted it have already bought it. When nobody talks about it, its price may hold no
 excitement at all. So this rule holds the coins people have stopped looking at.
@@ -51,7 +53,39 @@ whether attention says anything that price does not.
 
 ## Results
 
-Not run yet. The rules, the controls and the pass marks above were committed first.
+| Run | Return | First half | Second half | Deepest fall | Sharpe | Fills | Fees, USDT |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| rule: the forgotten half | +185.6 % | +498.5 % | -52.3 % | 81.9 % | +0.61 | 552 | 42,174 |
+| control: the crowded half | -8.2 % | +41.3 % | -35.0 % | 87.0 % | +0.34 | 553 | 12,726 |
+| control: the half that fell most | +35.1 % | +119.6 % | -38.5 % | 80.8 % | +0.43 | 819 | 28,518 |
+| control: all twelve | +143.0 % | +272.7 % | -34.8 % | 73.7 % | +0.56 | 161 | 2,616 |
+| rule at double cost | +163.7 % | +476.1 % | -54.2 % | 82.2 % | +0.59 | 550 | 81,178 |
+| BTC bought and held | +102.9 % |  |  | 76.6 % | +0.49 |  |  |
+
+The first half is 2021 to 2023. Sharpe is daily, times the square root of 365, with no interest on idle dollars.
+
+The entry fails: 2 of 7 marks not met:
+
+- PASS 1 ends ahead after costs: +185.6 %
+- PASS 2 earns more than the crowded half: +185.6 % vs -8.2 %
+- FAIL 3 earns more than the crowded half in both halves: +498.5 % vs +41.3 %; -52.3 % vs -35.0 %
+- PASS 4 better Sharpe than all twelve coins: +0.61 vs +0.56
+- PASS 5 earns more than the losers: +185.6 % vs +35.1 %
+- FAIL 6 smaller deepest fall than all twelve coins: 81.9 % vs 73.7 %
+- PASS 7 still ahead at double cost: +163.7 %
+
+What I take from it:
+
+- Over the whole test the order came out as guessed: forgotten, then all twelve, then crowded. It is not just about buying losers, which
+  made +35.1 %.
+- I do not trust it, because it did not repeat. In the second half the forgotten coins were the worst of all four groups.
+- Six coins swing more than twelve, and this is always fully invested. An 81.9 % fall is not something most people sit through.
+- One fixed day in 28 decides. Another starting day gives other figures, and I did not try any.
+
+`result.json` is the engine's own export of the rule's run. It starts with 100,000 USDT on 1 January 2020 and waits until the test begins.
+It shows `endingBalance` 10,448.59, which counts dollars only and leaves out the coins still held, `totalCommissions`
+42,174.23 and `maxDrawdownPercent` 81.86. The returns above come from the engine's daily account curve, coins
+at their last price. `score.py` also rebuilds each account from the fills alone, and the two agree.
 
 ## Nearest entries
 
