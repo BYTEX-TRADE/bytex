@@ -503,7 +503,11 @@ public abstract class RuntimeModule : Component
             return false;
         }
 
-        MessageBus.Subscribe(topic, handler);
+        if (!_subscriptions.Any(item => item.Topic == topic && item.Handler.Equals(handler)))
+        {
+            MessageBus.Subscribe(topic, handler);
+        }
+
         _subscriptions.Add((topic, handler, client, stream));
         return true;
     }
@@ -516,8 +520,13 @@ public abstract class RuntimeModule : Component
             return false;
         }
 
-        MessageBus.Unsubscribe(topic, _subscriptions[index].Handler);
+        Action<object> handler = _subscriptions[index].Handler;
         _subscriptions.RemoveAt(index);
+        if (!_subscriptions.Any(item => item.Topic == topic && item.Handler.Equals(handler)))
+        {
+            MessageBus.Unsubscribe(topic, handler);
+        }
+
         return true;
     }
 

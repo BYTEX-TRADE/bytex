@@ -183,6 +183,39 @@ public class RuntimeModuleTests
         Assert.False(f.Bus.HasSubscribers(Topics.Quotes(TestIds.BtcUsdt)));
     }
 
+    private sealed class RoutedQuotes : ProbeRuntimeModule
+    {
+        public void Subscribe(ClientId client) => SubscribeQuoteTicks(TestIds.BtcUsdt, client);
+
+        public void Unsubscribe(ClientId client) => UnsubscribeQuoteTicks(TestIds.BtcUsdt, client);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_shared_quote_handler_survives_until_the_last_client_is_released(bool first)
+    {
+        Fixture f = new();
+        RoutedQuotes module = new();
+        module.Register(TestIds.ModuleHost, f.Clock, f.Cache, f.Bus, f.Portfolio, NullLoggerFactory.Instance);
+        module.Start();
+        var a = new ClientId("A");
+        var b = new ClientId("B");
+        string topic = Topics.Quotes(TestIds.BtcUsdt);
+        module.Subscribe(a);
+        module.Subscribe(b);
+        f.Bus.Publish(topic, Quote());
+        Assert.Single(module.Received);
+
+        module.Unsubscribe(first ? a : b);
+        f.Bus.Publish(topic, Quote());
+        Assert.Equal(2, module.Received.Count);
+
+        module.Unsubscribe(first ? b : a);
+        Assert.False(f.Bus.HasSubscribers(topic));
+        Assert.Equal(4, f.DataCommands.Count);
+    }
+
     [Fact]
     public void Data_is_not_handled_while_the_runtimeModule_is_not_running()
     {
