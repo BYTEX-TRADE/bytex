@@ -115,6 +115,22 @@ public sealed class SizingBoundaryTests
     }
 
     [Theory]
+    [InlineData(100, false)]
+    [InlineData(300, true)]
+    public void Inverse_daily_loss_limit_is_in_quote_currency(int limit, bool ok)
+    {
+        // 1,000 USD contracts long at 50,000 and closed at 40,000 realise 1000 x (1/50000 - 1/40000) = -0.005 BTC,
+        // which is a loss of 0.005 x 40,000 = 200 USD: over a 100 USD limit, under a 300 USD one.
+        using NodeHarness h = new(Perp(true));
+        var node = h.Create("risk.dailyLoss", new { limit });
+        var position = h.Open(1000m, 50000m);
+        h.Change(position, -1000m, 40000m, node, minute: 1);
+        var result = h.Eval(node, 2, bar: h.Candle(2, 40000m));
+        Assert.Equal(-0.005m, result["todayPnl"]);
+        Assert.Equal(ok, result["ok"]);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void Bracket_budget_uses_exact_submitted_ticks(bool risk)
