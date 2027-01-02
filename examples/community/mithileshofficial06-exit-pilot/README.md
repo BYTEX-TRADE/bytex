@@ -142,6 +142,6 @@ All twelve are in `results/open-promises.csv`. Anyone can check them later.
 
 Binance's public prices are not in this folder, only their addresses and checksums. The exits, payments and the payout line come from public Ethereum data and are in `lists/`. DETAILS.md names all sources and licences.
 
-Built and run with Bytex 1.0.1, commit `0cc833dadc17d5e616a2109f1c7f184541184ab8`. Bytex 1.0.2, commit `0d9470cd9988c7e00a25ac668cf1ea1655908b67`, gives the same result. No random numbers, except in the made-up sample with its fixed seed.
+Built and run with Bytex 1.0.1, commit `0cc833dadc17d5e616a2109f1c7f184541184ab8`. Bytex 1.0.2, commit `0d9470cd9988c7e00a25ac668cf1ea1655908b67`, and Bytex 1.0.3, commit `3019939dab7045b6fc9102ba1a93f1e6407f760e`, give the same result. No random numbers, except in the made-up sample with its fixed seed.
 
 This entry was made with the help of an AI assistant (Claude), for research, code, tests and text. The numbers on this page come from the commands above and in `DETAILS.md`.
