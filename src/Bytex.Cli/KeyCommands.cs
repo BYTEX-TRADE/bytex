@@ -817,15 +817,14 @@ internal static class KeyCommands
     /// <para>
     /// The kind matters more here than a permission list does elsewhere. A key whose own address IS the account is
     /// the account's wallet key: it can move the funds, and there is nothing to switch that off, which is the
-    /// loudest warning this report can carry. A key whose address differs is an API wallet the account approved -
-    /// it can trade and cannot withdraw - and it is the one anybody should be running a node with.
+    /// loudest warning this report can carry. A key whose address differs is not thereby an API wallet - it may be
+    /// a master wallet's key beside a subaccount's address - so the venue's <c>userRole</c> read of the signing
+    /// address decides: an <c>agent</c> is an API wallet, which can trade and cannot withdraw and is the one
+    /// anybody should be running a node with; a <c>user</c> is a wallet of its own, which can withdraw.
     /// </para>
     /// <para>
-    /// What this cannot establish: whether the venue has really approved an API wallet. The read that lists an
-    /// account's agents answered with an empty array on every live account tried, so its populated shape was never
-    /// seen and cannot be parsed on trust. The only proof would be a signed action, and every action this venue
-    /// takes changes something - so the report says which key it is holding and stops short of claiming the venue
-    /// agrees.
+    /// What this cannot establish: any other role, or no answer, leaves withdrawal unknown. The report does not
+    /// check that an API wallet was approved by the account being traded.
     /// </para>
     /// </summary>
     private static async Task VerifyHyperliquidAsync(string? baseUrl, IReadOnlySet<string> supplied, ILoggerFactory loggerFactory, Report report, CancellationToken ct)
@@ -861,18 +860,44 @@ internal static class KeyCommands
         report.KeyAccepted = true;
         report.Checks.Add(new Check("ok", "auth", $"signs as {signer}, trading the account {credentials.Account}"));
 
-        report.CanWithdraw = isWalletKey;
-        report.Checks.Add(isWalletKey
-            ? new Check(
+        // A different account address does not make the key an API wallet: a subaccount or vault address beside the
+        // master wallet's own key differs too. The venue says what the signing address itself is.
+        string role = string.Empty;
+        if (!isWalletKey)
+        {
+            try
+            {
+                JsonElement answer = await http.InfoAsync(
+                    "userRole",
+                    new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = signer },
+                    ct).ConfigureAwait(false);
+                role = answer.ValueKind == JsonValueKind.Object ? Field(answer, "role") : string.Empty;
+            }
+            catch (Exception e) when (SecondaryFailure(e) || e is HyperliquidApiException)
+            {
+                // Left unanswered below.
+            }
+        }
+
+        report.CanWithdraw = isWalletKey || role == "user" ? true : role == "agent" ? false : null;
+        report.Checks.Add(report.CanWithdraw switch
+        {
+            true => new Check(
                 "warn",
                 "withdraw",
-                "this is the ACCOUNT'S OWN WALLET KEY, so it can move the funds and nothing can restrict it. "
-                + $"Approve an API wallet instead and set {HyperliquidVenue.EnvAccountAddress} to this account.")
-            : new Check(
+                (isWalletKey ? "this is the ACCOUNT'S OWN WALLET KEY" : "this is a WALLET'S OWN KEY, not an API wallet")
+                + ", so it can move the funds and nothing can restrict it. "
+                + $"Approve an API wallet instead and set {HyperliquidVenue.EnvAccountAddress} to the account to trade."),
+            false => new Check(
                 "ok",
                 "withdraw",
-                "an API wallet: it signs for the account and cannot withdraw. Whether the venue has approved it "
-                + "cannot be read, so a refused order is the other thing to check."));
+                "an API wallet: it signs for the account and cannot withdraw."),
+            null => new Check(
+                "warn",
+                "withdraw",
+                "the venue does not say this key is an API wallet, so whether it can withdraw is unknown. "
+                + "An API wallet that was never approved, or has expired, looks like this."),
+        });
 
         // There is nothing to restrict a key to an address here: the key is not registered anywhere, so no
         // allow-list exists to be set. Said out loud rather than left blank, because a blank reads as "not checked".

@@ -58,7 +58,10 @@ The execution client logs the pair on connecting when they differ.
 
 Use an API wallet. The account's own wallet key can move the funds and there
 is nothing that can restrict it; `bytex verify-keys --venue HYPERLIQUID` warns
-when it is holding one.
+when it is holding one. When the account address differs from the key's own, it
+asks the venue for the role of the key's address (`userRole`): `agent` is an API
+wallet, `user` is a wallet key that can withdraw, and anything else is reported
+as unknown.
 
 `leverage` is applied per asset, and the same venue action sets the margin
 mode - so `crossMargin` is a field of its own rather than being inferred.

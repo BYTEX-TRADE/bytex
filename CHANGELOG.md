@@ -4,6 +4,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `verify-keys --venue HYPERLIQUID` no longer calls a wallet key an API wallet
+  that cannot withdraw because the account address differs from the key's own.
+  The venue's role for the key's address decides, and an unknown role reports
+  withdrawal as unknown.
+
 ## [1.0.3]
 
 ### Node control on macOS
