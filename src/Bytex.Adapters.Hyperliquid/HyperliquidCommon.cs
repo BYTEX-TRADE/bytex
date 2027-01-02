@@ -228,7 +228,7 @@ public static class HyperliquidVenue
     public const int CandleRetention = 5000;
 
     /// <summary>
-    /// Levels per side in an <c>l2Book</c> answer and on the book channel. Measured: twenty either way, and asking
+    /// Levels per side in an <c>l2Book</c> answer and on the <c>l2</c> book channel. Measured: twenty either way, and asking
     /// for fewer significant figures rounds the prices without deepening the book.
     /// </summary>
     public const int BookDepth = 20;

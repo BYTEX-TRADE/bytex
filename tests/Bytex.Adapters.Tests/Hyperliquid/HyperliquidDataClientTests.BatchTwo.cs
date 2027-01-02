@@ -83,8 +83,8 @@ public sealed partial class HyperliquidDataClientTests
     {
         await using var rig = await new Rig().ConnectAsync();
         await rig.Session.SendTextAsync("""
-            {"channel":"l2Book","data":{"coin":"BTC","time":1790358575700,"levels":[
-            [{"px":"104","sz":"1"}],[{"px":"0","sz":"3"},{"px":"106","sz":"2"}]]}}
+            {"channel":"l2","data":{"s":{"coin":"BTC","time":1790358575700,"levels":[
+            [{"px":"104","sz":"1"}],[{"px":"0","sz":"3"},{"px":"106","sz":"2"}]]}}}
             """);
         var quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
         var depth = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
