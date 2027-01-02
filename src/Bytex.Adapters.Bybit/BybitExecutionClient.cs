@@ -706,6 +706,22 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                     reports.Add(report);
                 }
             }
+
+            const long retainedMs = 24L * 60 * 60 * 1000;
+            if (openOnly || end?.ToMilliseconds() < Clock.Timestamp.ToMilliseconds() - retainedMs) { continue; }
+
+            // Since 2026-12-03 the venue leaves these three out unless they are named. They are asked for separately
+            // because naming Cancelled drops partially filled orders and limits the whole answer to the past 24 hours,
+            // which is also why a window that closed before then is not asked about.
+            HashSet<VenueOrderId> listed = reports.Select(r => r.VenueOrderId).ToHashSet();
+            q["orderStatus"] = "Cancelled,Rejected,Deactivated";
+            await foreach (var o in RowsAsync(path, q, ct).ConfigureAwait(false))
+            {
+                if (ParseOrder(o) is { } report && !(report.TsLast < start || report.TsLast > end) && listed.Add(report.VenueOrderId))
+                {
+                    reports.Add(report);
+                }
+            }
         }
 
         return reports;
