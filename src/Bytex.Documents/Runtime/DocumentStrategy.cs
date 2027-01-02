@@ -963,7 +963,9 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
         foreach (PlannedNode node in plan.Nodes)
         {
-            if (_finished && node.Descriptor.Kind == NodeKind.Action)
+            // A completed run places nothing more, but a close or cancel on the trigger that completed it still goes out:
+            // otherwise the run would stop with its position open, depending only on the order the nodes are listed in.
+            if (_finished && node.Descriptor.Kind == NodeKind.Action && node.Node.Type is not ("act.close" or "act.cancel"))
             {
                 continue;
             }
