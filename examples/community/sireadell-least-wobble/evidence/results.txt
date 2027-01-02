@@ -1,0 +1,20 @@
+rule: calmest mix                  return    +787.1 %  deepest fall  63.6 %  Sharpe +0.93  fills   284  fees    16,785
+control: calm coins alone          return    +407.8 %  deepest fall  69.9 %  Sharpe +0.76  fills   339  fees     7,860
+control: all twelve                return    +143.0 %  deepest fall  73.7 %  Sharpe +0.56  fills   161  fees     2,616
+rule at double cost                return    +756.2 %  deepest fall  63.9 %  Sharpe +0.92  fills   284  fees    32,798
+BTC bought and held                return    +102.9 %  deepest fall  76.6 %  Sharpe +0.49
+rule: calmest mix                  first half   +173.9 %   second half   +223.9 %
+control: calm coins alone          first half   +301.4 %   second half    +26.5 %
+control: all twelve                first half   +272.7 %   second half    -34.8 %
+rule at double cost                first half   +168.3 %   second half   +219.1 %
+accounts rebuilt from the fills alone: largest gap 0.0000 %
+faulted: []
+
+PASS  1 ends ahead after costs: +787.1 %
+PASS  2 swings less than all twelve coins: 56.0 % vs 68.1 %
+PASS  3 swings less than the calm coins alone: 56.0 % vs 61.9 %
+PASS  4 better Sharpe than all twelve coins: +0.93 vs +0.56
+PASS  5 better Sharpe than the calm coins alone: +0.93 vs +0.76
+PASS  6 smaller deepest fall than all twelve coins: 63.6 % vs 73.7 %
+PASS  7 still ahead at double cost: +756.2 %
+ALL MARKS PASS

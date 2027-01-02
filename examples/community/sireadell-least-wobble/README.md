@@ -1,6 +1,8 @@
 # Least wobble
 
-**Not run yet.** This version holds the rule, the controls and the pass marks.
+**Result: all 7 pass marks are met. From 2021 to November 2026 it made +787.1 % after costs with a Sharpe of 0.93, against +143.0 % and 0.56
+for holding all twelve. But one coin did most of it: TRX was 46 % of the account on average and earned 71 % of the profit. The deepest fall
+was 63.6 %. Of the first ten ideas I ran on these coins two passed, so some luck is likely.**
 
 Nobody can say which coin will rise. How much coins swing, and which ones swing together, changes much more slowly. Markowitz (1952)
 showed how to turn that into the one mix that moves least as a whole. In shares that mix has often earned about as much as the market
@@ -52,7 +54,42 @@ that, the whole calculation was for nothing.
 
 ## Results
 
-Not run yet. The rules, the controls and the pass marks above were committed first.
+| Run | Return | First half | Second half | Deepest fall | Sharpe | Fills | Fees, USDT |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| rule: calmest mix | +787.1 % | +173.9 % | +223.9 % | 63.6 % | +0.93 | 284 | 16,785 |
+| control: calm coins alone | +407.8 % | +301.4 % | +26.5 % | 69.9 % | +0.76 | 339 | 7,860 |
+| control: all twelve | +143.0 % | +272.7 % | -34.8 % | 73.7 % | +0.56 | 161 | 2,616 |
+| rule at double cost | +756.2 % | +168.3 % | +219.1 % | 63.9 % | +0.92 | 284 | 32,798 |
+| BTC bought and held | +102.9 % |  |  | 76.6 % | +0.49 |  |  |
+
+The first half is 2021 to 2023. Sharpe is daily, times the square root of 365, with no interest on idle dollars.
+
+All marks pass:
+
+- PASS 1 ends ahead after costs: +787.1 %
+- PASS 2 swings less than all twelve coins: 56.0 % vs 68.1 %
+- PASS 3 swings less than the calm coins alone: 56.0 % vs 61.9 %
+- PASS 4 better Sharpe than all twelve coins: +0.93 vs +0.56
+- PASS 5 better Sharpe than the calm coins alone: +0.93 vs +0.76
+- PASS 6 smaller deepest fall than all twelve coins: 63.6 % vs 73.7 %
+- PASS 7 still ahead at double cost: +756.2 %
+
+What I take from it:
+
+- It did what the calculation promises. It swung less than the same coins chosen for being calm alone, 56.0 % a year against 61.9 %.
+- The profit is another matter. The rule doesn't look for it. It held TRX because TRX went its own way, and TRX then rose a lot. Another
+  coin that goes its own way could go down.
+- On average TRX was 46 % of the account, BTC 34 % and BNB 13 %. ETH, LINK, MATIC and VET got next to nothing.
+- "Least wobble" among coins is still a lot. It lost 63.6 % from top to bottom.
+
+Looked at afterwards, so not part of the marks: the same rule starting 7, 14 and 21 days later (`seed` 8, 15 and 22 in `backtest.json`) made
++1,153.7 %, +1,231.4 % and +1,992.4 %, with Sharpe ratios from 1.01 to 1.13. The day isn't what made it work. How far apart those returns
+are shows how little any one of them means.
+
+`result.json` is the engine's own export of the rule's run. It starts with 100,000 USDT on 1 January 2020 and waits until the test begins.
+It shows `endingBalance` 26,236.59, which counts dollars only and leaves out the coins still held, `totalCommissions`
+16,785.45 and `maxDrawdownPercent` 63.59. The returns above come from the engine's daily account curve, coins
+at their last price. `score.py` also rebuilds each account from the fills alone, and the two agree.
 
 ## Nearest entries
 
