@@ -58,7 +58,10 @@ The execution client logs the pair on connecting when they differ.
 
 Use an API wallet. The account's own wallet key can move the funds and there
 is nothing that can restrict it; `bytex verify-keys --venue HYPERLIQUID` warns
-when it is holding one.
+when it is holding one. When the account address differs from the key's own, it
+asks the venue for the role of the key's address (`userRole`): `agent` is an API
+wallet, `user` is a wallet key that can withdraw, and anything else is reported
+as unknown.
 
 `leverage` is applied per asset, and the same venue action sets the margin
 mode - so `crossMargin` is a field of its own rather than being inferred.
@@ -380,10 +383,10 @@ These did not have an account to be tried against:
 - Whether `modify` permits a change of **side**. The action's shape is
   accepted, but a resize that silently reverses a position is not worth
   guessing at.
-- Whether the venue has really **approved an API wallet**. The `extraAgents`
-  read answered `[]` on every live account tried, so its populated shape was
-  never seen and is not parsed on trust. `verify-keys` reports which kind of
-  key it is holding and stops short of claiming the venue agrees.
+- Whether an API wallet is approved **for the account being traded**.
+  `verify-keys` reads the role of the key's address (`userRole`) and does not
+  compare the approving account in the answer with the configured one. Any role
+  other than `agent` or `user` is reported as unknown.
 - The **order statuses** other than `open`. Only `open` was seen on the live
   stream. The venue cancels an order for several reasons it spells differently,
   so any ending status whose name carries "canceled" closes the order and the

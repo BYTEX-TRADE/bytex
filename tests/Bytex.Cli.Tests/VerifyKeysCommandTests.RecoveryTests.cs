@@ -34,4 +34,27 @@ public sealed partial class VerifyKeysCommandTests
         Assert.NotEmpty(server.Requests);
         Assert.DoesNotContain(server.Requests, r => r.Body.Contains(other, StringComparison.OrdinalIgnoreCase));
     }
+
+    [Theory]
+    [InlineData("""{"role":"user"}""", true)]
+    [InlineData("""{"role":"agent","data":{"user":"0x2222222222222222222222222222222222222222"}}""", false)]
+    [InlineData("""{"role":"missing"}""", null)]
+    public async Task A_Hyperliquid_key_signing_for_another_address_is_classified_by_the_role_of_its_own_address(string role, bool? canWithdraw)
+    {
+        using TempDirectory temp = new();
+        await using LoopbackServer server = new(r => StubResponse.Json(
+            r.Body.Contains("userRole", StringComparison.Ordinal) ? role : """{"marginSummary":{"accountValue":"10"}}"""));
+
+        // A subaccount address beside a private key: the key may be the master wallet's own, which can withdraw.
+        string file = temp.File("sub.env", "HYPERLIQUID_PRIVATE_KEY=" + "1".PadLeft(64, '0') + "\nHYPERLIQUID_ACCOUNT_ADDRESS=0x" + new string('2', 40) + "\n");
+        var result = await CliRunner.RunAsync(["verify-keys", "--venue", "HYPERLIQUID", "--env-file", file, "--json", "--base-url", server.HttpBase]);
+
+        Assert.Equal(0, result.ExitCode);
+        using JsonDocument resultJson = JsonDocument.Parse(result.StdOut);
+        Assert.Equal(canWithdraw, Fact(resultJson.RootElement, "canWithdraw"));
+
+        // The role asked about is the signing key's own address, not the account it trades.
+        Assert.Contains(server.Requests, r => r.Body.Contains("userRole", StringComparison.Ordinal)
+            && r.Body.Contains("0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf", StringComparison.OrdinalIgnoreCase));
+    }
 }
