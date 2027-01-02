@@ -95,6 +95,26 @@ public class DocumentInputTests
     }
 
     [Theory]
+    [InlineData("1")]
+    [InlineData("1.0")]
+    [InlineData("0.0")]
+    public void A_bool_parameter_override_of_zero_or_one_is_accepted_whatever_its_scale(string value)
+    {
+        // The override gate takes any decimal equal to 0 or 1, as ResolveParameters does; 1.0 is that number too.
+        StrategyDocument document = Document with
+        {
+            Parameters = [.. Document.Parameters, new ParameterDef { Name = "flag", Type = "bool", Value = "false" }],
+        };
+        JsonElement payload = JsonSerializer.SerializeToElement(new
+        {
+            document,
+            parameterOverrides = new Dictionary<string, string> { ["flag"] = value },
+        }, DocumentJson.Options);
+        ValidationResult result = new DocumentStrategyProvider().Validate(new StrategyDefinition(DocumentStrategyProvider.ProviderId, "doc", payload));
+        Assert.True(result.IsValid, string.Join("; ", result.Errors));
+    }
+
+    [Theory]
     [InlineData("1,4")]
     [InlineData("5-")]
     [InlineData("0,5")]

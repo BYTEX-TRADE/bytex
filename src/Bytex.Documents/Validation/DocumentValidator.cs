@@ -206,8 +206,9 @@ public sealed class DocumentValidator
 
         return Validate(doc with
         {
+            // A bool override already passed as 0 or 1 above; written with its scale (1.0) it would fail the bool check.
             Parameters = doc.Parameters.Select(p => overrides.TryGetValue(p.Name, out decimal value)
-                ? p with { Value = DocumentJson.FormatDecimal(value) } : p).ToList(),
+                ? p with { Value = p.Type == "bool" ? (value == 1m ? "1" : "0") : DocumentJson.FormatDecimal(value) } : p).ToList(),
         }, context);
     }
 
