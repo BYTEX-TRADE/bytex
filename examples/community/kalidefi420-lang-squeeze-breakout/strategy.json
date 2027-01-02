@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "2.0",
+  "id": "kalidefi420-lang-squeeze-breakout",
+  "name": "Squeeze-gated Donchian breakout (BTC 1h)",
+  "description": "Long only. Buys a close above the prior 24-bar high only when Bollinger width (48 bars, k=2) is compressed below 2.5% of the mean and price is above the 200-bar SMA. Exits on a close below the prior 12-bar low, a resting 2xATR(14) stop, or a 336-bar time stop. Sizes at 25% of free balance.",
+  "metadata": { "tags": ["breakout", "volatility", "community"], "difficulty": "intermediate", "marketRegime": "trending" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "squeezeWidth", "type": "decimal", "label": "Max Bollinger width (ratio)", "value": "0.025", "min": "0.005", "max": "0.1", "step": "0.005" },
+    { "name": "atrMult", "type": "decimal", "label": "Stop distance (ATR)", "value": "2", "min": "0.5", "max": "5", "step": "0.25" },
+    { "name": "sizePct", "type": "decimal", "label": "Size (% of free balance)", "value": "25", "min": "1", "max": "100", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "bb", "type": "ind.bbands", "params": { "period": 48, "k": 2 } },
+    { "id": "donEntry", "type": "ind.donchian", "params": { "period": 24, "excludeCurrent": true } },
+    { "id": "donExit", "type": "ind.donchian", "params": { "period": 12, "excludeCurrent": true } },
+    { "id": "trend", "type": "ind.sma", "params": { "period": 200 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "breakout", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "squeezed", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "squeezeWidth" } } },
+    { "id": "uptrend", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "percentOfBalance", "value": { "$param": "sizePct" } }, "onlyWhenFlat": true } },
+    { "id": "exitCross", "type": "cond.cross", "params": { "direction": "below", "confirm": "barClose" } },
+    { "id": "close", "type": "act.close" },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "atrMult" } } },
+        "target": { "unit": "none", "value": "0" },
+        "trail": { "enabled": false, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": 336 } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "bb:bars" },
+    { "from": "bars:bars", "to": "donEntry:bars" },
+    { "from": "bars:bars", "to": "donExit:bars" },
+    { "from": "bars:bars", "to": "trend:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "breakout:value" },
+    { "from": "donEntry:upper", "to": "breakout:reference" },
+    { "from": "bb:width", "to": "squeezed:a" },
+    { "from": "bars:close", "to": "uptrend:a" },
+    { "from": "trend:value", "to": "uptrend:b" },
+    { "from": "breakout:out", "to": "entry:a" },
+    { "from": "squeezed:out", "to": "entry:b" },
+    { "from": "uptrend:out", "to": "entry:c" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "bars:close", "to": "exitCross:value" },
+    { "from": "donExit:lower", "to": "exitCross:reference" },
+    { "from": "exitCross:out", "to": "close:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["breakout", "squeezed", "uptrend", "entry"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": ["exitCross", "close"] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
