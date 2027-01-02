@@ -1,0 +1,9 @@
+Backtest document-ema-cross (BACKTESTER-001)
+  Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-04T11:20:00.0000000Z
+  Iterations:  5000 in 2.205s
+  Orders:      173   Positions: 87 (closed 86, open 1)
+  Win rate:    22.1 %   Winners: 19   Losers: 67   Avg duration: 00:35:20.2325581
+  [USDT] start 1,000,000.00  end 968,236.56759607  pnl -3,001.37740393 (-0.30%)  realized -2,986.12240393  unrealized -15.255  fees 4,569.34301974
+           max drawdown 3,261.06388256 (0.33%)  sharpe -12.43  sortino -10.77  profit factor 0.48  expectancy -34.39
+  [BTC] start 10.00  end 10.50  pnl 0.00 (5.00%)  realized 0.00  unrealized 0.00  fees 0.00
+           max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00

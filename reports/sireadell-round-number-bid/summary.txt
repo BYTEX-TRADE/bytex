@@ -1,0 +1,9 @@
+Backtest sireadell-round-number-bid (BACKTESTER-001)
+  Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-04T11:20:00.0000000Z
+  Iterations:  5000 in 4.153s
+  Orders:      377   Positions: 123 (closed 122, open 1)
+  Win rate:    52.5 %   Winners: 64   Losers: 58   Avg duration: 00:26:35.4098360
+  [USDT] start 1,000,000.00  end 997,245.49388396  pnl -254.33572311 (-0.03%)  realized -255.32711414  unrealized 0.99139103  fees 612.7629207
+           max drawdown 266.2050382 (0.03%)  sharpe -22.99  sortino -13.62  profit factor 0.61  expectancy -2.07
+  [BTC] start 10.00  end 10.043463  pnl 0.00 (0.43%)  realized 0.00  unrealized 0.00  fees 0.00
+           max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00

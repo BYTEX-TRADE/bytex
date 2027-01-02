@@ -1,0 +1,9 @@
+Backtest sireadell-quiet-market-grid (BACKTESTER-001)
+  Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-04T11:20:00.0000000Z
+  Iterations:  5000 in 4.229s
+  Orders:      741   Positions: 95 (closed 95, open 0)
+  Win rate:    10.5 %   Winners: 10   Losers: 85   Avg duration: 00:14:52.4210526
+  [USDT] start 1,000,000.00  end 999,813.7771975  pnl -186.2228025 (-0.02%)  realized -186.2228025  unrealized 0.00  fees 293.9691025
+           max drawdown 187.7856162 (0.02%)  sharpe -18.01  sortino -12.62  profit factor 0.12  expectancy -1.96
+  [BTC] start 10.00  end 10.00  pnl 0.00 (0.00%)  realized 0.00  unrealized 0.00  fees 0.00
+           max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00

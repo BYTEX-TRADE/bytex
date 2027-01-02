@@ -71,6 +71,14 @@ The venue takes a **whole-number** leverage. Measured: `5.5` is refused at
 HTTP 422 before the signature is examined, so a fractional `leverage` is
 refused when the client is built.
 
+## Paper trading
+
+Use the sandbox execution client with the Hyperliquid data client for paper
+trading: `examples/configs/sandbox-hyperliquid-ema-cross.json` is that node on
+public BTC perpetual data, ready to run with `bytex run --config`. No wallet key
+is needed. Its strategy reads computed one-minute bars, built from public trades,
+and the sandbox venue fills against a simulated margin account of 100000 USDC.
+
 ## Test network
 
 `https://api.hyperliquid-testnet.xyz` and
