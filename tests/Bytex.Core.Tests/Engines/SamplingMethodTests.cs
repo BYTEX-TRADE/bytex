@@ -87,6 +87,55 @@ public class SamplingMethodTests
         AssertBar(bars[1], "16.00", "20.00", "16.00", "20.00", "5.000", At(10, 0));
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(5)]
+    public void A_window_whose_provider_skipped_a_quiet_minute_is_published(int quiet)
+    {
+        // A venue sends no candle for a minute without trades. Whichever minute that is, the window holds every trade
+        // there was, so the five-minute bar is the four minutes that exist.
+        TestClock clock = new(At(0, 0));
+        List<Bar> bars = [];
+        TimeBarAggregator time = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/5/last"), bars.Add, clock);
+        var source = Type("bx-sampling:v2/minute/1/last") with { Source = CandleOrigin.Provider };
+        time.Start();
+        for (int i = 1; i <= 10; i++)
+        {
+            clock.AdvanceAndRun(At(i, 0));
+            if (i != quiet)
+            {
+                Price p = new(10 + i, 2);
+                time.HandleBar(new Bar(source, p, p, p, p, Quantity.Parse("1"), At(i, 0), At(i, 0)));
+            }
+        }
+
+        Assert.Equal(2, bars.Count);
+        string close = quiet == 5 ? "14.00" : "15.00";
+        AssertBar(bars[0], "11.00", close, "11.00", close, "4.000", At(5, 0));
+        AssertBar(bars[1], "16.00", "20.00", "16.00", "20.00", "5.000", At(10, 0));
+        Assert.Equal(0, time.Incomplete);
+    }
+
+    [Fact]
+    public void A_window_whose_last_minutes_were_quiet_is_published_by_the_next_close()
+    {
+        TestClock clock = new(At(0, 0));
+        List<Bar> bars = [];
+        TimeBarAggregator time = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/5/last"), bars.Add, clock);
+        var source = Type("bx-sampling:v2/minute/1/last") with { Source = CandleOrigin.Provider };
+        time.Start();
+        for (int i = 1; i <= 4; i++)
+        {
+            clock.AdvanceAndRun(At(i, 0));
+            Price p = new(10 + i, 2);
+            time.HandleBar(new Bar(source, p, p, p, p, Quantity.Parse("1"), At(i, 0), At(i, 0)));
+        }
+
+        clock.AdvanceAndRun(At(10, 0));
+        AssertBar(Assert.Single(bars), "11.00", "14.00", "11.00", "14.00", "4.000", At(5, 0));
+        Assert.Equal(0, time.Incomplete);
+    }
+
     [Fact]
     public void Withheld_partial_window_can_seed_the_next_empty_close()
     {
