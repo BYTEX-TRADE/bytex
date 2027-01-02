@@ -4,6 +4,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Engines;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
@@ -766,6 +767,56 @@ public sealed class NodeControlTests
 
         Order accepted = await BuyAsync(rig);
         Assert.NotEqual(OrderStatus.Denied, await StatusOfAsync(rig, accepted));
+    }
+
+    [Fact]
+    public async Task An_order_denied_by_a_halt_tells_the_host_why()
+    {
+        await using Rig rig = await StartAsync();
+        await using NodeControlClient client = await NodeControlClient.ConnectAsync(rig.Channel, _timeout);
+        using CancellationTokenSource limit = new(_timeout);
+        await using IAsyncEnumerator<ControlMessage> messages = client.ReadAsync(limit.Token).GetAsyncEnumerator();
+        await NextAsync(messages, ControlProtocol.Hello);
+        await client.HaltAsync();
+        await NextAsync(messages, ControlProtocol.Status);
+
+        Order denied = await SubmitAsync(rig);
+
+        JsonElement data;
+        do
+        {
+            data = (await NextAsync(messages, ControlProtocol.Event)).GetProperty("data");
+        }
+        while (data.GetProperty("kind").GetString() != nameof(OrderDenied));
+
+        Assert.Equal(denied.ClientOrderId.Value, data.GetProperty("clientOrderId").GetString());
+        Assert.True(data.TryGetProperty("reason", out JsonElement reason), $"no reason in {data.GetRawText()}");
+        Assert.Contains("TRADING_HALTED", reason.GetString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(nameof(OrderRejected))]
+    [InlineData(nameof(OrderModifyRejected))]
+    [InlineData(nameof(OrderCancelRejected))]
+    public void A_venue_refusal_reaches_the_host_with_the_venues_words(string kind)
+    {
+        ModuleHostId host = new("TRADER-001");
+        StrategyId strategy = new("Watched-001");
+        MarketKey market = new(new Symbol("BTCUSDT"), new Venue("FAKE"));
+        ClientOrderId id = new("O-1");
+        UnixNanos at = new(1);
+        OrderEvent refused = kind switch
+        {
+            nameof(OrderRejected) => new OrderRejected(host, strategy, market, id, null, "insufficient balance", Guid.Empty, at, at),
+            nameof(OrderModifyRejected) => new OrderModifyRejected(host, strategy, market, id, null, null, "insufficient balance", Guid.Empty, at, at),
+            _ => new OrderCancelRejected(host, strategy, market, id, null, null, "insufficient balance", Guid.Empty, at, at),
+        };
+
+        JsonElement data = ControlMessage.Of(ControlProtocol.Event, NodeControlServer.EventPayload(refused), 1).Payload!.Value;
+
+        Assert.Equal(kind, data.GetProperty("kind").GetString());
+        Assert.True(data.TryGetProperty("reason", out JsonElement reason), $"no reason in {data.GetRawText()}");
+        Assert.Equal("insufficient balance", reason.GetString());
     }
 
     [Fact]
