@@ -254,4 +254,64 @@ public sealed class VenueListTests
         });
         Assert.Equal(1m, sim.Balance(Currencies.BTC));
     }
+
+    [Fact]
+    public void Cross_instrument_reduce_only_oto_child_keeps_its_own_quantity()
+    {
+        using SimHarness sim = SimHarness.Perp();
+        var eth = new Bytex.Core.Model.Instruments.CryptoPerpetual(new Bytex.Core.Model.Instruments.InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("ETHUSDT-PERP"), sim.Id.Venue),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.ETH,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 2,
+            SizePrecision = 2,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(0.01m, 2),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+            MakerFee = 0.0002m,
+            TakerFee = 0.0005m,
+        });
+        sim.Engine.AddInstrument(eth);
+        sim.Engine.AddData([Scripted.Quote(eth, 1000, 19.9m, 20.0m), Scripted.Quote(eth, 2500, 20.0m, 20.1m)]);
+        OrderList? list = null;
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1100, s => s.Submit(s.Orders.Market(eth.Id, OrderSide.Buy, eth.MakeQuantity(5m))))
+            .At(1300, s =>
+            {
+                var parentId = s.Orders.GenerateClientOrderId();
+                var childId = s.Orders.GenerateClientOrderId();
+                var listId = s.Orders.GenerateOrderListId();
+                var parent = LimitOrder.Create(new OrderParams
+                {
+                    ModuleHostId = s.ModuleHostId, StrategyId = s.StrategyId, MarketKey = sim.Id,
+                    ClientOrderId = parentId, Side = OrderSide.Buy, Quantity = sim.Qty(1m), OrderListId = listId,
+                    Contingency = ContingencyType.Oto, LinkedOrderIds = [childId],
+                    InitId = Guid.NewGuid(), CreatedTime = s.Now,
+                }, sim.Px(99m));
+                var child = MarketOrder.Create(new OrderParams
+                {
+                    ModuleHostId = s.ModuleHostId, StrategyId = s.StrategyId, MarketKey = eth.Id,
+                    ClientOrderId = childId, Side = OrderSide.Sell, Quantity = eth.MakeQuantity(5m), OrderListId = listId,
+                    ReduceOnly = true, ParentOrderId = parentId,
+                    InitId = Guid.NewGuid(), CreatedTime = s.Now,
+                });
+                list = s.SubmitList(new OrderList(listId, [parent, child]));
+            })
+            .Quote(2000, 98.9m, 99.0m)
+            .Quote(3000, 99.0m, 99.1m)
+            .Run();
+
+        Order child = list!.Orders[1];
+        Assert.Equal(OrderStatus.Filled, list.First.Status);
+        Assert.Equal(OrderStatus.Filled, child.Status);
+        Assert.Empty(child.Events.OfType<OrderUpdated>());
+        Assert.Equal(eth.MakeQuantity(5m), child.Quantity);
+        Assert.Equal(eth.MakeQuantity(5m), child.FilledQuantity);
+        Assert.Equal(0m, sim.Exchange.NetPosition(eth.Id));
+    }
 }

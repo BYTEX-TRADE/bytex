@@ -1328,7 +1328,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
                 if (_engines.TryGetValue(child.MarketKey, out OrderMatchingEngine? engine))
                 {
-                    if (child.IsReduceOnly && !child.IsQuoteQuantity && filled.FilledQuantity < child.Quantity)
+                    if (child.MarketKey == filled.MarketKey && child.IsReduceOnly && !child.IsQuoteQuantity && filled.FilledQuantity < child.Quantity)
                     {
                         OnUpdated(child, filled.FilledQuantity, child.Price, child.TriggerPrice, ts);
                     }
