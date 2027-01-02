@@ -92,6 +92,35 @@ public sealed class OrderEmulationTests
     }
 
     [Fact]
+    public void Cancel_all_leaves_alone_an_order_placed_while_it_cancels_a_held_one()
+    {
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), NoStopsAtTheVenue);
+        Order? resting = null;
+        Order? held = null;
+        Order? replacement = null;
+        sim.Strategy.OrderHandler = (s, e) =>
+        {
+            if (e is OrderCanceled && held is not null && e.ClientOrderId == held.ClientOrderId)
+            {
+                replacement = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(49_000m)));
+            }
+        };
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s =>
+            {
+                resting = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(48_000m)));
+                held = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(40_000m), emulationTrigger: TriggerType.BidAsk));
+            })
+            .At(2500, s => s.CancelAll(sim.Id))
+            .Quote(3000, 50_000.0m, 50_000.0m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Canceled, resting!.Status);
+        Assert.Equal(OrderStatus.Canceled, sim.Engine.TradingRuntime.Cache.Order(held!.ClientOrderId)!.Status);
+        Assert.Equal(OrderStatus.Accepted, replacement!.Status);
+    }
+
+    [Fact]
     public void A_backtest_that_holds_an_order_does_the_same_thing_twice()
     {
         // The trigger is judged on the engine's clock and the cache, so two runs of one script have to agree: a

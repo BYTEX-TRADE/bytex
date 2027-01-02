@@ -646,17 +646,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     private void HandleCancelAll(CancelAllOrders command)
     {
         bool individual = _clients.Count > 1 || command.ClientId is not null;
-        foreach (Order order in _cache.Orders(marketKey: command.MarketKey, strategyId: command.StrategyId, side: command.OrderSide).ToArray())
+        Order[] asked = _cache.Orders(marketKey: command.MarketKey, strategyId: command.StrategyId, side: command.OrderSide).ToArray();
+        foreach (Order order in asked)
         {
             if (individual)
             {
-                ClientId? id = Owner(order);
-                if (command.ClientId is null || command.ClientId == (id ?? ClientFor(null, command.MarketKey.Venue)?.ClientId))
-                {
-                    HandleCancelOrder(new CancelOrder(command.ModuleHostId, command.StrategyId, command.MarketKey,
-                        order.ClientOrderId, order.VenueOrderId, id, Guid.NewGuid(), Clock.Timestamp));
-                }
-
+                CancelOneOf(command, order);
                 continue;
             }
 
@@ -670,9 +665,34 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             }
         }
 
-        if (!individual)
+        if (individual)
+        {
+            return;
+        }
+
+        // Cancelling a held order calls its strategy, which may send a new one. A venue-wide cancel would take that
+        // order too, so then only the orders asked about are cancelled, one by one.
+        HashSet<ClientOrderId> before = asked.Select(o => o.ClientOrderId).ToHashSet();
+        if (!_cache.Orders(marketKey: command.MarketKey, strategyId: command.StrategyId, side: command.OrderSide)
+                .Any(o => !before.Contains(o.ClientOrderId) && !o.IsClosed && (!o.IsActiveLocal || _routed.Contains(o.ClientOrderId))))
         {
             Route(command, (c, ct) => c.CancelAllOrdersAsync(command, ct));
+            return;
+        }
+
+        foreach (Order order in asked.Where(o => !o.IsClosed))
+        {
+            CancelOneOf(command, order);
+        }
+    }
+
+    private void CancelOneOf(CancelAllOrders command, Order order)
+    {
+        ClientId? id = Owner(order);
+        if (command.ClientId is null || command.ClientId == (id ?? ClientFor(null, command.MarketKey.Venue)?.ClientId))
+        {
+            HandleCancelOrder(new CancelOrder(command.ModuleHostId, command.StrategyId, command.MarketKey,
+                order.ClientOrderId, order.VenueOrderId, id, Guid.NewGuid(), Clock.Timestamp));
         }
     }
 

@@ -254,6 +254,37 @@ public class OrderCoordinatorRoutingTests
     }
 
     [Fact]
+    public void Cancel_all_leaves_alone_a_submitted_order_placed_while_it_cancels_a_local_one()
+    {
+        ExecHarness h = new();
+        LimitOrder open = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        LimitOrder local = TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "49000.00");
+        LimitOrder replacement = TestOrders.Limit("O-3", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "48000.00");
+        h.Cache.AddOrder(local);
+        h.Client.Commands.Clear();
+        // A live adapter reports Submitted before the venue has answered.
+        h.Client.OnSubmit = command =>
+        {
+            h.Engine.Process(TestEvents.Submitted(command.Order));
+            return Task.CompletedTask;
+        };
+        h.Bus.Subscribe(Topics.AllOrderEvents, e =>
+        {
+            if (e is OrderCanceled canceled && canceled.ClientOrderId == local.ClientOrderId)
+            {
+                h.Submit(replacement);
+            }
+        });
+
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new CancelAllOrders(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Equal(OrderStatus.Canceled, local.Status);
+        Assert.Equal(OrderStatus.Submitted, replacement.Status);
+        CancelOrder sent = Assert.Single(h.Client.Received<CancelOrder>());
+        Assert.Equal(open.ClientOrderId, sent.ClientOrderId);
+    }
+
+    [Fact]
     public void Order_list_is_cached_with_all_its_orders_and_submitted_in_order()
     {
         ExecHarness h = new();
