@@ -60,6 +60,34 @@ public sealed class SimulationModuleTests
         Assert.Contains("rollover interest", charge.Reason, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_bar_that_closes_at_the_rollover_fills_its_orders_before_interest_is_charged(bool exits)
+    {
+        // The bar covers the hour up to 22:00, so a limit it trades through filled before the rollover.
+        const long hour = 60 * 60 * 1_000;
+        using SimHarness sim = SimHarness.Perp(WithRollover(0.0002m, 0.0002m));
+        sim.Bar(20 * hour, 50_000.0m, 50_000.0m, 50_000.0m, 50_000.0m)
+            .At((20 * hour) + 500, s =>
+            {
+                if (exits)
+                {
+                    s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m)));
+                }
+
+                s.Submit(s.Orders.Limit(sim.Id, exits ? OrderSide.Sell : OrderSide.Buy, sim.Qty(1m),
+                    sim.Px(exits ? 50_500.0m : 49_500.0m)));
+            })
+            .Bar(21 * hour, 50_000.0m, 50_000.0m, 50_000.0m, 50_000.0m)
+            .Bar(22 * hour, 50_000.0m, 51_000.0m, 49_000.0m, 50_000.0m)
+            .Bar(23 * hour, 50_000.0m, 50_000.0m, 50_000.0m, 50_000.0m)
+            .Run();
+
+        Assert.Equal(exits ? 0m : 1m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Equal(exits ? [] : new[] { -10m }, sim.Exchange.ModuleCharges.Select(c => c.Amount.Amount));
+    }
+
     [Fact]
     public void A_short_is_charged_its_own_rate_rather_than_the_long_one_negated()
     {

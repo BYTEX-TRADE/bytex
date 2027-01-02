@@ -471,7 +471,12 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
             engine.ProcessBar(bar, _config.AccountType == AccountType.Margin && _config.Liquidate ? CheckMargin : null);
         }
-        if (closing.HasValue) { ExpireOrders(bar.EventTime, null); }
+        if (closing.HasValue)
+        {
+            RunModules(bar.EventTime);
+            if (_config.Modules.Count > 0) { CheckMargin(bar.EventTime); }
+            ExpireOrders(bar.EventTime, null);
+        }
     }
 
     /// <summary>
@@ -826,8 +831,9 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     internal void ProcessDueCommands(UnixNanos now, MarketKey? closing)
     {
-        // Charge obligations on the holdings carried into this instant, before orders change them.
-        RunModules(now);
+        // Charge obligations on the holdings carried into this instant, before orders change them. The fills of a
+        // bar that closes now came before it, so ProcessBar charges once it has matched the bar.
+        if (closing is null) { RunModules(now); }
         while (_inflight.TryPeek(out Action<UnixNanos>? action, out (long Due, long Seq) priority) && priority.Due <= now.Value)
         {
             _inflight.Dequeue();
