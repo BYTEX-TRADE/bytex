@@ -267,4 +267,83 @@ public class OrderCoordinatorOrderEventTests
         Assert.Equal(0, h.Engine.CommandCount);
         Assert.Equal(0, h.Engine.EventCount);
     }
+
+    [Fact]
+    public void Foreign_cancel_rejection_with_reused_venue_id_does_not_corrupt_another_pending_cancel_order()
+    {
+        ExecHarness h = new();
+        BusRecorder workingEvents = new();
+        BusRecorder otherEvents = new();
+        h.Bus.Subscribe(Topics.OrderEvents(TestIds.Strategy), workingEvents.Handle);
+        h.Bus.Subscribe(Topics.OrderEvents(TestIds.OtherStrategy), otherEvents.Handle);
+
+        LimitOrder working = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        h.Engine.Process(TestEvents.PendingCancel(working));
+        int pendingEvents = working.Events.Count;
+
+        OrderCancelRejected venue = new(
+            working.ModuleHostId,
+            working.StrategyId,
+            working.MarketKey,
+            new ClientOrderId("venue-echo"),
+            working.VenueOrderId,
+            working.AccountId,
+            "unknown order",
+            Guid.NewGuid(),
+            TestOrders.T0,
+            TestOrders.T0);
+
+        OrderCancelRejected foreignStrategy = venue with { StrategyId = TestIds.OtherStrategy, EventId = Guid.NewGuid() };
+        h.Engine.OnOrderEvent(foreignStrategy);
+
+        Assert.Equal(OrderStatus.PendingCancel, working.Status);
+        Assert.True(h.Cache.IsOrderInflight(working.ClientOrderId));
+        Assert.Equal(pendingEvents, working.Events.Count);
+        Assert.Empty(workingEvents.Of<OrderCancelRejected>());
+        OrderCancelRejected forwarded = Assert.Single(otherEvents.Of<OrderCancelRejected>());
+        Assert.Equal(foreignStrategy.EventId, forwarded.EventId);
+        Assert.Equal(foreignStrategy.ClientOrderId, forwarded.ClientOrderId);
+
+        // Wrong market or wrong account must also never hijack working's PendingCancel state.
+        h.Engine.OnOrderEvent(venue with { MarketKey = TestIds.EthUsdt, EventId = Guid.NewGuid() });
+        h.Engine.OnOrderEvent(venue with { AccountId = new AccountId("BINANCE-OTHER"), EventId = Guid.NewGuid() });
+        Assert.Equal(OrderStatus.PendingCancel, working.Status);
+        Assert.Equal(pendingEvents, working.Events.Count);
+
+        // A genuine venue echo whose owner, market and account match still recovers the pending cancel.
+        h.Engine.OnOrderEvent(venue);
+        Assert.Equal(OrderStatus.Accepted, working.Status);
+        Assert.False(h.Cache.IsOrderInflight(working.ClientOrderId));
+        OrderCancelRejected applied = Assert.Single(working.Events.OfType<OrderCancelRejected>());
+        Assert.Equal(venue.EventId, applied.EventId);
+        Assert.Equal(working.ClientOrderId, applied.ClientOrderId);
+    }
+
+    [Fact]
+    public void Cancel_rejection_with_reused_venue_id_does_not_attach_to_accepted_order_not_pending_cancel()
+    {
+        ExecHarness h = new();
+        LimitOrder working = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        int acceptedEvents = working.Events.Count;
+
+        OrderCancelRejected foreign = new(
+            working.ModuleHostId,
+            working.StrategyId,
+            working.MarketKey,
+            new ClientOrderId("foreign-cancel"),
+            working.VenueOrderId,
+            working.AccountId,
+            "order not found",
+            Guid.NewGuid(),
+            TestOrders.T0,
+            TestOrders.T0);
+
+        h.Engine.OnOrderEvent(foreign);
+
+        Assert.Equal(OrderStatus.Accepted, working.Status);
+        Assert.Equal(acceptedEvents, working.Events.Count);
+        OrderCancelRejected published = Assert.Single(h.OrderEvents.Of<OrderCancelRejected>());
+        Assert.Equal(foreign.ClientOrderId, published.ClientOrderId);
+        Assert.Equal(foreign.EventId, published.EventId);
+    }
 }
