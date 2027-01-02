@@ -1,4 +1,4 @@
-# Regime-Filtered Bollinger Mean Reversion (`lieng2027-regime-bb-reversion`)
+# Regime-Filtered Bollinger Mean Reversion (`lili09-li-regime-bb-reversion`)
 
 An original Version 2 BYTEX strategy document (`strategy.json`) that buys oversold lower-Bollinger-Band pullbacks inside constructive macro uptrends, while filtering out runaway regimes via ADX and protecting every position with volatility-scaled ATR exits, a 1R breakeven trail, a time stop, an overbought RSI expansion exit, a post-exit cooldown, and a daily loss circuit breaker.
 
@@ -33,16 +33,16 @@ dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 5
 
 # 2. Validate the strategy document against the catalog (0 warnings)
 dotnet run --project src/Bytex.Cli -- documents validate \
-  --document examples/community/lieng2027-regime-bb-reversion/strategy.json \
+  --document examples/community/lili09-li-regime-bb-reversion/strategy.json \
   --catalog ./catalog
 
 # 3. Run the backtest configuration
 dotnet run --project src/Bytex.Cli -- backtest \
-  --config examples/community/lieng2027-regime-bb-reversion/backtest.json \
+  --config examples/community/lili09-li-regime-bb-reversion/backtest.json \
   --output ./reports
 ```
 
-The engine writes `reports/lieng2027-regime-bb-reversion/result.json`, matching the committed `result.json` in this directory.
+The engine writes `reports/lili09-li-regime-bb-reversion/result.json`, matching the committed `result.json` in this directory.
 
 ## Checkable Backtest Figures (`result.json`)
 

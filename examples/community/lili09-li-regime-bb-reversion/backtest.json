@@ -1,6 +1,6 @@
 {
   "engine": {
-    "runId": "lieng2027-regime-bb-reversion",
+    "runId": "lili09-li-regime-bb-reversion",
     "tradingRuntime": {
       "moduleHostId": "BACKTESTER-001"
     }
@@ -27,7 +27,7 @@
       "providerId": "bytex.document",
       "name": "Regime-filtered Bollinger mean reversion",
       "payload": {
-        "documentPath": "examples/community/lieng2027-regime-bb-reversion/strategy.json",
+        "documentPath": "examples/community/lili09-li-regime-bb-reversion/strategy.json",
         "strategyId": "RegimeBbReversion-001"
       }
     }

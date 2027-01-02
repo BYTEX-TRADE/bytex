@@ -1,6 +1,6 @@
 {
   "schemaVersion": "2.0",
-  "id": "lieng2027-regime-bb-reversion",
+  "id": "lili09-li-regime-bb-reversion",
   "name": "Regime-filtered Bollinger mean reversion",
   "description": "Buys oversold Bollinger lower-band pullbacks confirmed by Wilder RSI when macro structure is bullish (EMA 50 > EMA 200) and ADX confirms non-runaway conditions. Exits on Wilder RSI overbought expansion (>70), volatility-scaled ATR stop/2.5R target with 1R breakeven trail, or 180-bar time stop, guarded by cooldown and 2% daily loss limit.",
   "metadata": {
