@@ -149,4 +149,50 @@ public sealed class BatchTwoRecoveryTests
         Assert.False(index.ContainsKey(unknown.ClientOrderId));
         Assert.False(index.ContainsKey(expensive.ClientOrderId));
     }
+
+    [Fact]
+    public void Cross_instrument_pending_oto_child_survives_durable_checkpoint_restore()
+    {
+        using var first = SimHarness.Spot();
+        var eth = TestInstruments.EthSpot(first.Id.Venue);
+        first.Engine.AddInstrument(eth);
+        first.Engine.AddData([Scripted.Quote(eth, 100, 19.9m, 20.0m)]);
+        OrderList? list = null;
+        first.Quote(100, 99.9m, 100.0m).At(200, s =>
+        {
+            var parentId = s.Orders.GenerateClientOrderId();
+            var childId = s.Orders.GenerateClientOrderId();
+            var listId = s.Orders.GenerateOrderListId();
+            var parent = LimitOrder.Create(new OrderParams
+            {
+                ModuleHostId = s.ModuleHostId, StrategyId = s.StrategyId, MarketKey = first.Id,
+                ClientOrderId = parentId, Side = OrderSide.Buy, Quantity = first.Qty(1m), OrderListId = listId,
+                Contingency = ContingencyType.Oto, LinkedOrderIds = [childId],
+                InitId = Guid.NewGuid(), CreatedTime = s.Now,
+            }, first.Px(90m));
+            var child = MarketOrder.Create(new OrderParams
+            {
+                ModuleHostId = s.ModuleHostId, StrategyId = s.StrategyId, MarketKey = eth.Id,
+                ClientOrderId = childId, Side = OrderSide.Buy, Quantity = eth.MakeQuantity(2m), OrderListId = listId,
+                ParentOrderId = parentId,
+                InitId = Guid.NewGuid(), CreatedTime = s.Now,
+            });
+            list = s.SubmitList(new OrderList(listId, [parent, child]));
+        }).Engine.Run(end: Scripted.Ms(201));
+
+        var snapshot = first.Exchange.CaptureDurableState();
+        Assert.Single(snapshot.PendingChildren!);
+
+        using var next = SimHarness.Spot();
+        next.Engine.AddInstrument(eth);
+        var restored = Recover(next, snapshot);
+        Assert.Equal(2, restored.Count);
+
+        next.Engine.AddData([Scripted.Quote(eth, 250, 19.9m, 20.0m)]);
+        next.Quote(300, 89.9m, 90.0m).Quote(400, 90.0m, 90.1m).Run();
+
+        Order restoredChild = Assert.Single(restored, o => o.ClientOrderId == list!.Orders[1].ClientOrderId);
+        Assert.Equal(OrderStatus.Filled, restoredChild.Status);
+        Assert.Equal(eth.MakeQuantity(2m), restoredChild.FilledQuantity);
+    }
 }

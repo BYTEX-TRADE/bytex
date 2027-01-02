@@ -82,7 +82,7 @@ public sealed partial class SimulatedExchange
             if (!byId.TryGetValue(id, out var child) || child.Status != OrderStatus.Accepted || child.FilledQuantity.Value != 0
                 || child.ParentOrderId is not { } parentId || !byId.TryGetValue(parentId, out var parent)
                 || parent.Contingency != ContingencyType.Oto || pending.Contains(parentId)
-                || child.MarketKey != parent.MarketKey || child.ModuleHostId != parent.ModuleHostId || child.StrategyId != parent.StrategyId)
+                || child.ModuleHostId != parent.ModuleHostId || child.StrategyId != parent.StrategyId)
             { throw new InvalidDataException("Pending sandbox child lacks its exact live parent ownership."); }
         }
         var hedges = snapshot.Hedges;

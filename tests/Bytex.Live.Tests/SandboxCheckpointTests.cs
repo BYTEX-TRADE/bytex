@@ -127,6 +127,53 @@ public sealed class SandboxCheckpointTests
     }
 
     [Fact]
+    public async Task A_held_oto_child_on_another_instrument_does_not_stop_the_account_restarting()
+    {
+        using TestDirectory dir = new();
+        CurrencyPair eth = TestInstruments.Spot("FAKE", "ETHUSDT");
+        ClientOrderId parentId;
+        ClientOrderId childId;
+
+        {
+            await using Rig first = new(dir.Path, halted: false);
+            first.Node.AddInstrument(eth);
+            await first.Start();
+            await first.Quote();
+            (parentId, childId) = await first.Read(() =>
+            {
+                Bytex.Core.Trading.Strategy strategy = first.Strategy;
+                ClientOrderId parent = first.Strategy.Orders.GenerateClientOrderId();
+                ClientOrderId child = first.Strategy.Orders.GenerateClientOrderId();
+                OrderListId list = first.Strategy.Orders.GenerateOrderListId();
+                OrderParams Leg(CurrencyPair instrument, ClientOrderId id) => new()
+                {
+                    ModuleHostId = strategy.ModuleHostId, StrategyId = strategy.StrategyId, MarketKey = instrument.Id,
+                    ClientOrderId = id, Side = OrderSide.Buy, Quantity = instrument.MakeQuantity(.1m), OrderListId = list,
+                    InitId = Guid.NewGuid(), CreatedTime = first.Node.TradingRuntime.Clock.Timestamp,
+                };
+                first.Strategy.SubmitList(new OrderList(list,
+                [
+                    LimitOrder.Create(Leg(first.Market, parent) with { Contingency = ContingencyType.Oto, LinkedOrderIds = [child] },
+                        first.Market.MakePrice(10m)),
+                    LimitOrder.Create(Leg(eth, child) with { ParentOrderId = parent }, eth.MakePrice(10m)),
+                ]));
+                return (parent, child);
+            });
+        }
+
+        await using Rig second = new(dir.Path);
+        second.Node.AddInstrument(eth);
+        await second.Start();
+        await second.Read(() =>
+        {
+            var cache = second.Node.TradingRuntime.Cache;
+            Assert.Equal(OrderStatus.Accepted, cache.Order(parentId)!.Status);
+            Assert.Equal(OrderStatus.Accepted, cache.Order(childId)!.Status);
+            return true;
+        });
+    }
+
+    [Fact]
     public async Task Recovery_close_cannot_start_without_an_owned_checkpoint()
     {
         using TestDirectory dir = new();
