@@ -86,6 +86,12 @@ internal sealed class OrderMatchingEngine
     private readonly Dictionary<ClientOrderId, decimal> _displayLeft = new();
     private UnixNanos _now;
     private UnixNanos? _barInterior;
+
+    // Orders that reached the venue at _arrivedAt, and those among them a bar ending at that instant must not replay.
+    private readonly HashSet<ClientOrderId> _arrivals = new();
+    private UnixNanos _arrivedAt;
+    private HashSet<ClientOrderId>? _afterBar;
+
     private long? _finestBar;
 
     // What is on offer at the touch, and what orders have already taken of it in this event. Bars carry a volume for a
@@ -342,6 +348,10 @@ internal sealed class OrderMatchingEngine
             _barInterior = new UnixNanos(_now.Value - 1);
         }
 
+        // An order that arrived at the instant this bar ends was not there for the prices inside it: only the close is
+        // still ahead of it. An order the walk itself brings in arrives after this and sees the rest of the path.
+        _afterBar = bar.CandleSeries.Spec.IsTimeAggregated && _arrivals.Count > 0 && _arrivedAt == _now ? [.. _arrivals] : null;
+
         bool closeOnly = _barMode == BarExecutionMode.CloseOnly;
         decimal[] path = closeOnly ? [bar.Close.Value] : Path(bar);
         try
@@ -366,6 +376,7 @@ internal sealed class OrderMatchingEngine
         finally
         {
             _barInterior = null;
+            _afterBar = null;
             _continuousMove = false;
         }
 
@@ -663,6 +674,13 @@ internal sealed class OrderMatchingEngine
     private void SubmitOrder(Order order, UnixNanos ts, VenueOrderId? announcedAs)
     {
         _now = ts;
+        if (_arrivedAt != ts)
+        {
+            _arrivals.Clear();
+            _arrivedAt = ts;
+        }
+
+        _arrivals.Add(order.ClientOrderId);
         if (_venueIds.ContainsKey(order.ClientOrderId))
         {
             _host.OnRejected(order, "duplicate client order id", ts);
@@ -1033,6 +1051,12 @@ internal sealed class OrderMatchingEngine
                 continue;
             }
 
+            bool afterBar = _afterBar?.Contains(order.ClientOrderId) == true;
+            if (afterBar && !isBarClose)
+            {
+                continue;
+            }
+
             if (Auction(order))
             {
                 if (order.TimeInForce == TimeInForce.AtTheOpen ? isBarOpen : isBarClose)
@@ -1049,7 +1073,16 @@ internal sealed class OrderMatchingEngine
             }
 
             UpdateTrailing(order);
-            MatchOrder(order, aggressive: false);
+            bool continuous = _continuousMove;
+            _continuousMove = continuous && !afterBar;
+            try
+            {
+                MatchOrder(order, aggressive: false);
+            }
+            finally
+            {
+                _continuousMove = continuous;
+            }
         }
     }
 
