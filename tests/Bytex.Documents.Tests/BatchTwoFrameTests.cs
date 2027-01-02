@@ -323,6 +323,8 @@ public partial class DocumentFrameTests
             strategy.Start();
             try
             {
+                // Two closes before the next bar start one cooldown, not two.
+                Invoke(strategy, "OnPositionEvent", h.CloseEvent());
                 Invoke(strategy, "OnPositionEvent", h.CloseEvent());
                 Invoke(strategy, "ProcessBar", h.Candle(1, 100), false);
                 Invoke(strategy, "ProcessBar", h.Candle(2, 100), false);
