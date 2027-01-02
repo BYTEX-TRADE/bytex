@@ -52,6 +52,11 @@ Three key parts, all required:
 
 The passphrase is sent **in clear** in a header, unlike KuCoin's, which is signed.
 
+Use the sandbox execution client with the Bitget data
+client for paper trading: `examples/configs/sandbox-bitget-ema-cross.json` is
+that node, ready to run with `bytex run --config`. It reads public spot data
+and needs no exchange credentials, because execution is simulated locally.
+
 The family is selected by `productType` on the client configuration, and a **margin mode**
 (`crossed` by default, or `isolated`) is also configuration rather than a per-order
 choice — because this venue makes `marginMode` a required field on every derivative
