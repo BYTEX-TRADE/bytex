@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 327" font-family="sans-serif">
+<title>BTC  /  Mean annual net P&amp;L in USDT, 2022–25</title>
+<rect width="100%" height="100%" fill="#f7fafc"/>
+<text x="25" y="34" font-size="21" fill="#213344" text-anchor="start">BTC  /  Mean annual net P&amp;L in USDT, 2022–25</text>
+<text x="25" y="60" font-size="14" fill="#486581" text-anchor="start">Rows show the drop from the open. Columns show required closes. Darker red means a larger loss.</text>
+<text x="34" y="98" font-size="16" fill="#213344" text-anchor="start">0.4% stop   /   0.8% target</text>
+<text x="34" y="160" font-size="14" fill="#213344" text-anchor="start">0.2%</text>
+<text x="102" y="125" font-size="14" fill="#213344" text-anchor="middle">1</text>
+<rect x="78" y="136" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.9251"/>
+<text x="102" y="161" font-size="13" fill="white" text-anchor="middle">-1428</text>
+<text x="152" y="125" font-size="14" fill="#213344" text-anchor="middle">2</text>
+<rect x="128" y="136" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.8980"/>
+<text x="152" y="161" font-size="13" fill="white" text-anchor="middle">-1386</text>
+<text x="202" y="125" font-size="14" fill="#213344" text-anchor="middle">3</text>
+<rect x="178" y="136" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.8742"/>
+<text x="202" y="161" font-size="13" fill="white" text-anchor="middle">-1349</text>
+<text x="252" y="125" font-size="14" fill="#213344" text-anchor="middle">4</text>
+<rect x="228" y="136" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.9518"/>
+<text x="252" y="161" font-size="13" fill="white" text-anchor="middle">-1469</text>
+<text x="302" y="125" font-size="14" fill="#213344" text-anchor="middle">5</text>
+<rect x="278" y="136" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.9352"/>
+<text x="302" y="161" font-size="13" fill="white" text-anchor="middle">-1444</text>
+<text x="34" y="203" font-size="14" fill="#213344" text-anchor="start">0.3%</text>
+<rect x="78" y="179" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.6836"/>
+<text x="102" y="204" font-size="13" fill="white" text-anchor="middle">-1055</text>
+<rect x="128" y="179" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.6592"/>
+<text x="152" y="204" font-size="13" fill="white" text-anchor="middle">-1018</text>
+<rect x="178" y="179" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.6486"/>
+<text x="202" y="204" font-size="13" fill="white" text-anchor="middle">-1001</text>
+<rect x="228" y="179" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.6866"/>
+<text x="252" y="204" font-size="13" fill="white" text-anchor="middle">-1060</text>
+<rect x="278" y="179" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.6497"/>
+<text x="302" y="204" font-size="13" fill="white" text-anchor="middle">-1003</text>
+<text x="34" y="246" font-size="14" fill="#213344" text-anchor="start">0.4%</text>
+<rect x="78" y="222" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.6214"/>
+<text x="102" y="247" font-size="13" fill="white" text-anchor="middle">-959</text>
+<rect x="128" y="222" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.5965"/>
+<text x="152" y="247" font-size="13" fill="#102a43" text-anchor="middle">-921</text>
+<rect x="178" y="222" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.5904"/>
+<text x="202" y="247" font-size="13" fill="#102a43" text-anchor="middle">-911</text>
+<rect x="228" y="222" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.6040"/>
+<text x="252" y="247" font-size="13" fill="white" text-anchor="middle">-932</text>
+<rect x="278" y="222" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.5515"/>
+<text x="302" y="247" font-size="13" fill="#102a43" text-anchor="middle">-851</text>
+<text x="34" y="289" font-size="14" fill="#213344" text-anchor="start">0.5%</text>
+<rect x="78" y="265" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.5480"/>
+<text x="102" y="290" font-size="13" fill="#102a43" text-anchor="middle">-846</text>
+<rect x="128" y="265" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.5244"/>
+<text x="152" y="290" font-size="13" fill="#102a43" text-anchor="middle">-810</text>
+<rect x="178" y="265" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.5207"/>
+<text x="202" y="290" font-size="13" fill="#102a43" text-anchor="middle">-804</text>
+<rect x="228" y="265" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.5583"/>
+<text x="252" y="290" font-size="13" fill="#102a43" text-anchor="middle">-862</text>
+<rect x="278" y="265" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.5005"/>
+<text x="302" y="290" font-size="13" fill="#102a43" text-anchor="middle">-772</text>
+<text x="345" y="98" font-size="16" fill="#213344" text-anchor="start">0.6% stop   /   1.2% target</text>
+<text x="345" y="160" font-size="14" fill="#213344" text-anchor="start">0.2%</text>
+<text x="413" y="125" font-size="14" fill="#213344" text-anchor="middle">1</text>
+<rect x="389" y="136" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.9492"/>
+<text x="413" y="161" font-size="13" fill="white" text-anchor="middle">-1465</text>
+<text x="463" y="125" font-size="14" fill="#213344" text-anchor="middle">2</text>
+<rect x="439" y="136" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.9581"/>
+<text x="463" y="161" font-size="13" fill="white" text-anchor="middle">-1479</text>
+<text x="513" y="125" font-size="14" fill="#213344" text-anchor="middle">3</text>
+<rect x="489" y="136" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.9771"/>
+<text x="513" y="161" font-size="13" fill="white" text-anchor="middle">-1508</text>
+<text x="563" y="125" font-size="14" fill="#213344" text-anchor="middle">4</text>
+<rect x="539" y="136" width="48" height="40" rx="3" fill="#943b28" fill-opacity="1.0000"/>
+<text x="563" y="161" font-size="13" fill="white" text-anchor="middle">-1544</text>
+<text x="613" y="125" font-size="14" fill="#213344" text-anchor="middle">5</text>
+<rect x="589" y="136" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.9910"/>
+<text x="613" y="161" font-size="13" fill="white" text-anchor="middle">-1530</text>
+<text x="345" y="203" font-size="14" fill="#213344" text-anchor="start">0.3%</text>
+<rect x="389" y="179" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.6469"/>
+<text x="413" y="204" font-size="13" fill="white" text-anchor="middle">-999</text>
+<rect x="439" y="179" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.6405"/>
+<text x="463" y="204" font-size="13" fill="white" text-anchor="middle">-989</text>
+<rect x="489" y="179" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.6524"/>
+<text x="513" y="204" font-size="13" fill="white" text-anchor="middle">-1007</text>
+<rect x="539" y="179" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.7046"/>
+<text x="563" y="204" font-size="13" fill="white" text-anchor="middle">-1088</text>
+<rect x="589" y="179" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.6815"/>
+<text x="613" y="204" font-size="13" fill="white" text-anchor="middle">-1052</text>
+<text x="345" y="246" font-size="14" fill="#213344" text-anchor="start">0.4%</text>
+<rect x="389" y="222" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.4940"/>
+<text x="413" y="247" font-size="13" fill="#102a43" text-anchor="middle">-763</text>
+<rect x="439" y="222" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.5071"/>
+<text x="463" y="247" font-size="13" fill="#102a43" text-anchor="middle">-783</text>
+<rect x="489" y="222" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.4918"/>
+<text x="513" y="247" font-size="13" fill="#102a43" text-anchor="middle">-759</text>
+<rect x="539" y="222" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.5578"/>
+<text x="563" y="247" font-size="13" fill="#102a43" text-anchor="middle">-861</text>
+<rect x="589" y="222" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.5330"/>
+<text x="613" y="247" font-size="13" fill="#102a43" text-anchor="middle">-823</text>
+<text x="345" y="289" font-size="14" fill="#213344" text-anchor="start">0.5%</text>
+<rect x="389" y="265" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.4415"/>
+<text x="413" y="290" font-size="13" fill="#102a43" text-anchor="middle">-681</text>
+<rect x="439" y="265" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.4358"/>
+<text x="463" y="290" font-size="13" fill="#102a43" text-anchor="middle">-673</text>
+<rect x="489" y="265" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.4185"/>
+<text x="513" y="290" font-size="13" fill="#102a43" text-anchor="middle">-646</text>
+<rect x="539" y="265" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.5073"/>
+<text x="563" y="290" font-size="13" fill="#102a43" text-anchor="middle">-783</text>
+<rect x="589" y="265" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.4634"/>
+<text x="613" y="290" font-size="13" fill="#102a43" text-anchor="middle">-715</text>
+<text x="656" y="98" font-size="16" fill="#213344" text-anchor="start">0.8% stop   /   1.6% target</text>
+<text x="656" y="160" font-size="14" fill="#213344" text-anchor="start">0.2%</text>
+<text x="724" y="125" font-size="14" fill="#213344" text-anchor="middle">1</text>
+<rect x="700" y="136" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.8546"/>
+<text x="724" y="161" font-size="13" fill="white" text-anchor="middle">-1319</text>
+<text x="774" y="125" font-size="14" fill="#213344" text-anchor="middle">2</text>
+<rect x="750" y="136" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.9136"/>
+<text x="774" y="161" font-size="13" fill="white" text-anchor="middle">-1410</text>
+<text x="824" y="125" font-size="14" fill="#213344" text-anchor="middle">3</text>
+<rect x="800" y="136" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.9655"/>
+<text x="824" y="161" font-size="13" fill="white" text-anchor="middle">-1490</text>
+<text x="874" y="125" font-size="14" fill="#213344" text-anchor="middle">4</text>
+<rect x="850" y="136" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.9798"/>
+<text x="874" y="161" font-size="13" fill="white" text-anchor="middle">-1512</text>
+<text x="924" y="125" font-size="14" fill="#213344" text-anchor="middle">5</text>
+<rect x="900" y="136" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.9801"/>
+<text x="924" y="161" font-size="13" fill="white" text-anchor="middle">-1513</text>
+<text x="656" y="203" font-size="14" fill="#213344" text-anchor="start">0.3%</text>
+<rect x="700" y="179" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.5412"/>
+<text x="724" y="204" font-size="13" fill="#102a43" text-anchor="middle">-835</text>
+<rect x="750" y="179" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.5691"/>
+<text x="774" y="204" font-size="13" fill="#102a43" text-anchor="middle">-878</text>
+<rect x="800" y="179" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.6095"/>
+<text x="824" y="204" font-size="13" fill="white" text-anchor="middle">-941</text>
+<rect x="850" y="179" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.6576"/>
+<text x="874" y="204" font-size="13" fill="white" text-anchor="middle">-1015</text>
+<rect x="900" y="179" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.6772"/>
+<text x="924" y="204" font-size="13" fill="white" text-anchor="middle">-1045</text>
+<text x="656" y="246" font-size="14" fill="#213344" text-anchor="start">0.4%</text>
+<rect x="700" y="222" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.3963"/>
+<text x="724" y="247" font-size="13" fill="#102a43" text-anchor="middle">-612</text>
+<rect x="750" y="222" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.4341"/>
+<text x="774" y="247" font-size="13" fill="#102a43" text-anchor="middle">-670</text>
+<rect x="800" y="222" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.4611"/>
+<text x="824" y="247" font-size="13" fill="#102a43" text-anchor="middle">-712</text>
+<rect x="850" y="222" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.4902"/>
+<text x="874" y="247" font-size="13" fill="#102a43" text-anchor="middle">-757</text>
+<rect x="900" y="222" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.5171"/>
+<text x="924" y="247" font-size="13" fill="#102a43" text-anchor="middle">-798</text>
+<text x="656" y="289" font-size="14" fill="#213344" text-anchor="start">0.5%</text>
+<rect x="700" y="265" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.3731"/>
+<text x="724" y="290" font-size="13" fill="#102a43" text-anchor="middle">-576</text>
+<rect x="750" y="265" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.3730"/>
+<text x="774" y="290" font-size="13" fill="#102a43" text-anchor="middle">-576</text>
+<rect x="800" y="265" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.4026"/>
+<text x="824" y="290" font-size="13" fill="#102a43" text-anchor="middle">-622</text>
+<rect x="850" y="265" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.4457"/>
+<text x="874" y="290" font-size="13" fill="#102a43" text-anchor="middle">-688</text>
+<rect x="900" y="265" width="48" height="40" rx="3" fill="#943b28" fill-opacity="0.4664"/>
+<text x="924" y="290" font-size="13" fill="#102a43" text-anchor="middle">-720</text>
+</svg>

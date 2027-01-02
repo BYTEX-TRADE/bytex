@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 570" font-family="sans-serif">
+<title>Six hours after failure  /  Does the decline continue?</title>
+<rect width="100%" height="100%" fill="#f7fafc"/>
+<text x="25" y="34" font-size="21" fill="#213344" text-anchor="start">Six hours after failure  /  Does the decline continue?</text>
+<text x="25" y="60" font-size="14" fill="#486581" text-anchor="start">Positive = further decline in basis points. Dots show gross means. Lines show 95% month-bootstrap intervals.</text>
+<path d="M279.0 130 V514" stroke="#dae5ef"/>
+<text x="279.0" y="116" font-size="13" fill="#415972" text-anchor="middle">-60</text>
+<path d="M371.0 130 V514" stroke="#dae5ef"/>
+<text x="371.0" y="116" font-size="13" fill="#415972" text-anchor="middle">-40</text>
+<path d="M463.0 130 V514" stroke="#dae5ef"/>
+<text x="463.0" y="116" font-size="13" fill="#415972" text-anchor="middle">-20</text>
+<path d="M555.0 130 V514" stroke="#34485b"/>
+<text x="555.0" y="116" font-size="13" fill="#415972" text-anchor="middle">0</text>
+<path d="M647.0 130 V514" stroke="#dae5ef"/>
+<text x="647.0" y="116" font-size="13" fill="#415972" text-anchor="middle">+20</text>
+<path d="M739.0 130 V514" stroke="#dae5ef"/>
+<text x="739.0" y="116" font-size="13" fill="#415972" text-anchor="middle">+40</text>
+<path d="M831.0 130 V514" stroke="#dae5ef"/>
+<text x="831.0" y="116" font-size="13" fill="#415972" text-anchor="middle">+60</text>
+<path d="M923.0 130 V514" stroke="#dae5ef"/>
+<text x="923.0" y="116" font-size="13" fill="#415972" text-anchor="middle">+80</text>
+<text x="26" y="88" font-size="15" fill="#116881" text-anchor="start">2022–23  Development</text>
+<text x="284" y="88" font-size="15" fill="#a44b27" text-anchor="start">2024–25  Held out</text>
+<text x="26" y="170" font-size="16" fill="#213344" text-anchor="start">All failed recoveries</text>
+<path d="M497.4 155 H673.9" stroke="#116881" stroke-width="3"/>
+<circle cx="579.4" cy="155" r="6" fill="#116881"/>
+<text x="684.87412" y="160" font-size="14" fill="#116881" text-anchor="start">+5.31</text>
+<path d="M467.3 185 H566.2" stroke="#a44b27" stroke-width="3"/>
+<circle cx="515.7" cy="185" r="6" fill="#a44b27"/>
+<text x="577.21664" y="190" font-size="14" fill="#a44b27" text-anchor="start">-8.55</text>
+<text x="26" y="266" font-size="16" fill="#213344" text-anchor="start">Higher prior low</text>
+<path d="M482.7 251 H590.3" stroke="#116881" stroke-width="3"/>
+<circle cx="537.5" cy="251" r="6" fill="#116881"/>
+<text x="601.29258" y="256" font-size="14" fill="#116881" text-anchor="start">-3.79</text>
+<path d="M452.0 281 H574.5" stroke="#a44b27" stroke-width="3"/>
+<circle cx="512.4" cy="281" r="6" fill="#a44b27"/>
+<text x="585.48376" y="286" font-size="14" fill="#a44b27" text-anchor="start">-9.25</text>
+<text x="26" y="362" font-size="16" fill="#213344" text-anchor="start">Flat or lower prior low</text>
+<path d="M454.2 347 H689.2" stroke="#116881" stroke-width="3"/>
+<circle cx="572.2" cy="347" r="6" fill="#116881"/>
+<text x="700.17648" y="352" font-size="14" fill="#116881" text-anchor="start">+3.74</text>
+<path d="M491.7 377 H632.5" stroke="#a44b27" stroke-width="3"/>
+<circle cx="559.8" cy="377" r="6" fill="#a44b27"/>
+<text x="643.4893" y="382" font-size="14" fill="#a44b27" text-anchor="start">+1.04</text>
+<text x="26" y="458" font-size="16" fill="#213344" text-anchor="start">Insufficient history</text>
+<path d="M443.3 443 H882.9" stroke="#116881" stroke-width="3"/>
+<circle cx="664.6" cy="443" r="6" fill="#116881"/>
+<text x="893.91652" y="448" font-size="14" fill="#116881" text-anchor="start">+23.82</text>
+<path d="M354.7 473 H583.8" stroke="#a44b27" stroke-width="3"/>
+<circle cx="465.2" cy="473" r="6" fill="#a44b27"/>
+<text x="594.77254" y="478" font-size="14" fill="#a44b27" text-anchor="start">-19.53</text>
+<text x="26" y="545" font-size="14" fill="#213344" text-anchor="start">Negative values indicate a rebound. Each interval crosses zero. The samples differ in both asset and year.</text>
+</svg>

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 392" role="img" aria-labelledby="title desc">
+<title id="title">Why the original alignment result changed</title>
+<desc id="desc">In 2023 the trades reaching the time exit earned more. Total stop losses also grew.</desc>
+<rect width="900" height="392" rx="14" fill="#f5f8fb"/>
+<g font-family="system-ui, sans-serif" font-size="15" fill="#172e46">
+<text x="30" y="42" font-size="26" font-weight="700" text-anchor="start">Where the change in P&amp;L came from</text>
+<text x="30" y="72" font-size="16" font-weight="400" text-anchor="start">No profit target  ·  2% stop  ·  account brake  ·  BTC, ETH and SOL combined</text>
+<text x="220" y="120" font-size="16" font-weight="650" text-anchor="middle">Stop exits</text>
+<text x="525" y="120" font-size="16" font-weight="650" text-anchor="middle">Time exits</text>
+<text x="864" y="120" font-size="16" font-weight="650" text-anchor="end">Net USDT</text>
+<path d="M355 130V316" stroke="#6f8299"/>
+<text x="30" y="174" font-size="20" font-weight="700" text-anchor="start">2022</text>
+<text x="30" y="202" font-size="13" font-weight="400" text-anchor="start">139 trades</text>
+<rect x="189.96" y="150" width="165.04" height="36" fill="#b14336"/>
+<text x="342" y="174" fill="white" font-size="16" font-weight="600" text-anchor="end">-7,859</text>
+<rect x="355.00" y="150" width="112.48" height="36" fill="#067561"/>
+<text x="368" y="174" fill="white" font-size="16" font-weight="600" text-anchor="start">+5,356</text>
+<text x="343" y="209" font-size="14" font-weight="400" text-anchor="end">101 stops</text>
+<text x="367" y="209" font-size="14" font-weight="400" text-anchor="start">38 time exits</text>
+<text x="864" y="175" font-size="21" font-weight="700" text-anchor="end">-2,503.10</text>
+<text x="30" y="268" font-size="20" font-weight="700" text-anchor="start">2023</text>
+<text x="30" y="296" font-size="13" font-weight="400" text-anchor="start">190 trades</text>
+<rect x="151.77" y="244" width="203.23" height="36" fill="#b14336"/>
+<text x="342" y="268" fill="white" font-size="16" font-weight="600" text-anchor="end">-9,678</text>
+<rect x="355.00" y="244" width="335.13" height="36" fill="#067561"/>
+<text x="368" y="268" fill="white" font-size="16" font-weight="600" text-anchor="start">+15,959</text>
+<text x="343" y="303" font-size="14" font-weight="400" text-anchor="end">96 stops</text>
+<text x="367" y="303" font-size="14" font-weight="400" text-anchor="start">94 time exits</text>
+<text x="864" y="269" font-size="21" font-weight="700" text-anchor="end">+6,280.97</text>
+<text x="30" y="361" font-size="14" font-weight="400" text-anchor="start">Amounts include modeled costs. Each asset-year starts separately. Bar labels are rounded to whole USDT.</text>
+</g></svg>

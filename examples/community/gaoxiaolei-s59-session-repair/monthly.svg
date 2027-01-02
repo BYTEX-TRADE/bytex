@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 342" font-family="sans-serif" font-size="13" fill="#334155">
+<title>Monthly cumulative P&amp;L in USDT before and after commissions</title>
+<rect width="940" height="342" fill="#f8fafc"/>
+<text x="26" y="30" font-size="17" font-weight="bold">Session repair  /  Cumulative P&amp;L in USDT</text>
+<text x="642" y="30" fill="#087660">Before fees</text>
+<text x="781" y="30" fill="#b3401e">After fees (10 bp)</text>
+<text x="83" y="65" font-size="16" font-weight="bold">2024 · Reference</text>
+<path d="M83 265.0h336" stroke="#dce3ed"/>
+<text x="74" y="269.0" text-anchor="end">-1,000</text>
+<path d="M83 190.0h336" stroke="#94a3b8"/>
+<text x="74" y="194.0" text-anchor="end">0</text>
+<path d="M83 115.0h336" stroke="#dce3ed"/>
+<text x="74" y="119.0" text-anchor="end">1,000</text>
+<polyline points="83,190.00 111,190.91 139,179.93 167,176.70 195,179.52 223,171.39 251,172.50 279,191.68 307,193.60 335,186.48 363,169.12 391,160.92 419,138.91" fill="none" stroke="#087660" stroke-width="3"/>
+<text x="425" y="142.91" fill="#087660">+681</text>
+<polyline points="83,190.00 111,197.98 139,195.15 167,202.44 195,216.15 223,221.22 251,230.18 279,260.17 307,271.12 335,273.94 363,267.31 391,270.01 419,266.28" fill="none" stroke="#b3401e" stroke-width="3"/>
+<text x="425" y="270.28" fill="#b3401e">-1,017</text>
+<text x="83" y="316" text-anchor="middle">Start</text>
+<text x="167" y="316" text-anchor="middle">Mar</text>
+<text x="251" y="316" text-anchor="middle">Jun</text>
+<text x="335" y="316" text-anchor="middle">Sep</text>
+<text x="419" y="316" text-anchor="middle">Dec</text>
+<text x="536" y="65" font-size="16" font-weight="bold">2025 · Holdout</text>
+<path d="M536 265.0h336" stroke="#dce3ed"/>
+<text x="527" y="269.0" text-anchor="end">-1,000</text>
+<path d="M536 190.0h336" stroke="#94a3b8"/>
+<text x="527" y="194.0" text-anchor="end">0</text>
+<path d="M536 115.0h336" stroke="#dce3ed"/>
+<text x="527" y="119.0" text-anchor="end">1,000</text>
+<polyline points="536,190.00 564,190.50 592,195.71 620,188.46 648,178.43 676,179.68 704,183.01 732,173.28 760,167.63 788,155.78 816,144.43 844,128.97 872,117.55" fill="none" stroke="#087660" stroke-width="3"/>
+<text x="878" y="121.55" fill="#087660">+966</text>
+<polyline points="536,190.00 564,205.20 592,222.70 620,228.90 648,230.47 676,246.53 704,266.22 732,270.60 760,279.04 788,282.76 816,286.22 844,286.98 872,289.60" fill="none" stroke="#b3401e" stroke-width="3"/>
+<text x="878" y="293.60" fill="#b3401e">-1,328</text>
+<text x="536" y="316" text-anchor="middle">Start</text>
+<text x="620" y="316" text-anchor="middle">Mar</text>
+<text x="704" y="316" text-anchor="middle">Jun</text>
+<text x="788" y="316" text-anchor="middle">Sep</text>
+<text x="872" y="316" text-anchor="middle">Dec</text>
+</svg>
