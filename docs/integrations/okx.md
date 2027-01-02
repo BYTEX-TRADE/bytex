@@ -70,6 +70,14 @@ which is why both are opened at connect.
 The websocket keep-alive is the plain text `ping`, answered with plain text `pong` — not
 JSON.
 
+### Paper trading without a key
+
+`examples/configs/sandbox-okx-ema-cross.json` runs the EMA cross example on live BTC/USDT
+spot data with the sandbox execution client. It needs no credentials, and no order leaves
+the process. Put `Bytex.Examples.dll` in `./plugins/` and start it with
+`bytex --plugins ./plugins run --config examples/configs/sandbox-okx-ema-cross.json`.
+Demo trading, below, is a different thing: OKX runs it, and it needs a key.
+
 ### Demo trading
 
 The demo environment is the **same REST host** with the header
