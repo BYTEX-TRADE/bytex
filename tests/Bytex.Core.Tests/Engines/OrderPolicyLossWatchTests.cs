@@ -142,6 +142,30 @@ public class OrderPolicyLossWatchTests
         Assert.Equal(1, h.Engine.LossLimitStoppedCount);
     }
 
+    [Theory]
+    [InlineData(TradingState.Active)]
+    [InlineData(TradingState.Reducing)]
+    [InlineData(TradingState.Halted)]
+    public void A_high_reached_while_trading_is_paused_still_counts_for_the_drawdown(TradingState during)
+    {
+        RiskHarness h = Harness(new RiskLimits { MaxDrawdown = RiskLimit.Of(Thousand), DrawdownBaseline = DrawdownBaseline.SinceHigh });
+        OpenLong(h);
+        PriceIs(h, "50000.00");
+
+        h.Engine.SetTradingState(during);
+        h.Clock.AdvanceTime(h.Clock.Timestamp + TimeSpan.FromMinutes(1));
+        PriceIs(h, "53000.00"); // 3,000 up: the high
+        h.Engine.SetTradingState(TradingState.Active);
+
+        h.Clock.AdvanceTime(h.Clock.Timestamp + TimeSpan.FromMinutes(1));
+        PriceIs(h, "51500.00"); // 1,500 down from it, limit 1,000
+        h.Submit(Adds("O-ADD"));
+
+        Assert.Empty(h.Forwarded);
+        Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
+        Assert.StartsWith("DRAWDOWN_LIMIT: 1500", h.Engine.LastLossStopReason, StringComparison.Ordinal);
+    }
+
     private static Order Adds(string id) => TestOrders.Limit(id, TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00");
 
     private static Order GetsOut(string id) => TestOrders.Market(id, TestIds.BtcUsdt, OrderSide.Sell, "1.000");
