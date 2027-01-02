@@ -634,8 +634,40 @@ public abstract class Strategy : RuntimeModule
                         }
                     }
                 }
+                else if (order.IsClosed && order.FilledQuantity.Value > 0m)
+                {
+                    ShrinkExitsToFilledEntry(order);
+                }
 
                 break;
+        }
+    }
+
+    // The rest of the entry will never fill, so its reduce-only exits are sized for the position it opened, as the
+    // simulated venue does natively. What the exits already filled has closed part of that position.
+    private void ShrinkExitsToFilledEntry(Order parent)
+    {
+        List<Order> exits = parent.LinkedOrderIds.Select(id => Cache.Order(id))
+            .OfType<Order>()
+            .Where(o => o.ParentOrderId == parent.ClientOrderId && o.IsReduceOnly && !o.IsQuoteQuantity)
+            .ToList();
+        decimal exited = exits.Sum(o => o.FilledQuantity.Value);
+        decimal open = Math.Max(0m, parent.FilledQuantity.Value - exited);
+        foreach (Order exit in exits.Where(o => (o.IsOpen || o.IsEmulated) && o.LeavesQuantity.Value > open))
+        {
+            Quantity leaves = new(open, exit.Quantity.Precision);
+            if (open == 0m)
+            {
+                CancelOrder(exit);
+            }
+            else if (exit.Status == OrderStatus.PendingUpdate)
+            {
+                _pendingRemainders[exit.ClientOrderId] = leaves;
+            }
+            else if (!exit.IsPending)
+            {
+                ModifyOrder(exit, exit.FilledQuantity + leaves);
+            }
         }
     }
 
