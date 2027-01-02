@@ -1,0 +1,471 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 60
+    }
+  ],
+  "description": "Long-only pullback entry that only trades when a 48-bar linear regression is both rising and a good fit (R-squared at least 0.55), price is above its 50-bar EMA, and a 24-bar z-score crosses back above -1, i.e. the short-term pullback inside that trend is ending rather than still falling. Risk is sized from a 2.5xATR stop, with a 2R target, breakeven trail after 1R, a 72-bar time stop, a 12-bar cooldown after a loss and a 2 percent daily-loss gate.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "linreg:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "zscore:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrDistance:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrDistance:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendOk:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "trendOk:b"
+    },
+    {
+      "from": "linreg:slope",
+      "to": "slopeOk:a"
+    },
+    {
+      "from": "linreg:rSquared",
+      "to": "fitOk:a"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "regimeOk:a"
+    },
+    {
+      "from": "slopeOk:out",
+      "to": "regimeOk:b"
+    },
+    {
+      "from": "fitOk:out",
+      "to": "regimeOk:c"
+    },
+    {
+      "from": "pullback:out",
+      "to": "regimeOk:d"
+    },
+    {
+      "from": "regimeOk:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "zscore:value",
+      "to": "zZero:a"
+    },
+    {
+      "from": "zZero:value",
+      "to": "zLevel:a"
+    },
+    {
+      "from": "zscore:value",
+      "to": "pullback:value"
+    },
+    {
+      "from": "zLevel:value",
+      "to": "pullback:reference"
+    }
+  ],
+  "id": "lyue2026-regression-pullback",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "medium",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "pullback",
+      "regression",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Regression-quality pullback (LYue2026)",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "linreg",
+      "params": {
+        "period": {
+          "$param": "linregPeriod"
+        }
+      },
+      "type": "ind.linreg"
+    },
+    {
+      "id": "zscore",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      },
+      "type": "ind.zscore"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "atrDistance",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "stopPrice",
+      "params": {
+        "op": "subtract"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "trendOk",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "slopeOk",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "fitOk",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "r2Min"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "zZero",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "0"
+      }
+    },
+    {
+      "id": "zLevel",
+      "type": "ind.math",
+      "params": {
+        "op": "add",
+        "value": {
+          "$param": "zEntry"
+        }
+      }
+    },
+    {
+      "id": "pullback",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "dailyLoss",
+      "params": {
+        "limit": {
+          "$param": "dailyLossPct"
+        },
+        "unit": "percentOfBalance"
+      },
+      "type": "risk.dailyLoss"
+    },
+    {
+      "id": "regimeOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": 72,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0.1"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Trend EMA (bars)",
+      "max": "200",
+      "min": "10",
+      "name": "emaPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "Regression window (bars)",
+      "max": "200",
+      "min": "12",
+      "name": "linregPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "48"
+    },
+    {
+      "label": "Minimum regression R-squared",
+      "max": "0.95",
+      "min": "0",
+      "name": "r2Min",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.55"
+    },
+    {
+      "label": "Z-score window (bars)",
+      "max": "100",
+      "min": "5",
+      "name": "zPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "24"
+    },
+    {
+      "label": "Pullback ends when z-score crosses above",
+      "max": "0",
+      "min": "-3",
+      "name": "zEntry",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "-1"
+    },
+    {
+      "label": "ATR period (bars)",
+      "max": "50",
+      "min": "5",
+      "name": "atrPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2.5"
+    },
+    {
+      "label": "Target (R)",
+      "max": "5",
+      "min": "1",
+      "name": "targetR",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "2",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Cooldown after a loss (bars)",
+      "max": "200",
+      "min": "1",
+      "name": "cooldownBars",
+      "step": "1",
+      "type": "int",
+      "value": "12"
+    },
+    {
+      "label": "Daily loss gate (% of balance)",
+      "max": "10",
+      "min": "0.5",
+      "name": "dailyLossPct",
+      "step": "0.5",
+      "type": "decimal",
+      "value": "2"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "trendOk",
+        "slopeOk",
+        "fitOk",
+        "pullback",
+        "regimeOk",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
