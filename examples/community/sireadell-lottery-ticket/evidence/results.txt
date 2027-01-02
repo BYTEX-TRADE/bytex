@@ -1,0 +1,22 @@
+rule: no lottery tickets           return     +43.5 %  deepest fall  79.4 %  Sharpe +0.42  fills   617  fees    18,273
+control: only the tickets          return    +148.8 %  deepest fall  80.8 %  Sharpe +0.59  fills   638  fees    42,984
+control: the calmest half          return    +185.0 %  deepest fall  73.5 %  Sharpe +0.60  fills   487  fees    20,517
+control: all twelve                return    +143.0 %  deepest fall  73.7 %  Sharpe +0.56  fills   161  fees     2,616
+rule at double cost                return     +32.5 %  deepest fall  79.8 %  Sharpe +0.40  fills   614  fees    35,055
+BTC bought and held                return    +102.9 %  deepest fall  76.6 %  Sharpe +0.49
+rule: no lottery tickets           first half   +104.8 %   second half    -29.9 %
+control: only the tickets          first half   +386.3 %   second half    -48.8 %
+control: the calmest half          first half   +163.7 %   second half     +8.1 %
+control: all twelve                first half   +272.7 %   second half    -34.8 %
+rule at double cost                first half    +95.0 %   second half    -32.1 %
+accounts rebuilt from the fills alone: largest gap 0.0000 %
+faulted: []
+
+PASS  1 ends ahead after costs: +43.5 %
+FAIL  2 earns more than the tickets: +43.5 % vs +148.8 %
+FAIL  3 earns more than the tickets in both halves: +104.8 % vs +386.3 %; -29.9 % vs -48.8 %
+FAIL  4 better Sharpe than all twelve coins: +0.42 vs +0.56
+FAIL  5 better Sharpe than the calmest half: +0.42 vs +0.60
+FAIL  6 smaller deepest fall than all twelve coins: 79.4 % vs 73.7 %
+PASS  7 still ahead at double cost: +32.5 %
+THE ENTRY FAILS: 5 of 7 marks not met
