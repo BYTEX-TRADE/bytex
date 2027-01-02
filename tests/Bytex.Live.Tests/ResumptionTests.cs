@@ -302,6 +302,23 @@ public sealed class ResumptionTests : IDisposable
     }
 
     [Fact]
+    public async Task A_node_told_not_to_load_state_starts_its_strategies_fresh()
+    {
+        var config = Config(TimeSpan.Zero);
+        await using TradingNode node = new Rig().Node(config with
+        {
+            TradingRuntime = config.TradingRuntime with { LoadState = false },
+        });
+        RememberingStrategy strategy = new();
+        node.Store!.SaveState(strategy.RuntimeModuleId, new Dictionary<string, byte[]> { ["phase"] = "2"u8.ToArray() });
+        node.AddStrategy(strategy);
+        await node.StartAsync().WaitAsync(_timeout);
+
+        Assert.Equal(0, strategy.Phase);
+        await node.StopAsync().WaitAsync(_timeout);
+    }
+
+    [Fact]
     public async Task The_schedules_the_node_keeps_are_written_where_the_next_one_reads_them()
     {
         // The other half of "indistinguishable": not what a strategy remembers, but when it next acts. The rule
