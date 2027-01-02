@@ -141,5 +141,7 @@ how a host says what a path means. The protocol is in
 
 `StopAsync` optionally cancels all open orders and/or submits reduce-only
 market orders to flatten positions, waits briefly for acknowledgements, stops
-the tradingRuntime, disconnects clients, and drains the loop. `RunAsync(ct)` does all
-of this on cancellation (the CLI maps `Ctrl+C` to it).
+the tradingRuntime, disconnects clients, and drains the loop. Orders a strategy
+sends or cancels from `OnStop` are given up to two seconds to be answered before
+the clients are disconnected. `RunAsync(ct)` does all of this on cancellation
+(the CLI maps `Ctrl+C` to it).

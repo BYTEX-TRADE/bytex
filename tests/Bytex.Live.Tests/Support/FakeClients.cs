@@ -149,6 +149,10 @@ internal sealed class FakeExecutionClient : ExecutionClientBase
     /// <summary>Price at which market orders fill; null leaves them accepted and open.</summary>
     public decimal? MarketFillPrice { get; set; }
 
+    /// <summary>How long the venue takes to answer a submission; null answers at once. A client that has disconnected
+    /// by then hears nothing.</summary>
+    public TimeSpan? AnswerAfter { get; set; }
+
     public ExecutionMassStatus? MassStatus { get; set; }
 
     public Exception? MassStatusFailure { get; set; }
@@ -212,14 +216,31 @@ internal sealed class FakeExecutionClient : ExecutionClientBase
             return Task.CompletedTask;
         }
 
+        if (AnswerAfter is { } delay)
+        {
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(delay);
+                if (IsConnected)
+                {
+                    Answered(order, venueOrderId);
+                }
+            });
+            return Task.CompletedTask;
+        }
+
+        Answered(order, venueOrderId);
+        return Task.CompletedTask;
+    }
+
+    private void Answered(Order order, VenueOrderId venueOrderId)
+    {
         GenerateOrderAccepted(order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, Clock.Timestamp);
         if (order.Type == OrderType.Market && MarketFillPrice is { } px && Services.Cache.Instrument(order.MarketKey) is { } instrument)
         {
             GenerateOrderFilled(order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, null, new TradeId($"T-{Interlocked.Increment(ref _tradeIds)}"), order.Side, order.Type,
                 order.Quantity, instrument.MakePrice(px), instrument.QuoteCurrency, Money.Zero(instrument.QuoteCurrency), LiquiditySide.Taker, Clock.Timestamp);
         }
-
-        return Task.CompletedTask;
     }
 
     public override Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct) => Task.CompletedTask;
