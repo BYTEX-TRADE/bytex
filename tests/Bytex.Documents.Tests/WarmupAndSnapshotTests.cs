@@ -69,6 +69,29 @@ public sealed class WarmupAndSnapshotTests
         }
         """;
 
+    private static string TsiDocument(int longPeriod, int shortPeriod) => $$"""
+        {
+          "schemaVersion": "2.0",
+          "id": "warmup-tsi",
+          "name": "TSI warm-up",
+          "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+          "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+          "parameters": [],
+          "nodes": [
+            { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+            { "id": "tsi", "type": "ind.tsi", "params": { "long": {{longPeriod}}, "short": {{shortPeriod}} } },
+            { "id": "positive", "type": "cond.compare", "params": { "op": "gt", "value": 0 } },
+            { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } }
+          ],
+          "edges": [
+            { "from": "bars:bars", "to": "tsi:bars" },
+            { "from": "tsi:value", "to": "positive:a" },
+            { "from": "positive:out", "to": "buy:trigger" }
+          ],
+          "repeat": { "enabled": true }
+        }
+        """;
+
     // Two phases, a condition in each and one outside both.
     private const string PhasedDocument = """
         {
@@ -345,5 +368,50 @@ public sealed class WarmupAndSnapshotTests
         Assert.Equal(["anywhere", "crossUp"], entering.LastFrame.Conditions.Select(c => c.NodeId));
         Assert.True(Condition(entering, "anywhere").Output);
         Assert.Equal("0", Condition(entering, "anywhere").Params["value"]);
+    }
+
+    [Fact]
+    public void Tsi_publishes_its_first_value_to_the_comparison_on_bar_four()
+    {
+        decimal[] closes = [100m, 101m, 99m, 102m];
+        Bar[] bars = Bars(closes.Length).Select((bar, index) =>
+        {
+            Price price = _instrument.MakePrice(closes[index]);
+            return bar with { Open = price, High = price, Low = price, Close = price };
+        }).ToArray();
+        string document = TsiDocument(3, 2);
+
+        // Each run exposes the last evaluated frame, so stop at each warm-up bar in turn.
+        for (int count = 1; count < bars.Length; count++)
+        {
+            (BacktestResult partial, DocumentStrategy warming) = Run(document, bars.Take(count));
+            Assert.Empty(partial.FaultedStrategies);
+            FrameSnapshot frame = Assert.IsType<FrameSnapshot>(warming.LastFrame);
+            Assert.Equal("false", frame.Values["tsi:ready"]);
+            Assert.DoesNotContain("tsi:value", frame.Values.Keys);
+            Assert.DoesNotContain("a", Condition(warming, "positive").Inputs.Keys);
+        }
+
+        (BacktestResult result, DocumentStrategy strategy) = Run(document, bars);
+        Assert.Empty(result.FaultedStrategies);
+        FrameSnapshot ready = Assert.IsType<FrameSnapshot>(strategy.LastFrame);
+        Assert.Equal("true", ready.Values["tsi:ready"]);
+        string value = ready.Values["tsi:value"];
+        Assert.Equal(300m / 7m, decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture), 12);
+        ConditionSnapshot positive = Condition(strategy, "positive");
+        Assert.Equal(value, positive.Inputs["a"]);
+        Assert.True(positive.Output);
+    }
+
+    [Theory]
+    [InlineData(25, 13, 26)]
+    [InlineData(3, 7, 8)]
+    public void Tsi_long_and_short_periods_set_document_warmup(int longPeriod, int shortPeriod, int expectedNeeded)
+    {
+        (_, DocumentStrategy strategy) = Run(TsiDocument(longPeriod, shortPeriod), Bars(1));
+
+        WarmupState state = Assert.Single(strategy.Warmup);
+        Assert.Equal(expectedNeeded, state.Needed);
+        Assert.True(state.Needed > 0);
     }
 }
