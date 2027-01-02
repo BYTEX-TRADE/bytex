@@ -20,7 +20,8 @@ from study import ENTRY, DAY, MINUTE, URL, require
 
 SAMPLES = {"dev": list(product(("BTC","ETH","SOL"), (2022,2023))),
            "test": list(product(("LINK","DOGE","DOT","AVAX"), (2024,2025)))}
-PRECISION = dict(BTC=2, ETH=2, SOL=4, LINK=4, DOGE=6, DOT=4, AVAX=4)
+PRECISION = dict(BTC=2, ETH=2, SOL=4, LINK=4, DOGE=6, DOT=4, AVAX=4,
+                 BCH=3, TRX=6, XLM=6, SUI=5)
 RULES = ("breakout", "pullback", "alignment")
 ARMS = ("cap", "brake", "stress", "uncapped_target", "uncapped_stress")
 Q = 15*MINUTE
@@ -41,17 +42,18 @@ def millis(s):
     return timegm(datetime.fromisoformat(s[:19]).timetuple())*1000
 
 
-def candles(cache, asset, year):
+def candles(cache, asset, year, *, manifest="trend.sha256", months=12, first_month=1, daily=False):
     cache.mkdir(exist_ok=True, parents=True)
-    hashes = {n:s for s,n in map(str.split, (ENTRY/"trend.sha256").read_text().splitlines())}
+    hashes = {n:s for s,n in map(str.split, (ENTRY/manifest).read_text().splitlines())}
+    step,label = (DAY,"1d") if daily else (Q,"15m")
     scale = 1000 if year>=2025 else 1
     prev = boundary(year)
     tick = D(1).scaleb(-PRECISION[asset])
-    for m in range(1,13):
-        name = f"{asset}USDT-15m-{year}-{m:02}.zip"
+    for m in range(first_month,months+1):
+        name = f"{asset}USDT-{label}-{year}-{m:02}.zip"
         f = cache/name
         if not f.exists():
-            url = URL.replace("/1m/","/15m/").format(symbol=asset+"USDT")
+            url = URL.replace("/1m/",f"/{label}/").format(symbol=asset+"USDT")
             with urllib.request.urlopen(url+name, timeout=120) as r:
                 data = r.read()
             require(hashlib.sha256(data).hexdigest()==hashes[name], name)
@@ -61,9 +63,9 @@ def candles(cache, asset, year):
             for row in csv.reader(io.TextIOWrapper(stream, encoding="ascii")):
                 start,end = int(row[0]),int(row[6])
                 # Zero-volume shortened candles on 2023-03-24 are gaps.
-                if start%(Q*scale)==0 and start<=end<start+Q*scale-1 and D(row[5])==0:
+                if start%(step*scale)==0 and start<=end<start+step*scale-1 and D(row[5])==0:
                     continue
-                require(start%(Q*scale)==0 and end+1==start+Q*scale, row)
+                require(start%(step*scale)==0 and end+1==start+step*scale, row)
                 t = (end+1)//scale
                 require(prev<t and iso(t-1000)[:7]==f"{year}-{m:02}", t)
                 o,h,l,c,v = map(D,row[1:6])
@@ -71,7 +73,8 @@ def candles(cache, asset, year):
                         all(x%tick==0 for x in (o,h,l,c)),row)
                 yield t,o,h,l,c,v
                 prev = t
-    require(prev==boundary(year+1), (asset,year,prev))
+    limit = timegm((year,months+1,1,0,0,0))*1000 if months<12 else boundary(year+1)
+    require(prev==limit, (asset,year,prev))
 
 
 def signals(rows, year):
@@ -170,10 +173,11 @@ def document(asset, rule, arm):
     return doc
 
 
-def trial(folder,asset,rule,arm):
+def trial(folder,asset,rule,arm,*,custom=None):
     name = rule+"-"+arm
     path = folder/(name+".json")
-    path.write_text(json.dumps(document(asset,rule,arm),indent=2)+"\n")
+    doc = custom if custom is not None else document(asset,rule,arm)
+    path.write_text(json.dumps(doc,indent=2)+"\n")
     cfg = json.loads((ENTRY/"backtest.json").read_text())
     cfg["venues"][0].update(probSlippage=1, feeModel={"kind":"percent","rate":0.0024 if arm.endswith("stress") else 0.0012})
     cfg["data"][0].update(catalogPath=str(folder/"catalog"),
@@ -187,7 +191,7 @@ def trial(folder,asset,rule,arm):
     print(asset,folder.name,name,flush=True)
 
 
-def audit(folder,asset,year,rule,arm):
+def audit(folder,asset,year,rule,arm,*,entries=None,limit=None,use_brake=None):
     path = folder/(rule+"-"+arm)/"session-repair"
     fills,positions = (read(path/(k+".csv")) for k in ("fills","positions"))
     rate = RATE*(2 if arm.endswith("stress") else 1)
@@ -197,7 +201,7 @@ def audit(folder,asset,year,rule,arm):
     require('"equityCurves":' in prefix,path)
     result = json.loads(prefix.split('"equityCurves":')[0].rstrip().removesuffix(",")+"}",parse_float=D)
     missing = int(read(folder/"marks.csv")[0]["missing"])
-    expected = (boundary(year+1)-boundary(year))//Q-missing
+    expected = ((limit or boundary(year+1))-boundary(year))//Q-missing
     require(not result["faultedStrategies"] and result["iterations"]==expected,path)
     account = next(a for a in result["currencies"] if a["currency"]=="USDT")
     require(len(positions)==result["totalPositions"],path)
@@ -209,13 +213,15 @@ def audit(folder,asset,year,rule,arm):
     cash = charges = D(0)
     trades = []
     resume = losses = half = pause = halt = 0
-    for signal in read(folder/"signals.csv"):
+    if use_brake is None:
+        use_brake = arm!="cap"
+    for signal in (read(folder/"signals.csv") if entries is None else entries):
         if signal["rule"]!=rule:
             continue
         t = millis(signal["entry"])
         day = (t-1)//DAY
         scale = D(1)
-        if arm!="cap":
+        if use_brake:
             if equity<=peak*D(".99"):
                 halt += 1
                 continue

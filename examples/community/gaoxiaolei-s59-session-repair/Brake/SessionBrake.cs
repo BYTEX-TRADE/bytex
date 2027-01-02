@@ -10,7 +10,7 @@ namespace SessionRepair;
 public sealed class SessionBrake : IPlugin, INodeTypeProvider
 {
     public string Id => "sessionrepair.brake";
-    public string Version => "1.2.0";
+    public string Version => "1.3.0";
     public string TypePrefix => "sessionrepair";
     public void Register(IPluginRegistry registry) { }
 
@@ -18,6 +18,7 @@ public sealed class SessionBrake : IPlugin, INodeTypeProvider
     {
         yield return StructureNode.Descriptor;
         yield return TrendNode.Descriptor;
+        yield return RegimeNode.Descriptor;
         yield return new NodeTypeDescriptor
         {
             Type = "sessionrepair.brake",

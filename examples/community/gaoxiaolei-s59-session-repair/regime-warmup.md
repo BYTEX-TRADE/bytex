@@ -1,0 +1,3 @@
+# Calendar-boundary diagnostic
+
+Added after measuring the development filter, before retrieving the holdout. Cold starts and the wait after a March 2023 data gap removed many historical profits. As a diagnostic, supply the preceding December’s complete daily closes to the same 30-day filter for the first entry of each block. No pre-period orders, carried positions or carried brake state. Later gaps still invalidate the window. Use the same trading clock, full brake and both cost settings for every block. These two extra arms are excluded from selection. No change to the original candidate or decision rule.
