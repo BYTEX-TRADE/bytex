@@ -1,0 +1,499 @@
+{
+  "schemaVersion": "2.0",
+  "id": "lieng2027-regime-bb-reversion",
+  "name": "Regime-filtered Bollinger mean reversion",
+  "description": "Buys oversold Bollinger lower-band pullbacks confirmed by Wilder RSI when macro structure is bullish (EMA 50 > EMA 200) and ADX confirms non-runaway conditions. Exits on Wilder RSI overbought expansion (>70), volatility-scaled ATR stop/2.5R target with 1R breakeven trail, or 180-bar time stop, guarded by cooldown and 2% daily loss limit.",
+  "metadata": {
+    "tags": [
+      "mean-reversion",
+      "regime-filter",
+      "bollinger",
+      "rsi",
+      "adx",
+      "atr",
+      "community"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending-pullback"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "trendFast",
+      "type": "int",
+      "label": "Trend fast EMA period",
+      "value": "50",
+      "min": "10",
+      "max": "200",
+      "step": "5"
+    },
+    {
+      "name": "trendSlow",
+      "type": "int",
+      "label": "Trend slow EMA period",
+      "value": "200",
+      "min": "50",
+      "max": "500",
+      "step": "10"
+    },
+    {
+      "name": "adxPeriod",
+      "type": "int",
+      "label": "ADX regime period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "adxMax",
+      "type": "decimal",
+      "label": "Max ADX (avoid runaway regimes)",
+      "value": "40",
+      "min": "15",
+      "max": "70",
+      "step": "1"
+    },
+    {
+      "name": "bbPeriod",
+      "type": "int",
+      "label": "Bollinger period",
+      "value": "20",
+      "min": "10",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "bbStdDev",
+      "type": "decimal",
+      "label": "Bollinger band width (sigma)",
+      "value": "1.8",
+      "min": "1.0",
+      "max": "3.5",
+      "step": "0.1"
+    },
+    {
+      "name": "rsiPeriod",
+      "type": "int",
+      "label": "Wilder RSI period",
+      "value": "14",
+      "min": "2",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "rsiOversold",
+      "type": "decimal",
+      "label": "RSI oversold threshold",
+      "value": "40",
+      "min": "15",
+      "max": "55",
+      "step": "1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR volatility period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR multiple)",
+      "value": "5.0",
+      "min": "0.5",
+      "max": "6",
+      "step": "0.25"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R multiple)",
+      "value": "3.0",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown bars after exit",
+      "value": "20",
+      "min": "0",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars in trade)",
+      "value": "240",
+      "min": "5",
+      "max": "240",
+      "step": "5"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Order size (BTC)",
+      "value": "0.25",
+      "min": "0.01",
+      "max": "5",
+      "step": "0.05"
+    },
+    {
+      "name": "rsiExit",
+      "type": "decimal",
+      "label": "RSI overbought exit threshold",
+      "value": "78",
+      "min": "55",
+      "max": "90",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "emaFast",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendFast"
+        }
+      }
+    },
+    {
+      "id": "emaSlow",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendSlow"
+        }
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": {
+          "$param": "adxPeriod"
+        }
+      }
+    },
+    {
+      "id": "bb",
+      "type": "ind.bbands",
+      "params": {
+        "period": {
+          "$param": "bbPeriod"
+        },
+        "k": {
+          "$param": "bbStdDev"
+        }
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "trendOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "adxOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxMax"
+        }
+      }
+    },
+    {
+      "id": "belowLower",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "rsiLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiOversold"
+        }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "2",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "signalGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "riskGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true,
+        "tag": "regime-bb-entry"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    },
+    {
+      "id": "overbought",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "rsiExit"
+        }
+      }
+    },
+    {
+      "id": "rsiExitAction",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "emaFast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaSlow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "trendOk:a"
+    },
+    {
+      "from": "emaSlow:value",
+      "to": "trendOk:b"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxOk:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "belowLower:a"
+    },
+    {
+      "from": "bb:lower",
+      "to": "belowLower:b"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiLow:a"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "signalGate:a"
+    },
+    {
+      "from": "adxOk:out",
+      "to": "signalGate:b"
+    },
+    {
+      "from": "belowLower:out",
+      "to": "signalGate:c"
+    },
+    {
+      "from": "rsiLow:out",
+      "to": "signalGate:d"
+    },
+    {
+      "from": "signalGate:out",
+      "to": "riskGate:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "riskGate:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "riskGate:c"
+    },
+    {
+      "from": "riskGate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "rsi:value",
+      "to": "overbought:a"
+    },
+    {
+      "from": "overbought:out",
+      "to": "rsiExitAction:trigger"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "trendOk",
+        "adxOk",
+        "belowLower",
+        "rsiLow",
+        "signalGate",
+        "riskGate"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": [
+        "overbought"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "rsiExitAction:filled"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
