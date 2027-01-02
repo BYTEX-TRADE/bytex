@@ -57,6 +57,8 @@ internal static class IndicatorNodes
             p => new CommodityChannelIndex(p.Int("period", 20)), i => ((CommodityChannelIndex)i).Value, P.Int("period", 20));
         yield return Single("ind.mfi", "MFI", "Money flow index, 0 to 100: price weighted by volume", "MFI {period}",
             p => new MoneyFlowIndex(p.Int("period", 14)), i => ((MoneyFlowIndex)i).Value, P.Int("period", 14));
+        yield return Single("ind.ulcer", "Ulcer index", "Ulcer index: root mean square percentage drawdown from the period's highest close; downside volatility only", "Ulcer {period}",
+            p => new UlcerIndex(p.Int("period", 14), PriceTypeOf(p)), i => ((UlcerIndex)i).Value, P.Int("period", 14));
         yield return Single("ind.cmo", "CMO", "Chande momentum oscillator, -100 to 100: the share of movement that went one way", "CMO {period}",
             p => new ChandeMomentumOscillator(p.Int("period", 14), PriceTypeOf(p)), i => ((ChandeMomentumOscillator)i).Value, P.Int("period", 14));
 

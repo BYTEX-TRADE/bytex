@@ -424,3 +424,73 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Ulcer index: downside volatility as the root mean square of the percentage
+/// drawdown from the highest close in the period (Martin &amp; McCann).
+///
+/// <para>
+/// Unlike a standard deviation it only measures the falls, and it squares them,
+/// so one deep drawdown counts for more than several shallow ones of the same
+/// total size. A series that never falls below its rolling peak reads zero,
+/// however fast it rises.
+/// </para>
+/// </summary>
+public sealed class UlcerIndex : Indicator
+{
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _closes;
+
+    public UlcerIndex(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base($"ULCER({period})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _closes = new RollingWindow(period);
+    }
+
+    public int Period => _closes.Capacity;
+
+    /// <summary>Root mean square percentage drawdown from the period's highest close; zero or more.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _closes.Add(value);
+        HasInputs = true;
+
+        if (!_closes.IsFull)
+        {
+            return;
+        }
+
+        decimal peak = _closes.Max();
+
+        // A percentage drawdown needs a positive peak to measure from. A window
+        // with no positive close has no drawdown to report, so it reads zero
+        // rather than dividing by a peak that cannot scale anything.
+        if (peak <= 0m)
+        {
+            Value = 0m;
+            IsInitialized = true;
+            return;
+        }
+
+        decimal squared = 0m;
+        for (int i = 0; i < _closes.Count; i++)
+        {
+            decimal drawdownPercent = Scales.Percent * (_closes[i] - peak) / peak;
+            squared += drawdownPercent * drawdownPercent;
+        }
+
+        Value = DecimalMath.Sqrt(squared / _closes.Count);
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _closes.Clear();
+        Value = 0m;
+    }
+}
