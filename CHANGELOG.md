@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Indicators
+
+- Add TEMA (`TripleExponentialMovingAverage`), Mulloy's triple exponential moving average, to the built-in indicators, the indicator factory and the document catalog (`ind.tema`).
+
 ## [1.0.3]
 
 ### Node control on macOS
