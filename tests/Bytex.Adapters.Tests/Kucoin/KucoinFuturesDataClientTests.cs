@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Bytex.Adapters.Kucoin;
 using Bytex.Adapters.Tests.Fixtures;
@@ -469,6 +470,29 @@ public sealed partial class KucoinFuturesDataClientTests
         Assert.Empty(rig.Server.RequestsTo("/api/v1/kline/query"));
         await rig.Client.SubscribeAsync(Commands.Trades(_btc), CancellationToken.None);
         Assert.Equal("/contractMarket/execution:XBTUSDTM", (await rig.NextControlAsync()).GetProperty("topic").GetString());
+    }
+
+    [Theory]
+    [InlineData(3, 1)]
+    [InlineData(150, 2)]
+    public async Task The_newest_funding_rates_are_read_without_walking_back_to_the_listing(int limit, int pages)
+    {
+        // Ten pages of a hundred settlements, newest first and bounded by `to`, as the venue answers them.
+        const int settlements = 1000;
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Server.Handler = new Routes().On("GET", "/api/v1/contract/funding-rates", request =>
+        {
+            long to = long.Parse(request.Query("to")!, CultureInfo.InvariantCulture);
+            return StubResponse.Json(KucoinPayloads.Envelope(JsonSerializer.Serialize(Enumerable.Range(1, settlements).Reverse()
+                .Where(i => i * 1000L <= to).Take(100).Select(i => new { timepoint = i * 1000L, fundingRate = i }))));
+        }).Handle;
+
+        await rig.Client.RequestAsync(Commands.RequestFundingRates(_btc, null, null, limit), CancellationToken.None);
+
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        Assert.Null(response.Error);
+        Assert.Equal(Enumerable.Range(settlements - limit + 1, limit).Select(i => (decimal)i), response.Data.Cast<FundingRateUpdate>().Select(r => r.Rate));
+        Assert.Equal(pages, rig.Server.RequestsTo("/api/v1/contract/funding-rates").Count);
     }
 
     [Fact]

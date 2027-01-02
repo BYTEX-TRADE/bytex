@@ -676,7 +676,7 @@ public sealed class KucoinFuturesDataClient : DataClientBase
     private async Task<IReadOnlyList<IData>> FetchFundingAsync(RequestFundingRates request, CancellationToken ct)
     {
         var rates = await KucoinHistory.FetchFundingRatesAsync(_http, request.MarketKey,
-            request.Start?.ToMilliseconds(), request.End?.ToMilliseconds(), ct).ConfigureAwait(false);
+            request.Start?.ToMilliseconds(), request.End?.ToMilliseconds(), request.Limit, ct).ConfigureAwait(false);
         var bounded = rates.Where(rate => (request.Start is not { } start || rate.EventTime >= start)
             && (request.End is not { } end || rate.EventTime <= end));
         int limit = request.Limit ?? rates.Count;
