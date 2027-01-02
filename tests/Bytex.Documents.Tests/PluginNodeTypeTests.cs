@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Bytex.Core.Plugins;
 using Bytex.Documents.Catalog;
 using Bytex.Documents.Runtime;
 using Bytex.Documents.Schema;
@@ -165,6 +166,53 @@ public class PluginNodeTypeTests
         ValidationReport report = new DocumentValidator(catalog).Validate(Document([new RequirementDef("acme", "Acme Nodes", "1.2")]));
 
         Assert.DoesNotContain(report.Blocks, b => b.Code is Codes.NodeTypeUnknown or Codes.NodeProviderMissing);
+    }
+
+    private sealed class VersionedProvider(string version) : INodeTypeProvider, IPlugin
+    {
+        private readonly Provider _nodes = new("acme", "acme.squeeze");
+
+        public string Id => "acme-nodes";
+
+        public string Version => version;
+
+        public string TypePrefix => _nodes.TypePrefix;
+
+        public IEnumerable<NodeTypeDescriptor> NodeTypes() => _nodes.NodeTypes();
+
+        public void Register(IPluginRegistry registry)
+        {
+        }
+    }
+
+    [Theory]
+    [InlineData("1.0", "1.2")]
+    [InlineData("1.9.0", "1.10")]
+    public void A_loaded_plugin_older_than_the_document_asks_for_is_refused(string loaded, string least)
+    {
+        NodeCatalog catalog = NodeCatalogComposer.Compose([new VersionedProvider(loaded)]);
+
+        ValidationReport report = new DocumentValidator(catalog).Validate(Document([new RequirementDef("acme", "Acme Nodes", least)]));
+
+        Finding finding = Assert.Single(report.Blocks, b => b.Code == Codes.NodeProviderMissing);
+        Assert.Contains($"Acme Nodes (acme) {least} or later", finding.Message, StringComparison.Ordinal);
+        Assert.Contains($"the version loaded is {loaded}", finding.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("1.2", "1.2.0")]
+    [InlineData("1.2.0.0", "1.2")]
+    [InlineData("2", "1.2")]
+    [InlineData("1.3.0-beta", "1.2")]
+    [InlineData("nightly", "1.2")]
+    [InlineData("1.0", null)]
+    public void A_loaded_plugin_that_is_new_enough_or_cannot_be_compared_is_accepted(string loaded, string? least)
+    {
+        NodeCatalog catalog = NodeCatalogComposer.Compose([new VersionedProvider(loaded)]);
+
+        ValidationReport report = new DocumentValidator(catalog).Validate(Document([new RequirementDef("acme", "Acme Nodes", least)]));
+
+        Assert.DoesNotContain(report.Blocks, b => b.Code == Codes.NodeProviderMissing);
     }
 
     [Fact]

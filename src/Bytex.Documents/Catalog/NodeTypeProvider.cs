@@ -1,3 +1,5 @@
+using Bytex.Core.Plugins;
+
 namespace Bytex.Documents.Catalog;
 
 /// <summary>
@@ -66,6 +68,10 @@ public static class NodeCatalogComposer
             }
 
             claimed[prefix] = provider.GetType().FullName ?? prefix;
+            if (provider is IPlugin plugin)
+            {
+                catalog.SetProviderVersion(prefix, plugin.Version);
+            }
 
             foreach (NodeTypeDescriptor descriptor in provider.NodeTypes())
             {

@@ -239,6 +239,7 @@ public sealed record NodeTypeDescriptor
 public sealed class NodeCatalog
 {
     private readonly Dictionary<string, NodeTypeDescriptor> _types = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _providerVersions = new(StringComparer.Ordinal);
 
     public NodeCatalog()
     {
@@ -299,6 +300,11 @@ public sealed class NodeCatalog
 
         _types[descriptor.Type] = descriptor;
     }
+
+    /// <summary>The version of the plugin that supplied a prefix, or null where its provider states none.</summary>
+    internal string? ProviderVersion(string prefix) => _providerVersions.GetValueOrDefault(prefix);
+
+    internal void SetProviderVersion(string prefix, string version) => _providerVersions[prefix] = version;
 
     /// <summary>Exports the catalog as JSON for the builder palette and the AI tools.</summary>
     public string ExportJson(bool indented = true)

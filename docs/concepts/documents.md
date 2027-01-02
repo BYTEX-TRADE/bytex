@@ -167,7 +167,9 @@ Without the plugin, that document is refused with `NODE_PROVIDER_MISSING` -
 *needs Acme Nodes (acme) 1.2 or later, which is not loaded* - rather than with
 `NODE_TYPE_UNKNOWN` naming a string nobody recognises. A builder that cannot
 draw the node keeps the block when it saves, so what the document needs is not
-lost by the tool that could not show it.
+lost by the tool that could not show it. A loaded plugin whose version is older
+than `minVersion` is refused with the same code, and the message names the
+version that is loaded.
 
 State is the half worth care. A node that remembers something implements
 `IStatefulNode`, and `SaveState` / `LoadState` are what survive a restart: a
