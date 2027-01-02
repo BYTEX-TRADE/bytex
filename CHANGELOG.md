@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Kraken futures reports a trailing stop resting at the venue as `TrailingStopMarket` with its trigger price. It was reported as a limit order with no price, which reconciliation adopted as a limit order at zero.
+
 ## [1.0.3]
 
 ### Node control on macOS

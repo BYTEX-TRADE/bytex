@@ -838,6 +838,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                     "stp" or "stop" => Core.Model.OrderType.StopMarket,
                     "take_profit" when o.Dec("limitPrice") > 0m => Core.Model.OrderType.LimitIfTouched,
                     "take_profit" => Core.Model.OrderType.MarketIfTouched,
+                    "trailing_stop" => Core.Model.OrderType.TrailingStopMarket,
                     _ => Core.Model.OrderType.Limit,
                 },
                 o.Str("orderType") == KrakenFuturesOrders.ImmediateOrCancel ? TimeInForce.Ioc : TimeInForce.Gtc,
