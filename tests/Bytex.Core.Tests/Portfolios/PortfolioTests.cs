@@ -352,4 +352,17 @@ public class PortfolioTests
         Assert.Null(f.Portfolio.NetExposure(TestIds.BtcUsdtBybit));
         Assert.Empty(f.Portfolio.NetExposures(TestIds.Binance));
     }
+
+    [Fact]
+    public void Net_exposure_falls_back_to_the_mark_price_like_unrealized_pnl()
+    {
+        Fixture f = new();
+        f.Open(TestIds.BtcPerp, OrderSide.Buy, "2.000", "2000.0");
+        f.Cache.AddMarkPrice(new MarkPriceUpdate(TestIds.BtcPerp, Price.Parse("2500.0"), TestOrders.T0, TestOrders.T0));
+
+        // 2 contracts bought at 2,000 and marked at 2,500: +1,000 USDT unrealized, 5,000 USDT exposure.
+        Assert.Equal(Money.Parse("1000 USDT"), f.Portfolio.UnrealizedPnl(TestIds.BtcPerp));
+        Assert.Equal(Money.Parse("5000 USDT"), f.Portfolio.NetExposure(TestIds.BtcPerp));
+        Assert.Equal(Money.Parse("5000 USDT"), f.Portfolio.NetExposures(TestIds.Bybit)[Currencies.USDT]);
+    }
 }
