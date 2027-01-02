@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <Description>Command-line tools of ExitPilot.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/ExitPilot/ExitPilot.csproj" />
+    <ProjectReference Include="../../../../../src/Bytex.Core/Bytex.Core.csproj" />
+    <ProjectReference Include="../../../../../src/Bytex.Data/Bytex.Data.csproj" />
+    <ProjectReference Include="../../../../../src/Bytex.Backtest/Bytex.Backtest.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Parquet.Net" />
+    <PackageReference Include="System.CommandLine" />
+  </ItemGroup>
+
+</Project>
