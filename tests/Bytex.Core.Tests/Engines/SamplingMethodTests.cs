@@ -565,6 +565,53 @@ public class SamplingMethodTests
         AssertBar(Assert.Single(bars), "100.00", "103.00", "98.00", "99.25", "15.000", At(5, 0));
     }
 
+    // Why: the partly-watched rule is about ticks (CHANGELOG 1.0.1: "Bars aggregated from ticks only: stored-bar
+    // backtests and venue-streamed bars are unaffected"). A finer provider bar covers its whole interval, so an
+    // aggregator that starts during the first finer interval still receives every finer bar of the window. A
+    // stored-bar backtest starts its clock at the first bar's close, 00:01 here, and must still get the 00:00-00:05 bar.
+    [Fact]
+    public void Provider_bars_received_from_the_first_finer_close_publish_the_first_window()
+    {
+        List<Bar> bars = new();
+        TestClock clock = new(At(1, 0));
+        TimeBarAggregator aggregator = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/5/last"), bars.Add, clock);
+        CandleSeries oneMinute = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider");
+        aggregator.Start();
+
+        string[] closes = ["100.00", "101.00", "102.00", "103.00", "104.00"];
+        for (int i = 0; i < closes.Length; i++)
+        {
+            clock.AdvanceAndRun(At(i + 1, 0));
+            Price p = Price.Parse(closes[i]);
+            aggregator.HandleBar(new Bar(oneMinute, p, p, p, p, Quantity.Parse("1.000"), At(i + 1, 0), At(i + 1, 0)));
+        }
+
+        // The minute bars stamped 00:01 to 00:05 cover 00:00-00:05 completely.
+        AssertBar(Assert.Single(bars), "100.00", "104.00", "100.00", "104.00", "5.000", At(5, 0));
+        Assert.Equal(0, aggregator.Incomplete);
+    }
+
+    [Fact]
+    public void Provider_bars_still_withhold_a_window_whose_earlier_finer_bars_were_missed()
+    {
+        List<Bar> bars = new();
+        TestClock clock = new(At(2, 30));
+        TimeBarAggregator aggregator = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/5/last"), bars.Add, clock);
+        CandleSeries oneMinute = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider");
+        aggregator.Start();
+
+        // The minute bars stamped 00:01 and 00:02 were published before the start.
+        for (int i = 3; i <= 5; i++)
+        {
+            clock.AdvanceAndRun(At(i, 0));
+            Price p = new(100 + i, 2);
+            aggregator.HandleBar(new Bar(oneMinute, p, p, p, p, Quantity.Parse("1.000"), At(i, 0), At(i, 0)));
+        }
+
+        Assert.Empty(bars);
+        Assert.Equal(1, aggregator.Incomplete);
+    }
+
     [Fact]
     public void Time_aggregator_refuses_a_specification_that_is_not_time_based()
     {
