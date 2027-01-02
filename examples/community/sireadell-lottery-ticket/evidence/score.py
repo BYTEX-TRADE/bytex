@@ -19,6 +19,8 @@ half = {}
 for n in RUNS:
     half[n] = [stats(part(curves[n], a, b)) for a, b in ((FIRST, HALF), (HALF + "x", LAST))]
     print(f"{RUNS[n]:34} first half {half[n][0]['return']:+8.1f} %   second half {half[n][1]['return']:+8.1f} %")
+coins = [line.split()[1][:-4] for line in open("examples/community/sireadell-lottery-ticket/evidence/data-sha256.txt")]
+print(f"accounts rebuilt from the fills alone: largest gap {max(audit(n, coins) for n in RUNS) * 100:.4f} %")
 print("faulted:", sum((result(n)["faulted"] for n in RUNS), []))
 print()
 
@@ -27,7 +29,8 @@ def versus(what, a, b, more=True):
     """Marks compare one figure of two runs."""
     x, y = s[a][what], s[b][what]
     unit = "" if what == "sharpe" else " %"
-    return (x > y) == more and x != y, f"{x:+.2f}{unit} vs {y:+.2f}{unit}" if what == "sharpe" else f"{x:+.1f}{unit} vs {y:+.1f}{unit}"
+    form = {"sharpe": "+.2f", "return": "+.1f", "maxdd": ".1f"}[what]
+    return (x > y) == more and x != y, f"{x:{form}}{unit} vs {y:{form}}{unit}"
 
 
 def both_halves(a, b):

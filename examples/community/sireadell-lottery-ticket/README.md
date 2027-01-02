@@ -1,6 +1,7 @@
 # Lottery ticket
 
-**Not run yet.** This version holds the rule, the controls and the pass marks.
+**Result: the entry FAILS, with 2 of 7 pass marks met. From 2021 to November 2026 the rule made +43.5 % after costs. The coins it refused
+to own, the ones that had just jumped, made +148.8 %. Holding all twelve made +143.0 %.**
 
 Some coins jump 40 % in a day. People remember it, and they pay too much for the chance that it happens again, the way they overpay
 for lottery tickets. In shares this is a known effect: the ones with the biggest single day last month did worse the month after (Bali,
@@ -50,7 +51,39 @@ calm coins did better.
 
 ## Results
 
-Not run yet. The rules, the controls and the pass marks above were committed first.
+| Run | Return | First half | Second half | Deepest fall | Sharpe | Fills | Fees, USDT |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| rule: no lottery tickets | +43.5 % | +104.8 % | -29.9 % | 79.4 % | +0.42 | 617 | 18,273 |
+| control: only the tickets | +148.8 % | +386.3 % | -48.8 % | 80.8 % | +0.59 | 638 | 42,984 |
+| control: the calmest half | +185.0 % | +163.7 % | +8.1 % | 73.5 % | +0.60 | 487 | 20,517 |
+| control: all twelve | +143.0 % | +272.7 % | -34.8 % | 73.7 % | +0.56 | 161 | 2,616 |
+| rule at double cost | +32.5 % | +95.0 % | -32.1 % | 79.8 % | +0.40 | 614 | 35,055 |
+| BTC bought and held | +102.9 % |  |  | 76.6 % | +0.49 |  |  |
+
+The first half is 2021 to 2023. Sharpe is daily, times the square root of 365, with no interest on idle dollars.
+
+The entry fails: 5 of 7 marks not met:
+
+- PASS 1 ends ahead after costs: +43.5 %
+- FAIL 2 earns more than the tickets: +43.5 % vs +148.8 %
+- FAIL 3 earns more than the tickets in both halves: +104.8 % vs +386.3 %; -29.9 % vs -48.8 %
+- FAIL 4 better Sharpe than all twelve coins: +0.42 vs +0.56
+- FAIL 5 better Sharpe than the calmest half: +0.42 vs +0.60
+- FAIL 6 smaller deepest fall than all twelve coins: 79.4 % vs 73.7 %
+- PASS 7 still ahead at double cost: +32.5 %
+
+What I take from it:
+
+- Over the whole test the guess was wrong. A coin that had just jumped did far better than the rest in 2021 to 2023.
+- From 2024 it turned around: the tickets lost 48.8 % and the rule 29.9 %. That is one half of one test, so I build nothing on it.
+- Picking calm coins worked better than picking coins without a jackpot day, and the two are not the same thing.
+- Every run fell by more than 70 % at some point. This is a full-time holder of coins, not a safe account.
+- The choice is made on one fixed day in 28. Another starting day gives other figures, and I did not try any.
+
+`result.json` is the engine's own export of the rule's run. It starts with 100,000 USDT on 1 January 2020 and waits until the test begins.
+It shows `endingBalance` 9,225.34, which counts dollars only and leaves out the coins still held, `totalCommissions`
+18,273.16 and `maxDrawdownPercent` 79.39. The returns above come from the engine's daily account curve, coins
+at their last price. `score.py` also rebuilds each account from the fills alone, and the two agree.
 
 ## Nearest entries
 

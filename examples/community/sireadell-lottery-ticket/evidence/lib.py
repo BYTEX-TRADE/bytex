@@ -19,6 +19,29 @@ def result(run):
     return {"fills": sum(1 for _ in open(f"reports/lottery-ticket-{run}/fills.csv")) - 1, "fees": float(c["totalCommissions"]), "faulted": r["faultedStrategies"]}
 
 
+def audit(run, coins):
+    """Rebuilds the account from the fills and the candle tables alone. The largest gap to the engine's curve, as a share."""
+    fills = {}
+    for f in csv.DictReader(open(f"reports/lottery-ticket-{run}/fills.csv")):
+        day = (datetime.fromisoformat(f["EventTime"][:19]) - timedelta(seconds=1)).date().isoformat()
+        fills.setdefault(day, []).append((f["MarketKey"].split("/")[-1][:-4], 1 if f["Side"] == "Buy" else -1, float(f["LastQty"]), float(f["LastPx"]), float(f["Commission"].split()[0])))
+    prices = {}
+    for coin in coins:
+        for day, close, _ in closes(coin):
+            prices.setdefault(day, {})[coin] = close
+    cash, held, last, worst = 100_000.0, dict.fromkeys(coins, 0.0), {}, 0.0
+    engine = dict(curve(run))
+    for day in sorted(prices):
+        for coin, sign, size, price, fee in fills.get(day, []):
+            cash -= sign * size * price + fee
+            held[coin] += sign * size
+        last.update(prices[day])
+        if day in engine:
+            value = cash + sum(held[c] * last[c] for c in coins if held[c])
+            worst = max(worst, abs(value / engine[day] - 1))
+    return worst
+
+
 def closes(coin):
     return [((datetime(1970, 1, 1) + timedelta(milliseconds=int(r["timestamp"]) - 1)).date().isoformat(), float(r["close"]), float(r["open"]))
             for r in csv.DictReader(open(f"{OUT}/{coin}.csv"))]
