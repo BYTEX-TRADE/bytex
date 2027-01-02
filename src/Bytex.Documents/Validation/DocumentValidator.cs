@@ -602,6 +602,9 @@ public sealed class DocumentValidator
             }
         }
 
+        Dictionary<string, (ParamSpec Spec, string Path, decimal Value)> resolvedNumbers = new(StringComparer.Ordinal);
+        List<(ParamSpec Spec, ChoiceSpec Choice)> activeChoices = new();
+
         foreach (ParamSpec spec in specs)
         {
             JsonElement? value = raw is { ValueKind: JsonValueKind.Object } o && o.TryGetProperty(spec.Name, out JsonElement v) && v.ValueKind != JsonValueKind.Null ? v : null;
@@ -619,6 +622,14 @@ public sealed class DocumentValidator
                     {
                         ValidateParamObject(doc, nodeId, spec.Fields, null, parameterNames, f, path + ".");
                     }
+                }
+                else if (spec.Type is ParamType.Int or ParamType.Decimal && spec.Default is not null && TryDec(spec.Default, out decimal defaultNumber))
+                {
+                    resolvedNumbers[spec.Name] = (spec, path, defaultNumber);
+                }
+                else if (spec.Type == ParamType.Enum && spec.Default is not null && spec.Choice(spec.Default) is { } defaultChoice)
+                {
+                    activeChoices.Add((spec, defaultChoice));
                 }
 
                 continue;
@@ -682,6 +693,8 @@ public sealed class DocumentValidator
                             {
                                 f.Add(new Finding(FindingLevel.Block, Codes.LookbackTooLong, $"Node '{nodeId}' looks back {DocumentJson.FormatDecimal(r)} bars; the cap is {_options.MaxLookback}.", nodeId));
                             }
+
+                            resolvedNumbers[spec.Name] = (spec, path, r);
                         }
 
                         break;
@@ -708,17 +721,35 @@ public sealed class DocumentValidator
                             {
                                 f.Add(new Finding(FindingLevel.Block, Codes.ParamInvalid, $"Node '{nodeId}' parameter '{path}' refers to document parameter '{referenced}', which is a {def.Type}; a choice needs a parameter of type enum.", nodeId));
                             }
-                            else if (spec.Choices is not null && spec.Choice(def.Value) is null)
+                            else if (spec.Choices is not null)
                             {
-                                f.Add(new Finding(FindingLevel.Block, Codes.ParamInvalid, $"Node '{nodeId}' parameter '{path}' refers to document parameter '{referenced}' = '{def.Value}', which is not one of: {string.Join(", ", spec.ChoiceValues)}.", nodeId));
+                                if (spec.Choice(def.Value) is { } resolvedChoice)
+                                {
+                                    activeChoices.Add((spec, resolvedChoice));
+                                }
+                                else
+                                {
+                                    f.Add(new Finding(FindingLevel.Block, Codes.ParamInvalid, $"Node '{nodeId}' parameter '{path}' refers to document parameter '{referenced}' = '{def.Value}', which is not one of: {string.Join(", ", spec.ChoiceValues)}.", nodeId));
+                                }
                             }
 
                             break;
                         }
 
-                        if (value.Value.ValueKind != JsonValueKind.String || (spec.Choices is not null && spec.Choice(value.Value.GetString()!) is null))
+                        if (value.Value.ValueKind != JsonValueKind.String)
                         {
                             f.Add(new Finding(FindingLevel.Block, Codes.ParamInvalid, $"Node '{nodeId}' parameter '{path}' must be one of: {string.Join(", ", spec.ChoiceValues)}.", nodeId));
+                        }
+                        else if (spec.Choices is not null)
+                        {
+                            if (spec.Choice(value.Value.GetString()!) is { } selectedChoice)
+                            {
+                                activeChoices.Add((spec, selectedChoice));
+                            }
+                            else
+                            {
+                                f.Add(new Finding(FindingLevel.Block, Codes.ParamInvalid, $"Node '{nodeId}' parameter '{path}' must be one of: {string.Join(", ", spec.ChoiceValues)}.", nodeId));
+                            }
                         }
 
                         break;
@@ -775,6 +806,42 @@ public sealed class DocumentValidator
                     break;
                 default:
                     break;
+            }
+        }
+
+        // Enforce bounds declared on the selected enum choice for the sibling parameter it governs
+        // (e.g. percentOfBalance/riskPercent sizing value <= 100, percentOfBalance dailyLoss limit <= 100).
+        foreach ((ParamSpec enumSpec, ChoiceSpec choice) in activeChoices)
+        {
+            if (choice.Governs is not { } governed || !resolvedNumbers.TryGetValue(governed, out var target))
+            {
+                continue;
+            }
+
+            if (choice.Min is not null && TryDec(choice.Min, out decimal choiceMin) && target.Value < choiceMin)
+            {
+                bool alreadyReported = target.Spec.Min is not null && TryDec(target.Spec.Min, out decimal specMin) && target.Value < specMin;
+                if (!alreadyReported)
+                {
+                    f.Add(new Finding(
+                        FindingLevel.Block,
+                        Codes.ParamOutOfRange,
+                        $"Node '{nodeId}' parameter '{target.Path}' = {DocumentJson.FormatDecimal(target.Value)} is below the minimum {choice.Min} for {enumSpec.Name} '{choice.Value}'.",
+                        nodeId));
+                }
+            }
+
+            if (choice.Max is not null && TryDec(choice.Max, out decimal choiceMax) && target.Value > choiceMax)
+            {
+                bool alreadyReported = target.Spec.Max is not null && TryDec(target.Spec.Max, out decimal specMax) && target.Value > specMax;
+                if (!alreadyReported)
+                {
+                    f.Add(new Finding(
+                        FindingLevel.Block,
+                        Codes.ParamOutOfRange,
+                        $"Node '{nodeId}' parameter '{target.Path}' = {DocumentJson.FormatDecimal(target.Value)} is above the maximum {choice.Max} for {enumSpec.Name} '{choice.Value}'.",
+                        nodeId));
+                }
             }
         }
 
