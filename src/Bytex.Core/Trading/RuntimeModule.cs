@@ -45,6 +45,10 @@ public abstract class RuntimeModule : Component
     private readonly List<IIndicator> _indicators = new();
     private readonly HashSet<Guid> _pendingRequests = new();
     private readonly Queue<DataResponse> _startupResponses = new();
+    private readonly Queue<DataResponse> _deferredResponses = new();
+    private int _handlerDepth;
+    private bool _sendingRequest;
+    private bool _deliveringDeferred;
     private readonly HashSet<string> _ownedTimers = new(StringComparer.Ordinal);
     private ICache? _cache;
     private IMessageBus? _bus;
@@ -125,6 +129,7 @@ public abstract class RuntimeModule : Component
         ReleaseStreams();
         _pendingRequests.Clear();
         _startupResponses.Clear();
+        _deferredResponses.Clear();
         _indicatorWindows.Clear();
 
         foreach (IIndicator indicator in _indicators)
@@ -178,6 +183,7 @@ public abstract class RuntimeModule : Component
         _ownedTimers.Clear();
         _pendingRequests.Clear();
         _startupResponses.Clear();
+        _deferredResponses.Clear();
         foreach (var (topic, handler, _, _) in _subscriptions)
         {
             _bus?.Unsubscribe(topic, handler);
@@ -400,6 +406,13 @@ public abstract class RuntimeModule : Component
             return;
         }
 
+        // The same reply from inside a running handler waits for that handler, so it knows the ID it asked under.
+        if (_sendingRequest && _handlerDepth > 0)
+        {
+            _deferredResponses.Enqueue(response);
+            return;
+        }
+
         _pendingRequests.Remove(response.CorrelationId);
         Guarded(() => DeliverHistory(response));
     }
@@ -483,6 +496,7 @@ public abstract class RuntimeModule : Component
             return;
         }
 
+        _handlerDepth++;
         try
         {
             handler();
@@ -491,6 +505,34 @@ public abstract class RuntimeModule : Component
         {
             Log.LogError(e, "RuntimeModule {RuntimeModuleId} handler threw; faulting runtimeModule", RuntimeModuleId);
             Fault();
+        }
+        finally
+        {
+            _handlerDepth--;
+        }
+
+        DeliverDeferredResponses();
+    }
+
+    private void DeliverDeferredResponses()
+    {
+        // A reply handler may request the next page; the outer loop delivers it, without recursing.
+        if (_handlerDepth > 0 || _deliveringDeferred)
+        {
+            return;
+        }
+
+        _deliveringDeferred = true;
+        try
+        {
+            while (_deferredResponses.TryDequeue(out DataResponse? response))
+            {
+                HandleDataResponse(response);
+            }
+        }
+        finally
+        {
+            _deliveringDeferred = false;
         }
     }
 
@@ -678,7 +720,17 @@ public abstract class RuntimeModule : Component
     {
         EnsureResponseSubscription();
         _pendingRequests.Add(request.CommandId);
-        MessageBus.Send(Endpoints.MarketDataServiceRequest, request with { Requester = RuntimeModuleId });
+        bool sending = _sendingRequest;
+        _sendingRequest = true;
+        try
+        {
+            MessageBus.Send(Endpoints.MarketDataServiceRequest, request with { Requester = RuntimeModuleId });
+        }
+        finally
+        {
+            _sendingRequest = sending;
+        }
+
         return request.CommandId;
     }
 

@@ -48,7 +48,9 @@ Historical data: `RequestBars`, `RequestQuoteTicks`, `RequestTradeTicks`,
 `RequestInstrument(s)`, `RequestData`. Results arrive in `OnHistoricalData`
 (one element at a time) and `OnDataResponse` (the whole response); registered
 indicators are updated with them. Requests return a correlation id and
-`IsPendingRequest(id)` tells you whether it has completed.
+`IsPendingRequest(id)` tells you whether it has completed. The reply to a request
+made from one of the module's own handlers arrives after that handler returns,
+so the returned id is there to compare with it.
 
 Publishing: `PublishData(data)` and `PublishSignal(name, value)` reach any
 runtimeModule that subscribed.

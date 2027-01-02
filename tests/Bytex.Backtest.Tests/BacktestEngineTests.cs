@@ -445,6 +445,98 @@ public sealed class BacktestEngineTests
         Assert.False(probe.Pending);
     }
 
+    [Fact]
+    public void A_synchronous_history_reply_to_a_running_handler_arrives_after_its_id_is_returned()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        BarHandlerHistory probe = new(Scripted.MinuteBars(sim.Instrument));
+        sim.Engine.AddRuntimeModule(probe);
+        sim.Bar(60_000, 100, 100, 100, 100).Bar(120_000, 101, 101, 101, 101).Bar(180_000, 102, 102, 102, 102);
+        sim.Engine.Run();
+
+        Assert.NotEqual(Guid.Empty, probe.Request);
+        Assert.Equal(probe.Request, probe.Response);
+        Assert.Equal(probe.Request, probe.IdSeenByResponseHandler);
+        Assert.True(probe.PendingWhenTheCallReturned);
+        Assert.False(probe.Pending);
+        Assert.False(probe.Faulted);
+    }
+
+    [Fact]
+    public void A_request_made_while_handling_a_synchronous_reply_is_answered_after_that_handler()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        ChainedHistory probe = new(Scripted.MinuteBars(sim.Instrument));
+        sim.Engine.AddRuntimeModule(probe);
+        sim.Bar(60_000, 100, 100, 100, 100).Bar(120_000, 101, 101, 101, 101);
+        sim.Engine.Run();
+
+        Assert.Equal(["sent 1", "answered 1", "sent 2", "answered 2", "sent 3", "answered 3"], probe.Seen);
+    }
+
+    private sealed class ChainedHistory(CandleSeries bars) : Core.Trading.RuntimeModule(
+        new Core.Trading.RuntimeModuleConfig { RuntimeModuleId = new RuntimeModuleId("ChainedHistory-001") })
+    {
+        private readonly List<Guid> _requests = [];
+        private int _sent;
+        public List<string> Seen { get; } = [];
+
+        protected override void OnStart() => SubscribeBars(bars);
+
+        protected override void OnBar(Bar bar)
+        {
+            if (_sent == 0)
+            {
+                Request();
+            }
+        }
+
+        protected override void OnDataResponse(DataResponse response)
+        {
+            Seen.Add($"answered {_requests.IndexOf(response.CorrelationId) + 1}");
+            if (_sent < 3)
+            {
+                Request();
+            }
+        }
+
+        private void Request()
+        {
+            // Counted before the call, so a reply that arrives inside it cannot keep the chain going.
+            int number = ++_sent;
+            _requests.Add(RequestBars(bars));
+            Seen.Add($"sent {number}");
+        }
+    }
+
+    private sealed class BarHandlerHistory(CandleSeries bars) : Core.Trading.RuntimeModule(
+        new Core.Trading.RuntimeModuleConfig { RuntimeModuleId = new RuntimeModuleId("BarHandlerHistory-001") })
+    {
+        public Guid Request { get; private set; }
+        public Guid Response { get; private set; }
+        public Guid IdSeenByResponseHandler { get; private set; }
+        public bool PendingWhenTheCallReturned { get; private set; }
+        public bool Pending => IsPendingRequest(Request);
+        public bool Faulted => State == ComponentState.Faulted;
+
+        protected override void OnStart() => SubscribeBars(bars);
+
+        protected override void OnBar(Bar bar)
+        {
+            if (Request == Guid.Empty)
+            {
+                Request = RequestBars(bars);
+                PendingWhenTheCallReturned = IsPendingRequest(Request);
+            }
+        }
+
+        protected override void OnDataResponse(DataResponse response)
+        {
+            Response = response.CorrelationId;
+            IdSeenByResponseHandler = Request;
+        }
+    }
+
     private sealed class StartupHistory(CandleSeries bars) : Core.Trading.RuntimeModule(
         new Core.Trading.RuntimeModuleConfig { RuntimeModuleId = new RuntimeModuleId("StartupHistory-001") })
     {
