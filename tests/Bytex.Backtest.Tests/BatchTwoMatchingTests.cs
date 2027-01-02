@@ -103,6 +103,24 @@ public sealed class BatchTwoMatchingTests
         Assert.Equal(Scripted.Ms(400), sim.SingleFill(order).EventTime);
     }
 
+    [Theory]
+    [InlineData(PriceType.Ask, OrderSide.Buy, 105)]
+    [InlineData(PriceType.Bid, OrderSide.Sell, 95)]
+    public void BidAskStopTriggersOnItsOwnSidesBars(PriceType side, OrderSide orderSide, decimal trigger)
+    {
+        using var sim = Venue();
+        var series = new CandleSeries(sim.Id, new SamplingRule(1, SamplingMethod.Minute, side));
+        Bar Candle(long atMs, decimal open, decimal high, decimal low, decimal close) =>
+            new(series, sim.Px(open), sim.Px(high), sim.Px(low), sim.Px(close), sim.Qty(1_000), Scripted.Ms(atMs), Scripted.Ms(atMs));
+        Order? order = null;
+        sim.Engine.AddData([Candle(60_000, 100, 101, 99, 100)]);
+        sim.At(61_000, s => order = s.Submit(s.Orders.StopMarket(sim.Id, orderSide, sim.Qty(1), sim.Px(trigger), TriggerType.BidAsk)));
+        sim.Engine.AddData([Candle(120_000, 100, 110, 90, 100)]);
+        sim.Run();
+        Assert.Single(order!.Events.OfType<OrderTriggered>());
+        Assert.Single(sim.Fills(order));
+    }
+
     [Fact]
     public void Issue4782_TriggeredRemainderKeepsTakingUntilItStopsCrossing()
     {
