@@ -234,6 +234,75 @@ public sealed class Stochastics : Indicator
 }
 
 /// <summary>
+/// Stochastic RSI: where Wilder's RSI stands inside its own recent range, on a 0–100 scale and without smoothing.
+/// </summary>
+public sealed class StochasticRsi : Indicator
+{
+    /// <summary>The RSI and range lookbacks this indicator is conventionally used with.</summary>
+    public const int DefaultRsiPeriod = 14;
+
+    /// <summary>The RSI and range lookbacks this indicator is conventionally used with.</summary>
+    public const int DefaultRangePeriod = 14;
+
+    /// <summary>A flat range has no high or low for the RSI to stand at, so it reads as the middle.</summary>
+    private const decimal NeutralValue = 50m;
+
+    private readonly RelativeStrengthIndex _rsi;
+    private readonly RollingWindow _window;
+
+    public StochasticRsi(int rsiPeriod = DefaultRsiPeriod, int rangePeriod = DefaultRangePeriod, PriceType priceType = PriceType.Last)
+        : base($"STOCHRSI({rsiPeriod},{rangePeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(rsiPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(rangePeriod, 1);
+        _rsi = new RelativeStrengthIndex(rsiPeriod, priceType);
+        _window = new RollingWindow(rangePeriod);
+    }
+
+    /// <summary>Number of price changes in the Wilder seed.</summary>
+    public int RsiPeriod => _rsi.Period;
+
+    /// <summary>Number of RSI readings in the range, the current one included.</summary>
+    public int RangePeriod => _window.Capacity;
+
+    /// <summary>
+    /// Value in the range 0–100, and 50 when the range is flat. Zero until <see cref="Indicator.IsInitialized"/>, which
+    /// is after <c>rsiPeriod + rangePeriod</c> prices.
+    /// </summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _rsi.UpdateRaw(value);
+        HasInputs = true;
+        if (!_rsi.IsInitialized)
+        {
+            // An RSI still collecting its seed is not a reading, and in the range it would be a false extreme.
+            return;
+        }
+
+        _window.Add(_rsi.Value);
+        if (!_window.IsFull)
+        {
+            return;
+        }
+
+        decimal lowest = _window.Min();
+        decimal range = _window.Max() - lowest;
+        Value = range == 0m ? NeutralValue : (_rsi.Value - lowest) / range * Scales.Percent;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _rsi.Reset();
+        _window.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// On-balance volume.
 /// </summary>
 public sealed class OnBalanceVolume : Indicator

@@ -87,6 +87,7 @@ internal static class WarmupPlan
             "ind.macd" => Math.Max(Read("slow"), Math.Max(Read("fast"), Read("signal"))),
             "ind.keltner" => Math.Max(period, Read("atrPeriod")),
             "ind.stoch" => Read("k") + Read("d") - 1,
+            "ind.stochrsi" => period + Read("range") - 1,
             "ind.hma" => period + (int)Math.Sqrt(period) - 1,
             "ind.adx" => 2 * period,
             "level.swing" => 2 * Read("strength") + 1,

@@ -177,6 +177,7 @@ public class DocumentInputTests
     [InlineData("ind.keltner", "{\"atrPeriod\": 36}", 37)]
     [InlineData("ind.macd", "{\"signal\": 33}", 34)]
     [InlineData("ind.stoch", "{\"k\": 6, \"d\": 8}", 14)]
+    [InlineData("ind.stochrsi", "{\"period\": 6, \"range\": 9}", 15)]
     public void Runtime_and_preflight_share_the_actual_lookback(string type, string json, int bars)
     {
         StrategyDocument d = Document;
