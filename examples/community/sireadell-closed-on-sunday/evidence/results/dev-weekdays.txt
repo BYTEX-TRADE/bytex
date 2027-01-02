@@ -1,0 +1,230 @@
+sireadell-closed-on-sunday-dev-weekdays
+PASS strategies that failed: 0
+PASS DaysLater-1: 1108 of 1108 fills are those of the replay, which has 1108
+PASS DaysLater-1: one purchase a week and never more than its amount in 1084 of 1084 weeks; 0 could not be spent in full
+PASS DaysLater-1: 0 of 1084 choices need a candle that ended after the order was sent, or break the rule
+PASS DaysLater-2: 1096 of 1096 fills are those of the replay, which has 1096
+PASS DaysLater-2: one purchase a week and never more than its amount in 1084 of 1084 weeks; 0 could not be spent in full
+PASS DaysLater-2: 0 of 1084 choices need a candle that ended after the order was sent, or break the rule
+PASS DaysLater-3: 1095 of 1095 fills are those of the replay, which has 1095
+PASS DaysLater-3: one purchase a week and never more than its amount in 1084 of 1084 weeks; 0 could not be spent in full
+PASS DaysLater-3: 0 of 1084 choices need a candle that ended after the order was sent, or break the rule
+PASS DaysLater-4: 1103 of 1103 fills are those of the replay, which has 1103
+PASS DaysLater-4: one purchase a week and never more than its amount in 1084 of 1084 weeks; 0 could not be spent in full
+PASS DaysLater-4: 0 of 1084 choices need a candle that ended after the order was sent, or break the rule
+PASS DaysLater-5: 1107 of 1107 fills are those of the replay, which has 1107
+PASS DaysLater-5: one purchase a week and never more than its amount in 1085 of 1085 weeks; 0 could not be spent in full
+PASS DaysLater-5: 0 of 1085 choices need a candle that ended after the order was sent, or break the rule
+PASS DaysLater-6: 1124 of 1124 fills are those of the replay, which has 1124
+PASS DaysLater-6: one purchase a week and never more than its amount in 1085 of 1085 weeks; 0 could not be spent in full
+PASS DaysLater-6: 0 of 1085 choices need a candle that ended after the order was sent, or break the rule
+
+DaysLater-1: what 100 dollars bought, in cents more than (minus: less than)
+  half and half      0.6  t   0.6  weeks 209  purchases 1084  better  50 %
+  always Sunday     -0.3  t  -0.2  weeks 209  purchases 1084  better  26 %
+  always Monday      1.6  t   1.3  weeks 209  purchases 1084  better  24 %
+  one purchase: standard deviation 28, worst twentieth below -35, best twentieth above 36, middle 0.0
+
+DaysLater-1: average price paid for one coin
+  EURUSDT   rule 1.10849  Sunday 1.10839  Monday 1.10891  bought on Sunday 97 of 208  spent 20798.84 USDT  ahead of half and half by 3.15
+  GBPUSDT   rule 1.28166  Sunday 1.28140  Monday 1.28230  bought on Sunday 77 of 179  spent 17899.00 USDT  ahead of half and half by 2.88
+  AUDUSDT   rule 0.71431  Sunday 0.71397  Monday 0.71499  bought on Sunday 56 of 147  spent 14700.00 USDT  ahead of half and half by 3.40
+  PAXGUSDT  rule 1847.63738  Sunday 1847.61237  Monday 1848.69100  bought on Sunday 88 of 174  spent 17397.75 USDT  ahead of half and half by 4.70
+  USDTTRY   rule 11.03269  Sunday 11.02754  Monday 11.03095  bought on Sunday 96 of 209  spent 208982.88 TRY  ahead of half and half by -70.17
+  USDTBRL   rule 5.22122  Sunday 5.22385  Monday 5.21820  bought on Sunday 96 of 167  spent 16695.59 BRL  ahead of half and half by -0.69
+
+DaysLater-1: against half and half, by market and by year of the Friday, purchases in brackets
+                     2019        2020        2021        2022        2023         all     t   better  Sunday  Monday
+  EURUSDT                    3.8 (52)    2.7 (52)   -1.2 (53)    0.8 (51)   1.5 (208)   1.1     53 %    -0.7     3.8
+  GBPUSDT                   -5.5 (23)    6.1 (52)    3.5 (53)   -1.7 (51)   1.6 (179)   0.9     46 %    -1.5     4.9
+  AUDUSDT                   -2.6 (21)    4.5 (52)    1.1 (53)    4.9 (21)   2.3 (147)   0.7     53 %    -4.9     9.9
+  PAXGUSDT                   7.4 (18)    5.3 (52)   -1.7 (53)    3.0 (51)   2.7 (174)   1.5     53 %    -0.1     5.6
+  USDTTRY        -5.6 (1)   -3.5 (52)   -4.0 (52)    0.2 (53)   -6.2 (51)  -3.4 (209)  -1.4     43 %    -3.8    -2.7
+  USDTBRL                  -13.0 (11)    0.5 (52)    1.1 (53)   -0.2 (51)  -0.4 (167)  -0.3     52 %     5.0    -5.8
+  all markets    -5.6 (1)  -0.2 (177)   2.5 (312)   0.5 (318)  -0.5 (276)  0.6 (1084)   0.6     50 %    -0.3     1.6
+    its t             0.0        -0.1         1.2         0.3        -0.3
+
+DaysLater-1: against half and half, by kind of weekend
+  price moved 50 cents or more on 100       1.2  t   0.5  weeks 192  purchases  491  better  50 %
+  price moved less                         -0.5  t  -0.4  weeks 189  purchases  590  better  50 %
+  cheaper than on Friday                    1.6  t   1.2  weeks 192  purchases  510  better  50 %
+  dearer or equal                           0.2  t   0.2  weeks 203  purchases  571  better  50 %
+  a price was missing, bought on Monday    -1.9  t  -1.0  weeks   3  purchases    3  better  33 %
+  New York in summer time                  -0.1  t  -0.1  weeks 136  purchases  695  better  48 %
+  New York in winter time                   1.7  t   1.0  weeks  73  purchases  389  better  53 %
+  a holiday on the Friday or the Monday    14.3  t   2.3  weeks   4  purchases   23  better  83 %
+
+DaysLater-2: what 100 dollars bought, in cents more than (minus: less than)
+  half and half      0.0  t   0.0  weeks 209  purchases 1084  better  50 %
+  always Sunday     -0.1  t  -0.1  weeks 209  purchases 1084  better  25 %
+  always Monday      0.3  t   0.3  weeks 209  purchases 1084  better  25 %
+  one purchase: standard deviation 26, worst twentieth below -33, best twentieth above 31, middle 0.0
+
+DaysLater-2: average price paid for one coin
+  EURUSDT   rule 1.10776  Sunday 1.10798  Monday 1.10813  bought on Sunday 109 of 208  spent 20798.86 USDT  ahead of half and half by 5.51
+  GBPUSDT   rule 1.28145  Sunday 1.28146  Monday 1.28186  bought on Sunday 78 of 179  spent 17898.87 USDT  ahead of half and half by 2.55
+  AUDUSDT   rule 0.71415  Sunday 0.71471  Monday 0.71451  bought on Sunday 69 of 147  spent 14696.03 USDT  ahead of half and half by 9.99
+  PAXGUSDT  rule 1847.75399  Sunday 1847.59570  Monday 1847.75410  bought on Sunday 97 of 174  spent 17399.85 USDT  ahead of half and half by -0.96
+  USDTTRY   rule 11.04550  Sunday 11.03499  Monday 11.04428  bought on Sunday 99 of 209  spent 208984.69 TRY  ahead of half and half by -153.47
+  USDTBRL   rule 5.22072  Sunday 5.22333  Monday 5.21808  bought on Sunday 93 of 167  spent 16695.70 BRL  ahead of half and half by 0.06
+
+DaysLater-2: against half and half, by market and by year of the Friday, purchases in brackets
+                     2019        2020        2021        2022        2023         all     t   better  Sunday  Monday
+  EURUSDT                    1.7 (52)    1.4 (52)    2.1 (52)    5.4 (52)   2.6 (208)   2.7     53 %     2.0     3.3
+  GBPUSDT                    2.3 (23)   -4.2 (52)    5.7 (52)    2.4 (52)   1.4 (179)   1.0     49 %    -0.1     3.0
+  AUDUSDT                    4.9 (21)    4.7 (52)    0.6 (52)   28.3 (22)   6.8 (147)   1.9     52 %     8.9     5.1
+  PAXGUSDT                  -0.6 (18)   -2.8 (52)    4.7 (52)   -3.6 (52)  -0.6 (174)  -0.4     51 %    -0.9    -0.2
+  USDTTRY        10.3 (1)   -2.4 (52)   -7.8 (52)   -7.3 (52)  -12.2 (52)  -7.3 (209)  -3.1     46 %   -11.7    -2.7
+  USDTBRL                   -7.9 (11)    1.4 (52)    0.2 (52)    0.1 (52)   0.0 (167)   0.0     48 %     5.1    -5.0
+  all markets    10.3 (1)  -0.5 (177)  -1.2 (312)   1.0 (312)   0.6 (282)  0.0 (1084)   0.0     50 %    -0.1     0.3
+    its t             0.0        -0.3        -1.0         0.9         0.2
+
+DaysLater-2: against half and half, by kind of weekend
+  price moved 50 cents or more on 100      -1.5  t  -0.9  weeks 196  purchases  616  better  49 %
+  price moved less                          0.2  t   0.3  weeks 189  purchases  465  better  50 %
+  cheaper than on Friday                   -0.5  t  -0.5  weeks 195  purchases  545  better  49 %
+  dearer or equal                          -1.1  t  -0.8  weeks 194  purchases  536  better  50 %
+  a price was missing, bought on Monday     8.8  t   1.9  weeks   3  purchases    3  better 100 %
+  New York in summer time                  -0.2  t  -0.2  weeks 136  purchases  695  better  49 %
+  New York in winter time                   0.4  t   0.4  weeks  73  purchases  389  better  51 %
+  a holiday on the Friday or the Monday     5.1  t   0.7  weeks   4  purchases   19  better  37 %
+
+DaysLater-3: what 100 dollars bought, in cents more than (minus: less than)
+  half and half     -1.2  t  -1.5  weeks 209  purchases 1084  better  47 %
+  always Sunday     -1.2  t  -1.0  weeks 209  purchases 1084  better  25 %
+  always Monday     -1.2  t  -1.1  weeks 209  purchases 1084  better  22 %
+  one purchase: standard deviation 26, worst twentieth below -36, best twentieth above 33, middle 0.0
+
+DaysLater-3: average price paid for one coin
+  EURUSDT   rule 1.10864  Sunday 1.10839  Monday 1.10868  bought on Sunday 106 of 208  spent 20798.90 USDT  ahead of half and half by -2.24
+  GBPUSDT   rule 1.28155  Sunday 1.28160  Monday 1.28155  bought on Sunday 75 of 180  spent 17998.94 USDT  ahead of half and half by 0.44
+  AUDUSDT   rule 0.71469  Sunday 0.71457  Monday 0.71478  bought on Sunday 66 of 146  spent 14600.00 USDT  ahead of half and half by -0.47
+  PAXGUSDT  rule 1848.70138  Sunday 1848.38412  Monday 1849.23626  bought on Sunday 89 of 174  spent 17399.85 USDT  ahead of half and half by 1.11
+  USDTTRY   rule 11.04817  Sunday 11.04145  Monday 11.04804  bought on Sunday 94 of 209  spent 208984.81 TRY  ahead of half and half by -72.58
+  USDTBRL   rule 5.21552  Sunday 5.21841  Monday 5.21078  bought on Sunday 89 of 167  spent 16695.65 BRL  ahead of half and half by -2.98
+
+DaysLater-3: against half and half, by market and by year of the Friday, purchases in brackets
+                     2019        2020        2021        2022        2023         all     t   better  Sunday  Monday
+  EURUSDT                   -3.4 (52)   -1.5 (52)   -0.6 (52)    1.2 (52)  -1.1 (208)  -1.0     47 %    -2.3     0.2
+  GBPUSDT                   -0.0 (24)    2.4 (52)    4.3 (52)   -5.8 (52)   0.2 (180)   0.1     43 %     0.6    -0.0
+  AUDUSDT                  -12.3 (21)   -2.3 (52)    0.3 (52)   15.0 (21)  -0.3 (146)  -0.1     50 %    -1.8     1.3
+  PAXGUSDT                   1.2 (18)   -4.9 (52)    4.5 (52)    2.1 (52)   0.6 (174)   0.3     51 %    -1.7     3.1
+  USDTTRY        -9.2 (1)   -1.0 (52)  -10.5 (52)   -1.9 (52)   -0.4 (52)  -3.5 (209)  -1.4     45 %    -4.5    -2.2
+  USDTBRL                   -9.2 (11)   -4.3 (52)   -2.1 (52)    2.6 (52)  -1.8 (167)  -1.2     47 %     5.6    -9.1
+  all markets    -9.2 (1)  -2.9 (178)  -3.5 (312)   0.8 (312)   0.9 (281) -1.2 (1084)  -1.5     47 %    -1.2    -1.2
+    its t             0.0        -1.6        -1.8         0.5         0.7
+
+DaysLater-3: against half and half, by kind of weekend
+  price moved 50 cents or more on 100      -1.6  t  -1.3  weeks 200  purchases  615  better  47 %
+  price moved less                         -0.8  t  -0.9  weeks 187  purchases  466  better  47 %
+  cheaper than on Friday                   -2.0  t  -1.6  weeks 196  purchases  519  better  45 %
+  dearer or equal                          -1.1  t  -0.9  weeks 196  purchases  562  better  49 %
+  a price was missing, bought on Monday    -9.5  t -44.2  weeks   3  purchases    3  better   0 %
+  New York in summer time                  -0.4  t  -0.4  weeks 136  purchases  695  better  48 %
+  New York in winter time                  -2.8  t  -1.8  weeks  73  purchases  389  better  44 %
+  a holiday on the Friday or the Monday     3.1  t   2.4  weeks   2  purchases   11  better  64 %
+
+DaysLater-4: what 100 dollars bought, in cents more than (minus: less than)
+  half and half     -0.5  t  -0.5  weeks 209  purchases 1084  better  48 %
+  always Sunday     -1.3  t  -0.8  weeks 209  purchases 1084  better  26 %
+  always Monday      0.5  t   0.5  weeks 209  purchases 1084  better  22 %
+  one purchase: standard deviation 25, worst twentieth below -36, best twentieth above 32, middle 0.0
+
+DaysLater-4: average price paid for one coin
+  EURUSDT   rule 1.10849  Sunday 1.10855  Monday 1.10846  bought on Sunday 99 of 208  spent 20798.81 USDT  ahead of half and half by 0.66
+  GBPUSDT   rule 1.28150  Sunday 1.28184  Monday 1.28148  bought on Sunday 86 of 179  spent 17898.95 USDT  ahead of half and half by 2.26
+  AUDUSDT   rule 0.71428  Sunday 0.71444  Monday 0.71427  bought on Sunday 68 of 146  spent 14600.00 USDT  ahead of half and half by 1.57
+  PAXGUSDT  rule 1849.54354  Sunday 1849.14573  Monday 1849.62111  bought on Sunday 82 of 174  spent 17395.35 USDT  ahead of half and half by -1.56
+  USDTTRY   rule 11.06944  Sunday 11.05658  Monday 11.07215  bought on Sunday 86 of 209  spent 208986.02 TRY  ahead of half and half by -53.34
+  USDTBRL   rule 5.21626  Sunday 5.21947  Monday 5.21433  bought on Sunday 93 of 168  spent 16795.88 BRL  ahead of half and half by 2.14
+
+DaysLater-4: against half and half, by market and by year of the Friday, purchases in brackets
+                     2019        2020        2021        2022        2023         all     t   better  Sunday  Monday
+  EURUSDT                    0.4 (52)    2.3 (52)   -2.4 (52)    1.1 (52)   0.3 (208)   0.3     48 %     0.7     0.0
+  GBPUSDT                   -3.4 (24)    2.8 (52)    0.4 (52)    2.8 (51)   1.3 (179)   0.7     46 %     2.5     0.1
+  AUDUSDT                    0.6 (21)   -0.1 (52)    0.9 (52)    5.1 (21)   1.1 (146)   0.5     53 %     2.4    -0.1
+  PAXGUSDT                   0.9 (18)    0.5 (52)    2.1 (52)   -6.0 (52)  -0.9 (174)  -0.6     45 %    -2.1     0.4
+  USDTTRY       -22.8 (1)  -11.2 (52)   -2.8 (52)    2.9 (52)    1.4 (52)  -2.6 (209)  -1.0     50 %    -7.4     2.6
+  USDTBRL                   -8.3 (12)    4.2 (52)   -1.9 (52)    3.7 (52)   1.3 (168)   0.8     48 %     6.3    -3.6
+  all markets   -22.8 (1)  -3.8 (179)   1.1 (312)   0.3 (312)   0.9 (280) -0.5 (1084)  -0.5     48 %    -1.3     0.5
+    its t             0.0        -1.3         0.6         0.2         0.8
+
+DaysLater-4: against half and half, by kind of weekend
+  price moved 50 cents or more on 100       0.4  t   0.3  weeks 195  purchases  598  better  48 %
+  price moved less                          0.6  t   0.6  weeks 186  purchases  485  better  48 %
+  cheaper than on Friday                    0.4  t   0.4  weeks 191  purchases  514  better  46 %
+  dearer or equal                          -1.0  t  -0.6  weeks 195  purchases  569  better  50 %
+  a price was missing, bought on Monday   -22.8  t   0.0  weeks   1  purchases    1  better   0 %
+  New York in summer time                  -0.4  t  -0.3  weeks 136  purchases  696  better  48 %
+  New York in winter time                  -0.5  t  -0.3  weeks  73  purchases  388  better  48 %
+  a holiday on the Friday or the Monday     5.3  t   1.1  weeks   3  purchases   16  better  63 %
+
+DaysLater-5: what 100 dollars bought, in cents more than (minus: less than)
+  half and half     -0.6  t  -0.6  weeks 210  purchases 1085  better  47 %
+  always Sunday     -0.3  t  -0.2  weeks 210  purchases 1085  better  29 %
+  always Monday     -0.7  t  -1.1  weeks 210  purchases 1085  better  17 %
+  one purchase: standard deviation 34, worst twentieth below -24, best twentieth above 23, middle 0.0
+
+DaysLater-5: average price paid for one coin
+  EURUSDT   rule 1.10765  Sunday 1.10768  Monday 1.10767  bought on Sunday 102 of 208  spent 20798.75 USDT  ahead of half and half by 0.50
+  GBPUSDT   rule 1.28068  Sunday 1.28075  Monday 1.28075  bought on Sunday 87 of 179  spent 17898.84 USDT  ahead of half and half by 0.85
+  AUDUSDT   rule 0.71428  Sunday 0.71392  Monday 0.71409  bought on Sunday 81 of 146  spent 14599.99 USDT  ahead of half and half by -6.97
+  PAXGUSDT  rule 1850.03609  Sunday 1849.39027  Monday 1849.97963  bought on Sunday 88 of 174  spent 17399.85 USDT  ahead of half and half by -3.45
+  USDTTRY   rule 11.04870  Sunday 11.04909  Monday 11.04624  bought on Sunday 62 of 210  spent 209976.43 TRY  ahead of half and half by -35.03
+  USDTBRL   rule 5.21918  Sunday 5.22225  Monday 5.21883  bought on Sunday 75 of 168  spent 16795.35 BRL  ahead of half and half by 4.52
+
+DaysLater-5: against half and half, by market and by year of the Friday, purchases in brackets
+                     2019        2020        2021        2022        2023         all     t   better  Sunday  Monday
+  EURUSDT                   -1.4 (52)    0.6 (52)   -0.2 (52)    2.0 (52)   0.2 (208)   0.3     46 %     0.3     0.2
+  GBPUSDT                    0.7 (24)   -1.6 (52)    1.3 (52)    1.7 (51)   0.5 (179)   0.4     42 %     0.6     0.4
+  AUDUSDT                    1.4 (21)    1.7 (52)   -0.7 (52)  -37.1 (21)  -4.8 (146)  -0.7     51 %    -6.0    -2.5
+  PAXGUSDT                  -0.6 (18)   -1.5 (52)   -0.4 (52)   -4.5 (52)  -2.0 (174)  -1.5     40 %    -3.5    -0.4
+  USDTTRY        -4.3 (1)    1.9 (53)   -6.9 (52)   -1.0 (52)   -0.6 (52)  -1.7 (210)  -0.9     50 %     0.2    -3.3
+  USDTBRL                    7.3 (12)    3.4 (52)    2.8 (52)    0.8 (52)   2.7 (168)   2.3     51 %     6.1    -0.7
+  all markets    -4.3 (1)   0.8 (180)  -0.7 (312)   0.3 (312)  -2.6 (280) -0.6 (1085)  -0.6     47 %    -0.3    -0.7
+    its t             0.0         0.6        -0.5         0.4        -0.8
+
+DaysLater-5: against half and half, by kind of weekend
+  price moved 50 cents or more on 100      -2.5  t  -1.2  weeks 192  purchases  587  better  46 %
+  price moved less                          0.5  t   0.8  weeks 189  purchases  495  better  48 %
+  cheaper than on Friday                   -1.2  t  -1.5  weeks 184  purchases  495  better  38 %
+  dearer or equal                          -0.3  t  -0.2  weeks 202  purchases  587  better  54 %
+  a price was missing, bought on Monday    -1.2  t  -3.0  weeks   2  purchases    3  better  33 %
+  New York in summer time                  -0.8  t  -0.6  weeks 136  purchases  696  better  46 %
+  New York in winter time                  -0.2  t  -0.2  weeks  74  purchases  389  better  48 %
+  a holiday on the Friday or the Monday     3.1  t   0.8  weeks   5  purchases   20  better  45 %
+
+DaysLater-6: what 100 dollars bought, in cents more than (minus: less than)
+  half and half      0.4  t   0.6  weeks 210  purchases 1085  better  46 %
+  always Sunday      0.6  t   0.6  weeks 210  purchases 1085  better  25 %
+  always Monday      0.3  t   0.4  weeks 210  purchases 1085  better  20 %
+  one purchase: standard deviation 19, worst twentieth below -22, best twentieth above 21, middle 0.0
+
+DaysLater-6: average price paid for one coin
+  EURUSDT   rule 1.10787  Sunday 1.10812  Monday 1.10797  bought on Sunday 115 of 208  spent 20798.74 USDT  ahead of half and half by 3.51
+  GBPUSDT   rule 1.28025  Sunday 1.28011  Monday 1.28034  bought on Sunday 104 of 179  spent 17898.82 USDT  ahead of half and half by -0.67
+  AUDUSDT   rule 0.71356  Sunday 0.71352  Monday 0.71362  bought on Sunday 87 of 146  spent 14599.98 USDT  ahead of half and half by 0.37
+  PAXGUSDT  rule 1850.51123  Sunday 1850.22854  Monday 1850.49889  bought on Sunday 79 of 174  spent 17399.82 USDT  ahead of half and half by -1.33
+  USDTTRY   rule 11.05446  Sunday 11.05006  Monday 11.05607  bought on Sunday 63 of 210  spent 209986.42 TRY  ahead of half and half by -2.08
+  USDTBRL   rule 5.22358  Sunday 5.22665  Monday 5.22236  bought on Sunday 63 of 168  spent 16795.43 BRL  ahead of half and half by 3.10
+
+DaysLater-6: against half and half, by market and by year of the Friday, purchases in brackets
+                     2019        2020        2021        2022        2023         all     t   better  Sunday  Monday
+  EURUSDT                    7.1 (52)   -1.3 (52)   -0.0 (52)    1.0 (52)   1.7 (208)   1.0     39 %     2.6     0.9
+  GBPUSDT                   -2.6 (24)   -2.7 (52)    0.8 (52)    1.8 (51)  -0.4 (179)  -0.3     35 %    -1.2     0.5
+  AUDUSDT                   -0.6 (21)   -0.9 (52)    0.6 (52)    3.0 (21)   0.3 (146)   0.2     50 %    -0.3     0.9
+  PAXGUSDT                   1.9 (18)   -1.1 (52)   -1.3 (52)   -0.8 (52)  -0.8 (174)  -0.9     41 %    -1.5    -0.0
+  USDTTRY        -3.5 (1)   -2.0 (53)   -4.1 (52)   -0.7 (52)    6.5 (52)  -0.1 (210)  -0.1     55 %    -0.9     0.8
+  USDTBRL                   -0.8 (12)    5.5 (52)    0.1 (52)    0.5 (52)   1.8 (168)   1.6     54 %     6.0    -2.2
+  all markets    -3.5 (1)   0.6 (180)  -0.8 (312)  -0.1 (312)   1.9 (280)  0.4 (1085)   0.6     46 %     0.6     0.3
+    its t             0.0         0.4        -0.4        -0.1         2.0
+
+DaysLater-6: against half and half, by kind of weekend
+  price moved 50 cents or more on 100       2.0  t   1.6  weeks 183  purchases  516  better  47 %
+  price moved less                         -0.3  t  -0.4  weeks 189  purchases  567  better  44 %
+  cheaper than on Friday                    0.5  t   0.6  weeks 188  purchases  511  better  43 %
+  dearer or equal                           1.1  t   0.8  weeks 203  purchases  572  better  48 %
+  a price was missing, bought on Monday     2.4  t   0.4  weeks   2  purchases    2  better  50 %
+  New York in summer time                   0.6  t   0.8  weeks 136  purchases  696  better  46 %
+  New York in winter time                  -0.0  t  -0.0  weeks  74  purchases  389  better  45 %
+  a holiday on the Friday or the Monday    -0.2  t  -0.2  weeks   4  purchases   19  better  42 %

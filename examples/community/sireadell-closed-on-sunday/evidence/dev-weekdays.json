@@ -1,0 +1,227 @@
+{
+  "engine": {
+    "runId": "sireadell-closed-on-sunday-dev-weekdays",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "560000 USDT",
+        "1390000 TRY",
+        "140000 BRL"
+      ],
+      "feeModel": {
+        "kind": "percent",
+        "rate": 0.001
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/closed-on-sunday/catalog-dev",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/EURUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/closed-on-sunday/catalog-dev",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/GBPUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/closed-on-sunday/catalog-dev",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/AUDUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/closed-on-sunday/catalog-dev",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/PAXGUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/closed-on-sunday/catalog-dev",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/USDTTRY/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/closed-on-sunday/catalog-dev",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/USDTBRL/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.ClosedOnSunday.ClosedOnSundayStrategy",
+      "payload": {
+        "strategyId": "DaysLater-1",
+        "venue": "BINANCE",
+        "markets": [
+          "EURUSDT",
+          "GBPUSDT",
+          "AUDUSDT",
+          "PAXGUSDT",
+          "USDTTRY",
+          "USDTBRL"
+        ],
+        "amounts": [
+          100,
+          100,
+          100,
+          100,
+          1000,
+          100
+        ],
+        "pick": "rule",
+        "shiftDays": 1,
+        "delayHours": 0,
+        "minShare": 0.05
+      }
+    },
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.ClosedOnSunday.ClosedOnSundayStrategy",
+      "payload": {
+        "strategyId": "DaysLater-2",
+        "venue": "BINANCE",
+        "markets": [
+          "EURUSDT",
+          "GBPUSDT",
+          "AUDUSDT",
+          "PAXGUSDT",
+          "USDTTRY",
+          "USDTBRL"
+        ],
+        "amounts": [
+          100,
+          100,
+          100,
+          100,
+          1000,
+          100
+        ],
+        "pick": "rule",
+        "shiftDays": 2,
+        "delayHours": 0,
+        "minShare": 0.05
+      }
+    },
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.ClosedOnSunday.ClosedOnSundayStrategy",
+      "payload": {
+        "strategyId": "DaysLater-3",
+        "venue": "BINANCE",
+        "markets": [
+          "EURUSDT",
+          "GBPUSDT",
+          "AUDUSDT",
+          "PAXGUSDT",
+          "USDTTRY",
+          "USDTBRL"
+        ],
+        "amounts": [
+          100,
+          100,
+          100,
+          100,
+          1000,
+          100
+        ],
+        "pick": "rule",
+        "shiftDays": 3,
+        "delayHours": 0,
+        "minShare": 0.05
+      }
+    },
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.ClosedOnSunday.ClosedOnSundayStrategy",
+      "payload": {
+        "strategyId": "DaysLater-4",
+        "venue": "BINANCE",
+        "markets": [
+          "EURUSDT",
+          "GBPUSDT",
+          "AUDUSDT",
+          "PAXGUSDT",
+          "USDTTRY",
+          "USDTBRL"
+        ],
+        "amounts": [
+          100,
+          100,
+          100,
+          100,
+          1000,
+          100
+        ],
+        "pick": "rule",
+        "shiftDays": 4,
+        "delayHours": 0,
+        "minShare": 0.05
+      }
+    },
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.ClosedOnSunday.ClosedOnSundayStrategy",
+      "payload": {
+        "strategyId": "DaysLater-5",
+        "venue": "BINANCE",
+        "markets": [
+          "EURUSDT",
+          "GBPUSDT",
+          "AUDUSDT",
+          "PAXGUSDT",
+          "USDTTRY",
+          "USDTBRL"
+        ],
+        "amounts": [
+          100,
+          100,
+          100,
+          100,
+          1000,
+          100
+        ],
+        "pick": "rule",
+        "shiftDays": 5,
+        "delayHours": 0,
+        "minShare": 0.05
+      }
+    },
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.ClosedOnSunday.ClosedOnSundayStrategy",
+      "payload": {
+        "strategyId": "DaysLater-6",
+        "venue": "BINANCE",
+        "markets": [
+          "EURUSDT",
+          "GBPUSDT",
+          "AUDUSDT",
+          "PAXGUSDT",
+          "USDTTRY",
+          "USDTBRL"
+        ],
+        "amounts": [
+          100,
+          100,
+          100,
+          100,
+          1000,
+          100
+        ],
+        "pick": "rule",
+        "shiftDays": 6,
+        "delayHours": 0,
+        "minShare": 0.05
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

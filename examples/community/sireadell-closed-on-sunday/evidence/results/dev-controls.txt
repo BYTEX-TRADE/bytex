@@ -1,0 +1,32 @@
+PASS ClosedOnSunday-001: 1102 of 1102 fills are those of the replay, which has 1102
+PASS ClosedOnSunday-001: one purchase a week and never more than its amount in 1084 of 1084 weeks; 0 could not be spent in full
+PASS ClosedOnSunday-001: 0 of 1084 choices need a candle that ended after the order was sent, or break the rule
+
+All figures: cents more for each 100 dollars than half and half, each week counted once
+the rule                                    4.4  t   4.7  weeks 209  purchases 1084  better  57 %
+the opposite choice each week              -4.4  t  -4.7  weeks 209  purchases 1084  better  39 %
+every Sunday purchase  1 cents dearer          4.5  t   4.8  weeks 209  purchases 1084  better  59 %
+  the same against always Monday            4.8  t   3.7  weeks 209  purchases 1084  better  26 %
+every Sunday purchase  5 cents dearer          4.7  t   5.0  weeks 209  purchases 1084  better  60 %
+  the same against always Monday            3.0  t   2.3  weeks 209  purchases 1084  better  25 %
+every Sunday purchase 10 cents dearer          4.9  t   5.2  weeks 209  purchases 1084  better  61 %
+  the same against always Monday            0.7  t   0.6  weeks 209  purchases 1084  better  22 %
+largest and smallest 1 % of gains cut       4.3  t   5.0  weeks 208  purchases 1064  better  57 %
+without EURUSDT                             4.9  t   3.9  weeks 209  purchases  876  better  57 %
+without GBPUSDT                             4.4  t   4.2  weeks 209  purchases  905  better  58 %
+without AUDUSDT                             4.3  t   4.4  weeks 209  purchases  937  better  57 %
+without PAXGUSDT                            4.7  t   4.7  weeks 209  purchases  910  better  58 %
+without USDTTRY                             3.7  t   3.7  weeks 208  purchases  875  better  57 %
+without USDTBRL                             4.5  t   4.3  weeks 209  purchases  917  better  56 %
+
+a coin toss for every purchase, 1000 times: middle 0.0, 5 % to 95 % -1.6 to 1.6, the rule is above 1000 of them
+152 weeks drawn from these, gain times 1.0: at least 2.00 in 98 %, t at least 1.65 in 99 %
+152 weeks drawn from these, gain times 0.6: at least 2.00 in 72 %, t at least 1.65 in 77 %
+
+other hours: first purchase down, second purchase across, hours after Friday 21:00. The rule is 48 and 60
+            51      54      57      60      63      66      72      84
+    39     2.7     3.8     4.0     5.4     5.5     6.8     7.1     7.2
+    42     2.7     4.0     3.9     4.8     4.4     5.8     6.3     7.4
+    45     2.6     3.7     3.9     4.9     4.5     5.5     7.3     7.8
+    48     1.9     2.5     2.8     4.4     4.2     5.3     6.4     8.6
+  above 0: 32 of 32

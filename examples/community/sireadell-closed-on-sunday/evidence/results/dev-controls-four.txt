@@ -1,0 +1,30 @@
+PASS ClosedOnSunday-001: 1102 of 1102 fills are those of the replay, which has 1102
+PASS ClosedOnSunday-001: one purchase a week and never more than its amount in 1084 of 1084 weeks; 0 could not be spent in full
+PASS ClosedOnSunday-001: 0 of 1084 choices need a candle that ended after the order was sent, or break the rule
+
+All figures: cents more for each 100 dollars than half and half, each week counted once
+the rule                                    4.3  t   3.8  weeks 209  purchases  758  better  58 %
+the opposite choice each week              -4.3  t  -3.8  weeks 209  purchases  758  better  38 %
+every Sunday purchase  1 cents dearer          4.4  t   3.9  weeks 209  purchases  758  better  60 %
+  the same against always Monday            2.5  t   1.7  weeks 209  purchases  758  better  20 %
+every Sunday purchase  5 cents dearer          4.8  t   4.3  weeks 209  purchases  758  better  62 %
+  the same against always Monday            0.9  t   0.6  weeks 209  purchases  758  better  20 %
+every Sunday purchase 10 cents dearer          5.4  t   4.7  weeks 209  purchases  758  better  63 %
+  the same against always Monday           -1.0  t  -0.7  weeks 209  purchases  758  better  17 %
+largest and smallest 1 % of gains cut       4.1  t   4.4  weeks 208  purchases  744  better  58 %
+without EURUSDT                             4.8  t   3.1  weeks 209  purchases  550  better  59 %
+without PAXGUSDT                            4.8  t   3.7  weeks 209  purchases  584  better  59 %
+without USDTTRY                             3.3  t   2.9  weeks 208  purchases  549  better  58 %
+without USDTBRL                             4.4  t   3.3  weeks 209  purchases  591  better  57 %
+
+a coin toss for every purchase, 1000 times: middle -0.0, 5 % to 95 % -1.8 to 1.8, the rule is above 1000 of them
+152 weeks drawn from these, gain times 1.0: at least 2.00 in 96 %, t at least 1.65 in 95 %
+152 weeks drawn from these, gain times 0.6: at least 2.00 in 67 %, t at least 1.65 in 63 %
+
+other hours: first purchase down, second purchase across, hours after Friday 21:00. The rule is 48 and 60
+            51      54      57      60      63      66      72      84
+    39     2.9     3.4     3.6     5.1     4.7     6.3     6.2     6.1
+    42     2.9     3.8     3.9     4.5     3.9     5.9     6.9     7.8
+    45     2.8     3.5     3.9     5.1     4.3     5.7     7.8     8.3
+    48     1.9     2.1     2.5     4.3     3.8     5.3     7.2     9.5
+  above 0: 32 of 32

@@ -1,0 +1,52 @@
+sireadell-closed-on-sunday-dev-coins
+PASS strategies that failed: 0
+PASS ClosedOnSunday-001: 2429 of 2429 fills are those of the replay, which has 2429
+PASS ClosedOnSunday-001: one purchase a week and never more than its amount in 2429 of 2429 weeks; 0 could not be spent in full
+PASS ClosedOnSunday-001: 0 of 2429 choices need a candle that ended after the order was sent, or break the rule
+
+ClosedOnSunday-001: what 100 dollars bought, in cents more than (minus: less than)
+  half and half     -4.8  t  -0.5  weeks 212  purchases 2429  better  50 %
+  always Sunday      6.3  t   0.4  weeks 212  purchases 2429  better  31 %
+  always Monday     -6.7  t  -0.4  weeks 212  purchases 2429  better  19 %
+  one purchase: standard deviation 218, worst twentieth below -324, best twentieth above 319, middle 2.3
+
+ClosedOnSunday-001: average price paid for one coin
+  BTCUSDT   rule 19392.45624  Sunday 19374.00557  Monday 19354.27871  bought on Sunday 82 of 212  spent 21196.72 USDT  ahead of half and half by -23.44
+  ETHUSDT   rule 663.71818  Sunday 663.14157  Monday 661.99180  bought on Sunday 94 of 212  spent 21198.29 USDT  ahead of half and half by -13.69
+  BNBUSDT   rule 59.20643  Sunday 59.31690  Monday 59.24691  bought on Sunday 87 of 212  spent 21197.68 USDT  ahead of half and half by 6.50
+  XRPUSDT   rule 0.39494  Sunday 0.39565  Monday 0.39423  bought on Sunday 104 of 212  spent 21199.45 USDT  ahead of half and half by -17.24
+  ADAUSDT   rule 0.17446  Sunday 0.17466  Monday 0.17390  bought on Sunday 93 of 212  spent 21199.37 USDT  ahead of half and half by -20.84
+  LTCUSDT   rule 76.36466  Sunday 76.61776  Monday 76.24375  bought on Sunday 85 of 212  spent 21199.90 USDT  ahead of half and half by 23.85
+  LINKUSDT  rule 7.62480  Sunday 7.62442  Monday 7.59262  bought on Sunday 94 of 212  spent 21198.66 USDT  ahead of half and half by 2.93
+  SOLUSDT   rule 11.18566  Sunday 11.16514  Monday 11.21163  bought on Sunday 69 of 176  spent 17595.65 USDT  ahead of half and half by -18.34
+  DOGEUSDT  rule 0.00883  Sunday 0.00885  Monday 0.00882  bought on Sunday 91 of 212  spent 21198.94 USDT  ahead of half and half by -11.17
+  DOTUSDT   rule 7.97778  Sunday 7.98494  Monday 7.94586  bought on Sunday 74 of 175  spent 17498.89 USDT  ahead of half and half by 8.87
+  AVAXUSDT  rule 14.27550  Sunday 14.25088  Monday 14.29449  bought on Sunday 83 of 170  spent 16997.35 USDT  ahead of half and half by -20.83
+  MATICUSDT rule 0.05960  Sunday 0.05951  Monday 0.05940  bought on Sunday 99 of 212  spent 21191.83 USDT  ahead of half and half by -39.00
+
+ClosedOnSunday-001: against half and half, by market and by year of the Friday, purchases in brackets
+                     2019        2020        2021        2022        2023         all     t   better  Sunday  Monday
+  BTCUSDT       -14.7 (4)   -7.5 (52)   34.7 (53)  -42.0 (52)  -30.4 (51) -11.1 (212)  -1.2     45 %   -10.6    -7.8
+  ETHUSDT         4.0 (4)  -20.9 (52)   61.7 (53)  -51.1 (52)  -17.9 (51)  -6.5 (212)  -0.5     51 %    -2.8    -3.7
+  BNBUSDT       -38.5 (4)    6.8 (52)   68.1 (53)  -52.5 (52)   -8.5 (51)   3.1 (212)   0.2     50 %     5.6     7.1
+  XRPUSDT        -6.3 (4)   16.5 (52)   10.5 (53)  -31.0 (52)  -29.4 (51)  -8.1 (212)  -0.5     52 %     4.8   -11.4
+  ADAUSDT        10.2 (4)  -10.7 (52)   39.6 (53)  -70.1 (52)   -0.5 (51)  -9.8 (212)  -0.7     51 %     3.4   -15.3
+  LTCUSDT       -15.1 (4)   27.5 (52)   35.7 (53)   -8.3 (52)   -8.8 (51)  11.2 (212)   0.9     52 %    29.2     0.5
+  LINKUSDT       38.4 (4)  -43.7 (52)  102.8 (53)  -29.7 (52)  -29.3 (51)   1.4 (212)   0.1     52 %    17.1    -4.3
+  SOLUSDT                  -10.4 (20)   59.2 (53)  -55.8 (52)  -36.6 (51) -10.4 (176)  -0.5     51 %    -5.7     0.4
+  DOGEUSDT       13.0 (4)   -3.5 (52)   11.6 (53)  -40.0 (52)    9.3 (51)  -5.3 (212)  -0.4     52 %    20.7   -23.5
+  DOTUSDT                  -67.4 (19)   76.6 (53)  -29.9 (52)   -6.6 (51)   5.1 (175)   0.3     53 %    33.5   -15.1
+  AVAXUSDT                  19.5 (14)   17.1 (53)  -69.6 (52)    7.0 (51) -12.3 (170)  -0.6     48 %   -10.2    -0.2
+  MATICUSDT       0.7 (4)    8.0 (52)  -17.9 (53)  -59.8 (52)   -5.1 (51) -18.4 (212)  -0.9     49 %   -14.7    -3.5
+  all markets   -0.9 (36)  -4.3 (521)  41.7 (636) -45.0 (624) -13.0 (612) -4.8 (2429)  -0.5     50 %     6.3    -6.7
+    its t            -0.0        -0.3         1.7        -1.8        -1.3
+
+ClosedOnSunday-001: against half and half, by kind of weekend
+  price moved 50 cents or more on 100      -5.8  t  -0.6  weeks 212  purchases 2091  better  51 %
+  price moved less                        -16.4  t  -1.8  weeks 132  purchases  338  better  48 %
+  cheaper than on Friday                  -12.7  t  -1.0  weeks 184  purchases 1055  better  45 %
+  dearer or equal                          -1.1  t  -0.1  weeks 193  purchases 1374  better  55 %
+  a price was missing, bought on Monday     0.0  t   0.0  weeks   0  purchases    0  better   0 %
+  New York in summer time                  -7.1  t  -0.5  weeks 136  purchases 1556  better  49 %
+  New York in winter time                  -0.7  t  -0.1  weeks  76  purchases  873  better  53 %
+  a holiday on the Friday or the Monday     0.7  t   0.0  weeks   8  purchases   93  better  48 %
