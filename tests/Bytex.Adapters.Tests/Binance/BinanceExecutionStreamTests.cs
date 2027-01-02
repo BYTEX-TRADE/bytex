@@ -1,6 +1,7 @@
 using Bytex.Adapters.Binance;
 using Bytex.Adapters.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
@@ -241,6 +242,67 @@ public sealed class BinanceExecutionStreamTests
         Assert.Equal(new ClientOrderId("O-8"), fill.ClientOrderId);
         Assert.Equal(OrderType.LimitIfTouched, fill.OrderType);
         Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
+    }
+
+    [Fact]
+    public async Task A_confirmed_futures_leverage_change_reaches_the_account_before_the_next_wallet_event()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        WsSession session = await rig.ConnectAsync(FuturesBalance);
+        await rig.Sink.NextAccountStateAsync();
+
+        // A trader changes BTCUSDT leverage in the venue UI. A wallet update follows on the same socket.
+        await session.SendTextAsync("""
+            {"e":"ACCOUNT_CONFIG_UPDATE","E":1700000001123,"T":1700000001120,"ac":{"s":"BTCUSDT","l":5}}
+            """);
+        await session.SendTextAsync("""
+            {"e":"ACCOUNT_UPDATE","E":1700000002456,"T":1700000002452,"a":{"m":"DEPOSIT",
+              "B":[{"a":"USDT","wb":"122707.35137903","cw":"122707.35137903","bc":"100"}],"P":[]}}
+            """);
+
+        var change = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(UnixNanos.FromMilliseconds(1700000001123), change.EventTime);
+        Assert.Equal(5m, change.Leverages![rig.Instrument.Id]);
+        Assert.Empty(change.Balances);
+
+        var wallet = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(122707.35137903m, Assert.Single(wallet.Balances).Total.Amount);
+        Assert.Equal(5m, wallet.Leverages![rig.Instrument.Id]);
+    }
+
+    [Fact]
+    public async Task Reconnecting_refreshes_a_stream_leverage_override_back_to_confirmed_grants_and_withholds_refusals()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures, leverage: 10m);
+        bool refuse = false;
+        rig.Routes.On("POST", "/fapi/v1/leverage", _ => refuse
+            ? StubResponse.Error(400, """{"code":-4028,"msg":"Leverage 10 is not valid"}""")
+            : StubResponse.Json("""{"symbol":"BTCUSDT","leverage":10,"maxNotionalValue":"1000000"}"""));
+
+        WsSession first = await rig.ConnectAsync(FuturesBalance, "listen-key-1", "listen-key-2", "listen-key-3");
+        MarginAccount account = new(await rig.Sink.NextAccountStateAsync());
+        Assert.Equal(10m, account.Leverage(rig.Instrument.Id));
+
+        await first.SendTextAsync("""
+            {"e":"ACCOUNT_CONFIG_UPDATE","E":1700000001123,"T":1700000001120,"ac":{"s":"BTCUSDT","l":5}}
+            """);
+        account.Apply(await rig.Sink.NextAccountStateAsync());
+        Assert.Equal(5m, account.Leverage(rig.Instrument.Id));
+
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+        await rig.ConnectAsync(FuturesBalance, "listen-key-2");
+        AccountState reconnected = await rig.Sink.NextAccountStateAsync();
+        account.Apply(reconnected);
+        Assert.Equal(10m, reconnected.Leverages![rig.Instrument.Id]);
+        Assert.Equal(10m, account.Leverage(rig.Instrument.Id));
+
+        // If the venue refuses the leverage request on reconnect, do not publish an unconfirmed grant.
+        refuse = true;
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+        await rig.ConnectAsync(FuturesBalance, "listen-key-3");
+        AccountState afterRefusal = await rig.Sink.NextAccountStateAsync();
+        Assert.Null(afterRefusal.Leverages);
+        Assert.Null(afterRefusal.DefaultLeverage);
     }
 
     [Fact]

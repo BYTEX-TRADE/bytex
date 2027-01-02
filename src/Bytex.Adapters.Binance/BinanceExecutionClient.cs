@@ -26,6 +26,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     private readonly bool _futures;
     private readonly object _accountGate = new();
     private readonly Dictionary<Currency, decimal> _held = [];
+    private Dictionary<MarketKey, decimal>? _leverages;
+    private bool _leverageRefused;
     private readonly object _replaceGate = new();
     private sealed class StreamHistory
     {
@@ -115,11 +117,13 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         IReadOnlyList<Instrument> contracts = Tradable();
         LeverageGuard.EnsureGranted(leverage, contracts, BinanceVenue.Venue.Value);
 
+        Dictionary<MarketKey, decimal> granted = [];
+        bool refused = false;
         foreach (Instrument instrument in contracts)
         {
             try
             {
-                await _http.PostSignedAsync(
+                using JsonDocument doc = await _http.PostSignedAsync(
                     BinanceVenue.LeveragePath(_config.AccountType),
                     new Dictionary<string, string>
                     {
@@ -128,15 +132,27 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     },
                     1,
                     ct).ConfigureAwait(false);
+                decimal confirmed = doc.RootElement.ValueKind == JsonValueKind.Object
+                    && doc.RootElement.Has("leverage") && doc.RootElement.DecAny("leverage") >= 1m
+                    ? doc.RootElement.DecAny("leverage")
+                    : leverage;
+                granted[instrument.Id] = confirmed;
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
+                refused = true;
                 Log.LogError(
                     e,
                     "Binance refused {Leverage}x on {Instrument}; it will trade at whatever the account is set to",
                     leverage,
                     instrument.Id);
             }
+        }
+
+        lock (_accountGate)
+        {
+            _leverages = granted.Count > 0 ? granted : null;
+            _leverageRefused = refused;
         }
     }
 
@@ -170,6 +186,11 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             }
         }
 
+        lock (_accountGate)
+        {
+            _leverages = null;
+            _leverageRefused = false;
+        }
         await ApplyLeverageAsync(ct).ConfigureAwait(false);
         await PublishAccountStateAsync(ct).ConfigureAwait(false);
         lock (_rotationGate) { _rotationLifetime ??= new CancellationTokenSource(); }
@@ -415,6 +436,9 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 case "ACCOUNT_UPDATE":
                     HandleFuturesAccount(root);
                     break;
+                case "ACCOUNT_CONFIG_UPDATE" when _futures:
+                    HandleLeverageChange(root);
+                    break;
                 case "eventStreamTerminated" when !_futures:
                     _spotSubscription = null;
                     NotifyDisconnected("Spot subscription ended");
@@ -562,6 +586,37 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         GenerateAccountState(balances, [], reported: true, root.Ms("E"));
     }
 
+    private (IReadOnlyDictionary<MarketKey, decimal>? Leverages, decimal? DefaultLeverage) SnapshotLeverage()
+    {
+        lock (_accountGate)
+        {
+            return (_leverages, _futures && !_leverageRefused ? _config.Leverage : null);
+        }
+    }
+
+    private void HandleLeverageChange(JsonElement root)
+    {
+        // Multi-assets mode uses "ai" on this same event. Only "ac" names a contract and its leverage.
+        if (!root.TryGetProperty("ac", out var change) || change.Str("s") is not { Length: > 0 } symbol) { return; }
+        long leverage = change.Long("l");
+        if (leverage <= 0) { return; }
+
+        MarketKey market = BinanceVenue.ToMarketKey(symbol, _config.AccountType);
+        if (_instruments.Find(market) is null && Services.Cache.Instrument(market) is null) { return; }
+
+        // Copy on change so later events cannot rewrite an already published account state.
+        Dictionary<MarketKey, decimal> updated;
+        decimal? defaultLeverage;
+        lock (_accountGate)
+        {
+            updated = _leverages is null ? [] : new(_leverages);
+            updated[market] = leverage;
+            _leverages = updated;
+            defaultLeverage = !_leverageRefused ? _config.Leverage : null;
+        }
+        GenerateAccountState([], [], reported: true, root.Ms("E"), leverages: updated, defaultLeverage: defaultLeverage);
+    }
+
     private void HandleFuturesAccount(JsonElement root)
     {
         JsonElement a = root.GetProperty("a");
@@ -579,7 +634,9 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             balances.Add(AccountBalance.Of(new Money(wallet, currency), new Money(locked, currency)));
         }
 
-        GenerateAccountState(balances, [], reported: true, root.Ms("E"), defaultLeverage: _config.Leverage);
+        var (leverages, defaultLeverage) = SnapshotLeverage();
+        GenerateAccountState(balances, [], reported: true, root.Ms("E"),
+            leverages: leverages, defaultLeverage: defaultLeverage);
     }
 
     private async Task PublishAccountStateAsync(CancellationToken ct)
@@ -612,7 +669,9 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 }
             }
 
-            GenerateAccountState(balances, [], reported: true, Clock.Timestamp, defaultLeverage: _futures ? _config.Leverage : null);
+            var (leverages, defaultLeverage) = SnapshotLeverage();
+            GenerateAccountState(balances, [], reported: true, Clock.Timestamp,
+                leverages: _futures ? leverages : null, defaultLeverage: defaultLeverage);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
