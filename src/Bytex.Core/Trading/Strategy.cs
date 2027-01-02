@@ -40,6 +40,7 @@ public record StrategyConfig : RuntimeModuleConfig
 public abstract class Strategy : RuntimeModule
 {
     private readonly Dictionary<ClientOrderId, string> _gtdTimers = new();
+    private readonly HashSet<ClientOrderId> _unmanagedExpiries = new();
     private readonly Dictionary<ClientOrderId, Quantity> _pendingRemainders = new();
     private readonly HashSet<ClientOrderId> _ocoCancellations = new();
     private OrderFactory? _orderFactory;
@@ -461,14 +462,19 @@ public abstract class Strategy : RuntimeModule
         }
 
         _gtdTimers.Clear();
+        _unmanagedExpiries.Clear();
         _pendingRemainders.Clear();
         _ocoCancellations.Clear();
     }
 
     private void RestoreGtdTimers()
     {
-        // Only restore alerts still owned by this strategy. Explicitly abandoned orders stay unmanaged.
-        foreach (ClientOrderId id in _gtdTimers.Keys.ToArray())
+        // A new process holds no alerts, so orders reloaded into the cache are picked up by strategy as well.
+        // Explicitly abandoned orders stay unmanaged.
+        IEnumerable<ClientOrderId> reloaded = Cache.Orders(strategyId: StrategyId)
+            .Where(o => o is { IsClosed: false, TimeInForce: TimeInForce.Gtd } && !_unmanagedExpiries.Contains(o.ClientOrderId))
+            .Select(o => o.ClientOrderId);
+        foreach (ClientOrderId id in _gtdTimers.Keys.Union(reloaded).ToArray())
         {
             CancelGtdTimer(id);
             if (Cache.Order(id) is not { IsClosed: false, ExpireTime: { } due } order)
@@ -518,6 +524,7 @@ public abstract class Strategy : RuntimeModule
     protected void CancelGtdExpiry(Order order)
     {
         ArgumentNullException.ThrowIfNull(order);
+        _unmanagedExpiries.Add(order.ClientOrderId);
         CancelGtdTimer(order.ClientOrderId);
     }
 
