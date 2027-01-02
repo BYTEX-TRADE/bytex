@@ -3,6 +3,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Backtest.Tests;
@@ -224,6 +225,41 @@ public sealed class MarginHoldTests
         MarginAccount account = Assert.IsType<MarginAccount>(sim.Engine.TradingRuntime.Cache.AccountForVenue(sim.Id.Venue));
         Assert.Equal(20m, account.Leverage(Perp));
         Assert.Equal(10m, account.Leverage(new MarketKey(new Symbol("ETHUSDT-PERP"), sim.Id.Venue)));
+    }
+
+    [Fact]
+    public void A_released_oto_exit_that_closes_the_entry_gives_its_opening_hold_back()
+    {
+        // While the entry rests the account is flat, so the exit would open a short and holds 55 000 / 20 = 2 750.
+        // Once the entry fills, the same sell closes the long and holds nothing; the account then has
+        // 6 000 - 2 450 = 3 550 free, enough for a second 1 BTC buy at 49 000 (2 450).
+        using SimHarness sim = SimHarness.Perp(Tight(bypassRisk: true) with { StartingBalances = [new Money(6_000m, Currencies.USDT)] });
+        sim.Quote(1000, 50_000m, 50_000m)
+            .At(1200, s =>
+            {
+                ClientOrderId entry = s.Orders.GenerateClientOrderId();
+                ClientOrderId exit = s.Orders.GenerateClientOrderId();
+                OrderListId list = s.Orders.GenerateOrderListId();
+                OrderParams Leg(ClientOrderId id, OrderSide side) => new()
+                {
+                    ModuleHostId = s.ModuleHostId, StrategyId = s.StrategyId, MarketKey = sim.Id,
+                    ClientOrderId = id, Side = side, Quantity = sim.Qty(1m), OrderListId = list,
+                    Contingency = id == entry ? ContingencyType.Oto : ContingencyType.None,
+                    LinkedOrderIds = id == entry ? [exit] : [],
+                    ParentOrderId = id == entry ? null : entry,
+                    InitId = Guid.NewGuid(), CreatedTime = s.Now,
+                };
+                s.SubmitList(new OrderList(list, [
+                    LimitOrder.Create(Leg(entry, OrderSide.Buy), sim.Px(49_000m)),
+                    LimitOrder.Create(Leg(exit, OrderSide.Sell), sim.Px(55_000m))]));
+            })
+            .Quote(1500, 49_000m, 49_000m)
+            .At(1600, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 49_000m, 49_000m).Run();
+
+        Assert.Empty(sim.Events.OfType<OrderRejected>());
+        Assert.Equal(2m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Equal(new Money(4_900m, Currencies.USDT), Locked(sim));
     }
 
     private static Money Locked(SimHarness sim) =>
