@@ -43,6 +43,77 @@ public sealed class LossLimitWatchTests
     }
 
     [Fact]
+    public void A_flatten_closes_the_rest_when_a_handler_closes_one_of_the_positions_first()
+    {
+        // Three positions, the first two a pair: whoever runs the pair closes the second leg as soon as the first is
+        // gone. The flatten meets that leg already closed and still owes a close to the position after it.
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            OmsType = OmsType.Hedging,
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+            Limits = new RiskLimits
+            {
+                MaxLossPerPeriod = RiskLimit.Of(new Money(5_000m, Currencies.USDT)),
+                OnLossLimit = LossLimitBreach.Flatten,
+            },
+        });
+        bool paired = false;
+        sim.Engine.TradingRuntime.MessageBus.Subscribe("events.position.*", message =>
+        {
+            if (message is PositionClosed && !paired)
+            {
+                paired = true;
+                sim.Strategy.Close(sim.Strategy.Store.PositionsOpen()[0]);
+            }
+        });
+
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s =>
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.3m)));
+                }
+            })
+            .Quote(2000, 44_000.0m, 44_000.0m)
+            .Quote(3000, 44_000.0m, 44_000.0m)
+            .Run();
+
+        Assert.True(paired);
+        Assert.Empty(sim.Strategy.Store.PositionsOpen());
+    }
+
+    [Fact]
+    public void A_terminal_close_finishes_when_a_handler_closes_one_of_the_positions_first()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions { OmsType = OmsType.Hedging });
+        bool paired = false;
+        sim.Engine.TradingRuntime.MessageBus.Subscribe("events.position.*", message =>
+        {
+            if (message is PositionClosed && !paired)
+            {
+                paired = true;
+                sim.Strategy.Close(sim.Strategy.Store.PositionsOpen()[0]);
+            }
+        });
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s =>
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.3m)));
+                }
+            })
+            .Quote(2000, 50_000.0m, 50_000.0m);
+        sim.Engine.Run(streaming: true);
+
+        sim.Engine.EndWithPaperClose();
+
+        Assert.True(paired);
+        Assert.Empty(sim.Strategy.Store.PositionsOpen());
+    }
+
+    [Fact]
     public void A_run_inside_its_limit_is_left_alone()
     {
         using SimHarness sim = BuyAndHoldThroughAFall(new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(new Money(50_000m, Currencies.USDT)) });
