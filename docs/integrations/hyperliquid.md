@@ -222,9 +222,14 @@ cursor from a boundary.
 One socket at `wss://api.hyperliquid.xyz/ws`: no connection token, no address
 handed out per connection, no per-topic path. A subscription is a JSON message
 naming a type and a coin, and the venue echoes back every subscription it
-accepted on a `subscriptionResponse` channel. A subscription to something it
-does not list is refused on an `error` channel instead, so the echo is the only
-confirmation that a stream will ever arrive.
+accepted on a `subscriptionResponse` channel, which is the only confirmation
+that a stream will ever arrive.
+
+A subscription to a coin the venue does not list ends the whole connection, and
+every other stream with it. Measured on 2 January 2027 on `bbo`, `trades`,
+`l2Book` and `candle`; only `activeAssetCtx` answers on an `error` channel. So
+the adapter looks a market up first, and reports a subscription to one the venue
+does not list as failed without sending it.
 
 | Engine subscription | Channel |
 |---|---|

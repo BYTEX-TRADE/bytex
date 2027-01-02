@@ -28,7 +28,7 @@ public sealed partial class HyperliquidDataClientTests
     {
         private WsSession? _session;
 
-        public Rig()
+        public Rig(bool loadAll = true)
         {
             Server = new LoopbackServer(request => request.Path == HyperliquidVenue.InfoPath
                 ? StubResponse.Json(HyperliquidPayloads.Meta)
@@ -39,7 +39,7 @@ public sealed partial class HyperliquidDataClientTests
             {
                 BaseUrlHttp = Server.HttpBase,
                 BaseUrlWs = Server.WsBase,
-                InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
+                InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = loadAll },
             }, TradingRuntime.Services);
 
             Client.AttachSink(Sink);
