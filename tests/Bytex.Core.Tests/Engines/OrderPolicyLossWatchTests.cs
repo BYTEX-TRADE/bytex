@@ -108,6 +108,46 @@ public class OrderPolicyLossWatchTests
         Assert.Equal(order.MarketKey, cancel.MarketKey);
     }
 
+    [Theory]
+    [InlineData(false, LossLimitBreach.DenyAdds)]
+    [InlineData(true, LossLimitBreach.DenyAdds)]
+    [InlineData(true, LossLimitBreach.StopTrading)]
+    public void A_breach_on_one_venue_does_not_lose_the_drawdown_high_of_another(bool firstVenueBreaching, LossLimitBreach onLossLimit)
+    {
+        RiskHarness h = Harness(new RiskLimits
+        {
+            MaxDrawdown = RiskLimit.Of(Thousand),
+            DrawdownBaseline = DrawdownBaseline.SinceHigh,
+            OnLossLimit = onLossLimit,
+        });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdtOnBybit());
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BybitAccount, (Currencies.USDT, 10_000m, 0m))));
+        OpenLong(h);
+        h.AddPosition(TestInstruments.BtcUsdtOnBybit(), OrderSide.Buy, "1.000", "50000.00", positionId: "P-BYBIT");
+        PriceAt(h, TestIds.BtcUsdtBybit, "50000.00");
+        if (firstVenueBreaching)
+        {
+            PriceAt(h, TestIds.BtcUsdt, "48500.00");
+        }
+
+        // A host that resumes a stopped node is judged order by order for the rest of the period.
+        h.Engine.SetTradingState(TradingState.Active);
+
+        PriceAt(h, TestIds.BtcUsdtBybit, "53000.00");
+        PriceAt(h, TestIds.BtcUsdtBybit, "51500.00");
+        h.Submit(TestOrders.Limit("O-BYBIT", TestIds.BtcUsdtBybit, OrderSide.Buy, "0.010", "51500.00"));
+
+        Assert.StartsWith("DRAWDOWN_LIMIT", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
+    }
+
+    private static void PriceAt(RiskHarness h, MarketKey marketKey, string price)
+    {
+        h.Clock.SetTime(h.Clock.Timestamp + TimeSpan.FromMinutes(1));
+        QuoteTick quote = new(marketKey, Price.Parse(price), Price.Parse(price), Quantity.Parse("1.000"), Quantity.Parse("1.000"), h.Clock.Timestamp, h.Clock.Timestamp);
+        h.Cache.AddQuoteTick(quote);
+        h.Bus.Publish(Topics.Quotes(marketKey), quote);
+    }
+
     private static readonly Money Thousand = new(1_000m, Currencies.USDT);
 
     private static RiskHarness Harness(RiskLimits limits, decimal equity = 10_000m)

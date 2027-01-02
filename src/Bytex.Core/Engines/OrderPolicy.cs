@@ -1272,6 +1272,16 @@ public sealed class OrderPolicy : Component
             return;
         }
 
+        // Every high is taken before anything is judged: a breach ends the review, whether or not it stops the node,
+        // and a venue or currency it had not reached would lose the high it stood at.
+        if (_limits.MaxDrawdown is not null && _limits.DrawdownBaseline == DrawdownBaseline.SinceHigh)
+        {
+            foreach (Venue venue in WatchedVenues())
+            {
+                foreach (Currency currency in LossCurrencies(venue)) { NoteHigh(venue, currency); }
+            }
+        }
+
         foreach (Venue venue in WatchedVenues())
         {
             PeriodMark mark = MarkFor(venue);
