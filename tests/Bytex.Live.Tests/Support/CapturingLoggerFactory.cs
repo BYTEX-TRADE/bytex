@@ -30,6 +30,14 @@ internal sealed class CapturingLoggerFactory : ILoggerFactory
         }
     }
 
+    /// <summary>The lines logged and not read yet, without waiting for more.</summary>
+    public IReadOnlyList<string> Take()
+    {
+        List<string> lines = [];
+        while (_lines.Reader.TryRead(out string? line)) { lines.Add(line); }
+        return lines;
+    }
+
     public void Dispose() => _lines.Writer.TryComplete();
 
     private sealed class Logger : ILogger
