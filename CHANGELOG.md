@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Kraken futures no longer confirms an amend while its request is still unanswered just because an open-orders message repeats the old terms, such as the one for a partial fill. An amend the venue then refused was reported as made first.
+
 ## [1.0.3]
 
 ### Node control on macOS

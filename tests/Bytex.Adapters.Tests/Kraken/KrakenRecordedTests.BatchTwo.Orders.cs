@@ -107,6 +107,31 @@ public sealed partial class KrakenRecordedTests
             Assert.IsType<OrderRejected>(Assert.Single(f.Sink.AllOrderEvents));
         }
 
+        [Theory]
+        [InlineData("partial_fill", false)]
+        [InlineData("edited_by_user", true)]
+        public async Task Only_an_edit_message_confirms_unchanged_terms_while_a_futures_amend_is_unanswered(string reason, bool confirms)
+        {
+            using Fixture f = new(true);
+            await f.Instruments.LoadAllAsync(default);
+            var o = f.Orders.Limit(_perp, OrderSide.Buy, Qty(.3m), Px(50000));
+            TrackedOrders.Accept(o, f.Client.AccountId, "901");
+            f.Runtime.TradingRuntime.Cache.AddOrder(o);
+            f.Reply = (_, _) =>
+            {
+                // Arrives before editorder answers: size left and price are still the old ones.
+                o.Apply(Assert.IsType<OrderPendingUpdate>(Assert.Single(f.Sink.AllOrderEvents)));
+                f.Account($$$"""{"feed":"open_orders","is_cancel":false,"reason":"{{{reason}}}","order":{"order_id":"901","qty":0.2,"filled":0.1,"limit_price":50000}}""").GetAwaiter().GetResult();
+                return """{"result":"success","editStatus":{"status":"orderForEditNotFound"}}""";
+            };
+
+            await f.Client.ModifyOrderAsync(new ModifyOrder(o.ModuleHostId, _strategy, _perp, o.ClientOrderId, o.VenueOrderId,
+                null, new Price(49500m, 0), null, null, Guid.NewGuid(), Now), default);
+
+            Assert.Equal(confirms, f.Sink.AllOrderEvents.OfType<OrderUpdated>().Any());
+            Assert.Single(f.Sink.AllOrderEvents.OfType<OrderModifyRejected>());
+        }
+
         [Fact]
         public async Task Issue3754_Kraken_spot_timeout_recovers_the_existing_venue_terms()
         {
