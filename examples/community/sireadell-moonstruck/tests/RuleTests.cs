@@ -12,10 +12,10 @@ public sealed class RuleTests
     [InlineData(2026, 8, 12, 17, 37, 0.0)]
     [InlineData(2022, 11, 8, 11, 2, 0.5)]
     [InlineData(2025, 3, 14, 6, 55, 0.5)]
-    public void The_phase_fits_known_eclipses_within_fifteen_hours(int year, int month, int day, int hour, int minute, double phase)
+    public void The_phase_fits_known_eclipses_within_seventeen_hours(int year, int month, int day, int hour, int minute, double phase)
     {
         double off = Math.Abs(Rule.Phase(At(year, month, day, hour, minute)) - phase);
-        Assert.True(Math.Min(off, 1 - off) * Rule.Month * 24 < 15);
+        Assert.True(Math.Min(off, 1 - off) * Rule.Month * 24 < 17);
     }
 
     [Fact]

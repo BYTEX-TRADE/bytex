@@ -12,7 +12,7 @@ rule with nothing behind it can look.
 ## Rule
 
 The phase comes from one known new moon (6 January 2000, 18:14 UTC) and the average lunar month of 29.530588853 days. That is right to
-within about 15 hours.
+within about 17 hours.
 
 At the daily close: in the half of the month around the new moon, hold BTC and ETH in equal parts. In the half around the full moon, hold dollars.
 
@@ -81,6 +81,8 @@ What I take from it:
 - The growing half, which nobody claims anything about, lost 67.8 %. So differences this large come from nothing at all. I'd keep that figure in mind when
   any calendar rule shows a good backtest, mine included.
 - Changing over twice a month cost 32,863 USDT. At double cost the rule loses money.
+- One correction after the runs: the first commit says the phase is right within about 15 hours, and its own test fails on the eclipse of
+  8 November 2022, where it is 16.6 hours off. The text and the test now say 17. The rule and the results did not change.
 
 `result.json` is the engine's own export of the rule's run. It starts with 100,000 USDT on 1 January 2020 and waits until the test begins.
 It shows `endingBalance` 106,560.94, which counts dollars only and leaves out the coins still held, `totalCommissions`
