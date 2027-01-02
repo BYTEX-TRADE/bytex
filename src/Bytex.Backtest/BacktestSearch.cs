@@ -282,10 +282,12 @@ public sealed class BacktestSearch
             "Gen  Ran  Best",
         ];
 
+        // A minimized objective ranks by the figure negated. The table shows the figure the run reported.
+        bool negated = Config.Objective is { Minimize: true };
         foreach (BacktestSearchGeneration generation in Generations)
         {
             string best = generation.Best is { } candidate
-                ? $"{candidate.Fitness!.Value.ToString("0.####", CultureInfo.InvariantCulture)}  {candidate.PointText}"
+                ? $"{(negated ? -candidate.Fitness!.Value : candidate.Fitness!.Value).ToString("0.####", CultureInfo.InvariantCulture)}  {candidate.PointText}"
                 : "nothing finished";
             lines.Add($"{generation.Index,3}  {generation.Ran,3}  {best}");
         }
