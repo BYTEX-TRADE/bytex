@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "crypto-erc-rsi-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Trend-filtered RSI pullback",
+      "payload": {
+        "documentPath": "./examples/community/crypto-erc-rsi-pullback/strategy.json",
+        "strategyId": "RsiPullbackDoc-001"
+      }
+    }
+  ],
+  "outputDirectory": "./examples/community/crypto-erc-rsi-pullback/reports"
+}
