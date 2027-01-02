@@ -290,6 +290,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         _emulated.Clear();
         _cancelOnArrival.Clear();
         _scheduledEntries.Clear();
+        _amending.Clear();
         _routed.Clear();
         _owners.Clear();
         _reconciledPositions = 0;
@@ -397,6 +398,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     private readonly HashSet<ClientOrderId> _cancelOnArrival = new();
 
     private readonly Dictionary<ClientOrderId, SubmitOrderList> _scheduledEntries = new();
+
+    /// <summary>
+    /// Amendments sent to a venue and not answered yet. A venue can report trades on the new terms before it answers
+    /// the request that set them.
+    /// </summary>
+    private readonly Dictionary<ClientOrderId, ModifyOrder> _amending = new();
 
     private void HandleSubmitOrder(SubmitOrder command)
     {
@@ -569,6 +576,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             if (command.ClientId is null && Owner(existing) is { } id && id != ClientFor(null, command.MarketKey.Venue)?.ClientId)
             {
                 command = command with { ClientId = id };
+            }
+
+            if (!existing.IsClosed && command.Quantity is not null)
+            {
+                _amending[command.ClientOrderId] = command;
             }
 
             Route(command, (c, ct) => c.ModifyOrderAsync(command, ct));
@@ -1115,6 +1127,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return;
         }
 
+        if (e is OrderUpdated or OrderModifyRejected || order.IsClosed)
+        {
+            _amending.Remove(order.ClientOrderId);
+        }
+
         _cache.UpdateOrder(order);
         if (order.IsClosed)
         {
@@ -1191,6 +1208,24 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
     }
 
+    /// <summary>
+    /// A trade that takes an order past its old size can only belong to the larger size still awaiting an answer. The
+    /// new terms are applied first, so the order is not closed at the old size with the rest still working at the venue.
+    /// </summary>
+    private void ApplyAmendmentProvenBy(Order order, OrderFilled fill)
+    {
+        if (!order.QuantityInBase || !_amending.TryGetValue(order.ClientOrderId, out ModifyOrder? amendment) ||
+            amendment.Quantity is not { } quantity || quantity <= order.Quantity ||
+            order.FilledQuantity.Value + fill.LastQty.Value <= order.Quantity.Value)
+        {
+            return;
+        }
+
+        HandleOrderEvent(new OrderUpdated(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            fill.VenueOrderId, fill.AccountId, quantity, amendment.Price ?? order.Price, amendment.TriggerPrice ?? order.TriggerPrice,
+            Guid.NewGuid(), fill.EventTime, Clock.Timestamp));
+    }
+
     private void HandleFill(Order order, OrderFilled fill)
     {
         // A venue may deliver the same trade again (reconnect, reconciliation). A flipping fill was booked as two parts under
@@ -1222,6 +1257,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             Log.LogError("Cannot process fill for {MarketKey}: instrument not in cache", fill.MarketKey);
             return;
         }
+
+        ApplyAmendmentProvenBy(order, fill);
 
         if (!order.QuantityInBase)
         {
@@ -1276,6 +1313,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         if (!ApplyEvent(order, fill))
         {
             return false;
+        }
+
+        if (order.IsClosed)
+        {
+            _amending.Remove(order.ClientOrderId);
         }
 
         if (flip)
