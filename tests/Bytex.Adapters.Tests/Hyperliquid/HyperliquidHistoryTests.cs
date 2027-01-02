@@ -221,6 +221,32 @@ public sealed partial class HyperliquidHistoryTests
     }
 
     [Fact]
+    public async Task A_limit_reaches_past_the_intervals_a_quiet_market_did_not_trade_in()
+    {
+        // The venue leaves out an interval nothing traded in, and answers only with candles that open at or after
+        // startTime. Here the last trade was ten hours ago, so a window of three intervals holds no candle at all.
+        long[] opens = [NowMs - (13 * HourMs), NowMs - (11 * HourMs), NowMs - (10 * HourMs)];
+        await using Rig rig = await new Rig(request =>
+        {
+            using JsonDocument doc = JsonDocument.Parse(request.Body);
+            if (!doc.RootElement.TryGetProperty(HyperliquidReads.Request, out JsonElement asked))
+            {
+                return StubResponse.Json(HyperliquidPayloads.Meta);
+            }
+
+            long from = asked.GetProperty(HyperliquidReads.StartTime).GetInt64();
+            return StubResponse.Json(JsonSerializer.Serialize(opens.Where(t => t >= from)
+                .Select(t => new { s = "BTC", i = "1h", t, o = "91", h = "93", l = "89", c = "92", v = "15" })));
+        }).ReadyAsync();
+
+        IReadOnlyList<Bar> newest = await BarsAsync(rig, limit: 2);
+
+        Assert.Equal(
+            [UnixNanos.FromMilliseconds(opens[1] + HourMs), UnixNanos.FromMilliseconds(opens[2] + HourMs)],
+            newest.Select(b => b.EventTime));
+    }
+
+    [Fact]
     public async Task A_bar_length_the_venue_does_not_keep_is_refused_before_a_request_is_sent()
     {
         await using Rig rig = await new Rig(Info(
