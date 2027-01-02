@@ -12,7 +12,7 @@ themselves. It is called Thompson sampling. Here the machines are coins and a pu
 
 Once a week, at the daily close:
 
-1. For each coin, work out the believed weekly payout: the average weekly change so far. A week loses 2.6 % of its weight every week, so
+1. For each coin, work out the believed weekly payout: the average weekly change so far, in logarithms. A week loses 2.6 % of its weight every week, so
    half is left after about half a year. Four imaginary weeks of zero are added, which keeps early beliefs modest.
 2. Work out how unsure that belief is, from the spread of the weeks and how many there are.
 3. Draw one normal random number per coin: belief plus draw times unsureness. Hold the three coins with the highest result, a third each.
@@ -26,8 +26,14 @@ Binance spot, daily candles. The coins are the twelve with the most USDT volume 
 MATIC to POL and swapped them one for one, and their candles go on under the new name. 2020 only fills the history.
 
 The test runs from 1 January 2021 to 30 November 2026: 100,000 USDT, no loan, 0.15 % per fill (0.1 % fee and 0.05 % slippage). The rule
-sees finished days only and its orders fill at the next daily open. Sales go first, and purchases that need their money follow one
-day later. Changes below 2 % of the account are left out.
+sees finished days only and its orders fill at the next daily open. `result.json` stamps such a fill with the end of that day. Sales go
+first, and purchases that need their money follow one day later. Changes below 2 % of the account are left out, unless a coin is sold
+entirely, and so are orders below 10 USDT.
+
+The weekly decision is taken at the close of Tuesday, UTC. The part a coin gets is a part of 98 % of the account, and purchases use at most 98 % of the dollars at
+hand. The rest stays in dollars, so that a higher opening price can't leave an order unpaid.
+
+These coins and years are not new to me. I have run other ideas on them (see my other entries), so a pass here could partly be luck.
 
 | Run | What it does |
 | --- | --- |
