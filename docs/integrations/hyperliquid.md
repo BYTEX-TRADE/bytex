@@ -230,13 +230,19 @@ confirmation that a stream will ever arrive.
 |---|---|
 | Quotes | `bbo` |
 | Trades | `trades` |
-| Order book | `l2Book` |
+| Order book | `l2` |
 | Bars | `candle` |
 | Mark price, funding rate | `activeAssetCtx` |
 
-The book is a **complete 20-level snapshot each time it changes**, not a
-delta, so nothing keeps a local book and nothing can drift out of step. The
-asset context is a snapshot too, carrying the mark price, the oracle price
+The book is **one complete 20-level snapshot and then the changes to it**, about
+two a second. The adapter applies each change and publishes the complete book,
+so a strategy always receives all 20 levels. If a change cannot be read or does
+not fit, the adapter subscribes again and starts from a new snapshot. The venue
+also has `l2Book`, which sends the whole book every time, but without its
+5-level `fast` option it is far slower: measured on 2 January 2027, one book
+every 18 seconds.
+
+The asset context is a snapshot, carrying the mark price, the oracle price
 (published as the index price) and the current hour's funding in one object -
 so the mark and funding subscriptions ask for the same thing.
 

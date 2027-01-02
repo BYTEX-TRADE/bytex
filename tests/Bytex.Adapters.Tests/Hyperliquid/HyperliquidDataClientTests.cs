@@ -227,14 +227,13 @@ public sealed partial class HyperliquidDataClientTests
     [Fact]
     public async Task The_book_arrives_as_a_complete_snapshot_and_its_top_becomes_a_quote()
     {
-        // Twenty levels a side, every time it changes, with no deltas to apply - so nothing here keeps a book of
-        // its own and nothing can drift out of step with the venue's.
+        // Twenty levels a side, which the changes that follow are applied to.
         await using Rig rig = await new Rig().ConnectAsync();
         await rig.Client.SubscribeAsync(Commands.Book(rig.Btc), CancellationToken.None);
         await rig.NextSubscriptionAsync();
 
         await rig.Session.SendTextAsync(
-            """{"channel":"l2Book","data":""" + HyperliquidPayloads.BtcBook + "}");
+            """{"channel":"l2","data":{"s":""" + HyperliquidPayloads.BtcBook + "}}");
 
         QuoteTick quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
         Assert.Equal(83767m, quote.Bid.Value);
@@ -493,9 +492,9 @@ public sealed partial class HyperliquidDataClientTests
         await rig.Client.SubscribeAsync(Commands.Book(rig.Btc), CancellationToken.None);
         await rig.NextSubscriptionAsync();
         const string frame = """
-            {"channel":"l2Book","data":{"coin":"BTC","time":1790358575700,"levels":[
+            {"channel":"l2","data":{"s":{"coin":"BTC","time":1790358575700,"levels":[
             [{"px":"100","sz":"1"},{"px":"99","sz":"2"},{"px":"98","sz":"0"}],
-            [{"px":"101","sz":"3"},{"px":"102","sz":"4"}]]}}
+            [{"px":"101","sz":"3"},{"px":"102","sz":"4"}]]}}}
             """;
         for (ulong sequence = 1; sequence <= 2; sequence++)
         {

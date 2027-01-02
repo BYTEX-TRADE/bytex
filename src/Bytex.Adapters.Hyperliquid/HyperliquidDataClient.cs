@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using Bytex.Core.Adapters;
@@ -24,9 +25,10 @@ namespace Bytex.Adapters.Hyperliquid;
 /// there rather than by silence.
 /// </para>
 /// <para>
-/// Two channels are snapshots rather than deltas. The book arrives complete, twenty levels a side, every time it
-/// changes; the asset context - mark, oracle, funding - arrives complete every few seconds. So nothing here keeps a
-/// book of its own or applies an update to one, which is the usual source of a drifting local book.
+/// The book is the one channel that has to be kept here. It arrives complete once, twenty levels a side, and then as
+/// changes about twice a second. The venue still has a channel that sends the whole book each time, <c>l2Book</c>,
+/// but it now sends it only every several seconds. What is published is the complete book after each change. The
+/// asset context - mark, oracle, funding - arrives complete every few seconds.
 /// </para>
 /// </summary>
 public sealed class HyperliquidDataClient : DataClientBase
@@ -48,6 +50,9 @@ public sealed class HyperliquidDataClient : DataClientBase
     private CancellationTokenSource? _closer;
     private Task? _closing;
     private ulong _bookSequence;
+
+    /// <summary>The venue's twenty levels a side by coin, exactly as it counts them: a change names levels by position.</summary>
+    private readonly Dictionary<string, BookLevels> _books = new(StringComparer.Ordinal);
 
     public HyperliquidDataClient(ClientId clientId, HyperliquidDataClientConfig config, TradingRuntimeServices services)
         : base(clientId, HyperliquidVenue.Venue, services)
@@ -102,6 +107,7 @@ public sealed class HyperliquidDataClient : DataClientBase
             OnDisconnected = reason =>
             {
                 InvalidateFormingCandles();
+                lock (_gate) { _books.Clear(); }
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
@@ -191,7 +197,7 @@ public sealed class HyperliquidDataClient : DataClientBase
                 break;
 
             case SubscribeOrderBookDeltas d:
-                Subscribe(HyperliquidChannels.L2Book, HyperliquidVenue.ToCoin(d.MarketKey));
+                Subscribe(HyperliquidChannels.L2, HyperliquidVenue.ToCoin(d.MarketKey));
                 break;
 
             case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
@@ -236,7 +242,7 @@ public sealed class HyperliquidDataClient : DataClientBase
         {
             UnsubscribeQuoteTicks q => (HyperliquidChannels.Bbo, HyperliquidVenue.ToCoin(q.MarketKey), null),
             UnsubscribeTradeTicks t => (HyperliquidChannels.Trades, HyperliquidVenue.ToCoin(t.MarketKey), null),
-            UnsubscribeOrderBookDeltas d => (HyperliquidChannels.L2Book, HyperliquidVenue.ToCoin(d.MarketKey), null),
+            UnsubscribeOrderBookDeltas d => (HyperliquidChannels.L2, HyperliquidVenue.ToCoin(d.MarketKey), null),
             UnsubscribeIndexPrices i => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(i.MarketKey), null),
             UnsubscribeMarkPrices m => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(m.MarketKey), null),
             UnsubscribeFundingRates f => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(f.MarketKey), null),
@@ -270,6 +276,7 @@ public sealed class HyperliquidDataClient : DataClientBase
             }
 
             removed = _subscriptions.Remove(subscribed);
+            if (command is UnsubscribeOrderBookDeltas) { _books.Remove(t2.Coin); }
             if (command is UnsubscribeTradeTicks trades) { _lastTrades.Remove(trades.MarketKey); }
             if (command is UnsubscribeBars ub && _candleSubscriptions.Remove(CandleKey(ub.CandleSeries), out CandleSeries candleSeries))
             {
@@ -349,7 +356,7 @@ public sealed class HyperliquidDataClient : DataClientBase
                 case HyperliquidChannels.Trades:
                     HandleTrades(data);
                     break;
-                case HyperliquidChannels.L2Book:
+                case HyperliquidChannels.L2:
                     HandleBook(data);
                     break;
                 case HyperliquidChannels.Candle:
@@ -407,17 +414,26 @@ public sealed class HyperliquidDataClient : DataClientBase
             Clock.Timestamp));
     }
 
-    private static bool TryLevel(Instrument instrument, JsonElement row, out Price price, out Quantity size)
+    private static bool TryLevel(Instrument instrument, JsonElement row, out Price price, out Quantity size) =>
+        TryLevel(
+            instrument,
+            Number(row, HyperliquidChannels.Price) ?? 0m,
+            Number(row, HyperliquidChannels.Size) ?? 0m,
+            out price,
+            out size);
+
+    private static bool TryLevel(Instrument instrument, decimal px, decimal qty, out Price price, out Quantity size)
     {
         price = default;
         size = default;
-        if (!decimal.TryParse(row.Str(HyperliquidChannels.Price), NumberStyles.Float, CultureInfo.InvariantCulture, out var px)
-            || !decimal.TryParse(row.Str(HyperliquidChannels.Size), NumberStyles.Float, CultureInfo.InvariantCulture, out var qty)
-            || px <= 0m || qty <= 0m) { return false; }
+        if (px <= 0m || qty <= 0m) { return false; }
         price = instrument.MakePrice(px);
         size = instrument.MakeQuantity(qty);
         return price.Value > 0m && size.Value > 0m;
     }
+
+    private static decimal? Number(JsonElement row, string field) =>
+        decimal.TryParse(row.Str(field), NumberStyles.Float, CultureInfo.InvariantCulture, out decimal value) ? value : null;
 
     /// <summary>
     /// Matched trades, several per message. The side is the AGGRESSOR's, spelled <c>B</c> and <c>A</c> for bid and
@@ -463,32 +479,166 @@ public sealed class HyperliquidDataClient : DataClientBase
     }
 
     /// <summary>
-    /// The book, as a complete snapshot of twenty levels a side every time it changes. Published as a quote from the
-    /// top of it, which is what the engine's book subscription is fed everywhere else too.
+    /// The book, as one complete snapshot and then the changes to it. A change is sent as JSON or, when that is
+    /// shorter, as compressed JSON, and only the decompressed text says which coin it is for.
     /// </summary>
     private void HandleBook(JsonElement d)
     {
-        Instrument? instrument = InstrumentFor(d.Str(HyperliquidChannels.Coin));
-        if (instrument is null || !d.TryGetProperty(HyperliquidChannels.Levels, out JsonElement levels)
-            || levels.ValueKind != JsonValueKind.Array || levels.GetArrayLength() < 2)
+        if (d.TryGetProperty(HyperliquidChannels.BookSnapshot, out JsonElement snapshot))
+        {
+            HandleBookSnapshot(snapshot);
+        }
+        else if (d.TryGetProperty(HyperliquidChannels.BookChange, out JsonElement change))
+        {
+            HandleBookChange(change);
+        }
+        else if (d.Str(HyperliquidChannels.BookCompressedChange) is { Length: > 0 } packed)
+        {
+            JsonDocument unpacked;
+            try
+            {
+                using MemoryStream bytes = new(Convert.FromBase64String(packed));
+                using DeflateStream inflated = new(bytes, CompressionMode.Decompress);
+                unpacked = JsonDocument.Parse(inflated);
+            }
+            catch (Exception e) when (e is FormatException or InvalidDataException or JsonException)
+            {
+                // Whose change was lost cannot be told, so every book kept here may now be wrong.
+                Log.LogWarning(e, "Hyperliquid: unreadable book change, asking for every book again");
+                List<string> coins;
+                lock (_gate) { coins = _books.Keys.ToList(); }
+                foreach (string coin in coins) { RestartBook(coin); }
+                return;
+            }
+
+            using (unpacked) { HandleBookChange(unpacked.RootElement); }
+        }
+    }
+
+    private void HandleBookSnapshot(JsonElement d)
+    {
+        string coin = d.Str(HyperliquidChannels.Coin);
+        if (!d.TryGetProperty(HyperliquidChannels.Levels, out JsonElement levels)
+            || levels.ValueKind != JsonValueKind.Array || levels.GetArrayLength() < 2
+            || levels[0].ValueKind != JsonValueKind.Array || levels[1].ValueKind != JsonValueKind.Array)
         {
             return;
         }
 
-        JsonElement bids = levels[0];
-        JsonElement asks = levels[1];
-        if (bids.ValueKind != JsonValueKind.Array || asks.ValueKind != JsonValueKind.Array) { return; }
-        UnixNanos time = d.Ms(HyperliquidChannels.Time);
+        static List<BookLevel> Side(JsonElement rows) => rows.EnumerateArray()
+            .Select(row => new BookLevel(
+                Number(row, HyperliquidChannels.Price) ?? 0m,
+                Number(row, HyperliquidChannels.Size) ?? 0m))
+            .ToList();
+
+        BookLevels book = new(Side(levels[0]), Side(levels[1]));
+        lock (_gate) { _books[coin] = book; }
+        PublishBook(coin, book, d.Ms(HyperliquidChannels.Time));
+    }
+
+    /// <summary>
+    /// One change. The levels to drop are named by their position in the book BEFORE the change, so they go first;
+    /// what is left is then added to or replaced by price.
+    /// </summary>
+    private void HandleBookChange(JsonElement d)
+    {
+        string coin = d.Str(HyperliquidChannels.ChangeCoin);
+        BookLevels? book;
+        lock (_gate) { _books.TryGetValue(coin, out book); }
+
+        // Not subscribed any more, or asked for again and waiting for the snapshot.
+        if (book is null) { return; }
+
+        if (!TryApply(d, book))
+        {
+            Log.LogWarning("Hyperliquid: a book change for {Coin} does not fit the book, asking for it again", coin);
+            RestartBook(coin);
+            return;
+        }
+
+        PublishBook(coin, book, d.Ms(HyperliquidChannels.ChangeTime));
+    }
+
+    private static bool TryApply(JsonElement d, BookLevels book)
+    {
+        if (!d.TryGetProperty(HyperliquidChannels.ChangedLevels, out JsonElement changed)
+            || !d.TryGetProperty(HyperliquidChannels.RemovedLevels, out JsonElement removed)
+            || changed.ValueKind != JsonValueKind.Array || changed.GetArrayLength() < 2
+            || removed.ValueKind != JsonValueKind.Array || removed.GetArrayLength() < 2)
+        {
+            return false;
+        }
+
+        return Side(book.Bids, 0, descending: true) && Side(book.Asks, 1, descending: false);
+
+        bool Side(List<BookLevel> levels, int side, bool descending)
+        {
+            if (changed[side].ValueKind != JsonValueKind.Array || removed[side].ValueKind != JsonValueKind.Array)
+            {
+                return false;
+            }
+
+            SortedSet<int> gone = new();
+            foreach (JsonElement row in removed[side].EnumerateArray())
+            {
+                if (row.ValueKind != JsonValueKind.Number || !row.TryGetInt32(out int index)
+                    || index < 0 || index >= levels.Count)
+                {
+                    return false;
+                }
+
+                gone.Add(index);
+            }
+
+            foreach (int index in gone.Reverse()) { levels.RemoveAt(index); }
+
+            foreach (JsonElement row in changed[side].EnumerateArray())
+            {
+                if (Number(row, HyperliquidChannels.ChangePrice) is not { } price
+                    || Number(row, HyperliquidChannels.ChangeSize) is not { } size)
+                {
+                    return false;
+                }
+
+                int at = levels.FindIndex(l => descending ? l.Price <= price : l.Price >= price);
+                BookLevel level = new(price, size);
+                if (at < 0) { levels.Add(level); }
+                else if (levels[at].Price == price) { levels[at] = level; }
+                else { levels.Insert(at, level); }
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>Drops the book kept for a coin and subscribes again, which is answered with a new snapshot.</summary>
+    private void RestartBook(string coin)
+    {
+        lock (_gate)
+        {
+            _books.Remove(coin);
+            string subscription = HyperliquidChannels.Subscribe(HyperliquidChannels.L2, coin, null);
+            if (!_subscriptions.Contains(subscription)) { return; }
+            _ws?.SendText(HyperliquidChannels.Subscribe(HyperliquidChannels.L2, coin, null, subscribe: false));
+            _ws?.SendText(subscription);
+        }
+    }
+
+    private void PublishBook(string coin, BookLevels book, UnixNanos time)
+    {
+        Instrument? instrument = InstrumentFor(coin);
+        if (instrument is null) { return; }
+
         UnixNanos received = Clock.Timestamp;
         ulong sequence = ++_bookSequence;
         List<OrderBookDelta> deltas = [OrderBookDelta.Clear(instrument.Id, sequence, time, received)];
 
-        BookOrder? Side(JsonElement rows, OrderSide side)
+        BookOrder? Side(List<BookLevel> levels, OrderSide side)
         {
             BookOrder? top = null;
-            foreach (JsonElement row in rows.EnumerateArray())
+            foreach (BookLevel row in levels)
             {
-                if (!TryLevel(instrument, row, out var price, out var size)) { continue; }
+                if (!TryLevel(instrument, row.Price, row.Size, out var price, out var size)) { continue; }
                 BookOrder level = new(side, price, size, (ulong)deltas.Count);
                 top ??= level;
                 deltas.Add(new OrderBookDelta(instrument.Id, BookAction.Add, level, RecordFlags.None, sequence, time, received));
@@ -497,8 +647,8 @@ public sealed class HyperliquidDataClient : DataClientBase
             return top;
         }
 
-        BookOrder? bid = Side(bids, OrderSide.Buy);
-        BookOrder? ask = Side(asks, OrderSide.Sell);
+        BookOrder? bid = Side(book.Bids, OrderSide.Buy);
+        BookOrder? ask = Side(book.Asks, OrderSide.Sell);
         if (bid is { } buy && ask is { } sell)
         {
             HandleData(new QuoteTick(instrument.Id, buy.Price, sell.Price, buy.Size, sell.Size, time, received));
@@ -506,6 +656,11 @@ public sealed class HyperliquidDataClient : DataClientBase
 
         HandleData(new OrderBookDeltas(instrument.Id, deltas, RecordFlags.Snapshot | RecordFlags.Last, sequence, time, received));
     }
+
+    private readonly record struct BookLevel(decimal Price, decimal Size);
+
+    /// <summary>Both sides of one book, best price first.</summary>
+    private sealed record BookLevels(List<BookLevel> Bids, List<BookLevel> Asks);
 
     /// <summary>
     /// A candle, republished as it forms and never marked closed by the venue.
@@ -746,8 +901,25 @@ public static class HyperliquidChannels
 
     public const string Trades = "trades";
 
-    /// <summary>The book, as a complete twenty-level snapshot each time rather than a delta.</summary>
-    public const string L2Book = "l2Book";
+    /// <summary>
+    /// The book, as a complete twenty-level snapshot and then the changes to it, about two a second. The venue's
+    /// other book channel, <c>l2Book</c>, sends the whole book every time but only every several seconds.
+    /// </summary>
+    public const string L2 = "l2";
+
+    public const string BookSnapshot = "s";
+    public const string BookChange = "u";
+
+    /// <summary>The same change as raw DEFLATE in base64, which is what a busy book is mostly sent as.</summary>
+    public const string BookCompressedChange = "c";
+
+    // Inside a change every name is one letter, and the coin a subscription to this channel names is one too.
+    public const string ChangeCoin = "c";
+    public const string ChangeTime = "t";
+    public const string ChangedLevels = "l";
+    public const string RemovedLevels = "r";
+    public const string ChangePrice = "p";
+    public const string ChangeSize = "s";
 
     public const string Candle = "candle";
 
@@ -883,7 +1055,7 @@ public static class HyperliquidChannels
             writer.WriteString("method", subscribe ? "subscribe" : "unsubscribe");
             writer.WriteStartObject("subscription");
             writer.WriteString("type", channel);
-            writer.WriteString(Coin, coin);
+            writer.WriteString(channel == L2 ? ChangeCoin : Coin, coin);
             if (interval is not null)
             {
                 writer.WriteString("interval", interval);
