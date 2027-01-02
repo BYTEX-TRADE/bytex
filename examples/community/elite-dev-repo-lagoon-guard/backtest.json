@@ -1,0 +1,7 @@
+{
+  "engine": { "runId": "lagoon-guard-btc-1h", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [ { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT"] } ],
+  "data": [ { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/60/last/provider" } ],
+  "strategies": [ { "providerId": "bytex.document", "name": "Lagoon Guard", "payload": { "documentPath": "examples/community/elite-dev-repo-lagoon-guard/strategy.json", "strategyId": "LagoonGuard-001" } } ],
+  "outputDirectory": "./reports"
+}
