@@ -272,4 +272,47 @@ public class StrategyContingencyTests
             Assert.Equal(Quantity.Parse("0.800"), Assert.Single(h.Client.Received<ModifyOrder>()).Quantity);
         }
     }
+
+    [Fact]
+    public void Ouo_amend_down_to_filled_quantity_cancels_the_sibling()
+    {
+        using TradingRuntimeHarness h = new();
+        (_, LimitOrder a, LimitOrder b) = WorkingPair(h, ContingencyType.Ouo);
+
+        h.Client.EmitFilled(a, "T-1", "0.400", "55000.00");
+        h.TradingRuntime.OrderCoordinator.Process(new Bytex.Core.Model.Events.OrderUpdated(
+            b.ModuleHostId, b.StrategyId, b.MarketKey, b.ClientOrderId, b.VenueOrderId, b.AccountId,
+            Quantity.Parse("0.600"), b.Price, b.TriggerPrice, Guid.NewGuid(), h.Clock.Timestamp, h.Clock.Timestamp));
+        h.Client.Commands.Clear();
+
+        // Amending the partially filled leg down to its executed quantity closes it as Filled.
+        h.TradingRuntime.OrderCoordinator.Process(new Bytex.Core.Model.Events.OrderUpdated(
+            a.ModuleHostId, a.StrategyId, a.MarketKey, a.ClientOrderId, a.VenueOrderId, a.AccountId,
+            Quantity.Parse("0.400"), a.Price, a.TriggerPrice, Guid.NewGuid(), h.Clock.Timestamp, h.Clock.Timestamp));
+
+        Assert.Equal(OrderStatus.Filled, a.Status);
+        Assert.Equal(b.ClientOrderId, Assert.Single(h.Client.Received<CancelOrder>()).ClientOrderId);
+    }
+
+    [Fact]
+    public void Oco_amend_down_to_filled_quantity_cancels_still_open_sibling()
+    {
+        using TradingRuntimeHarness h = new();
+        (_, LimitOrder a, LimitOrder b) = WorkingPair(h, ContingencyType.Oco);
+
+        h.Client.EmitFilled(a, "T-1", "0.400", "55000.00");
+        // Suppose the initial cancel of the sibling was rejected by the venue so b remains open.
+        h.TradingRuntime.OrderCoordinator.Process(new Bytex.Core.Model.Events.OrderCancelRejected(
+            b.ModuleHostId, b.StrategyId, b.MarketKey, b.ClientOrderId, b.VenueOrderId, b.AccountId,
+            "busy", Guid.NewGuid(), h.Clock.Timestamp, h.Clock.Timestamp));
+        h.Client.Commands.Clear();
+
+        // Amending the partially filled leg down to its executed quantity closes it as Filled.
+        h.TradingRuntime.OrderCoordinator.Process(new Bytex.Core.Model.Events.OrderUpdated(
+            a.ModuleHostId, a.StrategyId, a.MarketKey, a.ClientOrderId, a.VenueOrderId, a.AccountId,
+            Quantity.Parse("0.400"), a.Price, a.TriggerPrice, Guid.NewGuid(), h.Clock.Timestamp, h.Clock.Timestamp));
+
+        Assert.Equal(OrderStatus.Filled, a.Status);
+        Assert.Equal(b.ClientOrderId, Assert.Single(h.Client.Received<CancelOrder>()).ClientOrderId);
+    }
 }

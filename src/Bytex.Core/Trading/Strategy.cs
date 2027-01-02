@@ -554,7 +554,10 @@ public abstract class Strategy : RuntimeModule
                 ModifyOrder(order, order.FilledQuantity + target);
             }
 
-            return;
+            if (!order.IsClosed)
+            {
+                return;
+            }
         }
 
         switch (order.Contingency)
