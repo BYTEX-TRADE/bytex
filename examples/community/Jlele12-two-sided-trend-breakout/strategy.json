@@ -1,0 +1,430 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 15
+    }
+  ],
+  "description": "Two sided 15 minute BTCUSDT trend breakout. It goes long when the close breaks above the 20 bar range high while price is above the 50 bar EMA, and short when the close breaks below the 20 bar range low while price is below the EMA, and only when ADX is above 15 so there is at least a weak trend. The stop sits beyond the opposite side of the range with a half ATR buffer, the target is 2R, the stop trails to breakeven after 1R, and a 192 bar time stop closes trades that go nowhere. It needs a margin account because the short side sells first.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakUp:value"
+    },
+    {
+      "from": "range:high",
+      "to": "breakUp:reference"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakDown:value"
+    },
+    {
+      "from": "range:low",
+      "to": "breakDown:reference"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "trendUp:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendDown:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "trendDown:b"
+    },
+    {
+      "from": "breakUp:out",
+      "to": "entryLong:a"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "entryLong:b"
+    },
+    {
+      "from": "breakDown:out",
+      "to": "entryShort:a"
+    },
+    {
+      "from": "trendDown:out",
+      "to": "entryShort:b"
+    },
+    {
+      "from": "entryLong:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "range:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "entryShort:out",
+      "to": "sell:trigger"
+    },
+    {
+      "from": "range:high",
+      "to": "sell:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "sell:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protectLong:position"
+    },
+    {
+      "from": "range:low",
+      "to": "protectLong:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protectLong:atr"
+    },
+    {
+      "from": "sell:position",
+      "to": "protectShort:position"
+    },
+    {
+      "from": "range:high",
+      "to": "protectShort:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protectShort:atr"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxOk:a"
+    },
+    {
+      "from": "adxOk:out",
+      "to": "entryLong:c"
+    },
+    {
+      "from": "adxOk:out",
+      "to": "entryShort:c"
+    }
+  ],
+  "id": "jlele12-two-sided-trend-breakout",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "tags": [
+      "breakout",
+      "trend",
+      "community",
+      "long-short"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Two sided trend breakout",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "range",
+      "params": {
+        "excludeCurrent": true,
+        "lookback": {
+          "$param": "lookback"
+        }
+      },
+      "type": "level.range"
+    },
+    {
+      "id": "trend",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "breakUp",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "breakDown",
+      "params": {
+        "confirm": "barClose",
+        "direction": "below"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "trendUp",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "trendDown",
+      "params": {
+        "op": "lt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "adxOk",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxMin"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "entryLong",
+      "type": "cond.all"
+    },
+    {
+      "id": "entryShort",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "sell",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "sell",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protectLong",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 192,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    },
+    {
+      "id": "protectShort",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 192,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Range lookback (bars)",
+      "max": "200",
+      "min": "10",
+      "name": "lookback",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Trend EMA period",
+      "max": "400",
+      "min": "10",
+      "name": "trendPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "Stop buffer (ATR)",
+      "max": "5",
+      "min": "0.25",
+      "name": "atrMult",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1"
+    },
+    {
+      "label": "ADX minimum",
+      "max": "60",
+      "min": "0",
+      "name": "adxMin",
+      "step": "1",
+      "type": "decimal",
+      "value": "15"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "breakUp",
+        "breakDown",
+        "trendUp",
+        "trendDown",
+        "entryLong",
+        "entryShort",
+        "adxOk"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "entry",
+      "on": "sell:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protectLong:closed",
+      "to": "entry"
+    },
+    {
+      "from": "manage",
+      "on": "protectShort:closed",
+      "to": "entry"
+    }
+  ]
+}
