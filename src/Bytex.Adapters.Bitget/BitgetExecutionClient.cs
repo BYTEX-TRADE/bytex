@@ -118,10 +118,19 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private readonly Dictionary<ClientOrderId, string> _spotIds = [];
     private readonly Dictionary<ClientOrderId, Replacement> _replacing = [];
 
+    private enum ReplacementOutcome
+    {
+        ConfirmedNewLeg,
+        ConfirmedClosed,
+        ConfirmedRefused,
+        Unresolved,
+    }
+
     // A canceled event for the previous leg can arrive before the HTTP acknowledgement.
     private sealed record Replacement(string Previous, string Next)
     {
         public JsonElement? Cancellation { get; set; }
+        public TaskCompletionSource<ReplacementOutcome> Outcome { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     private readonly Dictionary<Currency, AccountBalance> _balances = [];
@@ -416,6 +425,10 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                     if (clientOid == pending.Next)
                     {
                         _spotIds[clientOrderId] = clientOid;
+                        pending.Outcome.TrySetResult(
+                            status is "filled" or "full_fill" or "cancelled" or "canceled" or "rejected"
+                                ? ReplacementOutcome.ConfirmedClosed
+                                : ReplacementOutcome.ConfirmedNewLeg);
                     }
                 }
 
@@ -960,6 +973,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         }
 
         GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+        bool confirmedRefusal = false;
         try
         {
             var response = await _http.PostSignedAsync(IsFutures ? FuturesModifyOrderPath : SpotCancelReplacePath, body, ct).ConfigureAwait(false);
@@ -969,6 +983,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                     && result.ValueKind != JsonValueKind.True && !string.Equals(response.Str("success"), "success", StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(response.Str("success"), "true", StringComparison.OrdinalIgnoreCase))
                 {
+                    confirmedRefusal = true;
                     throw new InvalidDataException("Bitget declined the replacement. " + response.Str("msg"));
                 }
                 lock (_gate)
@@ -979,6 +994,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         }
         catch (BitgetApiException e)
         {
+            confirmedRefusal = true;
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Msg.Length > 0 ? e.Msg : e.Message, Clock.Timestamp);
         }
         catch (OperationCanceledException)
@@ -995,11 +1011,27 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         {
             if (replacement is not null)
             {
-                JsonElement? canceled;
+                JsonElement? canceled = null;
                 lock (_gate)
                 {
                     _replacing.Remove(command.ClientOrderId);
-                    canceled = ActiveId(command.ClientOrderId) == replacement.Previous ? replacement.Cancellation : null;
+                    if (ActiveId(command.ClientOrderId) == replacement.Next)
+                    {
+                        replacement.Outcome.TrySetResult(ReplacementOutcome.ConfirmedNewLeg);
+                    }
+                    else if (confirmedRefusal)
+                    {
+                        canceled = replacement.Cancellation;
+                        replacement.Outcome.TrySetResult(canceled is not null
+                            ? ReplacementOutcome.ConfirmedClosed
+                            : ReplacementOutcome.ConfirmedRefused);
+                    }
+                    else
+                    {
+                        // A lost reply cannot treat a buffered old-leg cancel as terminal because
+                        // the replacement leg may already be live on the venue.
+                        replacement.Outcome.TrySetResult(ReplacementOutcome.Unresolved);
+                    }
                 }
 
                 if (canceled is { } previous)
@@ -1035,9 +1067,93 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     public override Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
         => base.CancelAllOrdersAsync(command, ct);
 
+    private async Task<OrderStatusReport?> QuerySpotOrderByClientOidAsync(MarketKey marketKey, string clientOid, CancellationToken ct)
+    {
+        try
+        {
+            JsonElement data = await _http
+                .GetSignedAsync(SpotOrderInfoPath, _http.Query(("symbol", Raw(marketKey)), ("clientOid", clientOid)), ct)
+                .ConfigureAwait(false);
+            foreach (JsonElement o in Items(data))
+            {
+                if (ParseOrder(o) is { } report)
+                {
+                    return report;
+                }
+            }
+        }
+        catch (BitgetApiException e) when (BitgetVenue.ErrorsThatMeanNoSuchInstrument.Contains(e.Code))
+        {
+            return null;
+        }
+
+        return null;
+    }
+
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
+        if (!IsFutures)
+        {
+            // The order that survives depends on the replacement outcome. Either the new leg's
+            // stream message or the HTTP reply can establish it. Never wait under the mapping lock.
+            Task<ReplacementOutcome>? pending;
+            string? candidateNext = null;
+            lock (_gate)
+            {
+                if (_replacing.TryGetValue(command.ClientOrderId, out var activeReplacement))
+                {
+                    pending = activeReplacement.Outcome.Task;
+                    candidateNext = activeReplacement.Next;
+                }
+                else
+                {
+                    pending = null;
+                }
+            }
+
+            if (pending is not null)
+            {
+                ReplacementOutcome outcome = await pending.WaitAsync(ct).ConfigureAwait(false);
+                if (outcome == ReplacementOutcome.ConfirmedClosed
+                    || Services.Cache.Order(command.ClientOrderId)?.IsClosed == true)
+                {
+                    return;
+                }
+
+                if (outcome == ReplacementOutcome.Unresolved)
+                {
+                    try
+                    {
+                        OrderStatusReport? nextReport = await QuerySpotOrderByClientOidAsync(command.MarketKey, candidateNext!, ct).ConfigureAwait(false);
+                        if (nextReport is not null)
+                        {
+                            lock (_gate) { _spotIds[command.ClientOrderId] = candidateNext!; }
+                            if (!nextReport.IsOpen) { return; }
+                        }
+                        else
+                        {
+                            OrderStatusReport? priorReport = await GenerateOrderStatusReportAsync(command.MarketKey, command.ClientOrderId, command.VenueOrderId, ct).ConfigureAwait(false);
+                            if (priorReport is not null && !priorReport.IsOpen) { return; }
+                            if (priorReport is null)
+                            {
+                                GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                                    "Replacement outcome unconfirmed. Reconcile with Bitget before retrying.", Clock.Timestamp);
+                                return;
+                            }
+                        }
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                    catch (Exception e)
+                    {
+                        GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                            $"Replacement outcome unconfirmed ({e.Message}). Reconcile with Bitget before retrying.", Clock.Timestamp);
+                        return;
+                    }
+                }
+            }
+        }
+
         Dictionary<string, object> body = new(StringComparer.Ordinal)
         {
             ["symbol"] = Raw(command.MarketKey),

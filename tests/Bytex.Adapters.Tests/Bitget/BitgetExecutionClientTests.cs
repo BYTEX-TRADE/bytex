@@ -213,6 +213,175 @@ public sealed partial class BitgetExecutionClientTests
         Assert.Equal(priceOnly ? "95.00" : "100.00", request.RootElement.GetProperty("price").GetString());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Cancel_during_a_spot_replacement_targets_the_leg_that_survives(bool replaced)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.08m), rig.At(50000m),
+            clientOrderId: new ClientOrderId("Reprice1"));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "121211212122");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        TaskCompletionSource received = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using ManualResetEventSlim reply = new();
+        rig.Routes.On("POST", SpotCancelReplace, _ =>
+        {
+            received.TrySetResult();
+            if (!reply.Wait(Wait.Timeout)) { throw new TimeoutException(); }
+            return replaced
+                ? StubResponse.Json(BitgetPayloads.Envelope("""{"success":"success","orderId":"121211212123","clientOid":"Reprice1-R"}"""))
+                : StubResponse.Error(400, BitgetPayloads.Error("40017", "Parameter verification failed"));
+        });
+
+        var modify = rig.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, _strategy, rig.Instrument,
+            order.ClientOrderId, order.VenueOrderId, null, rig.At(49900m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+        Task cancel;
+        try
+        {
+            await received.Task.WaitAsync(Wait.Timeout);
+            order.Apply(await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>());
+            cancel = rig.Client.CancelOrderAsync(new CancelOrder(order.ModuleHostId, _strategy, rig.Instrument,
+                order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        }
+        finally
+        {
+            reply.Set();
+        }
+
+        await Task.WhenAll(modify, cancel).WaitAsync(Wait.Timeout);
+        using var body = JsonDocument.Parse(Assert.Single(rig.Server.RequestsTo(SpotCancelOrder)).Body);
+        string target = replaced ? "clientOid" : "orderId";
+        Assert.True(body.RootElement.TryGetProperty(target, out var sent), body.RootElement.GetRawText());
+        Assert.Equal(replaced ? "Reprice1-R" : "121211212122", sent.GetString());
+    }
+
+    [Fact]
+    public async Task Cancel_during_a_spot_replacement_proceeds_immediately_on_stream_first_confirmation()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.08m), rig.At(50000m),
+            clientOrderId: new ClientOrderId("RepriceStream"));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "121211212130");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        TaskCompletionSource received = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using ManualResetEventSlim releaseHttp = new();
+        rig.Routes.On("POST", SpotCancelReplace, _ =>
+        {
+            received.TrySetResult();
+            if (!releaseHttp.Wait(Wait.Timeout)) { throw new TimeoutException(); }
+            return StubResponse.Json(BitgetPayloads.Envelope("""{"success":"success","orderId":"121211212131","clientOid":"RepriceStream-R"}"""));
+        });
+
+        Task modify = rig.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, _strategy, rig.Instrument,
+            order.ClientOrderId, order.VenueOrderId, null, rig.At(49900m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+        try
+        {
+            await received.Task.WaitAsync(Wait.Timeout);
+            order.Apply(await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>());
+            Task cancel = rig.Client.CancelOrderAsync(new CancelOrder(order.ModuleHostId, _strategy, rig.Instrument,
+                order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+            // Stream confirms the replacement leg while the HTTP reply is still stalled.
+            await rig.Session.SendTextAsync(OrderUpdate("RepriceStream-R", "121211212131", "live"));
+            await cancel.WaitAsync(Wait.Timeout);
+
+            using var body = JsonDocument.Parse(Assert.Single(rig.Server.RequestsTo(SpotCancelOrder)).Body);
+            Assert.Equal("RepriceStream-R", body.RootElement.GetProperty("clientOid").GetString());
+        }
+        finally
+        {
+            releaseHttp.Set();
+        }
+
+        await modify.WaitAsync(Wait.Timeout);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Cancel_after_buffered_old_leg_cancel_and_replacement_timeout_reconciles_or_rejects(bool replacementLiveOnVenue)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.08m), rig.At(50000m),
+            clientOrderId: new ClientOrderId("RepriceTimeout"));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "121211212140");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        var sentinel = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.08m), rig.At(49000m),
+            clientOrderId: new ClientOrderId("RepriceBarrier"));
+        TrackedOrders.Accept(sentinel, rig.Client.AccountId, "121211212199");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(sentinel);
+
+        TaskCompletionSource received = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using ManualResetEventSlim releaseHttp = new();
+        using CancellationTokenSource modifyTimeout = new();
+        rig.Routes.On("POST", SpotCancelReplace, _ =>
+        {
+            received.TrySetResult();
+            if (!releaseHttp.Wait(Wait.Timeout)) { throw new TimeoutException(); }
+            return StubResponse.Json(BitgetPayloads.Envelope("""{"success":"success","orderId":"121211212141","clientOid":"RepriceTimeout-R"}"""));
+        }).On("GET", "/api/v2/spot/trade/orderInfo", r =>
+        {
+            if (!replacementLiveOnVenue)
+            {
+                return StubResponse.Error(500, BitgetPayloads.Error("50000", "temporary outage"));
+            }
+
+            if (r.Query("clientOid") == "RepriceTimeout-R")
+            {
+                return StubResponse.Json(BitgetPayloads.Envelope("""
+                    [{"symbol":"BTCUSDT","orderId":"121211212141","clientOid":"RepriceTimeout-R","price":"49900","size":"0.08",
+                      "side":"buy","orderType":"limit","status":"live","cTime":"1790358274804","uTime":"1790358274900"}]
+                    """));
+            }
+
+            return StubResponse.Json(BitgetPayloads.Envelope("[]"));
+        });
+
+        Task modify = rig.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, _strategy, rig.Instrument,
+            order.ClientOrderId, order.VenueOrderId, null, rig.At(49900m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            modifyTimeout.Token);
+        Task cancel;
+        try
+        {
+            await received.Task.WaitAsync(Wait.Timeout);
+            order.Apply(await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>());
+
+            // Old leg cancellation arrives on the stream before the replacement HTTP call times out.
+            // A sentinel frame on the same FIFO socket proves the old-leg cancel was already buffered.
+            await rig.Session.SendTextAsync(OrderUpdate("RepriceTimeout", "121211212140", "cancelled"));
+            await rig.Session.SendTextAsync(OrderUpdate("RepriceBarrier", "121211212199", "cancelled"));
+            OrderCanceled barrier = await rig.Sink.NextOrderEventAsync<OrderCanceled>();
+            Assert.Equal(sentinel.ClientOrderId, barrier.ClientOrderId);
+            cancel = rig.Client.CancelOrderAsync(new CancelOrder(order.ModuleHostId, _strategy, rig.Instrument,
+                order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+            modifyTimeout.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => modify.WaitAsync(Wait.Timeout));
+            await cancel.WaitAsync(Wait.Timeout);
+        }
+        finally
+        {
+            releaseHttp.Set();
+        }
+
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderCanceled c && c.ClientOrderId == order.ClientOrderId);
+        if (replacementLiveOnVenue)
+        {
+            using var body = JsonDocument.Parse(Assert.Single(rig.Server.RequestsTo(SpotCancelOrder)).Body);
+            Assert.Equal("RepriceTimeout-R", body.RootElement.GetProperty("clientOid").GetString());
+        }
+        else
+        {
+            Assert.Empty(rig.Server.RequestsTo(SpotCancelOrder));
+            Assert.Contains(rig.Sink.AllOrderEvents, e => e is OrderCancelRejected);
+        }
+    }
+
     [Fact]
     public async Task Spot_replacement_uses_current_id_for_status_and_cancel()
     {
