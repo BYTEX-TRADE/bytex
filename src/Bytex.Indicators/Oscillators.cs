@@ -298,3 +298,58 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+
+/// <summary>
+/// Williams %R: where the close sits in the recent high-low range, from -100 at the lowest low to 0 at the highest high.
+/// </summary>
+public sealed class WilliamsPercentR : Indicator
+{
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+
+    /// <summary>%R when the window is flat: the close is neither at a high nor at a low, so it reads as the middle.</summary>
+    private const decimal NeutralValue = -50m;
+
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    public WilliamsPercentR(int period = DefaultPeriod)
+        : base($"WILLR({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+    }
+
+    /// <summary>Value in the range -100 to 0.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        var highs = _highs.Prepare(high);
+        var lows = _lows.Prepare(low);
+        decimal highest = highs.Max();
+        decimal lowest = lows.Min();
+        decimal range = highest - lowest;
+        decimal value = range == 0m ? NeutralValue : (close - highest) / range * Scales.Percent;
+        bool full = highs.IsFull;
+        highs.Commit();
+        lows.Commit();
+        Value = value;
+        HasInputs = true;
+        IsInitialized = full;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _highs.Clear();
+        _lows.Clear();
+        Value = 0m;
+    }
+}
