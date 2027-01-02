@@ -1,0 +1,82 @@
+{
+  "run": {
+    "closePositionsAtEnd": true,
+    "engine": {
+      "runId": "keltner-btcusdt-15m-2025",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-KELTNER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": { "logEvents": false }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": ["10000 USDT"],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./artifacts/keltner/catalog-2025",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/15/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Bytex.Community.KeltnerCompressionBreakout.KeltnerCompressionBreakout",
+        "payload": {
+          "strategyId": "KeltnerCompressionBreakout-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/15/last/provider",
+          "startingEquity": 10000,
+          "riskPerTrade": 0.005,
+          "maxExposureFraction": 0.2,
+          "maxDrawdownFraction": 0.08,
+          "emaPeriod": 20,
+          "atrPeriod": 14,
+          "compressionMethod": "percentile",
+          "widthHistoryPeriod": 120,
+          "widthPercentile": 0.20,
+          "compressionLookback": 20,
+          "maxChannelWidthFraction": 0.008,
+          "keltnerAtrMultiple": 1.5,
+          "rocPeriod": 10,
+          "minimumRoc": 0.003,
+          "cmoPeriod": 14,
+          "minimumCmo": 20,
+          "stopAtrMultiple": 2.5,
+          "estimatedFeeRate": 0.001,
+          "useCompression": true,
+          "useRocFilter": true,
+          "useCmoFilter": true,
+          "useTrailingStop": true
+        }
+      }
+    ],
+    "outputDirectory": "./artifacts/keltner/research-2025"
+  },
+  "periods": [
+    { "label": "2025-H1-in-sample", "start": "2025-01-01T00:15:00Z", "end": "2025-07-01T00:00:00Z" },
+    { "label": "2025-H2-holdout", "start": "2025-07-01T00:15:00Z", "end": "2026-01-01T00:00:00Z" }
+  ],
+  "parameterSets": [
+    { "values": { "widthPercentile": "0.20" } },
+    { "values": { "compressionMethod": "fixed" } },
+    { "values": { "useCompression": "false" } },
+    { "values": { "useRocFilter": "false" } },
+    { "values": { "useCmoFilter": "false" } },
+    { "values": { "useTrailingStop": "false" } },
+    { "values": { "widthPercentile": "0.10" } },
+    { "values": { "widthPercentile": "0.30" } },
+    { "values": { "compressionLookback": "10" } },
+    { "values": { "compressionLookback": "30" } }
+  ],
+  "stopOnFailure": true
+}
