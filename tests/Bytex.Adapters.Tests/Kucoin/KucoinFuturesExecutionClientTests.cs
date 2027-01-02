@@ -221,6 +221,33 @@ public sealed partial class KucoinFuturesExecutionClientTests
         Assert.Empty(rig.Server.RequestsTo("/api/v1/orders"));
     }
 
+    [Fact]
+    public async Task Mass_status_finds_a_submitted_order_that_filled_before_it_was_acknowledged()
+    {
+        // The placement was never answered and the stream event was lost: a filled order is not among the active ones,
+        // and a fill does not carry the id this node gave the order.
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Contract.Id, OrderSide.Buy, rig.Qty(0.001m), rig.Px(84_000m));
+        order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, rig.Client.AccountId,
+            Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.Track(order);
+        rig.Routes.On("GET", "/api/v1/orders/byClientOid", KucoinPayloads.Envelope("""
+            {"id":"9","clientOid":"ID","symbol":"XBTUSDTM","type":"limit","side":"buy","price":"84000","size":1,"dealSize":1,
+             "dealValue":"84","isActive":false,"createdAt":1790359841000,"updatedAt":1790359842000}
+            """.Replace("ID", order.ClientOrderId.Value, StringComparison.Ordinal)));
+        rig.Routes.On("GET", "/api/v1/fills", KucoinPayloads.Envelope("""
+            {"items":[{"symbol":"XBTUSDTM","orderId":"9","tradeId":"71","side":"buy","price":"84000","size":1,"fee":"0.05",
+              "feeCurrency":"USDT","liquidity":"taker","createdAt":1790359842000}]}
+            """));
+
+        ExecutionMassStatus status = (await rig.Client.GenerateMassStatusAsync(null, CancellationToken.None).WaitAsync(Wait.Timeout))!;
+        rig.TradingRuntime.TradingRuntime.OrderCoordinator.ReconcileMassStatus(status);
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(new VenueOrderId("9"), order.VenueOrderId);
+        Assert.Equal(new TradeId("71"), Assert.Single(status.FillReports).TradeId);
+    }
+
     private sealed class Rig : IAsyncDisposable
     {
         private WsSession? _session;

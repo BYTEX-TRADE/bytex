@@ -105,6 +105,34 @@ public sealed partial class BitgetExecutionClientTests
         Assert.Equal(2900m, report.AvgPx);
     }
 
+    [Fact]
+    public async Task Mass_status_finds_a_submitted_order_that_filled_before_it_was_acknowledged()
+    {
+        // The placement was never answered and the stream event was lost: a filled order is not among the open ones,
+        // and a fill does not carry the id this node gave the order.
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(1m), rig.At(90m));
+        order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, rig.Client.AccountId,
+            Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        rig.Routes.On("GET", SpotOpenOrders, BitgetPayloads.Envelope("[]"));
+        rig.Routes.On("GET", "/api/v2/spot/trade/orderInfo", BitgetPayloads.Envelope("""
+            [{"symbol":"BTCUSDT","orderId":"9","clientOid":"ID","size":"1","price":"90","priceAvg":"90","orderType":"limit","side":"buy",
+              "status":"filled","baseVolume":"1","cTime":"1790359841000","uTime":"1790359842000"}]
+            """.Replace("ID", order.ClientOrderId.Value, StringComparison.Ordinal)));
+        rig.Routes.On("GET", SpotFills, BitgetPayloads.Envelope("""
+            [{"symbol":"BTCUSDT","orderId":"9","tradeId":"71","side":"buy","priceAvg":"90","size":"1","tradeScope":"taker",
+              "feeDetail":{"feeCoin":"USDT","totalFee":"-0.09"},"cTime":"1790359842000"}]
+            """));
+
+        ExecutionMassStatus status = (await rig.Client.GenerateMassStatusAsync(null, CancellationToken.None).WaitAsync(Wait.Timeout))!;
+        rig.TradingRuntime.TradingRuntime.OrderCoordinator.ReconcileMassStatus(status);
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(new VenueOrderId("9"), order.VenueOrderId);
+        Assert.Equal(new TradeId("71"), Assert.Single(status.FillReports).TradeId);
+    }
+
     private static StubResponse Page(RecordedRequest request, bool futures, bool fills)
     {
         string? cursor = request.Query("idLessThan");

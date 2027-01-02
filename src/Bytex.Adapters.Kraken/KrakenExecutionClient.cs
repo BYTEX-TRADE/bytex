@@ -814,12 +814,63 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
     public override async Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct)
     {
-        IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, ct).ConfigureAwait(false);
-        IReadOnlyList<FillReport> fills = await GenerateFillReportsAsync(null, null, since, null, ct).ConfigureAwait(false);
+        List<OrderStatusReport> orders = [.. await GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, ct).ConfigureAwait(false)];
+        UnixNanos? fillsFrom = await AddUnacknowledgedOrderReportsAsync(orders, since, ct).ConfigureAwait(false);
+        IReadOnlyList<FillReport> fills = await GenerateFillReportsAsync(null, null, fillsFrom, null, ct).ConfigureAwait(false);
 
         // A cash account holds no positions, so there are none to report and an empty list is the answer rather
         // than a gap.
         return new ExecutionMassStatus(ClientId, AccountId, Venue, orders, fills, [], Clock.Timestamp, Guid.NewGuid());
+    }
+
+    /// <summary>
+    /// An order still Submitted may have filled before it was ever acknowledged. The open orders do not list it and a
+    /// trade does not carry the id this node sent, so it has to be found among the closed orders by that id.
+    /// Returns where the fills have to be read from to cover every order found this way.
+    /// </summary>
+    private async Task<UnixNanos?> AddUnacknowledgedOrderReportsAsync(List<OrderStatusReport> orders, UnixNanos? since, CancellationToken ct)
+    {
+        foreach (Order order in Services.Cache.OrdersInflight(Venue))
+        {
+            if (order.Status != OrderStatus.Submitted || order.AccountId != AccountId ||
+                orders.Any(o => o.ClientOrderId == order.ClientOrderId))
+            {
+                continue;
+            }
+
+            // The minute allows for a venue clock behind this one.
+            UnixNanos from = new(order.CreatedTime.Value - 60 * UnixNanos.NanosPerSecond);
+            Dictionary<string, string> form = new(StringComparer.Ordinal)
+            {
+                ["cl_ord_id"] = order.ClientOrderId.Value,
+                ["start"] = (from.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture),
+            };
+            try
+            {
+                JsonElement data = await _http.PostSignedAsync(KrakenSpot.ClosedOrdersPath, form, ct).ConfigureAwait(false);
+                if (!data.TryGetProperty("closed", out JsonElement closed) || closed.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                foreach (JsonProperty row in closed.EnumerateObject())
+                {
+                    if (ParseOrder(row.Name, row.Value) is { } report && report.ClientOrderId == order.ClientOrderId
+                        && report.MarketKey == order.MarketKey)
+                    {
+                        orders.Add(report);
+                        since = since > from ? from : since;
+                        break;
+                    }
+                }
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                Log.LogWarning(e, "Kraken could not look up {ClientOrderId}", order.ClientOrderId);
+            }
+        }
+
+        return since;
     }
 
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)

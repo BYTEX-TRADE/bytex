@@ -1084,7 +1084,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
     public override async Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct)
     {
-        IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, since, null, openOnly: true, ct).ConfigureAwait(false);
+        List<OrderStatusReport> orders = [.. await GenerateOrderStatusReportsAsync(null, since, null, openOnly: true, ct).ConfigureAwait(false)];
+        UnixNanos? fillsFrom = await AddUnacknowledgedOrderReportsAsync(orders, since, ct).ConfigureAwait(false);
         IReadOnlyList<PositionStatusReport> positions = await GeneratePositionStatusReportsAsync(null, null, null, ct).ConfigureAwait(false);
         var markets = orders.Select(o => o.MarketKey).Concat(positions.Select(p => p.MarketKey))
             .Concat(Services.Cache.OrdersOpen(Venue).Select(o => o.MarketKey))
@@ -1096,10 +1097,44 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             if (instrument is null || (_futures
                 ? instrument is not (CryptoPerpetual or CryptoFuture) || instrument.IsInverse != (_config.AccountType == BinanceAccountType.CoinMFutures)
                 : instrument.InstrumentClass != InstrumentClass.Spot)) { continue; }
-            fills.AddRange(await GenerateFillReportsAsync(marketKey, null, since, null, ct).ConfigureAwait(false));
+            fills.AddRange(await GenerateFillReportsAsync(marketKey, null, fillsFrom, null, ct).ConfigureAwait(false));
         }
 
         return new ExecutionMassStatus(ClientId, AccountId, Venue, orders, fills, positions, Clock.Timestamp, Guid.NewGuid());
+    }
+
+    /// <summary>
+    /// An order still Submitted may have filled before it was ever acknowledged. The open orders do not list it, and
+    /// nothing else names its market for the fills, so it is asked for by the id this node sent.
+    /// Returns where the fills have to be read from to cover every order found this way.
+    /// </summary>
+    private async Task<UnixNanos?> AddUnacknowledgedOrderReportsAsync(List<OrderStatusReport> orders, UnixNanos? since, CancellationToken ct)
+    {
+        foreach (Order order in Services.Cache.OrdersInflight(Venue))
+        {
+            if (order.Status != OrderStatus.Submitted || order.AccountId != AccountId ||
+                orders.Any(o => o.ClientOrderId == order.ClientOrderId))
+            {
+                continue;
+            }
+
+            try
+            {
+                if (await GenerateOrderStatusReportAsync(order.MarketKey, order.ClientOrderId, order.VenueOrderId, ct).ConfigureAwait(false) is { } report)
+                {
+                    orders.Add(report);
+                    // The minute allows for a venue clock behind this one.
+                    UnixNanos from = new(order.CreatedTime.Value - 60 * UnixNanos.NanosPerSecond);
+                    since = since > from ? from : since;
+                }
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                Log.LogWarning(e, "Binance could not look up {ClientOrderId}", order.ClientOrderId);
+            }
+        }
+
+        return since;
     }
 
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)

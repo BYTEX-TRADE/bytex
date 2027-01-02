@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Reconciliation
+
+- On Binance, Bitget, Kraken spot and KuCoin futures, ask the venue by client order id for an order still `Submitted`, so one that filled before it was acknowledged is no longer left waiting. Fills are read from that order's creation when it is older than the lookback.
+
 ## [1.0.3]
 
 ### Node control on macOS
