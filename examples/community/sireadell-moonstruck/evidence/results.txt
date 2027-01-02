@@ -1,0 +1,22 @@
+rule: around the new moon          return      +6.6 %  deepest fall  60.3 %  Sharpe +0.23  fills   323  fees    32,863
+control: around the full moon      return     +13.8 %  deepest fall  76.8 %  Sharpe +0.28  fills   331  fees    24,410
+control: while it grows            return     -67.8 %  deepest fall  85.3 %  Sharpe -0.19  fills   324  fees     8,301
+control: all the time              return     +82.5 %  deepest fall  75.7 %  Sharpe +0.47  fills   131  fees     1,224
+rule at double cost                return     -14.3 %  deepest fall  63.8 %  Sharpe +0.15  fills   326  fees    58,939
+BTC bought and held                return    +102.9 %  deepest fall  76.6 %  Sharpe +0.49
+rule: around the new moon          first half    +83.0 %   second half    -41.8 %
+control: around the full moon      first half    -24.2 %   second half    +50.1 %
+control: while it grows            first half    -73.8 %   second half    +22.6 %
+control: all the time              first half    +70.6 %   second half     +7.0 %
+rule at double cost                first half    +64.1 %   second half    -47.8 %
+accounts rebuilt from the fills alone: largest gap 0.0000 %
+faulted: []
+
+PASS  1 ends ahead after costs: +6.6 %
+FAIL  2 earns more than the full moon half: +6.6 % vs +13.8 %
+FAIL  3 earns more than the full moon half in both halves: +83.0 % vs -24.2 %; -41.8 % vs +50.1 %
+PASS  4 earns more than the growing half: +6.6 % vs -67.8 %
+FAIL  5 better Sharpe than holding all the time: +0.23 vs +0.47
+PASS  6 smaller deepest fall than holding all the time: 60.3 % vs 75.7 %
+FAIL  7 still ahead at double cost: -14.3 %
+THE ENTRY FAILS: 4 of 7 marks not met
