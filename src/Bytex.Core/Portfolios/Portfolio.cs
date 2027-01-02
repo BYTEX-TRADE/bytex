@@ -141,9 +141,11 @@ public sealed class Portfolio : Component, IPortfolio
             }
 
             Money amount = cash.CalculateBalanceLocked(instrument, order.Side, quantity, price.GetValueOrDefault());
-            if (order.IsReduceOnly && !order.IsQuoteQuantity && order.IsSell && order.ParentOrderId is not null &&
+            // The legs of a linked exit cannot both fill, so the pair holds the asset once, inside a bracket or on its own.
+            if (!order.IsQuoteQuantity && order.IsSell && order.OrderListId is not null &&
                 order.Contingency is ContingencyType.Oco or ContingencyType.Ouo &&
-                order.LinkedOrderIds is [var siblingId] && _cache.Order(siblingId) is { IsOpen: true, IsReduceOnly: true, IsSell: true } sibling &&
+                order.LinkedOrderIds is [var siblingId] && _cache.Order(siblingId) is { IsOpen: true, IsSell: true, IsQuoteQuantity: false } sibling &&
+                sibling.IsReduceOnly == order.IsReduceOnly &&
                 sibling.ParentOrderId == order.ParentOrderId && sibling.OrderListId == order.OrderListId &&
                 sibling.StrategyId == order.StrategyId && sibling.MarketKey == order.MarketKey && sibling.AccountId == order.AccountId &&
                 sibling.Contingency == order.Contingency && sibling.LinkedOrderIds is [var other] && other == order.ClientOrderId)
