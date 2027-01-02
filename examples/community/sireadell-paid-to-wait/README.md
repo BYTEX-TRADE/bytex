@@ -297,6 +297,9 @@ dotnet run --project $E/tool -c Release -- marks --catalog $D/catalog --run $R/r
 If `data.binance.vision` cannot be reached, add `--base https://s3-ap-northeast-1.amazonaws.com/data.binance.vision`, Binance's
 own storage behind it.
 
+The run with the March 2027 future reads a catalog of its own: add `--last-delivery 2027-03-26` and write to
+`$D/catalog-march`, with `--out $D/binance-march`. Its run file is `evidence/march.json`.
+
 Every other run has its file in `evidence/` and is compared with `gap --run ... --idle ...`. The thin coins read a catalog of their
 own: `binance --set thin --to 2025-08 --perpetual no --out $D/binance --catalog $D/catalog-thin`.
 
@@ -339,7 +342,10 @@ In `result.json` a reviewer can look for: 132 fills, no liquidation, a total pro
 - Order type: `AtTheOpen` is how the Engine fills at the next open. On the exchange it would be a market order sent at the full hour.
 - If a thin market does not let the old future go before delivery, the Engine keeps it open at its last price. The exchange would
   settle it at that price. `check` counts it so. It happened once, in BCH.
-- The next quarterly future, March 2027, is not in Binance's archive. From 25 September 2026 only one was left to sell.
+- On the day of the test the next quarterly future, March 2027, was not in Binance's archive, so from 25 September 2026 only one
+  was left to sell. Binance has added it since. With it the rule would have sold that one in November 2026, and the
+  account would have ended at **+56.3 %** instead of +57.4 %, ahead of idle USDT by 5.44 % (BTC) and 9.54 % (ETH). All six marks are
+  met that way too. The importer leaves it out, so that the judged run can be repeated. See `evidence/results/march.txt`.
 - Three years and 30 tickets are few. BTC and ETH waited mostly at the same times.
 - Selling a future against coins one holds is a known practice. New here is using it as the waiting place of a trend rule, and
   measuring that wait alone.

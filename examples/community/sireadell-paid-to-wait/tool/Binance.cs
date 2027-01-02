@@ -24,6 +24,9 @@ public static class Binance
     private static readonly DateOnly FirstFunding = new(2022, 7, 1);
     private static readonly DateOnly LastFunding = new(2026, 6, 1);
 
+    /// <summary>The last delivery of the judged run. Binance put later futures in its archive after that run.</summary>
+    private const string LastDelivery = "2026-12-25";
+
     public static int Run(Dictionary<string, string> options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -32,6 +35,7 @@ public static class Binance
         DateOnly from = Month(options.GetValueOrDefault("from", "2023-12"));
         DateOnly to = Month(options.GetValueOrDefault("to", "2026-11"));
         DateOnly spotFrom = Month(options.GetValueOrDefault("spot-from", "2022-09"));
+        DateOnly lastDelivery = DateOnly.ParseExact(options.GetValueOrDefault("last-delivery", LastDelivery), "yyyy-MM-dd", CultureInfo.InvariantCulture);
         bool perpetual = options.GetValueOrDefault("perpetual", "yes") == "yes";
         using HttpClient http = new() { Timeout = TimeSpan.FromMinutes(2) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("bytex-community-example/1.0");
@@ -40,7 +44,7 @@ public static class Binance
         foreach (string code in coins)
         {
             Write(catalog, source, Markets.Spot(code), $"spot/monthly/klines/{code}USDT/1h/{code}USDT-1h", spotFrom, to, required: false);
-            foreach (DateOnly delivery in Markets.Deliveries(from, to.AddMonths(7)))
+            foreach (DateOnly delivery in Markets.Deliveries(from, to.AddMonths(7)).Where(d => d <= lastDelivery))
             {
                 // A future trades for about six months. The months before its first file and the ones the archive never got are skipped by name.
                 DateOnly last = new(delivery.Year, delivery.Month, 1);
