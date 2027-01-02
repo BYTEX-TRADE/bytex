@@ -1,0 +1,22 @@
+rule: best in this month           return     -59.6 %  deepest fall  73.8 %  Sharpe +0.02  fills   522  fees     6,325
+control: best in other months      return     -74.2 %  deepest fall  75.5 %  Sharpe -0.06  fills   232  fees     1,827
+control: worst in this month       return     -87.8 %  deepest fall  88.3 %  Sharpe -0.32  fills   469  fees     5,221
+control: all twelve                return     -52.7 %  deepest fall  70.4 %  Sharpe +0.04  fills    99  fees       416
+rule at double cost                return     -64.1 %  deepest fall  74.8 %  Sharpe -0.02  fills   521  fees    11,896
+BTC bought and held                return     +28.8 %  deepest fall  66.9 %  Sharpe +0.35
+rule: best in this month           first half    -58.6 %   second half     -2.3 %
+control: best in other months      first half    -45.7 %   second half    -52.4 %
+control: worst in this month       first half    -50.3 %   second half    -75.4 %
+control: all twelve                first half    -24.6 %   second half    -37.3 %
+rule at double cost                first half    -60.9 %   second half     -8.2 %
+accounts rebuilt from the fills alone: largest gap 0.0000 %
+faulted: []
+
+FAIL  1 ends ahead after costs: -59.6 %
+FAIL  2 earns more than all twelve coins: -59.6 % vs -52.7 %
+PASS  3 earns more than the best in other months: -59.6 % vs -74.2 %
+PASS  4 earns more than the worst in this month: -59.6 % vs -87.8 %
+FAIL  5 earns more than the worst in this month in both halves: -58.6 % vs -50.3 %; -2.3 % vs -75.4 %
+FAIL  6 better Sharpe than all twelve coins: +0.02 vs +0.04
+FAIL  7 still ahead at double cost: -64.1 %
+THE ENTRY FAILS: 5 of 7 marks not met
