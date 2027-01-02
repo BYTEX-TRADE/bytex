@@ -1,0 +1,239 @@
+{
+  "engine": {
+    "runId": "new-money-any",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "margin",
+      "omsType": "netting",
+      "defaultLeverage": 3,
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "feeModel": {
+        "kind": "percent",
+        "rate": 0.0015
+      }
+    },
+    {
+      "venue": "CONTRACTS",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "1 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/CONTRACTS/BTC-OPEN/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/ETHUSDT-PERP"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/CONTRACTS/ETH-OPEN/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SANDUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/SANDUSDT-PERP"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/CONTRACTS/SAND-OPEN/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/1000SHIBUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/1000SHIBUSDT-PERP"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/CONTRACTS/1000SHIB-OPEN/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/MANAUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/MANAUSDT-PERP"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/CONTRACTS/MANA-OPEN/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/GALAUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/GALAUSDT-PERP"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/CONTRACTS/GALA-OPEN/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/SOLUSDT-PERP"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/CONTRACTS/SOL-OPEN/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/BNBUSDT-PERP"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/CONTRACTS/BNB-OPEN/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/XRPUSDT-PERP"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/CONTRACTS/XRP-OPEN/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/AVAXUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/AVAXUSDT-PERP"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/CONTRACTS/AVAX-OPEN/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/LTCUSDT-PERP"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/CONTRACTS/LTC-OPEN/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOTUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/DOTUSDT-PERP"
+    },
+    {
+      "catalogPath": "./data/new-money/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/CONTRACTS/DOT-OPEN/day/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.NewMoney.NewMoneyStrategy",
+      "payload": {
+        "strategyId": "NewMoney-001",
+        "coins": [
+          "BTC",
+          "ETH",
+          "SAND",
+          "1000SHIB",
+          "MANA",
+          "GALA",
+          "SOL",
+          "BNB",
+          "XRP",
+          "AVAX",
+          "LTC",
+          "DOT"
+        ],
+        "mode": "any",
+        "tradeFrom": "2022-01-01"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
