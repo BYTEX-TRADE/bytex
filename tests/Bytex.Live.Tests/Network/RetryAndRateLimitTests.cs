@@ -92,6 +92,53 @@ public sealed class RetryAndRateLimitTests
     }
 
     [Fact]
+    public async Task A_system_clock_set_back_does_not_hold_requests_after_the_window_has_passed()
+    {
+        SteppedClock clock = new();
+        RateLimiter limiter = new(1, TimeSpan.FromSeconds(1), clock);
+        await limiter.WaitAsync();
+        clock.Elapsed += TimeSpan.FromSeconds(2);
+        clock.Correction = TimeSpan.FromMinutes(-10);
+
+        Assert.True(await IsAdmittedNow(limiter), "two seconds passed, but the request is still waiting for a one second window");
+    }
+
+    [Fact]
+    public async Task A_system_clock_set_forward_does_not_empty_a_full_window()
+    {
+        SteppedClock clock = new();
+        RateLimiter limiter = new(1, TimeSpan.FromSeconds(1), clock);
+        await limiter.WaitAsync();
+        clock.Correction = TimeSpan.FromMinutes(10);
+
+        Assert.False(await IsAdmittedNow(limiter), "no time passed, but a second request was let through a window of one");
+    }
+
+    private static async Task<bool> IsAdmittedNow(RateLimiter limiter)
+    {
+        using CancellationTokenSource cts = new();
+        Task request = limiter.WaitAsync(ct: cts.Token);
+        bool admitted = request.IsCompletedSuccessfully;
+        await cts.CancelAsync();
+        await request.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        return admitted;
+    }
+
+    /// <summary>Time that really passed, and separately the correction applied to the machine's clock.</summary>
+    private sealed class SteppedClock : TimeProvider
+    {
+        public TimeSpan Elapsed { get; set; }
+
+        public TimeSpan Correction { get; set; }
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Elapsed.Ticks;
+
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddDays(1) + Elapsed + Correction;
+    }
+
+    [Fact]
     public void A_limiter_needs_a_positive_capacity()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new RateLimiter(0, TimeSpan.FromSeconds(1)));

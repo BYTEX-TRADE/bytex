@@ -34,14 +34,21 @@ public sealed class RateLimiter
 {
     private readonly int _capacity;
     private readonly TimeSpan _interval;
-    private readonly Queue<DateTime> _timestamps = new();
+    private readonly TimeProvider _time;
+    private readonly Queue<long> _timestamps = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public RateLimiter(int capacity, TimeSpan interval)
+        : this(capacity, interval, TimeProvider.System)
+    {
+    }
+
+    internal RateLimiter(int capacity, TimeSpan interval, TimeProvider time)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
         _capacity = capacity;
         _interval = interval;
+        _time = time;
     }
 
     public async Task WaitAsync(int weight = 1, CancellationToken ct = default)
@@ -53,8 +60,9 @@ public sealed class RateLimiter
         {
             while (true)
             {
-                DateTime now = DateTime.UtcNow;
-                while (_timestamps.Count > 0 && now - _timestamps.Peek() > _interval)
+                // Elapsed time, not the time of day: a corrected system clock must neither hold requests nor free the window.
+                long now = _time.GetTimestamp();
+                while (_timestamps.Count > 0 && _time.GetElapsedTime(_timestamps.Peek(), now) > _interval)
                 {
                     _timestamps.Dequeue();
                 }
@@ -69,7 +77,7 @@ public sealed class RateLimiter
                     return;
                 }
 
-                TimeSpan wait = _interval - (now - _timestamps.Peek()) + TimeSpan.FromMilliseconds(5);
+                TimeSpan wait = _interval - _time.GetElapsedTime(_timestamps.Peek(), now) + TimeSpan.FromMilliseconds(5);
                 await Task.Delay(wait, ct).ConfigureAwait(false);
             }
         }
