@@ -13,7 +13,7 @@ own it at today's price. That is enough to keep an estimate.
 
 ## Rule
 
-For each coin keep one number, the average price paid. Every day:
+For each coin keep one number, the average price paid. It starts at the first close in the data. Every day:
 
 1. Coins traded today, divided by coins traded in the last 100 days, is the part of holders that is new. It is never above one.
 2. Move the average towards today's typical price, (high + low + close) / 3, by that part.
@@ -31,8 +31,14 @@ Binance spot, daily candles. The coins are the twelve with the most USDT volume 
 MATIC to POL and swapped them one for one, and their candles go on under the new name. 2020 only fills the history.
 
 The test runs from 1 January 2021 to 30 November 2026: 100,000 USDT, no loan, 0.15 % per fill (0.1 % fee and 0.05 % slippage). The rule
-sees finished days only and its orders fill at the next daily open. Sales go first, and purchases that need their money follow one
-day later. Changes below 2 % of the account are left out.
+sees finished days only and its orders fill at the next daily open. `result.json` stamps such a fill with the end of that day. Sales go
+first, and purchases that need their money follow one day later. Changes below 2 % of the account are left out, unless a coin is sold
+entirely, and so are orders below 10 USDT.
+
+The weekly decision is taken at the close of Tuesday, UTC. The part a coin gets is a part of 98 % of the account, and purchases use at most 98 % of the dollars at
+hand. The rest stays in dollars, so that a higher opening price can't leave an order unpaid.
+
+These coins and years are not new to me. I have run other ideas on them (see my other entries), so a pass here could partly be luck.
 
 | Run | What it does |
 | --- | --- |
