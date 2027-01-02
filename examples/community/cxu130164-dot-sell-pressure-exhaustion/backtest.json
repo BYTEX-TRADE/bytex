@@ -1,0 +1,46 @@
+{
+  "engine": {
+    "runId": "pressure-pair",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": ["10000 USDT"],
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.001,
+      "probSlippage": 0,
+      "fillModelSeed": 7
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Community.SellPressureExhaustion.SellPressureStrategy",
+      "payload": {
+        "strategyId": "SellPressure-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider",
+        "entryBudget": 1000,
+        "timeStopBars": 12
+      }
+    }
+  ],
+  "closePositionsAtEnd": true,
+  "outputDirectory": "./reports"
+}
