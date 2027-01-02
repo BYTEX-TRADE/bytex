@@ -143,4 +143,73 @@ public class ChoppinessIndexTests
             Assert.Equal(first[i], chop.Value);
         }
     }
+
+    [Fact]
+    public void Default_fourteen_period_matches_independent_reference()
+    {
+        // 15 realistic OHLC bars cross-checked against 100 * log10(sum(TR, 14) / (max(H, 14) - min(L, 14))) / log10(14):
+        // Bar 14 (index 13): sum(TR) = 39.0, max(H)-min(L) = 110.4 - 99.5 = 10.9 => 48.305083886919...
+        // Bar 15 (index 14): sum(TR) = 38.7, max(H)-min(L) = 111.2 - 99.8 = 11.4 => 46.312985736216...
+        (decimal H, decimal L, decimal C)[] bars =
+        [
+            (102.5m, 99.5m, 101.2m),
+            (103.8m, 100.9m, 103.1m),
+            (104.2m, 101.5m, 102.0m),
+            (103.0m, 100.2m, 100.8m),
+            (102.4m, 99.8m, 101.9m),
+            (105.0m, 101.7m, 104.6m),
+            (106.5m, 103.9m, 105.8m),
+            (107.2m, 104.8m, 106.1m),
+            (106.8m, 104.0m, 104.5m),
+            (105.5m, 103.2m, 104.9m),
+            (107.9m, 104.6m, 107.4m),
+            (109.1m, 106.8m, 108.5m),
+            (108.7m, 106.2m, 107.0m),
+            (110.4m, 106.9m, 109.8m),
+            (111.2m, 108.5m, 110.6m),
+        ];
+
+        ChoppinessIndex chop = new();
+        Assert.Equal("CHOP(14)", chop.Name);
+        Assert.Equal(ChoppinessIndex.DefaultPeriod, chop.Period);
+
+        for (int i = 0; i < 13; i++)
+        {
+            chop.Update(bars[i].H, bars[i].L, bars[i].C);
+            Assert.False(chop.IsInitialized);
+        }
+
+        chop.Update(bars[13].H, bars[13].L, bars[13].C);
+        Assert.True(chop.IsInitialized);
+        Check.Close(48.305083886919m, chop.Value, 1e-9m);
+
+        chop.Update(bars[14].H, bars[14].L, bars[14].C);
+        Check.Close(46.312985736216m, chop.Value, 1e-9m);
+    }
+
+    [Fact]
+    public void Ten_thousand_bar_stream_remains_bounded_and_deterministic()
+    {
+        ChoppinessIndex a = new(14);
+        ChoppinessIndex b = new(14);
+
+        decimal price = 50_000m;
+        for (int i = 0; i < 10_000; i++)
+        {
+            // Deterministic pseudo-random oscillation with occasional trend legs.
+            decimal delta = ((i * 37) % 101 - 50) * 0.5m + (i % 500 < 250 ? 2m : -2m);
+            decimal next = Math.Max(100m, price + delta);
+            decimal high = Math.Max(price, next) + 15m;
+            decimal low = Math.Min(price, next) - 15m;
+            a.Update(high, low, next);
+            b.Update(high, low, next);
+            price = next;
+
+            Assert.Equal(a.Value, b.Value);
+            if (a.IsInitialized)
+            {
+                Assert.InRange(a.Value, 0m, 100m);
+            }
+        }
+    }
 }
