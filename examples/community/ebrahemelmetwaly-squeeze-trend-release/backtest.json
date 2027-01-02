@@ -1,0 +1,53 @@
+{
+  "engine": {
+    "runId": "ebrahemelmetwaly-squeeze-trend-release",
+    "tradingRuntime": {
+      "environment": "backtest",
+      "loadState": false,
+      "moduleHostId": "BACKTESTER-001",
+      "orderCoordinator": {
+        "logEvents": false
+      },
+      "saveState": false
+    }
+  },
+  "venues": [
+    {
+      "accountType": "cash",
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.1,
+      "fees": {
+        "maker": 0.001,
+        "mode": "custom",
+        "taker": 0.001
+      },
+      "fillModelSeed": 42,
+      "omsType": "netting",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "venue": "SIM"
+    }
+  ],
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+      "catalogPath": "./catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "strategies": [
+    {
+      "name": "Squeeze trend release",
+      "payload": {
+        "documentPath": "examples/community/ebrahemelmetwaly-squeeze-trend-release/strategy.json",
+        "parameterOverrides": {},
+        "strategyId": "SqueezeTrendRelease-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "outputDirectory": "./reports"
+}
