@@ -1130,6 +1130,15 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
     protected override IDictionary<string, byte[]> OnSave()
     {
         Dictionary<string, byte[]> state = new(StringComparer.Ordinal);
+
+        // Loaded but not applied yet: the strategy has not started, or failed to. What it would start from is still the
+        // checkpoint it was given, and saving anything else would overwrite that checkpoint with a state it never had.
+        if (_pendingState is { } pending)
+        {
+            state["document"] = Encoding.UTF8.GetBytes(pending.GetRawText());
+            return state;
+        }
+
         if (_plan is null)
         {
             return state;
