@@ -214,6 +214,155 @@ public sealed partial class BitgetExecutionClientTests
     }
 
     [Fact]
+    public async Task Successive_spot_reprices_keep_a_valid_unique_id_and_route_the_final_cancel()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var original = new ClientOrderId("dc5f681a-e882-4d44-b4a4-990502a77707");
+        var order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m),
+            clientOrderId: original);
+        TrackedOrders.Accept(order, rig.Client.AccountId, "121211212120");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        var ids = new HashSet<string>(StringComparer.Ordinal) { original.Value };
+        string current = original.Value;
+        for (int i = 1; i <= 10; i++)
+        {
+            string venueId = (121211212120L + i).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            rig.Routes.On("POST", SpotCancelReplace, r =>
+            {
+                using var edit = JsonDocument.Parse(r.Body);
+                var next = edit.RootElement.GetProperty("newClientOid").GetString();
+                return StubResponse.Json(BitgetPayloads.Envelope(JsonSerializer.Serialize(new
+                {
+                    orderId = venueId, clientOid = next, success = "success",
+                })));
+            });
+            await Amend(rig, order, null, rig.At(50000m - i));
+            using var request = rig.LastBody(SpotCancelReplace);
+            if (i > 1) { Assert.Equal(current, request.RootElement.GetProperty("clientOid").GetString()); }
+            current = request.RootElement.GetProperty("newClientOid").GetString()!;
+            Assert.InRange(current.Length, 1, 49);
+            Assert.True(ids.Add(current));
+
+            await rig.Session.SendTextAsync($$"""
+                {"action":"update","arg":{"instType":"SPOT","channel":"orders","instId":"default"},
+                 "data":[{"instId":"BTCUSDT","orderId":"{{venueId}}","clientOid":"{{current}}","price":"{{50000 - i}}",
+                   "size":"0.01","side":"buy","orderType":"limit","status":"live","uTime":"{{1790358274900L + i * 1000}}"}]}
+                """);
+            var updated = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+            Assert.Equal(original, updated.ClientOrderId);
+            order.Apply(updated);
+            rig.TradingRuntime.TradingRuntime.Cache.UpdateOrder(order);
+        }
+
+        const string info = "/api/v2/spot/trade/orderInfo";
+        rig.Routes.On("GET", info, BitgetPayloads.Envelope($$"""
+            [{"symbol":"BTCUSDT","orderId":"121211212130","clientOid":"{{current}}","price":"49990","size":"0.01",
+              "side":"buy","orderType":"limit","status":"live","cTime":"1790358284900","uTime":"1790358284900"}]
+            """));
+        var report = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument, original, null, CancellationToken.None);
+        Assert.Equal(current, Assert.Single(rig.Server.RequestsTo(info)).Query("clientOid"));
+        Assert.Equal(original, report!.ClientOrderId);
+
+        await rig.Client.CancelOrderAsync(new CancelOrder(order.ModuleHostId, _strategy, rig.Instrument,
+            original, order.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        using var cancel = rig.LastBody(SpotCancelOrder);
+        Assert.Equal(current, cancel.RootElement.GetProperty("clientOid").GetString());
+    }
+
+    [Fact]
+    public async Task Spot_replacement_ids_that_cannot_fit_are_refused_before_cancel_replace()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m),
+            clientOrderId: new ClientOrderId("maker-bid-01-dc5f681a-e882-4d44-b4a4-990502a77707"));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "121211212120");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, _strategy, rig.Instrument,
+            order.ClientOrderId, order.VenueOrderId, null, rig.At(49999m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.Empty(rig.Server.RequestsTo(SpotCancelReplace));
+        Assert.IsType<OrderModifyRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+    }
+
+    [Fact]
+    public async Task Cold_client_recovers_numbered_spot_alias_for_status_edit_and_cancel_without_capturing_native_id()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        ClientOrderId original = new("O-RESTART");
+        Order order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(49900m),
+            clientOrderId: original);
+        TrackedOrders.Accept(order, rig.Client.AccountId, "121211212122");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        // Native order whose literal ID matches a numbered alias pattern must not be captured.
+        ClientOrderId nativeAlias = new("O-NATIVE-R2");
+        Order nativeRoot = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(49800m),
+            clientOrderId: new ClientOrderId("O-NATIVE"));
+        Order nativeOrder = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(49850m),
+            clientOrderId: nativeAlias);
+        TrackedOrders.Accept(nativeRoot, rig.Client.AccountId, "121211212150");
+        TrackedOrders.Accept(nativeOrder, rig.Client.AccountId, "121211212151");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(nativeRoot);
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(nativeOrder);
+
+        const string info = "/api/v2/spot/trade/orderInfo";
+        rig.Routes.On("GET", info, r => r.Query("orderId") switch
+        {
+            "121211212122" => StubResponse.Json(BitgetPayloads.Envelope("""
+                [{"symbol":"BTCUSDT","orderId":"121211212122","clientOid":"O-RESTART-R2","price":"49900","size":"0.01",
+                  "side":"buy","orderType":"limit","status":"live","cTime":"1790358284900","uTime":"1790358284900"}]
+                """)),
+            "121211212151" => StubResponse.Json(BitgetPayloads.Envelope("""
+                [{"symbol":"BTCUSDT","orderId":"121211212151","clientOid":"O-NATIVE-R2","price":"49850","size":"0.01",
+                  "side":"buy","orderType":"limit","status":"live","cTime":"1790358284900","uTime":"1790358284900"}]
+                """)),
+            _ => StubResponse.Json(BitgetPayloads.Envelope("[]")),
+        }).On("POST", SpotCancelReplace, r =>
+        {
+            using var edit = JsonDocument.Parse(r.Body);
+            string next = edit.RootElement.GetProperty("newClientOid").GetString()!;
+            return StubResponse.Json(BitgetPayloads.Envelope(JsonSerializer.Serialize(new
+            {
+                orderId = "121211212123", clientOid = next, success = "success",
+            })));
+        });
+
+        // 1. Cold status read recovers O-RESTART-R2 -> O-RESTART and preserves native O-NATIVE-R2.
+        OrderStatusReport? recovered = await rig.Client.GenerateOrderStatusReportAsync(
+            rig.Instrument, original, order.VenueOrderId, CancellationToken.None);
+        Assert.NotNull(recovered);
+        Assert.Equal(original, recovered.ClientOrderId);
+
+        OrderStatusReport? nativeReport = await rig.Client.GenerateOrderStatusReportAsync(
+            rig.Instrument, nativeAlias, nativeOrder.VenueOrderId, CancellationToken.None);
+        Assert.NotNull(nativeReport);
+        Assert.Equal(nativeAlias, nativeReport.ClientOrderId);
+
+        // 2. Another edit after restart sends clientOid=O-RESTART-R2 and advances to O-RESTART-R3.
+        await Amend(rig, order, null, rig.At(49880m));
+        using var amendBody = rig.LastBody(SpotCancelReplace);
+        Assert.Equal("O-RESTART-R2", amendBody.RootElement.GetProperty("clientOid").GetString());
+        Assert.Equal("O-RESTART-R3", amendBody.RootElement.GetProperty("newClientOid").GetString());
+
+        await rig.Session.SendTextAsync("""
+            {"action":"update","arg":{"instType":"SPOT","channel":"orders","instId":"default"},
+             "data":[{"instId":"BTCUSDT","orderId":"121211212123","clientOid":"O-RESTART-R3","price":"49880",
+               "size":"0.01","side":"buy","orderType":"limit","status":"live","uTime":"1790358285900"}]}
+            """);
+        OrderUpdated updated = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal(original, updated.ClientOrderId);
+        order.Apply(updated);
+
+        // 3. Cancellation targets the recovered and advanced O-RESTART-R3 leg.
+        await rig.Client.CancelOrderAsync(new CancelOrder(order.ModuleHostId, _strategy, rig.Instrument,
+            original, order.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        using var cancelBody = rig.LastBody(SpotCancelOrder);
+        Assert.Equal("O-RESTART-R3", cancelBody.RootElement.GetProperty("clientOid").GetString());
+    }
+
+    [Fact]
     public async Task Spot_replacement_uses_current_id_for_status_and_cancel()
     {
         await using Rig rig = await new Rig().ConnectAsync();
