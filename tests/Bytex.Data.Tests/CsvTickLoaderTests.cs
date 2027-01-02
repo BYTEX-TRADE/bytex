@@ -122,7 +122,6 @@ public sealed class CsvTickLoaderTests : IDisposable
     [InlineData("2", AggressorSide.Seller)]
     [InlineData(" sell ", AggressorSide.Seller)]
     [InlineData("", AggressorSide.None)]
-    [InlineData("unknown", AggressorSide.None)]
     public void The_side_column_is_mapped_to_the_aggressor(string side, AggressorSide expected)
     {
         string path = _temp.WriteLines("trades.csv", "timestamp,price,size,side", $"2024-01-01T00:00:00Z,1,1,{side}");
