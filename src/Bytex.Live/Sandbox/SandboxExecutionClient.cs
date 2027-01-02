@@ -675,6 +675,12 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             case FundingRateUpdate funding:
                 _exchange.ProcessFundingRate(funding);
                 break;
+            case MarkPriceUpdate mark:
+                _exchange.ProcessReference(mark.MarketKey, TriggerType.MarkPrice, mark.Value, mark.EventTime);
+                break;
+            case IndexPriceUpdate index:
+                _exchange.ProcessReference(index.MarketKey, TriggerType.IndexPrice, index.Value, index.EventTime);
+                break;
             case QuoteTick quote:
                 _exchange.ProcessQuoteTick(quote);
                 _cleanupTouches[quote.MarketKey] = ("quote", quote.EventTime.Value);
