@@ -1,0 +1,22 @@
+rule: the week after expiry        return     +61.7 %  deepest fall  58.6 %  Sharpe +0.43  fills   282  fees    48,182
+control: the week before           return     -53.2 %  deepest fall  57.4 %  Sharpe -0.32  fills   284  fees    15,833
+control: a week later              return     +89.7 %  deepest fall  46.7 %  Sharpe +0.50  fills   284  fees    36,236
+control: every week                return    +147.5 %  deepest fall  75.6 %  Sharpe +0.56  fills   140  fees     1,754
+rule at double cost                return     +31.4 %  deepest fall  61.9 %  Sharpe +0.30  fills   282  fees    87,368
+BTC bought and held                return    +102.9 %  deepest fall  76.6 %  Sharpe +0.49
+rule: the week after expiry        first half   +176.8 %   second half    -41.6 %
+control: the week before           first half     -7.3 %   second half    -49.5 %
+control: a week later              first half    +43.3 %   second half    +32.4 %
+control: every week                first half   +129.4 %   second half     +7.9 %
+rule at double cost                first half   +149.6 %   second half    -47.4 %
+accounts rebuilt from the fills alone: largest gap 0.0000 %
+faulted: []
+
+PASS  1 ends ahead after costs: +61.7 %
+PASS  2 earns more than the week before: +61.7 % vs -53.2 %
+PASS  3 earns more than the week before in both halves: +176.8 % vs -7.3 %; -41.6 % vs -49.5 %
+FAIL  4 earns more than the week that starts later: +61.7 % vs +89.7 %
+FAIL  5 better Sharpe than holding every week: +0.43 vs +0.56
+PASS  6 smaller deepest fall than holding every week: 58.6 % vs 75.6 %
+PASS  7 still ahead at double cost: +31.4 %
+THE ENTRY FAILS: 2 of 7 marks not met
