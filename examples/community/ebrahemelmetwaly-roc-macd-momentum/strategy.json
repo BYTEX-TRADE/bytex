@@ -1,0 +1,518 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Dual-horizon momentum agreement with an anti-chase cap: the strategy buys a MACD signal-line cross only while a second, independent momentum measure agrees. The trigger is the event, not the state: MACD(12,26,9) crosses above its signal line, so each momentum turn gets one entry attempt instead of the strategy re-entering for as long as conditions stay true. That cross is only taken when ROC(20) sits inside a thrust band, at least +0.15% so price has actually travelled over the last 20 bars but no more than +0.8% so the move is not already parabolic and being chased; when the MACD line itself is above zero, so the fast EMA is above the slow EMA and the slower trend agrees with the ROC thrust; and when the MACD histogram's slope over 3 bars is positive, so short-term momentum is still accelerating into the cross rather than rolling over. One position at most, a 30-bar cooldown after any close so the same thrust episode is not re-entered immediately, and entries stop after 0.5% realised daily loss. Exit is a 2 ATR stop, a 2.5R target, a 2 ATR trailing stop after 1R, and a 240-bar time stop.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "roc:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "macd:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "macd:histogram",
+      "to": "histSlope:value"
+    },
+    {
+      "from": "roc:value",
+      "to": "rocThrust:a"
+    },
+    {
+      "from": "roc:value",
+      "to": "rocNotExhausted:a"
+    },
+    {
+      "from": "macd:value",
+      "to": "macdTrend:a"
+    },
+    {
+      "from": "macd:value",
+      "to": "macdCross:value"
+    },
+    {
+      "from": "macd:signal",
+      "to": "macdCross:reference"
+    },
+    {
+      "from": "histSlope:value",
+      "to": "histRising:a"
+    },
+    {
+      "from": "rocThrust:out",
+      "to": "agreementCore:a"
+    },
+    {
+      "from": "rocNotExhausted:out",
+      "to": "agreementCore:b"
+    },
+    {
+      "from": "macdTrend:out",
+      "to": "agreementCore:c"
+    },
+    {
+      "from": "macdCross:out",
+      "to": "agreementCore:d"
+    },
+    {
+      "from": "agreementCore:out",
+      "to": "agreement:a"
+    },
+    {
+      "from": "histRising:out",
+      "to": "agreement:b"
+    },
+    {
+      "from": "agreement:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "maxPositions:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "entryRisk:a"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entryRisk:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrStopDistance:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrStopDistance:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "entryRisk:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "ebrahemelmetwaly-roc-macd-momentum",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex documents (Engine v2)",
+    "difficulty": "intermediate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "momentum",
+      "roc",
+      "macd",
+      "trend",
+      "community"
+    ],
+    "template": false
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "ROC+MACD momentum",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "roc",
+      "params": {
+        "period": {
+          "$param": "rocPeriod"
+        }
+      },
+      "type": "ind.roc"
+    },
+    {
+      "id": "macd",
+      "params": {
+        "fast": {
+          "$param": "macdFast"
+        },
+        "signal": {
+          "$param": "macdSignal"
+        },
+        "slow": {
+          "$param": "macdSlow"
+        }
+      },
+      "type": "ind.macd"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "histSlope",
+      "params": {
+        "lookback": {
+          "$param": "histSlopeLookback"
+        },
+        "percent": false
+      },
+      "type": "ind.slope"
+    },
+    {
+      "id": "rocThrust",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "rocMinPct"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rocNotExhausted",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "rocMaxPct"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "macdTrend",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "macdCross",
+      "type": "cond.cross",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      }
+    },
+    {
+      "id": "histRising",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "agreementCore",
+      "type": "cond.all"
+    },
+    {
+      "id": "agreement",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "entryRisk",
+      "type": "cond.all"
+    },
+    {
+      "id": "atrStopDistance",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "stopPrice",
+      "params": {
+        "op": "subtract"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": true,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      },
+      "type": "risk.maxPositions"
+    },
+    {
+      "id": "dailyLoss",
+      "params": {
+        "limit": "0.5",
+        "unit": "percentOfBalance"
+      },
+      "type": "risk.dailyLoss"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "tag": "roc-macd-momentum"
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        },
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "atr",
+          "value": {
+            "$param": "trailAtr"
+          }
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "ROC period (bars)",
+      "max": "60",
+      "min": "5",
+      "name": "rocPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Minimum ROC thrust (%)",
+      "max": "1",
+      "min": "0",
+      "name": "rocMinPct",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.15"
+    },
+    {
+      "label": "Maximum ROC before it counts as exhausted (%)",
+      "max": "3",
+      "min": "0.2",
+      "name": "rocMaxPct",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.8"
+    },
+    {
+      "label": "MACD fast EMA period",
+      "max": "30",
+      "min": "2",
+      "name": "macdFast",
+      "step": "1",
+      "type": "int",
+      "value": "12"
+    },
+    {
+      "label": "MACD slow EMA period",
+      "max": "60",
+      "min": "5",
+      "name": "macdSlow",
+      "step": "1",
+      "type": "int",
+      "value": "26"
+    },
+    {
+      "label": "MACD signal period",
+      "max": "30",
+      "min": "2",
+      "name": "macdSignal",
+      "step": "1",
+      "type": "int",
+      "value": "9"
+    },
+    {
+      "label": "Histogram slope lookback (bars)",
+      "max": "20",
+      "min": "1",
+      "name": "histSlopeLookback",
+      "step": "1",
+      "type": "int",
+      "value": "3"
+    },
+    {
+      "label": "Risk per trade (% of balance)",
+      "max": "0.5",
+      "min": "0.01",
+      "name": "riskPct",
+      "step": "0.01",
+      "type": "decimal",
+      "value": "0.05"
+    },
+    {
+      "label": "Initial stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Target (R)",
+      "max": "8",
+      "min": "1",
+      "name": "targetR",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "2.5"
+    },
+    {
+      "label": "Trailing stop behind close (ATR)",
+      "max": "6",
+      "min": "0.5",
+      "name": "trailAtr",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Time stop (bars)",
+      "max": "1440",
+      "min": "30",
+      "name": "timeStopBars",
+      "step": "10",
+      "type": "int",
+      "value": "240"
+    },
+    {
+      "label": "Cooldown after any close (bars)",
+      "max": "240",
+      "min": "1",
+      "name": "cooldownBars",
+      "step": "1",
+      "type": "int",
+      "value": "30"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "rocThrust",
+        "rocNotExhausted",
+        "macdTrend",
+        "macdCross",
+        "histRising",
+        "agreementCore",
+        "agreement",
+        "entry",
+        "entryRisk"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
