@@ -128,6 +128,72 @@ public sealed class MovingAverageConvergenceDivergence : Indicator
 }
 
 /// <summary>
+/// Percentage volume oscillator: the percentage difference between a fast and a slow exponential moving average of
+/// volume, with an exponential signal line and histogram.
+/// </summary>
+public sealed class PercentageVolumeOscillator : Indicator
+{
+    private readonly ExponentialMovingAverage _fast;
+    private readonly ExponentialMovingAverage _slow;
+    private readonly ExponentialMovingAverage _signal;
+
+    /// <summary>The periods this indicator is conventionally used with.</summary>
+    public const int DefaultFastPeriod = 12;
+
+    /// <summary>The periods this indicator is conventionally used with.</summary>
+    public const int DefaultSlowPeriod = 26;
+
+    /// <summary>The periods this indicator is conventionally used with.</summary>
+    public const int DefaultSignalPeriod = 9;
+
+    public PercentageVolumeOscillator(int fastPeriod = DefaultFastPeriod, int slowPeriod = DefaultSlowPeriod, int signalPeriod = DefaultSignalPeriod)
+        : base($"PVO({fastPeriod},{slowPeriod},{signalPeriod})")
+    {
+        _fast = new ExponentialMovingAverage(fastPeriod);
+        _slow = new ExponentialMovingAverage(slowPeriod);
+        _signal = new ExponentialMovingAverage(signalPeriod);
+    }
+
+    public decimal Value { get; private set; }
+
+    public decimal Signal { get; private set; }
+
+    public decimal Histogram => Value - Signal;
+
+    public override void Update(Bar bar) => UpdateRaw(bar.Volume.Value);
+
+    public override void Update(TradeTick tick) => UpdateRaw(tick.Size.Value);
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("A percentage volume oscillator needs volume, which a quote does not carry.");
+
+    public override void UpdateRaw(decimal value)
+    {
+        decimal fast = _fast.Preview(value);
+        decimal slow = _slow.Preview(value);
+        decimal next = slow == 0m ? 0m : (fast - slow) / slow * Scales.Percent;
+        decimal signal = _signal.Preview(next);
+        _fast.Commit(fast);
+        _slow.Commit(slow);
+        _signal.Commit(signal);
+        Value = next;
+        Signal = signal;
+        HasInputs = true;
+        IsInitialized = _fast.IsInitialized && _slow.IsInitialized && _signal.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _fast.Reset();
+        _slow.Reset();
+        _signal.Reset();
+        Value = 0m;
+        Signal = 0m;
+    }
+}
+
+/// <summary>
 /// Rate of change as a percentage over the period.
 /// </summary>
 public sealed class RateOfChange : Indicator

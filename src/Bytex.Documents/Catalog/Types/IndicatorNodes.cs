@@ -33,6 +33,10 @@ internal static class IndicatorNodes
             p => new MovingAverageConvergenceDivergence(p.Int("fast", 12), p.Int("slow", 26), p.Int("signal", 9), PriceTypeOf(p)),
             new (string, Func<IIndicator, decimal>)[] { ("value", i => ((MovingAverageConvergenceDivergence)i).Value), ("signal", i => ((MovingAverageConvergenceDivergence)i).Signal), ("histogram", i => ((MovingAverageConvergenceDivergence)i).Histogram) },
             P.Int("fast", 12), P.Int("slow", 26), P.Int("signal", 9));
+        yield return Multi("ind.pvo", "PVO", "Percentage volume oscillator: fast vs slow volume EMA as a percentage", "PVO {fast}/{slow}/{signal}",
+            p => new PercentageVolumeOscillator(p.Int("fast", 12), p.Int("slow", 26), p.Int("signal", 9)),
+            new (string, Func<IIndicator, decimal>)[] { ("value", i => ((PercentageVolumeOscillator)i).Value), ("signal", i => ((PercentageVolumeOscillator)i).Signal), ("histogram", i => ((PercentageVolumeOscillator)i).Histogram) },
+            P.Int("fast", 12), P.Int("slow", 26), P.Int("signal", 9));
         yield return Multi("ind.stoch", "Stochastics", "Stochastic oscillator %K and %D", "Stochastics {k}/{d}",
             p => new Stochastics(p.Int("k", 14), p.Int("d", 3)),
             new (string, Func<IIndicator, decimal>)[] { ("k", i => ((Stochastics)i).ValueK), ("d", i => ((Stochastics)i).ValueD) },
@@ -249,6 +253,9 @@ internal static class IndicatorNodes
         // and "a scale nobody got round to declaring" must not look the same to a reader.
         ["ind.math:value"] = (PortUnit.Unbounded, null, null),
         ["ind.zscore:value"] = (PortUnit.Unbounded, null, null),
+        ["ind.pvo:value"] = (PortUnit.Percent, null, null),
+        ["ind.pvo:signal"] = (PortUnit.Percent, null, null),
+        ["ind.pvo:histogram"] = (PortUnit.Percent, null, null),
     };
 
     /// <summary>One output whose unit comes from the same table the generated indicators use.</summary>
