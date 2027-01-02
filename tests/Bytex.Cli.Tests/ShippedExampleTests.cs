@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Bytex.Backtest;
 using Bytex.Core.Serialization;
+using Bytex.Data;
 using Bytex.Live;
 
 namespace Bytex.Cli.Tests;
@@ -80,6 +81,12 @@ public sealed class ShippedExampleTests
         if (Path.GetFileName(relative).Equals("result.json", StringComparison.OrdinalIgnoreCase))
         {
             ValidateSavedResult(root);
+            return;
+        }
+
+        if (Path.GetFileName(relative).Equals("instrument.json", StringComparison.OrdinalIgnoreCase))
+        {
+            Assert.NotNull(InstrumentJson.Deserialize(json));
             return;
         }
 

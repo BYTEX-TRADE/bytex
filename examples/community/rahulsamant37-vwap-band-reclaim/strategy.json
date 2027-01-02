@@ -1,0 +1,138 @@
+{
+  "schemaVersion": "2.0",
+  "id": "vwap-band-reclaim",
+  "name": "VWAP band reclaim",
+  "description": "Long-only BTCUSD mean reversion: enter when price reclaims the lower daily VWAP deviation band; exit at VWAP, a protective stop, a fixed-R target, or a time limit.",
+  "metadata": {
+    "tags": ["community", "vwap", "mean-reversion"],
+    "difficulty": "simple",
+    "runMode": "constant"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSD" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "bandWidth",
+      "type": "decimal",
+      "label": "VWAP band width (standard deviations)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "4",
+      "step": "0.1"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "BTC per entry",
+      "value": "0.01",
+      "min": "0.001",
+      "max": "0.1",
+      "step": "0.001"
+    },
+    {
+      "name": "stopPercent",
+      "type": "decimal",
+      "label": "Stop distance from entry (%)",
+      "value": "0.75",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.05"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target in risk units",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStop",
+      "type": "int",
+      "label": "Maximum bars held",
+      "value": "12",
+      "min": "1",
+      "max": "120",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": { "candleSeries": "main" }
+    },
+    {
+      "id": "price",
+      "type": "data.price"
+    },
+    {
+      "id": "bands",
+      "type": "level.vwapBands",
+      "params": {
+        "k": { "$param": "bandWidth" },
+        "period": 50
+      }
+    },
+    {
+      "id": "reclaimLowerBand",
+      "type": "cond.cross",
+      "params": { "direction": "above" }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "fixed", "value": { "$param": "size" } },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "reclaimVwap",
+      "type": "cond.cross",
+      "params": { "direction": "above" }
+    },
+    {
+      "id": "closeAtVwap",
+      "type": "act.close"
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "percent",
+          "offset": { "unit": "percent", "value": { "$param": "stopPercent" } }
+        },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": false },
+        "timeStopBars": { "$param": "timeStop" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "bands:bars" },
+    { "from": "price:value", "to": "reclaimLowerBand:value" },
+    { "from": "bands:lower", "to": "reclaimLowerBand:reference" },
+    { "from": "reclaimLowerBand:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "price:value", "to": "reclaimVwap:value" },
+    { "from": "bands:vwap", "to": "reclaimVwap:reference" },
+    { "from": "reclaimVwap:out", "to": "closeAtVwap:trigger" }
+  ],
+  "repeat": { "enabled": true }
+}
