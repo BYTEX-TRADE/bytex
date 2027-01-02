@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "aaron11998-fear-reversion", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./examples/community/aaron11998-fear-reversion/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Fear reversion (arm on panic, enter on recovery)",
+      "payload": { "documentPath": "./examples/community/aaron11998-fear-reversion/strategy.json", "strategyId": "FearReversion-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
