@@ -1,0 +1,41 @@
+{
+  "engine": {
+    "runId": "massnaev-compression-breakout",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "OKX",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 42,
+      "feeModel": { "kind": "makerTaker" }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/ETH-USDT/hour/4/last/provider",
+      "start": "2024-12-01T00:00:00Z",
+      "end": "2026-12-01T00:00:00Z"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Compression breakout",
+      "payload": {
+        "documentPath": "examples/community/massnaev-compression-breakout/strategy.json",
+        "strategyId": "CompressionBreakout-001"
+      }
+    }
+  ],
+  "start": "2024-12-01T00:00:00Z",
+  "end": "2026-12-01T00:00:00Z",
+  "closePositionsAtEnd": true,
+  "outputDirectory": "./reports"
+}
