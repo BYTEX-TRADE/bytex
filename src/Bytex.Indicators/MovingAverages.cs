@@ -155,6 +155,65 @@ public sealed class DoubleExponentialMovingAverage : MovingAverage
     }
 }
 
+/// <summary>
+/// TRIX (Hutson, 1983): the one-bar percent rate of change of a triple-smoothed EMA,
+/// 100 * (EMA3 - EMA3_prev) / EMA3_prev where EMA3 = EMA(EMA(EMA(price))).
+/// Each EMA follows the engine convention (first-value seed, alpha = 2 / (period + 1)),
+/// so there is no undefined prefix; the first value is 0 because there is no previous
+/// EMA3 to compare against, and a previous EMA3 of exactly zero also yields 0 rather
+/// than dividing by zero. Period 1 makes every EMA the price itself, so TRIX is then
+/// the plain one-bar percent change. IsInitialized once period inputs have been seen,
+/// matching DEMA. The candidate value is computed from previews before any inner
+/// average is committed, so an overflowing update leaves the state untouched.
+/// </summary>
+public sealed class Trix : MovingAverage
+{
+    public new const int DefaultPeriod = 15;
+
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+    private decimal _previousEma3;
+    private bool _hasPrevious;
+
+    public Trix(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base("TRIX", period, priceType)
+    {
+        _ema1 = new ExponentialMovingAverage(period);
+        _ema2 = new ExponentialMovingAverage(period);
+        _ema3 = new ExponentialMovingAverage(period);
+    }
+
+    public override void UpdateRaw(decimal value)
+    {
+        decimal first = _ema1.Preview(value);
+        decimal second = _ema2.Preview(first);
+        decimal third = _ema3.Preview(second);
+        decimal next = !_hasPrevious || _previousEma3 == 0m
+            ? 0m
+            : 100m * (third - _previousEma3) / _previousEma3;
+        _ema1.Commit(first);
+        _ema2.Commit(second);
+        _ema3.Commit(third);
+        _previousEma3 = third;
+        _hasPrevious = true;
+        Value = next;
+        HasInputs = true;
+        Count++;
+        IsInitialized = _ema3.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset();
+        _ema2.Reset();
+        _ema3.Reset();
+        _previousEma3 = 0m;
+        _hasPrevious = false;
+    }
+}
+
 public sealed class HullMovingAverage : MovingAverage
 {
     private readonly WeightedMovingAverage _half;
