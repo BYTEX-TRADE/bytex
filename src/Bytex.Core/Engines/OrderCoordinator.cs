@@ -674,7 +674,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         // order too, so then only the orders asked about are cancelled, one by one.
         HashSet<ClientOrderId> before = asked.Select(o => o.ClientOrderId).ToHashSet();
         if (!_cache.Orders(marketKey: command.MarketKey, strategyId: command.StrategyId, side: command.OrderSide)
-                .Any(o => !before.Contains(o.ClientOrderId) && (o.IsOpen || _routed.Contains(o.ClientOrderId))))
+                .Any(o => !before.Contains(o.ClientOrderId) && !o.IsClosed && (!o.IsActiveLocal || _routed.Contains(o.ClientOrderId))))
         {
             Route(command, (c, ct) => c.CancelAllOrdersAsync(command, ct));
             return;
