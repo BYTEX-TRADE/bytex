@@ -85,8 +85,74 @@ public sealed class FisherTransformTests
             saturatedDown.UpdateRaw(100 - i);
         }
 
-        Assert.InRange(saturatedUp.Value, 7m, 8m);
-        Assert.InRange(saturatedDown.Value, -8m, -7m);
+        // At the fixed point F = atanh(0.999) + F/2, so F = ln(1999).
+        const decimal limit = 7.600402334500473m;
+        Check.Close(limit, saturatedUp.Value, 1e-12m);
+        Check.Close(-limit, saturatedDown.Value, 1e-12m);
+    }
+
+    [Fact]
+    public void A_small_negative_offset_survives_normalization_and_smoothing()
+    {
+        FisherTransform fisher = new(period: 100);
+        fisher.UpdateRaw(-1m);
+        fisher.UpdateRaw(1m);
+        for (int i = 0; i < 98; i++)
+        {
+            fisher.UpdateRaw(-0.00000000000000001m);
+        }
+
+        Assert.True(fisher.IsInitialized);
+        Assert.True(fisher.Value < 0m);
+        Assert.True(fisher.Value < fisher.Trigger);
+    }
+
+    [Fact]
+    public void A_range_wider_than_decimal_preserves_the_midpoint()
+    {
+        FisherTransform fisher = new(period: 3);
+        fisher.UpdateRaw(decimal.MinValue);
+        fisher.UpdateRaw(decimal.MaxValue);
+        fisher.UpdateRaw(0m);
+
+        var expected = Reference([-1m, 1m, 0m], 3);
+        Check.Close(expected[^1].Value, fisher.Value, 1e-12m);
+        Check.Close(expected[^1].Trigger, fisher.Trigger, 1e-12m);
+    }
+
+    [Fact]
+    public void Scaling_prices_down_preserves_both_outputs()
+    {
+        FisherTransform original = new(period: 3);
+        FisherTransform scaled = new(period: 3);
+        foreach (decimal price in new[] { 10m, 12m, 11m, 15m, 14m, 18m, 16m })
+        {
+            original.UpdateRaw(price);
+            scaled.UpdateRaw(price * 1e-12m);
+
+            Check.Close(original.Value, scaled.Value, 1e-12m);
+            Check.Close(original.Trigger, scaled.Trigger, 1e-12m);
+        }
+    }
+
+    [Fact]
+    public void A_flat_window_after_a_rise_decays_without_resetting_the_trigger()
+    {
+        decimal[] prices = [10m, 11m, 12m, 12m, 12m, 12m, 12m, 12m];
+        FisherTransform fisher = new(period: 3);
+        var expected = Reference(prices, 3);
+        for (int i = 0; i < prices.Length; i++)
+        {
+            decimal previous = fisher.Value;
+            fisher.UpdateRaw(prices[i]);
+
+            Assert.Equal(previous, fisher.Trigger);
+            Check.Close(expected[i].Value, fisher.Value, 1e-12m);
+            if (i >= 4) // All three prices in the window are now equal.
+            {
+                Assert.True(fisher.Value > 0m && fisher.Value < previous);
+            }
+        }
     }
 
     [Fact]

@@ -349,23 +349,15 @@ public sealed class FisherTransform : Indicator
         Trigger = Value;
 
         GetRange(out decimal minimum, out decimal maximum);
-        double normalized = Normalize(value, minimum, maximum);
-        double smoothed = (InputWeight * normalized) + (PreviousInputWeight * _previousNormalized);
-        if (!double.IsFinite(smoothed))
-        {
-            smoothed = 0d;
-        }
-
-        smoothed = Math.Clamp(smoothed, -FisherLimit, FisherLimit);
-        double fisher = (FisherWeight * Math.Log((1d + smoothed) / (1d - smoothed))) + (FisherWeight * _previousFisher);
-        if (!double.IsFinite(fisher))
-        {
-            fisher = 0d;
-        }
+        double normalized = (double)Normalize(value, minimum, maximum);
+        double smoothed = Math.Clamp((InputWeight * normalized) + (PreviousInputWeight * _previousNormalized),
+            -FisherLimit, FisherLimit);
+        // Atanh retains small signals near zero. The clamp bounds the recurrence by 2 * atanh(0.999).
+        double fisher = Math.Atanh(smoothed) + FisherWeight * _previousFisher;
 
         _previousNormalized = smoothed;
         _previousFisher = fisher;
-        Value = ToDecimal(fisher);
+        Value = (decimal)fisher;
         IsInitialized = _priceCount == _prices.Length;
     }
 
@@ -392,49 +384,29 @@ public sealed class FisherTransform : Indicator
         }
     }
 
-    private static double Normalize(decimal value, decimal minimum, decimal maximum)
+    private static decimal Normalize(decimal value, decimal minimum, decimal maximum)
     {
         if (minimum == maximum)
-        {
-            return 0d;
-        }
-
-        double position;
-        if (minimum < 0m && maximum > 0m)
-        {
-            // The decimal range can overflow across zero. Double safely spans every decimal value.
-            double min = (double)minimum;
-            double range = (double)maximum - min;
-            position = ((double)value - min) / range;
-        }
-        else
-        {
-            // Same-sign decimal differences are representable and retain small price changes at large magnitudes.
-            decimal range = maximum - minimum;
-            position = (double)((value - minimum) / range);
-        }
-
-        double normalized = (2d * position) - 1d;
-        return double.IsFinite(normalized) ? Math.Clamp(normalized, -1d, 1d) : 0d;
-    }
-
-    private static decimal ToDecimal(double value)
-    {
-        if (!double.IsFinite(value))
         {
             return 0m;
         }
 
-        if (value >= (double)decimal.MaxValue)
+        decimal range;
+        try
         {
-            return decimal.MaxValue;
+            range = maximum - minimum;
+        }
+        catch (OverflowException)
+        {
+            // Only a range spanning zero can overflow. One decimal shift fits even the two extreme prices.
+            minimum /= 10m;
+            maximum /= 10m;
+            value /= 10m;
+            range = maximum - minimum;
         }
 
-        if (value <= (double)decimal.MinValue)
-        {
-            return decimal.MinValue;
-        }
-
-        return (decimal)value;
+        decimal left = value - minimum;
+        decimal right = maximum - value;
+        return (left - right) / range;
     }
 }
