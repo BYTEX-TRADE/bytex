@@ -63,7 +63,9 @@ internal static class SigV4
         }
 
         // Host is signed, and HttpClient sets it only when the request goes out, so it is named here.
-        string host = uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}";
+        // HttpClient sends an international domain name in punycode. An IPv6 literal keeps its brackets.
+        string hostName = uri.HostNameType == UriHostNameType.Dns ? uri.IdnHost : uri.Host;
+        string host = uri.IsDefaultPort ? hostName : $"{hostName}:{uri.Port}";
 
         SortedDictionary<string, string> headers = new(StringComparer.Ordinal) { ["host"] = host };
         foreach ((string name, IEnumerable<string> values) in Enumerate(request))
