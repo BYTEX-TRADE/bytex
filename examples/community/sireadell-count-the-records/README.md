@@ -1,6 +1,8 @@
 # Count the records
 
-**Not run yet.** This version holds the rule, the controls and the pass marks.
+**Result: the entry FAILS, with 5 of 7 pass marks met. From 2021 to November 2026 it made +71.7 % after costs with a deepest fall of only
+15.4 %, against +165.0 % and 73.8 % for holding all twelve. But picking the same number of coins by plain gain made +98.3 %. Counting
+records chose worse coins than looking at the gain.**
 
 Sports statisticians know how often a record should fall by pure chance. There is a formula for prices too: if a price has no direction,
 the number of record highs it sets in 100 days follows one fixed distribution, whether its moves are large or small (Majumdar and Ziff,
@@ -53,7 +55,40 @@ beat it, counting records adds nothing to plain momentum.
 
 ## Results
 
-Not run yet. The rules, the controls and the pass marks above were committed first.
+| Run | Return | First half | Second half | Deepest fall | Sharpe | Fills | Fees, USDT |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| rule: too many records | +71.7 % | +97.5 % | -13.0 % | 15.4 % | +0.71 | 149 | 3,011 |
+| control: biggest climbers | +98.3 % | +136.9 % | -16.3 % | 19.4 % | +0.80 | 163 | 3,673 |
+| control: too many record lows | +30.9 % | +20.9 % | +8.2 % | 7.8 % | +0.82 | 72 | 1,025 |
+| control: all twelve | +165.0 % | +294.2 % | -32.8 % | 73.8 % | +0.59 | 230 | 3,693 |
+| rule at double cost | +69.2 % | +96.0 % | -13.6 % | 16.0 % | +0.69 | 150 | 5,977 |
+| BTC bought and held | +102.9 % |  |  | 76.6 % | +0.49 |  |  |
+
+The first half is 2021 to 2023. Sharpe is daily, times the square root of 365, with no interest on idle dollars.
+
+The entry fails: 2 of 7 marks not met:
+
+- PASS 1 ends ahead after costs: +71.7 %
+- FAIL 2 earns more than the biggest climbers: +71.7 % vs +98.3 %
+- FAIL 3 earns more than the biggest climbers in both halves: +97.5 % vs +136.9 %; -13.0 % vs -16.3 %
+- PASS 4 earns more than the record lows: +71.7 % vs +30.9 %
+- PASS 5 better Sharpe than all twelve coins: +0.71 vs +0.59
+- PASS 6 smaller deepest fall than all twelve coins: 15.4 % vs 73.8 %
+- PASS 7 still ahead at double cost: +69.2 %
+
+What I take from it:
+
+- The small fall is mostly dollars. Each coin gets one twelfth at most, and in many weeks few coins qualify.
+- The climb control holds the same number of coins on the same days and did better overall. The second half went to the rule, -13.0 % against
+  -16.3 %, but both lost.
+- Coins with too many record lows also made money, +30.9 %, and with a better Sharpe than the rule. That doesn't fit the story of a steady climb that
+  goes on.
+- Nearly all of the profit came before 2024. Since then the rule has lost 13.0 %.
+
+`result.json` is the engine's own export of the rule's run. It starts with 100,000 USDT on 1 January 2020 and waits until the test begins.
+It shows `endingBalance` 171,737.37, which counts dollars only and leaves out the coins still held, `totalCommissions`
+3,010.52 and `maxDrawdownPercent` 15.40. The returns above come from the engine's daily account curve, coins
+at their last price. `score.py` also rebuilds each account from the fills alone, and the two agree.
 
 ## Nearest entries
 

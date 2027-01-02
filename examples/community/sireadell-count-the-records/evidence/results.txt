@@ -1,0 +1,22 @@
+rule: too many records             return     +71.7 %  deepest fall  15.4 %  Sharpe +0.71  fills   149  fees     3,011
+control: biggest climbers          return     +98.3 %  deepest fall  19.4 %  Sharpe +0.80  fills   163  fees     3,673
+control: too many record lows      return     +30.9 %  deepest fall   7.8 %  Sharpe +0.82  fills    72  fees     1,025
+control: all twelve                return    +165.0 %  deepest fall  73.8 %  Sharpe +0.59  fills   230  fees     3,693
+rule at double cost                return     +69.2 %  deepest fall  16.0 %  Sharpe +0.69  fills   150  fees     5,977
+BTC bought and held                return    +102.9 %  deepest fall  76.6 %  Sharpe +0.49
+rule: too many records             first half    +97.5 %   second half    -13.0 %
+control: biggest climbers          first half   +136.9 %   second half    -16.3 %
+control: too many record lows      first half    +20.9 %   second half     +8.2 %
+control: all twelve                first half   +294.2 %   second half    -32.8 %
+rule at double cost                first half    +96.0 %   second half    -13.6 %
+accounts rebuilt from the fills alone: largest gap 0.0000 %
+faulted: []
+
+PASS  1 ends ahead after costs: +71.7 %
+FAIL  2 earns more than the biggest climbers: +71.7 % vs +98.3 %
+FAIL  3 earns more than the biggest climbers in both halves: +97.5 % vs +136.9 %; -13.0 % vs -16.3 %
+PASS  4 earns more than the record lows: +71.7 % vs +30.9 %
+PASS  5 better Sharpe than all twelve coins: +0.71 vs +0.59
+PASS  6 smaller deepest fall than all twelve coins: 15.4 % vs 73.8 %
+PASS  7 still ahead at double cost: +69.2 %
+THE ENTRY FAILS: 2 of 7 marks not met
