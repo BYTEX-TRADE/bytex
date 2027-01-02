@@ -80,16 +80,44 @@ public abstract class Account
             throw new ArgumentException($"AccountState type {state.AccountType} does not match {Type}.", nameof(state));
         }
 
-        // Build the snapshot before mutating balances. An ambiguous duplicate cannot partly apply an update.
-        var securities = state.Securities?.ToDictionary(row => row.MarketKey);
-        if (state.Balances.Count > 1 && state.Balances.DistinctBy(row => row.Currency).Count() != state.Balances.Count)
-        {
-            throw new ArgumentException("An account report must contain at most one balance per currency.", nameof(state));
-        }
-        UpdateBalances(state.Balances);
+        // Build snapshots before mutating balances. Identical repeats are harmless, while
+        // conflicting entries for the same key cannot partly apply an update.
+        Dictionary<MarketKey, SecurityBalance>? securities = state.Securities is null
+            ? null
+            : Deduplicate(state.Securities, static row => row.MarketKey, "security");
+        Dictionary<Currency, AccountBalance> balances = Deduplicate(state.Balances, static row => row.Currency, "balance");
+        UpdateBalances(balances.Values);
 
         _securities = securities ?? _securities;
         _events.Add(state);
+    }
+
+    internal static Dictionary<TKey, TValue> Deduplicate<TKey, TValue>(
+        IReadOnlyList<TValue> rows,
+        Func<TValue, TKey> keyOf,
+        string kind)
+        where TKey : notnull
+        where TValue : class
+    {
+        Dictionary<TKey, TValue> unique = new(rows.Count);
+        foreach (TValue row in rows)
+        {
+            ArgumentNullException.ThrowIfNull(row, nameof(rows));
+            TKey key = keyOf(row);
+            if (unique.TryGetValue(key, out TValue? existing))
+            {
+                if (!EqualityComparer<TValue>.Default.Equals(existing, row))
+                {
+                    throw new ArgumentException($"An account report cannot contain conflicting {kind} entries for {key}.", "state");
+                }
+
+                continue;
+            }
+
+            unique.Add(key, row);
+        }
+
+        return unique;
     }
 
     /// <summary>
@@ -241,17 +269,14 @@ public sealed class MarginAccount : Account
             }
         }
 
-        if (state.Margins.Count > 1 && state.Margins.DistinctBy(row => row.MarketKey).Count() != state.Margins.Count)
-        {
-            throw new ArgumentException("An account report must contain at most one margin per market.", nameof(state));
-        }
+        Dictionary<MarketKey, MarginBalance> margins = Deduplicate(state.Margins, static row => row.MarketKey, "margin");
 
         base.Apply(state);
         // The margin list is a snapshot, including the empty list when the final position closes.
         _margins.Clear();
-        foreach (MarginBalance margin in state.Margins)
+        foreach ((MarketKey marketKey, MarginBalance margin) in margins)
         {
-            _margins[margin.MarketKey] = margin;
+            _margins[marketKey] = margin;
         }
 
         // What the venue grants, when it says. A state that says nothing about leverage leaves what the account was

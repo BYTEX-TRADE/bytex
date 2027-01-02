@@ -354,6 +354,27 @@ public class AccountTests
     }
 
     [Fact]
+    public void Identical_repeated_rows_in_one_report_are_accepted()
+    {
+        MarketKey market = EthPerp().Id;
+        MarginAccount account = UsdtMargin([new MarginBalance(Usdt("200"), Usdt("100"), market)]);
+        AccountBalance collateral = AccountBalance.Of(Usdt("48000"), Usdt("600"));
+        MarginBalance required = new(Usdt("600"), Usdt("300"), market);
+        SecurityBalance holding = new(market, 2m, 0.5m);
+        AccountState repeated = State(AccountType.Margin, Currencies.USDT, [collateral, collateral], [required, required], t: 1) with
+        {
+            Securities = [holding, holding],
+        };
+
+        account.Apply(repeated);
+
+        Assert.Equal(Usdt("47400"), account.BalanceFree());
+        Assert.Equal(Usdt("600"), account.Margins[market].Initial);
+        Assert.Equal(2m, account.Securities![market].Total);
+        Assert.Equal(2, account.EventCount);
+    }
+
+    [Fact]
     public void Reported_margins_are_kept_per_instrument()
     {
         MarketKey eth = EthPerp().Id;
