@@ -209,6 +209,50 @@ public class OrderPolicyPreTradeTests
         AssertDenied(h, order, expectedReason);
     }
 
+    /// <summary>A buy of ETH/USDT held here until ETH/BTC trades at the trigger: the trigger is an ETH/BTC price.</summary>
+    private static StopMarketOrder CrossMarketStop(MarketKey traded, MarketKey watched, string trigger) =>
+        StopMarketOrder.Create(TestOrders.Params("O-1", traded, OrderSide.Buy, "1.000") with
+        {
+            EmulationTrigger = TriggerType.LastPrice,
+            TriggerMarketKey = watched,
+        }, Price.Parse(trigger));
+
+    [Fact]
+    public void A_trigger_on_another_instrument_is_checked_against_that_instruments_tick_not_the_traded_one()
+    {
+        RiskHarness h = HarnessWith(TestInstruments.EthUsdt());
+        h.Cache.AddInstrument(TestInstruments.EthBtc());
+        StopMarketOrder order = CrossMarketStop(TestIds.EthUsdt, TestIds.EthBtc, "0.03125");
+
+        SubmitOrder command = h.Submit(order);
+
+        AssertForwarded(h, command);
+    }
+
+    [Fact]
+    public void A_trigger_on_another_instrument_is_held_to_that_instruments_price_limits()
+    {
+        RiskHarness h = HarnessWith(TestInstruments.EthBtc());
+        h.Cache.AddInstrument(Limited());
+        StopMarketOrder order = CrossMarketStop(TestIds.EthBtc, TestIds.BtcUsdt, "500000.01");
+
+        h.Submit(order);
+
+        AssertDenied(h, order, "PRICE_EXCEEDS_MAX");
+    }
+
+    [Fact]
+    public void Moving_a_trigger_on_another_instrument_is_checked_against_that_instruments_tick()
+    {
+        RiskHarness h = HarnessWith(TestInstruments.EthUsdt());
+        h.Cache.AddInstrument(TestInstruments.EthBtc());
+        StopMarketOrder order = h.AddAccepted(CrossMarketStop(TestIds.EthUsdt, TestIds.EthBtc, "0.03125"));
+
+        ModifyOrder command = h.Modify(order, trigger: "0.03130");
+
+        AssertForwarded(h, command);
+    }
+
     [Fact]
     public void Stop_limit_with_a_valid_price_and_an_invalid_trigger_is_denied()
     {
