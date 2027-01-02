@@ -1,0 +1,189 @@
+{
+  "engine": {
+    "runId": "seoul-price-no-funding",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "margin",
+      "omsType": "netting",
+      "defaultLeverage": 3,
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "feeModel": {
+        "kind": "percent",
+        "rate": 0.0015
+      }
+    },
+    {
+      "venue": "UPBIT",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "1 KRW"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/UPBIT/KRW-BTC/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/UPBIT/KRW-XRP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/UPBIT/KRW-ETH/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BCHUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/UPBIT/KRW-BCH/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XLMUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/UPBIT/KRW-XLM/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ADAUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/UPBIT/KRW-ADA/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/CVCUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/UPBIT/KRW-CVC/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/TRXUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/UPBIT/KRW-TRX/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/UPBIT/KRW-LINK/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETCUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/UPBIT/KRW-ETC/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/THETAUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/UPBIT/KRW-THETA/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOTUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/UPBIT/KRW-DOT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/QTUMUSDT-PERP/hour/8/last/provider"
+    },
+    {
+      "catalogPath": "./data/seoul-price/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/UPBIT/KRW-QTUM/day/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.SeoulPrice.SeoulPriceStrategy",
+      "payload": {
+        "strategyId": "SeoulPrice-001",
+        "coins": [
+          "XRP",
+          "ETH",
+          "BCH",
+          "XLM",
+          "ADA",
+          "CVC",
+          "TRX",
+          "LINK",
+          "ETC",
+          "THETA",
+          "DOT",
+          "QTUM"
+        ],
+        "mode": "rule",
+        "tradeFrom": "2021-01-01"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
