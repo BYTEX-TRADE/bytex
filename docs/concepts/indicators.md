@@ -29,6 +29,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
+| CMF | `ChaikinMoneyFlow(period)` | `Value` −1–1 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
 | Linear regression | `LinearRegression(period)` | `Value`, `Slope`, `Intercept`, `RSquared` |
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
@@ -40,6 +41,13 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Chaikin money flow: flat bars and empty windows
+
+A bar with no range (`high == low`) has no place inside itself for the close to sit, so its multiplier is
+zero, but its volume still counts in the denominator and dilutes the reading towards neutral. A full window
+in which nothing traded at all has no flow to average: `Value` stays at zero and `IsInitialized` stays false
+until some volume is in the window, so an empty market is not reported as a balanced one.
 
 ### Ichimoku: which cloud
 
@@ -66,7 +74,7 @@ rather than measuring nothing:
 
 - **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
   single value, a quote or a trade is refused.
-- **The money flow index** needs volume, which a quote does not carry.
+- **The money flow index and Chaikin money flow** need volume, which a quote does not carry.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
 
@@ -96,8 +104,8 @@ zero.
 do and may withdraw, and the side with more of it is not the side that wins.
 
 **A strategy document cannot use it yet.** A document's indicator nodes are fed
-bars, and a document has no book input; the other seven are all available as
-nodes (`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
+bars, and a document has no book input; the other eight are all available as
+nodes (`ind.cci`, `ind.mfi`, `ind.cmf`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
 `ind.psar`, `ind.ichimoku`).
 
 ## Using them in a strategy
