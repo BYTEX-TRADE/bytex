@@ -1,0 +1,122 @@
+{
+  "engine": {
+    "runId": "sireadell-three-times-hindsight-b-buy-and-hold",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "margin",
+      "omsType": "netting",
+      "defaultLeverage": 4,
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/three-times-hindsight/catalog-b",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/three-times-hindsight/catalog-b",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT-PERP/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/three-times-hindsight/catalog-b",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/SOLUSDT-PERP"
+    },
+    {
+      "catalogPath": "./data/three-times-hindsight/catalog-b",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/three-times-hindsight/catalog-b",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSDT-PERP/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/three-times-hindsight/catalog-b",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/LTCUSDT-PERP"
+    },
+    {
+      "catalogPath": "./data/three-times-hindsight/catalog-b",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOGEUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/three-times-hindsight/catalog-b",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOGEUSDT-PERP/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/three-times-hindsight/catalog-b",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/DOGEUSDT-PERP"
+    },
+    {
+      "catalogPath": "./data/three-times-hindsight/catalog-b",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/three-times-hindsight/catalog-b",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT-PERP/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/three-times-hindsight/catalog-b",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/LINKUSDT-PERP"
+    },
+    {
+      "catalogPath": "./data/three-times-hindsight/catalog-b",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOTUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/three-times-hindsight/catalog-b",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOTUSDT-PERP/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/three-times-hindsight/catalog-b",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/DOTUSDT-PERP"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.ThreeTimesHindsight.HindsightStrategy",
+      "payload": {
+        "strategyId": "ThreeTimesHindsight-001",
+        "venue": "BINANCE",
+        "coins": [
+          "SOL",
+          "LTC",
+          "DOGE",
+          "LINK",
+          "DOT"
+        ],
+        "rule": "coinOnly",
+        "spotFee": 0.001,
+        "perpFee": 0.0005,
+        "bucketScale": 1,
+        "slot": 0.14,
+        "resizeBand": 0.25,
+        "brake": 0.99,
+        "brakeDays": 30
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

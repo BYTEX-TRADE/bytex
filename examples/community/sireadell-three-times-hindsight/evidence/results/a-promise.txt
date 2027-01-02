@@ -1,0 +1,17 @@
+Cost of deciding, in % of the position over the whole period. Fee of one switch 0.15 %.
+coin   payments  best possible  bucket  times best  switches  spill  forecast  always on    sign
+BTC        7398           5.25    8.03        1.53         9   0.09      8.59       6.82  154.31
+ETH        7398           5.76    9.17        1.59        11   0.11      9.87       7.66  162.97
+BNB        7398           7.58   16.55        2.18        27   0.88     21.15      62.72   22.58
+XRP        7398          10.63   16.76        1.58        17   1.03     19.18      16.70  218.06
+ADA        7398          12.66   20.98        1.66        26   0.52     23.16      18.69  202.95
+all       36990          41.87   71.49        1.71        90   2.62     81.94     112.59  760.87
+worst coin, times best: bucket 2.18, forecast 2.79, always on 8.28, sign 29.41
+bucket of 0.5 round trips, for information only: cost 68.78 %, worst coin 2.18 times best
+bucket of 2.0 round trips, for information only: cost 75.81 %, worst coin 2.56 times best
+placebo: 1000 random shifts cost 174.46 % on average and 57.04 % at best; the rule is cheaper than 993 of them
+PASS mark 1: cost at most 3 times the best schedule plus the spill, after every payment of every coin (0 failures)
+PASS mark 2: cost of all coins together at most 2 times the best schedule
+PASS mark 3: worst coin closer to the best schedule than the worst coin of each control
+PASS mark 4: cheaper than at least 950 of 1000 random shifts of its own schedule
+PASS mark 7: extra, not needed: cheaper than every control on all coins together

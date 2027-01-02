@@ -1,0 +1,16 @@
+bx-market:v2/BINANCE/SOLUSDT: 54029 hourly candles, 2020-10-01 01:00 to 2026-12-01 00:00, 10 gaps, fingerprint 76102195561fc4a8
+bx-market:v2/BINANCE/SOLUSDT-PERP: 53928 hourly candles, 2020-10-01 01:00 to 2026-12-01 00:00, 2 gaps, fingerprint af396ce7e464ab7c
+bx-market:v2/BINANCE/SOLUSDT-PERP: 6831 funding payments, 2020-10-01 00:00 to 2026-11-30 16:00, longest wait 8 hours, fingerprint a71c843cd76c37c8
+bx-market:v2/BINANCE/LTCUSDT: 54029 hourly candles, 2020-10-01 01:00 to 2026-12-01 00:00, 10 gaps, fingerprint 9983a984534c566e
+bx-market:v2/BINANCE/LTCUSDT-PERP: 53928 hourly candles, 2020-10-01 01:00 to 2026-12-01 00:00, 2 gaps, fingerprint eb7f0d92fe35d7db
+bx-market:v2/BINANCE/LTCUSDT-PERP: 6756 funding payments, 2020-10-01 00:00 to 2026-11-30 16:00, longest wait 8 hours, fingerprint df1e6cd71821f184
+bx-market:v2/BINANCE/DOGEUSDT: 54029 hourly candles, 2020-10-01 01:00 to 2026-12-01 00:00, 10 gaps, fingerprint 19824bcd373a8881
+bx-market:v2/BINANCE/DOGEUSDT-PERP: 54048 hourly candles, 2020-10-01 01:00 to 2026-12-01 00:00, 0 gaps, fingerprint a9db70ad43cb0c33
+bx-market:v2/BINANCE/DOGEUSDT-PERP: 6756 funding payments, 2020-10-01 00:00 to 2026-11-30 16:00, longest wait 8 hours, fingerprint bc6e52145845a746
+bx-market:v2/BINANCE/LINKUSDT: 54029 hourly candles, 2020-10-01 01:00 to 2026-12-01 00:00, 10 gaps, fingerprint 30a113591ff95de8
+bx-market:v2/BINANCE/LINKUSDT-PERP: 54048 hourly candles, 2020-10-01 01:00 to 2026-12-01 00:00, 0 gaps, fingerprint 0dba3308a756ec7d
+bx-market:v2/BINANCE/LINKUSDT-PERP: 6756 funding payments, 2020-10-01 00:00 to 2026-11-30 16:00, longest wait 8 hours, fingerprint fcdf58a4fa213123
+bx-market:v2/BINANCE/DOTUSDT: 54029 hourly candles, 2020-10-01 01:00 to 2026-12-01 00:00, 10 gaps, fingerprint b651034ede8465e3
+bx-market:v2/BINANCE/DOTUSDT-PERP: 54048 hourly candles, 2020-10-01 01:00 to 2026-12-01 00:00, 0 gaps, fingerprint 4c6dae64f9574460
+bx-market:v2/BINANCE/DOTUSDT-PERP: 6756 funding payments, 2020-10-01 00:00 to 2026-11-30 16:00, longest wait 8 hours, fingerprint 65d5e149161169f7
+1110 monthly files match Binance's SHA-256; list fingerprint 721e70041362e30a

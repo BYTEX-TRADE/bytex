@@ -1,0 +1,24 @@
+PASS equity curve: 59184 of 59184 candle times compared, largest gap 0.00000042 USDT
+PASS fills inside their candle: 290 of 290
+PASS fees at the stated rates: 290 of 290
+PASS funding booked as short x rate x last price: 36990 payments, 0 wrong
+PASS liquidations: 0
+orders not filled in full: 3; payments that met unequal legs: 307, by at most 0.000 % of equity; payments that met another state than the rule's: 0 of 36990
+largest short side 204.0 % of equity, above 100 % at 1564 of 59184 candle times; largest net position 6.40 % of equity
+return 87.88 %, max drawdown 2.69 %, return / drawdown 32.66, a year 9.79 %
+in % of starting equity
+coin   funding    fees  prices     sum
+BTC      17.17   -0.44    0.01   16.74
+ETH      20.40   -0.59   -0.08   19.72
+BNB      12.77   -0.77    0.21   12.21
+XRP      21.57   -0.72    0.01   20.85
+ADA      19.38   -1.06    0.04   18.35
+all      91.28   -3.58    0.18   87.88
+year   funding    fees  prices     sum  return %  max drawdown %  fills
+2020     11.97   -0.40   -0.11   11.46     11.46            1.17     49
+2021     47.30   -0.77    0.14   46.67     41.87            2.69     62
+2022      1.59   -0.57    0.02    1.04      0.66            1.25     46
+2023      8.10   -0.42    0.03    7.71      4.84            1.10     38
+2024     14.82   -0.50    0.04   14.35      8.60            0.20     32
+2025      5.09   -0.46    0.08    4.70      2.59            0.13     32
+2026      2.43   -0.46   -0.01    1.96      1.05            0.18     31
