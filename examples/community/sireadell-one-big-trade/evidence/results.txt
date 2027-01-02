@@ -1,0 +1,22 @@
+rule: out when all move as one     return    +207.0 %  deepest fall  76.9 %  Sharpe +0.63  fills   588  fees    20,342
+control: out when loud             return     +10.6 %  deepest fall  68.7 %  Sharpe +0.27  fills   368  fees     4,464
+control: in when all move as one   return     -26.7 %  deepest fall  63.8 %  Sharpe +0.11  fills   541  fees     7,480
+control: all twelve                return    +165.0 %  deepest fall  73.8 %  Sharpe +0.59  fills   230  fees     3,693
+rule at double cost                return    +188.9 %  deepest fall  77.3 %  Sharpe +0.61  fills   588  fees    39,425
+BTC bought and held                return    +102.9 %  deepest fall  76.6 %  Sharpe +0.49
+rule: out when all move as one     first half   +178.2 %   second half    +10.4 %
+control: out when loud             first half    +22.8 %   second half     -9.9 %
+control: in when all move as one   first half    +23.5 %   second half    -40.6 %
+control: all twelve                first half   +294.2 %   second half    -32.8 %
+rule at double cost                first half   +167.4 %   second half     +8.0 %
+accounts rebuilt from the fills alone: largest gap 0.0000 %
+faulted: []
+
+PASS  1 ends ahead after costs: +207.0 %
+PASS  2 earns more than its opposite: +207.0 % vs -26.7 %
+PASS  3 earns more than its opposite in both halves: +178.2 % vs +23.5 %; +10.4 % vs -40.6 %
+PASS  4 earns more than leaving when loud: +207.0 % vs +10.6 %
+PASS  5 better Sharpe than all twelve coins: +0.63 vs +0.59
+FAIL  6 smaller deepest fall than all twelve coins: 76.9 % vs 73.8 %
+PASS  7 still ahead at double cost: +188.9 %
+THE ENTRY FAILS: 1 of 7 marks not met
