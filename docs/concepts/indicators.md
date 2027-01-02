@@ -30,6 +30,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
+| Fisher Transform | `FisherTransform(period)` | `Value`, `Trigger` (previous `Value`) |
 | Linear regression | `LinearRegression(period)` | `Value`, `Slope`, `Intercept`, `RSquared` |
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
@@ -96,9 +97,22 @@ zero.
 do and may withdraw, and the side with more of it is not the side that wins.
 
 **A strategy document cannot use it yet.** A document's indicator nodes are fed
-bars, and a document has no book input; the other seven are all available as
-nodes (`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
+bars, and a document has no book input; the other eight are available as nodes
+(`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.fisher`, `ind.linreg`, `ind.supertrend`,
 `ind.psar`, `ind.ichimoku`).
+
+### Fisher Transform
+
+`FisherTransform` uses a rolling range of `period` prices (10 by default). For
+each bar, its price position is mapped to `[-1, 1]`; a flat range contributes
+zero. The normalized value is smoothed as
+`x = 0.33 * normalized + 0.67 * previousX`, then clipped to `[-0.999, 0.999]`
+before the logarithm. The published value follows Ehlers' recurrence:
+`Value = 0.5 * ln((1 + x) / (1 - x)) + 0.5 * previousValue`.
+`Trigger` is the previous bar's `Value`, so a strategy can compare the two
+series for a cross. `IsInitialized` becomes true once the rolling price window
+is full. A document strategy can use this indicator as `ind.fisher`, with
+`value` and `trigger` outputs and the shared `priceType` option.
 
 ## Using them in a strategy
 

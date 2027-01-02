@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
@@ -296,5 +297,116 @@ public sealed class OnBalanceVolume : Indicator
         base.Reset();
         _lastClose = 0m;
         Value = 0m;
+    }
+}
+
+/// <summary>
+/// John Ehlers' Fisher Transform. The normalized price is
+/// <c>2 * (price - min) / (max - min) - 1</c>, or zero for a flat range; it is smoothed and clipped as
+/// <c>x = clamp(0.33 * normalized + 0.67 * previousX, -0.999, 0.999)</c>. The transform is
+/// <c>0.5 * ln((1 + x) / (1 - x)) + 0.5 * previousValue</c>. <see cref="Trigger"/> is the previous bar's Value.
+/// </summary>
+public sealed class FisherTransform : Indicator
+{
+    /// <summary>The conventional lookback used by Ehlers' Fisher Transform.</summary>
+    public const int DefaultPeriod = 10;
+
+    private const double InputWeight = 0.33d;
+    private const double PreviousInputWeight = 0.67d;
+    private const double FisherLimit = 0.999d;
+    private const double FisherWeight = 0.5d;
+
+    // Fisher only needs the range. RollingWindow also maintains a decimal sum, which can overflow for valid extreme
+    // prices even though min/max themselves are representable.
+    private readonly decimal[] _prices;
+    private int _priceCount;
+    private int _priceIndex;
+    private double _previousNormalized;
+    private double _previousFisher;
+
+    public FisherTransform(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base(string.Create(CultureInfo.InvariantCulture, $"FISHER({period})"), priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _prices = new decimal[period];
+    }
+
+    public int Period { get; }
+
+    /// <summary>The recursively smoothed Fisher value.</summary>
+    public decimal Value { get; private set; }
+
+    /// <summary>The previous bar's <see cref="Value"/>, useful as a signal line.</summary>
+    public decimal Trigger { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _prices[_priceIndex] = value;
+        _priceIndex = (_priceIndex + 1) % _prices.Length;
+        _priceCount = Math.Min(_priceCount + 1, _prices.Length);
+        HasInputs = true;
+        Trigger = Value;
+
+        GetRange(out decimal minimum, out decimal maximum);
+        double normalized = (double)Normalize(value, minimum, maximum);
+        double smoothed = Math.Clamp((InputWeight * normalized) + (PreviousInputWeight * _previousNormalized),
+            -FisherLimit, FisherLimit);
+        // Atanh retains small signals near zero. The clamp bounds the recurrence by 2 * atanh(0.999).
+        double fisher = Math.Atanh(smoothed) + FisherWeight * _previousFisher;
+
+        _previousNormalized = smoothed;
+        _previousFisher = fisher;
+        Value = (decimal)fisher;
+        IsInitialized = _priceCount == _prices.Length;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        Array.Clear(_prices, 0, _prices.Length);
+        _priceCount = 0;
+        _priceIndex = 0;
+        _previousNormalized = 0d;
+        _previousFisher = 0d;
+        Value = 0m;
+        Trigger = 0m;
+    }
+
+    private void GetRange(out decimal minimum, out decimal maximum)
+    {
+        minimum = _prices[0];
+        maximum = minimum;
+        for (int i = 1; i < _priceCount; i++)
+        {
+            minimum = Math.Min(minimum, _prices[i]);
+            maximum = Math.Max(maximum, _prices[i]);
+        }
+    }
+
+    private static decimal Normalize(decimal value, decimal minimum, decimal maximum)
+    {
+        if (minimum == maximum)
+        {
+            return 0m;
+        }
+
+        decimal range;
+        try
+        {
+            range = maximum - minimum;
+        }
+        catch (OverflowException)
+        {
+            // Only a range spanning zero can overflow. One decimal shift fits even the two extreme prices.
+            minimum /= 10m;
+            maximum /= 10m;
+            value /= 10m;
+            range = maximum - minimum;
+        }
+
+        decimal left = value - minimum;
+        decimal right = maximum - value;
+        return (left - right) / range;
     }
 }
