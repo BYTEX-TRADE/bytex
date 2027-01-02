@@ -1,0 +1,36 @@
+{
+    "data": [
+        {
+            "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+            "catalogPath": "./catalog",
+            "dataKind": "bars"
+        }
+    ],
+    "engine": {
+        "runId": "aleshaolshop29-fee-aware-trend-pullback",
+        "tradingRuntime": {
+            "moduleHostId": "BACKTESTER-001"
+        }
+    },
+    "outputDirectory": "./reports",
+    "strategies": [
+        {
+            "name": "Fee-aware trend pullback",
+            "payload": {
+                "documentPath": "examples/community/aleshaolshop29-fee-aware-trend-pullback/strategy.json",
+                "strategyId": "FeeAwarePullback-001"
+            },
+            "providerId": "bytex.document"
+        }
+    ],
+    "venues": [
+        {
+            "accountType": "cash",
+            "startingBalances": [
+                "100000 USDT",
+                "0 BTC"
+            ],
+            "venue": "SIM"
+        }
+    ]
+}
