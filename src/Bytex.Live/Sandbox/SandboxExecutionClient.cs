@@ -161,6 +161,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
     private readonly Dictionary<CandleSeries, UnixNanos> _providerCloses = new();
     private readonly Dictionary<MarketKey, UnixNanos> _lastTicks = new();
     private readonly HashSet<MarketKey> _freshBars = new();
+    private readonly Dictionary<MarketKey, FundingRateUpdate> _fundingDue = new();
     private readonly Dictionary<MarketKey, (bool Book, long Revision)> _recoveryTouches = new();
 
     // Indicators retain their history. Only the executable venue loses its previous prices.
@@ -673,7 +674,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 _exchange.ProcessReference(index.MarketKey, TriggerType.IndexPrice, index.Value, index.EventTime);
                 break;
             case FundingRateUpdate funding:
-                _exchange.ProcessFundingRate(funding);
+                SettleFunding(funding);
                 break;
             case QuoteTick quote:
                 _exchange.ProcessQuoteTick(quote);
@@ -689,6 +690,33 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 break;
         }
         SaveChangedCheckpoint();
+    }
+
+    // A live stream repeats the rate for the coming funding time, Binance every second, and only the settlement
+    // charges a position. Hold the latest rate quoted for a funding time and charge it once, when an update for a
+    // later funding time shows that the earlier one has passed. An update with no funding time is charged as it comes.
+    private void SettleFunding(FundingRateUpdate update)
+    {
+        if (update.NextFundingTime is not { } due)
+        {
+            _exchange.ProcessFundingRate(update);
+            return;
+        }
+
+        if (_fundingDue.TryGetValue(update.MarketKey, out FundingRateUpdate? pending) && pending.NextFundingTime is { } settled)
+        {
+            if (due < settled)
+            {
+                return;
+            }
+
+            if (due > settled)
+            {
+                _exchange.ProcessFundingRate(pending with { EventTime = update.EventTime, CreatedTime = update.CreatedTime });
+            }
+        }
+
+        _fundingDue[update.MarketKey] = update;
     }
 
     private void ScheduleCommands()
