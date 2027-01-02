@@ -1,6 +1,7 @@
 # Two moods
 
-**Not run yet.** This version holds the rule, the controls and the pass marks.
+**Result: the entry FAILS, with 5 of 7 pass marks met. From 2021 to November 2026 it made +269.1 % after costs, more than the plain 20 day rule with
++131.2 %, but holding the four coins made +483.7 % with a better Sharpe. Since 2024 the rule lost 16.2 % and its opposite made +59.7 %.**
 
 Suppose the market has two moods, a calm one and a wild one. Nobody can see which one it is in. But calm moods make small days and wild moods make large ones,
 and moods last. From a row of days you can work out how likely each mood is, and even what the moods are like, without being told
@@ -22,11 +23,17 @@ Calm is the mood that swings less. Whether it is also the one that earns more is
 
 ## Test, fixed before the first run
 
-Binance spot, daily candles, for BTC, ETH, BNB and XRP. They had the most USDT volume in the 92 days before 1 January 2020\n(the first four rows of `evidence/ranking-2020-01-01.csv`, made with the tool of our entry #7582), so no later winner was picked.\n2020 only fills the history.
+Binance spot, daily candles, for BTC, ETH, BNB and XRP. They had the most USDT volume in the 92 days before 1 January 2020
+(the first four rows of `evidence/ranking-2020-01-01.csv`, made with the tool of our entry #7582), so no later winner was picked.
+2020 only fills the history.
 
 The test runs from 1 January 2021 to 30 November 2026: 100,000 USDT, no loan, 0.15 % per fill (0.1 % fee and 0.05 % slippage). The rule
-sees finished days only and its orders fill at the next daily open. Sales go first, and purchases that need their money follow one
-day later. Changes below 2 % of the account are left out.
+sees finished days only and its orders fill at the next daily open. `result.json` stamps such a fill with the end of that day. Sales go
+first, and purchases that need their money follow one day later. Changes below 2 % of the account are left out, unless a coin is sold
+entirely, and so are orders below 10 USDT.
+
+The weekly decision is taken at the close of Tuesday, UTC. The part a coin gets is a part of 98 % of the account, and purchases use at most 98 % of the dollars at
+hand. The rest stays in dollars, so that a higher opening price can't leave an order unpaid.
 
 These coins and years are not new to me. I have run other ideas on them (see my other entries), so a pass here could partly be luck.
 
@@ -52,7 +59,40 @@ The plain control is the one to beat. It compares the swings of the last 20 days
 
 ## Results
 
-Not run yet. The rules, the controls and the pass marks above were committed first.
+| Run | Return | First half | Second half | Deepest fall | Sharpe | Fills | Fees, USDT |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| rule: probably calm | +269.1 % | +340.3 % | -16.2 % | 62.0 % | +0.68 | 376 | 46,590 |
+| control: last 20 days calm | +131.2 % | +43.2 % | +61.5 % | 70.1 % | +0.54 | 350 | 18,966 |
+| control: probably wild | +27.7 % | -20.0 % | +59.7 % | 72.0 % | +0.30 | 314 | 11,689 |
+| control: all four | +483.7 % | +277.1 % | +54.8 % | 72.6 % | +0.78 | 248 | 5,032 |
+| rule at double cost | +236.0 % | +329.9 % | -21.8 % | 62.2 % | +0.65 | 378 | 88,752 |
+| BTC bought and held | +102.9 % |  |  | 76.6 % | +0.49 |  |  |
+
+The first half is 2021 to 2023. Sharpe is daily, times the square root of 365, with no interest on idle dollars.
+
+The entry fails: 2 of 7 marks not met:
+
+- PASS 1 ends ahead after costs: +269.1 %
+- PASS 2 earns more than its opposite: +269.1 % vs +27.7 %
+- FAIL 3 earns more than its opposite in both halves: +340.3 % vs -20.0 %; -16.2 % vs +59.7 %
+- PASS 4 earns more than the plain 20 days: +269.1 % vs +131.2 %
+- FAIL 5 better Sharpe than all four coins: +0.68 vs +0.78
+- PASS 6 smaller deepest fall than all four coins: 62.0 % vs 72.6 %
+- PASS 7 still ahead at double cost: +236.0 %
+
+What I take from it:
+
+- Until the end of 2023 it looked like a discovery: +340.3 % in the calm mood and -20.0 % in the wild one. After that it turned around. Anyone who had
+  stopped the test there would have believed it.
+- The model finds the moods well enough. That calm is also the better time to hold coins was my assumption, and it did not last. The rises of late 2024 were
+  wild.
+- Against the plain 20 day rule the model won overall and lost the second half, -16.2 % against +61.5 %.
+- All in and all out is costly: 46,590 USDT in fees.
+
+`result.json` is the engine's own export of the rule's run. It starts with 100,000 USDT on 1 January 2020 and waits until the test begins.
+It shows `endingBalance` 1,323.15, which counts dollars only and leaves out the coins still held, `totalCommissions`
+46,590.39 and `maxDrawdownPercent` 62.03. The returns above come from the engine's daily account curve, coins
+at their last price. `score.py` also rebuilds each account from the fills alone, and the two agree.
 
 ## Nearest entries
 

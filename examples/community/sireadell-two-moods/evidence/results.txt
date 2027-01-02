@@ -1,0 +1,22 @@
+rule: probably calm                return    +269.1 %  deepest fall  62.0 %  Sharpe +0.68  fills   376  fees    46,590
+control: last 20 days calm         return    +131.2 %  deepest fall  70.1 %  Sharpe +0.54  fills   350  fees    18,966
+control: probably wild             return     +27.7 %  deepest fall  72.0 %  Sharpe +0.30  fills   314  fees    11,689
+control: all four                  return    +483.7 %  deepest fall  72.6 %  Sharpe +0.78  fills   248  fees     5,032
+rule at double cost                return    +236.0 %  deepest fall  62.2 %  Sharpe +0.65  fills   378  fees    88,752
+BTC bought and held                return    +102.9 %  deepest fall  76.6 %  Sharpe +0.49
+rule: probably calm                first half   +340.3 %   second half    -16.2 %
+control: last 20 days calm         first half    +43.2 %   second half    +61.5 %
+control: probably wild             first half    -20.0 %   second half    +59.7 %
+control: all four                  first half   +277.1 %   second half    +54.8 %
+rule at double cost                first half   +329.9 %   second half    -21.8 %
+accounts rebuilt from the fills alone: largest gap 0.0000 %
+faulted: []
+
+PASS  1 ends ahead after costs: +269.1 %
+PASS  2 earns more than its opposite: +269.1 % vs +27.7 %
+FAIL  3 earns more than its opposite in both halves: +340.3 % vs -20.0 %; -16.2 % vs +59.7 %
+PASS  4 earns more than the plain 20 days: +269.1 % vs +131.2 %
+FAIL  5 better Sharpe than all four coins: +0.68 vs +0.78
+PASS  6 smaller deepest fall than all four coins: 62.0 % vs 72.6 %
+PASS  7 still ahead at double cost: +236.0 %
+THE ENTRY FAILS: 2 of 7 marks not met
