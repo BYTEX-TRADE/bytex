@@ -1079,9 +1079,12 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
     private void EnterPhase(string? phaseId, bool initial)
     {
         EvaluationPlan plan = _plan!;
+        // A transition back into the phase it leaves still leaves and enters it: the nodes listed in the phase start over
+        // as on any entry, and the nodes outside every phase carry on.
+        bool reentry = !initial && _phase is not null && _phase == phaseId;
         if (!initial && _phase is { } old)
         {
-            foreach (PlannedNode node in plan.Nodes.Where(n => n.IsActive(old) && !n.IsActive(phaseId)))
+            foreach (PlannedNode node in plan.Nodes.Where(n => n.IsActive(old) && ((reentry && n.Phases is not null) || !n.IsActive(phaseId))))
             {
                 node.Sample?.Clear();
                 (node.Evaluator as IPhaseAware)?.OnPhaseExited();
@@ -1092,7 +1095,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         _phase = phaseId;
         if (phaseId is not null)
         {
-            foreach (PlannedNode node in plan.Nodes.Where(n => n.IsActive(phaseId) && !n.IsActive(previous)))
+            foreach (PlannedNode node in plan.Nodes.Where(n => n.IsActive(phaseId) && ((reentry && n.Phases is not null) || !n.IsActive(previous))))
             {
                 (node.Evaluator as IPhaseAware)?.OnPhaseEntered();
             }
