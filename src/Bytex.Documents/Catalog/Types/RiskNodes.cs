@@ -1108,7 +1108,14 @@ internal static class RiskNodes
             {
                 if (Services is IBarProgress progress)
                 {
-                    _until = progress.NextBarIndex + P.Int("bars", 12);
+                    long until = progress.NextBarIndex + P.Int("bars", 12);
+                    // One entry per cooldown: several closes before the next bar start the same one.
+                    if (_until != until)
+                    {
+                        Services.Emit(NodeId, "cooldown", $"cooling down for {P.Int("bars", 12)} bars");
+                    }
+
+                    _until = until;
                     _pendingTrigger = false;
                 }
                 else

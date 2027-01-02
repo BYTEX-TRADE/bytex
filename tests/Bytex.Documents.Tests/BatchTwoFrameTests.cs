@@ -311,6 +311,34 @@ public partial class DocumentFrameTests
             }
         }
 
+        [Fact]
+        public void A_cooldown_that_starts_is_reported_once()
+        {
+            using var engine = Engine();
+            using NodeHarness h = new();
+            var d = Document([Node("cool", "risk.cooldown", new { bars = 3 }), Node("timer", "flow.timer", new { everyBars = 100 })],
+                [Wire("timer:tick", "buy:trigger")]);
+            DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = d });
+            engine.AddStrategy(strategy);
+            strategy.Start();
+            try
+            {
+                // Two closes before the next bar start one cooldown, not two.
+                Invoke(strategy, "OnPositionEvent", h.CloseEvent());
+                Invoke(strategy, "OnPositionEvent", h.CloseEvent());
+                Invoke(strategy, "ProcessBar", h.Candle(1, 100), false);
+                Invoke(strategy, "ProcessBar", h.Candle(2, 100), false);
+
+                var entry = Assert.Single(strategy.Decisions, x => x.Kind == "cooldown");
+                Assert.Equal("cool", entry.NodeId);
+                Assert.Equal("cooling down for 3 bars", entry.Message);
+            }
+            finally
+            {
+                strategy.Stop();
+            }
+        }
+
         [Theory]
         [InlineData(2, 1)]
         [InlineData(4, 0)]
