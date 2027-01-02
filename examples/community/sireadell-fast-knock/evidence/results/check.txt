@@ -1,0 +1,9 @@
+PASS equity curve: 245320 points compared, largest gap 0 USDT
+PASS fills inside their candle: 1840 of 1840
+PASS no borrowing: lowest cash 58422.59 USDT; average exposure 2.4 %
+PASS step times: 5792 worked out from the candles, 0 differ from the run
+PASS pulls (fastKnock): 239 ladders pulled, 595 orders cancelled, 0 orders differ from the run
+ladders laid 1448, with a first fill 703, steps filled 952
+first step too fast in 145 of 1448 ladders (10.0 %); a steady trendless price gives a little under 5 %
+steps too fast 267 of 952: pull chance for the random control 0.280
+return -1.55 %, max drawdown 8.25 %, return / drawdown -0.188, fees 4375.81 USDT

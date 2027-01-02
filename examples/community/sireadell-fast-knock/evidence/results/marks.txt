@@ -1,0 +1,13 @@
+fastKnock return    -1.55 %  max drawdown   8.25 %  return / drawdown  -0.188  lots   952  average lot   0.363 %  fees   4375.81
+neverPull return    -4.51 %  max drawdown   9.87 %  return / drawdown  -0.458  lots  1124  average lot   0.361 %  fees   4993.14
+pullSlow  return     8.94 %  max drawdown   7.19 %  return / drawdown   1.244  lots   822  average lot   1.008 %  fees   3899.17
+pullRandom, 50 runs: return / drawdown lowest -0.554, middle 0.055, highest 0.708; middle return 0.40 %, middle drawdown 8.30 %
+PASS mark 2: 703 ladders with a first fill (at least 150), 239 pulls (at least 50)
+  whole period: after a fast step 172 lots, average 0.348 %; other lots at steps 2 to 4 249, average -0.687 %
+FAIL mark 3: lots the rule would have cancelled earn less than the other lots at steps 2 to 4
+  2020 to 2022: after a fast step 86 lots, average -1.345 %; other lots at steps 2 to 4 93, average -1.623 %
+  2023 to 2026: after a fast step 86 lots, average 2.041 %; other lots at steps 2 to 4 156, average -0.129 %
+FAIL mark 4: the same in both halves
+FAIL mark 5: return / drawdown -0.188 against -0.458 without pulling, and above 10 of 50 random runs (at least 45 of 50)
+PASS mark 6: max drawdown 8.25 % against 9.87 %
+PASS mark 7: average trade after fees 0.363 %

@@ -1,0 +1,431 @@
+{
+  "run": {
+    "engine": {
+      "runId": "fast-knock-random",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "probFillOnLimit": 0
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./data/fast-knock/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/15/last/provider"
+      },
+      {
+        "catalogPath": "./data/fast-knock/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/minute/15/last/provider"
+      },
+      {
+        "catalogPath": "./data/fast-knock/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/LTCUSDT/minute/15/last/provider"
+      },
+      {
+        "catalogPath": "./data/fast-knock/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/XRPUSDT/minute/15/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Sireadell.FastKnock.FastKnockStrategy",
+        "payload": {
+          "strategyId": "FastKnock-001",
+          "candleSeries": [
+            "bx-candle:v2/BINANCE/BTCUSDT/minute/15/last/provider",
+            "bx-candle:v2/BINANCE/ETHUSDT/minute/15/last/provider",
+            "bx-candle:v2/BINANCE/LTCUSDT/minute/15/last/provider",
+            "bx-candle:v2/BINANCE/XRPUSDT/minute/15/last/provider"
+          ],
+          "rungs": [
+            0.5,
+            1.0,
+            1.5,
+            2.0
+          ],
+          "stopAt": 2.5,
+          "critical": 3.8415,
+          "ladderHours": 96,
+          "holdHours": 72,
+          "sigmaHours": 672,
+          "sigmaNeeded": 640,
+          "riskFraction": 0.01,
+          "maxExposure": 0.2,
+          "accountBrake": 0.1,
+          "brakeWeeks": 4,
+          "mode": "fastKnock",
+          "pullChance": 0,
+          "seed": 0
+        }
+      }
+    ],
+    "outputDirectory": "./data/fast-knock/reports/random"
+  },
+  "parameterSets": [
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "1"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "2"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "3"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "4"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "5"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "6"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "7"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "8"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "9"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "10"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "11"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "12"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "13"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "14"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "15"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "16"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "17"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "18"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "19"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "20"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "21"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "22"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "23"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "24"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "25"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "26"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "27"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "28"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "29"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "30"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "31"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "32"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "33"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "34"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "35"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "36"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "37"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "38"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "39"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "40"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "41"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "42"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "43"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "44"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "45"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "46"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "47"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "48"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "49"
+      }
+    },
+    {
+      "values": {
+        "mode": "pullRandom",
+        "pullChance": "0.280",
+        "seed": "50"
+      }
+    }
+  ],
+  "maxParallel": 2,
+  "reportName": "random"
+}
