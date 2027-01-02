@@ -451,6 +451,30 @@ public class OrderPolicyPreTradeTests
         }
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void A_quote_sized_reducing_exit_keeps_the_notional_floor_exemption_when_resized(bool reduce, bool accepted)
+    {
+        var instrument = WithNotionalFloor();
+        var h = HarnessWith(instrument);
+        h.AddPosition(instrument, OrderSide.Buy, "0.001", "49000.0");
+        var exit = h.AddAccepted(TestOrders.Limit("O-exit", instrument.Id, OrderSide.Sell, "40.00", "50000.0", reduceOnly: reduce, quoteQuantity: true));
+
+        // 45 USDT at 50000 is 0.0009 of the 0.001 held: submitted fresh, it would pass the 110 USDT floor as an exit.
+        h.Modify(exit, quantity: "45.00");
+
+        if (accepted)
+        {
+            Assert.Empty(h.ModifyRejected);
+            Assert.Single(h.Forwarded);
+        }
+        else
+        {
+            Assert.StartsWith("NOTIONAL_LESS_THAN_MIN", Assert.Single(h.ModifyRejected).Reason, StringComparison.Ordinal);
+        }
+    }
+
     private static CryptoPerpetual WithNotionalFloor() =>
         new(new InstrumentSpec
         {

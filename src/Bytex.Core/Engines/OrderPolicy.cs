@@ -682,7 +682,9 @@ public sealed class OrderPolicy : Component
         {
             if (command.Quantity is { } quantity)
             {
-                string? qtyReason = amendedInQuote ? CheckQuoteQuantity(instrument, quantity) : CheckQuantity(instrument, quantity);
+                string? qtyReason = amendedInQuote
+                    ? CheckQuoteQuantity(instrument, quantity, order.IsReduceOnly && QuoteAmendCloses(instrument, order, quantity, command.Price, command.ClientId))
+                    : CheckQuantity(instrument, quantity);
                 if (qtyReason is not null)
                 {
                     RejectModify(order, qtyReason);
@@ -750,6 +752,19 @@ public sealed class OrderPolicy : Component
         }
 
         Forward(command);
+    }
+
+    // Submit lets a reducing quote-sized exit under the notional floor; a resize is judged the same way, on what is left to spend.
+    private bool QuoteAmendCloses(Instrument instrument, Order order, Quantity amended, Price? price, ClientId? clientId)
+    {
+        decimal held = Holding(instrument, clientId);
+        if (!Opposes(order, held) || instrument.Multiplier.IsZero || (price ?? ReferencePrice(order)) is not { Value: > 0m } reference)
+        {
+            return false;
+        }
+
+        decimal spent = order.Quantity.Value - order.LeavesQuantity.Value;
+        return amended.Value - spent <= Math.Abs(held) * instrument.Multiplier.Value * (instrument.IsInverse ? 1m : reference.Value);
     }
 
     private string? CheckTriggerPrice(Instrument instrument, Order order, Price price)
