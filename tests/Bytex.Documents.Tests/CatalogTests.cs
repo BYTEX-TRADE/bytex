@@ -25,14 +25,14 @@ public class CatalogTests
         Dictionary<NodeKind, int> byKind = Catalog.Types.GroupBy(t => t.Kind).ToDictionary(g => g.Key, g => g.Count());
 
         Assert.Equal(8, byKind[NodeKind.Data]);
-        Assert.Equal(28, byKind[NodeKind.Indicator]);
+        Assert.Equal(29, byKind[NodeKind.Indicator]);
         Assert.Equal(9, byKind[NodeKind.Level]);
         Assert.Equal(14, byKind[NodeKind.Condition]);
         Assert.Equal(13, byKind[NodeKind.Action]);
         Assert.Equal(8, byKind[NodeKind.Risk]);
         Assert.Equal(6, byKind[NodeKind.Flow]);
         Assert.Equal(2, byKind[NodeKind.Event]);
-        Assert.Equal(88, Catalog.Types.Count);
+        Assert.Equal(89, Catalog.Types.Count);
 
         // A plugin's own types are the ninth kind and none are built in.
         Assert.False(byKind.ContainsKey(NodeKind.Custom));

@@ -198,6 +198,119 @@ public sealed class HullMovingAverage : MovingAverage
 }
 
 /// <summary>
+/// Kaufman's adaptive moving average (KAMA): scales its smoothing factor between a fast and a slow EMA according to
+/// the rolling efficiency ratio <c>|P_t - P_{t-N}| / sum(|P_i - P_{i-1}|)</c>.
+///
+/// <para>
+/// When price moves cleanly in one direction the efficiency ratio approaches 1 and KAMA tracks closely using the fast
+/// smoothing constant; in sideways noise the ratio approaches 0 and KAMA flattens toward the slow constant.
+/// Seeding follows Kaufman / TA-Lib: after <see cref="Period"/> + 1 inputs the first KAMA step moves from the prior
+/// price <c>P_{N-1}</c> toward <c>P_N</c> using the first efficiency ratio's squared smoothing constant.
+/// </para>
+/// </summary>
+public sealed class KaufmanAdaptiveMovingAverage : Indicator
+{
+    public const int DefaultPeriod = 10;
+
+    public const int DefaultFastPeriod = 2;
+
+    public const int DefaultSlowPeriod = 30;
+
+    private readonly RollingWindow _prices;
+    private readonly RollingWindow _changes;
+    private readonly decimal _fastSc;
+    private readonly decimal _slowSc;
+
+    public KaufmanAdaptiveMovingAverage(
+        int period = DefaultPeriod,
+        int fastPeriod = DefaultFastPeriod,
+        int slowPeriod = DefaultSlowPeriod,
+        PriceType priceType = PriceType.Last)
+        : base($"KAMA({period},{fastPeriod},{slowPeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        if (fastPeriod > slowPeriod)
+        {
+            throw new ArgumentOutOfRangeException(nameof(fastPeriod), fastPeriod, "Fast period must not exceed slow period.");
+        }
+
+        Period = period;
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _prices = new RollingWindow(period + 1);
+        _changes = new RollingWindow(period);
+        _fastSc = 2m / (fastPeriod + 1m);
+        _slowSc = 2m / (slowPeriod + 1m);
+    }
+
+    public int Period { get; }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    public decimal Value { get; private set; }
+
+    /// <summary>Latest efficiency ratio in [0, 1].</summary>
+    public decimal EfficiencyRatio { get; private set; }
+
+    public int Count { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        if (!HasInputs)
+        {
+            var firstPrice = _prices.Prepare(value);
+            firstPrice.Commit();
+            HasInputs = true;
+            Count = 1;
+            return;
+        }
+
+        decimal priorPrice = _prices.Latest;
+        decimal stepChange = Math.Abs(value - priorPrice);
+        var nextPrices = _prices.Prepare(value);
+        var nextChanges = _changes.Prepare(stepChange);
+
+        if (!nextPrices.IsFull)
+        {
+            nextPrices.Commit();
+            nextChanges.Commit();
+            Count++;
+            return;
+        }
+
+        decimal direction = Math.Abs(value - nextPrices[0]);
+        decimal volatility = nextChanges.Sum;
+        decimal er = volatility == 0m ? 0m : direction / volatility;
+        decimal scRoot = er * (_fastSc - _slowSc) + _slowSc;
+        decimal sc = scRoot * scRoot;
+        decimal priorKama = IsInitialized ? Value : priorPrice;
+        decimal nextKama = value == priorKama ? value : priorKama + sc * (value - priorKama);
+
+        nextPrices.Commit();
+        nextChanges.Commit();
+        Value = nextKama;
+        EfficiencyRatio = er;
+        Count++;
+        HasInputs = true;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _prices.Clear();
+        _changes.Clear();
+        Value = 0m;
+        EfficiencyRatio = 0m;
+        Count = 0;
+    }
+}
+
+/// <summary>
 /// Volume-weighted average price, reset at the start of each day (UTC).
 /// </summary>
 public sealed class VolumeWeightedAveragePrice : Indicator

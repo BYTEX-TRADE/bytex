@@ -170,6 +170,7 @@ public sealed class RollingWindow
 
         internal int Count => _owner.IsFull ? _owner.Count : _owner.Count + 1;
         internal bool IsFull => Count == _owner.Capacity;
+        internal decimal Sum => _total.Divide(1);
         internal decimal Average => _total.Divide(Count);
         internal decimal this[int i] => i == Count - 1 ? _incoming : _owner[i + (_owner.IsFull ? 1 : 0)];
 
