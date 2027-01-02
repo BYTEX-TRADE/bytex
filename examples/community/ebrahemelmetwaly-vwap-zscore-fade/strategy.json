@@ -1,0 +1,530 @@
+{
+  "schemaVersion": "2.0",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "id": "ebrahemelmetwaly-vwap-zscore-fade",
+  "name": "VWAP z-score fade",
+  "description": "Mean-reversion fade: buys only a statistically stretched close (z-score of the close at or below -1.6 over 50 bars, at a discount to the day's VWAP, RSI oversold) after a bullish rejection bar, and only while ADX says the market is not trending strongly. The profit target is the rolling mean itself (the level the stretch is measured from), the stop is 2 ATR, the stop moves to breakeven after 1R, and a 120-bar time stop abandons fades that do not snap back.",
+  "metadata": {
+    "createdWith": "bytex documents (Engine v2)",
+    "difficulty": "intermediate",
+    "marketRegime": "mean-reversion",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "vwap",
+      "zscore",
+      "community"
+    ],
+    "template": false
+  },
+  "parameters": [
+    {
+      "name": "zPeriod",
+      "type": "int",
+      "label": "Z-score / mean period (bars)",
+      "value": "50",
+      "min": "10",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "zEntry",
+      "type": "decimal",
+      "label": "Stretch threshold (z-score, negative)",
+      "value": "-1.6",
+      "min": "-3.5",
+      "max": "-0.5",
+      "step": "0.1"
+    },
+    {
+      "name": "vwapDiscountPct",
+      "type": "decimal",
+      "label": "Min discount below VWAP (%)",
+      "value": "0.1",
+      "min": "0",
+      "max": "2",
+      "step": "0.05"
+    },
+    {
+      "name": "rsiMax",
+      "type": "decimal",
+      "label": "Maximum RSI at entry",
+      "value": "40",
+      "min": "10",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "adxMax",
+      "type": "decimal",
+      "label": "Maximum ADX (fade only non-trending bars)",
+      "value": "28",
+      "min": "10",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of balance)",
+      "value": "0.05",
+      "min": "0.01",
+      "max": "0.5",
+      "step": "0.01"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Initial stop distance (ATR)",
+      "value": "2",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "120",
+      "min": "15",
+      "max": "720",
+      "step": "5"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a losing close (bars)",
+      "value": "30",
+      "min": "1",
+      "max": "240",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "zscore",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      }
+    },
+    {
+      "id": "mean",
+      "type": "ind.sma",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      }
+    },
+    {
+      "id": "vwap",
+      "type": "ind.vwap"
+    },
+    {
+      "id": "vwapDistance",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "engulfing",
+      "type": "cond.pattern.engulfing",
+      "params": {
+        "direction": "bullish"
+      }
+    },
+    {
+      "id": "pinBar",
+      "type": "cond.pattern.pinBar",
+      "params": {
+        "direction": "bullish",
+        "wickRatio": 0.6,
+        "bodyMax": 0.35
+      }
+    },
+    {
+      "id": "rejection",
+      "type": "cond.any"
+    },
+    {
+      "id": "stretched",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "zEntry"
+        }
+      }
+    },
+    {
+      "id": "belowVwap",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "vwapDiscountPct"
+        }
+      }
+    },
+    {
+      "id": "oversold",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "rsiMax"
+        }
+      }
+    },
+    {
+      "id": "notTrending",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxMax"
+        }
+      }
+    },
+    {
+      "id": "stretchCore",
+      "type": "cond.all"
+    },
+    {
+      "id": "stretchQuality",
+      "type": "cond.all"
+    },
+    {
+      "id": "entryRisk",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "atrStopDistance",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      }
+    },
+    {
+      "id": "maxPositions",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "0.5",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "tag": "vwap-zscore-fade"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "level",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        },
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:close",
+      "to": "zscore:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "mean:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "vwap:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "engulfing:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "pinBar:bars"
+    },
+    {
+      "from": "engulfing:out",
+      "to": "rejection:a"
+    },
+    {
+      "from": "pinBar:out",
+      "to": "rejection:b"
+    },
+    {
+      "from": "zscore:value",
+      "to": "stretched:a"
+    },
+    {
+      "from": "vwapDistance:value",
+      "to": "belowVwap:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "oversold:a"
+    },
+    {
+      "from": "adx:value",
+      "to": "notTrending:a"
+    },
+    {
+      "from": "stretched:out",
+      "to": "stretchCore:a"
+    },
+    {
+      "from": "belowVwap:out",
+      "to": "stretchCore:b"
+    },
+    {
+      "from": "rejection:out",
+      "to": "stretchCore:c"
+    },
+    {
+      "from": "oversold:out",
+      "to": "stretchCore:d"
+    },
+    {
+      "from": "stretchCore:out",
+      "to": "stretchQuality:a"
+    },
+    {
+      "from": "notTrending:out",
+      "to": "stretchQuality:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "stretchQuality:c"
+    },
+    {
+      "from": "maxPositions:ok",
+      "to": "stretchQuality:d"
+    },
+    {
+      "from": "stretchQuality:out",
+      "to": "entryRisk:a"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entryRisk:b"
+    },
+    {
+      "from": "entryRisk:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrStopDistance:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrStopDistance:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "mean:value",
+      "to": "protect:targetLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "vwap:value",
+      "to": "vwapDistance:value"
+    },
+    {
+      "from": "bars:close",
+      "to": "vwapDistance:reference"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "stretched",
+        "belowVwap",
+        "oversold",
+        "notTrending",
+        "rejection",
+        "stretchCore",
+        "stretchQuality",
+        "entryRisk",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
