@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Documents
+
+- `risk.cooldown` writes its `cooldown` decision entry again. Since 1.0.2 the node started the cooldown as the position closed and no longer reported it, so the decision log showed nothing when entries began to be held back.
+
 ## [1.0.3]
 
 ### Node control on macOS
