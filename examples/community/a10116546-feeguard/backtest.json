@@ -1,0 +1,53 @@
+{
+  "engine": {
+    "runId": "feeguard-d-dynamic",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath",
+      "feeModel": { "kind": "makerTaker" }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.FeeGuard.FeeGuardRebalancer",
+      "payload": {
+        "strategyId": "FeeGuard-D-Dynamic",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider",
+        "mode": "FeeGuard",
+        "targetBtcWeight": 0.50,
+        "baseBandWidth": 0.010,
+        "feeMultiplier": 10.0,
+        "volMultiplier": 1.0,
+        "minBandWidth": 0.015,
+        "maxBandWidth": 0.08,
+        "rebalanceTargetFraction": 0.25,
+        "atrPeriod": 24,
+        "monthlyFeeBudgetBps": 2.0,
+        "maxBtcWeight": 0.56,
+        "minOrderNotional": 250
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
