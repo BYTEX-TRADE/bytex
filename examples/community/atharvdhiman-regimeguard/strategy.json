@@ -1,0 +1,207 @@
+{
+  "schemaVersion": "2.0",
+  "id": "regimeguard",
+  "name": "RegimeGuard",
+  "description": "Buy shallow momentum dips in an uptrend. Flatten on recovery or trend failure.",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "fast",
+      "type": "int",
+      "label": "Fast EMA",
+      "value": "12",
+      "min": "2",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "slow",
+      "type": "int",
+      "label": "Slow EMA",
+      "value": "60",
+      "min": "3",
+      "max": "400",
+      "step": "1"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.1",
+      "min": "0.001",
+      "max": "10",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "fast",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "fast"
+        }
+      }
+    },
+    {
+      "id": "slow",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "slow"
+        }
+      }
+    },
+    {
+      "id": "momentum",
+      "type": "ind.rsi",
+      "params": {
+        "period": 7
+      }
+    },
+    {
+      "id": "trend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "dip",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "40"
+      }
+    },
+    {
+      "id": "recover",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "65"
+      }
+    },
+    {
+      "id": "broken",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "enter",
+      "type": "cond.all"
+    },
+    {
+      "id": "leave",
+      "type": "cond.any"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "exit",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "fast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "slow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "momentum:bars"
+    },
+    {
+      "from": "momentum:value",
+      "to": "dip:a"
+    },
+    {
+      "from": "momentum:value",
+      "to": "recover:a"
+    },
+    {
+      "from": "fast:value",
+      "to": "trend:a"
+    },
+    {
+      "from": "slow:value",
+      "to": "trend:b"
+    },
+    {
+      "from": "fast:value",
+      "to": "broken:a"
+    },
+    {
+      "from": "slow:value",
+      "to": "broken:b"
+    },
+    {
+      "from": "trend:out",
+      "to": "enter:a"
+    },
+    {
+      "from": "dip:out",
+      "to": "enter:b"
+    },
+    {
+      "from": "enter:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "recover:out",
+      "to": "leave:a"
+    },
+    {
+      "from": "broken:out",
+      "to": "leave:b"
+    },
+    {
+      "from": "leave:out",
+      "to": "exit:trigger"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
