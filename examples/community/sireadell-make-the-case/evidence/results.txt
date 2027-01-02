@@ -1,0 +1,22 @@
+rule: verdict when proven          return    +238.8 %  deepest fall  62.1 %  Sharpe +0.65  fills   262  fees     8,046
+control: verdict by the clock      return    +159.0 %  deepest fall  60.8 %  Sharpe +0.57  fills   254  fees     7,267
+control: verdict was down          return      -7.2 %  deepest fall  54.1 %  Sharpe +0.11  fills   140  fees     1,308
+control: all twelve                return    +165.0 %  deepest fall  73.8 %  Sharpe +0.59  fills   230  fees     3,693
+rule at double cost                return    +229.8 %  deepest fall  63.0 %  Sharpe +0.65  fills   263  fees    15,960
+BTC bought and held                return    +102.9 %  deepest fall  76.6 %  Sharpe +0.49
+rule: verdict when proven          first half   +366.6 %   second half    -27.4 %
+control: verdict by the clock      first half   +309.7 %   second half    -36.8 %
+control: verdict was down          first half    -11.3 %   second half     +4.6 %
+control: all twelve                first half   +294.2 %   second half    -32.8 %
+rule at double cost                first half   +367.0 %   second half    -29.4 %
+accounts rebuilt from the fills alone: largest gap 0.0000 %
+faulted: []
+
+PASS  1 ends ahead after costs: +238.8 %
+PASS  2 earns more than the verdict by the clock: +238.8 % vs +159.0 %
+PASS  3 earns more than the verdict by the clock in both halves: +366.6 % vs +309.7 %; -27.4 % vs -36.8 %
+PASS  4 earns more than the coins judged down: +238.8 % vs -7.2 %
+PASS  5 better Sharpe than all twelve coins: +0.65 vs +0.59
+PASS  6 smaller deepest fall than all twelve coins: 62.1 % vs 73.8 %
+PASS  7 still ahead at double cost: +229.8 %
+ALL MARKS PASS
