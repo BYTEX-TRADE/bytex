@@ -143,6 +143,25 @@ public sealed class SizingBoundaryTests
         Assert.Equal(tiered ? 999.999m : 4975m, Assert.Single(h.Orders).Quantity.Value);
     }
 
+    [Fact]
+    public void Tiered_sizing_counts_the_position_an_order_adds_to()
+    {
+        // 500 contracts held at 100: 50,000 of notional in the 5% tier, 2,500 locked, 7,500 free. Any addition
+        // of 500 or more takes the whole position to 100,000 and into the 25% tier, which needs 37,500 or more
+        // in total; 499.999 more keeps it in the 5% tier for 2,499.995 more margin, inside 0.995 x 7,500.
+        using NodeHarness h = new(Perp());
+        MarginAccount account = new(new AccountState(new AccountId("SIM-001"), AccountType.Margin, null, true,
+            [AccountBalance.Of(new Money(10000m, Currencies.USDT), new Money(2500m, Currencies.USDT))],
+            [], new Dictionary<string, string>(StringComparer.Ordinal), Guid.NewGuid(), default, default));
+        h.Store.AddAccount(account);
+        account.SetDefaultLeverage(20m);
+        account.MarginModel = new TieredMarginModel([new MarginTier(0m, .05m, .01m), new MarginTier(100000m, .25m, .02m)]);
+        h.Open(500m, 100m);
+        var order = h.Create("act.order", new { onlyWhenFlat = false, sizing = new { value = 10000m } });
+        h.Eval(order, 1, new() { ["trigger"] = true });
+        Assert.Equal(499.999m, Assert.Single(h.Orders).Quantity.Value);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
