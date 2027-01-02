@@ -469,7 +469,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         {
             if (!_cache.OrderExists(order.ClientOrderId))
             {
-                _cache.AddOrder(order, command.PositionId);
+                _cache.AddOrder(order, order.MarketKey == command.MarketKey ? command.PositionId : null);
             }
         }
 
@@ -1348,12 +1348,14 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             {
                 if (exit.ParentOrderId == root && exit.Status == OrderStatus.Initialized)
                 {
-                    if (openingSplit && exit.IsReduceOnly && !exit.IsQuoteQuantity)
+                    // A child on another instrument has nothing to do with the entry's position.
+                    bool sameMarket = exit.MarketKey == order.MarketKey;
+                    if (openingSplit && sameMarket && exit.IsReduceOnly && !exit.IsQuoteQuantity)
                     {
                         exit.TrimQuantity(position.Quantity);
                     }
 
-                    RecheckRelease(new SubmitOrder(exit.ModuleHostId, exit.StrategyId, exit, position.Id,
+                    RecheckRelease(new SubmitOrder(exit.ModuleHostId, exit.StrategyId, exit, sameMarket ? position.Id : null,
                         exit.OrderScheduleId, scheduled.ClientId, Guid.NewGuid(), Clock.Timestamp));
                 }
             }
@@ -1376,7 +1378,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 {
                     if (openingSplit)
                     {
-                        foreach (Order exit in list.Orders.Where(o => o.ParentOrderId == root && o.IsReduceOnly && !o.IsQuoteQuantity))
+                        foreach (Order exit in list.Orders.Where(o => o.ParentOrderId == root && o.MarketKey == order.MarketKey && o.IsReduceOnly && !o.IsQuoteQuantity))
                         {
                             exit.TrimQuantity(position.Quantity);
                         }

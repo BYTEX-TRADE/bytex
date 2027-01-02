@@ -329,7 +329,8 @@ public abstract class Strategy : RuntimeModule
         {
             if (!Cache.OrderExists(order.ClientOrderId))
             {
-                ((Cache)Cache).AddOrder(order, positionId);
+                // The named position is on the list's instrument; a leg on another one must not be indexed to it.
+                ((Cache)Cache).AddOrder(order, order.MarketKey == list.MarketKey ? positionId : null);
             }
 
             HandleOrderEvent(order.InitEvent);

@@ -10,6 +10,7 @@ using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Tests.Support;
 using Bytex.Core.Timing;
+using Bytex.Core.Trading;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Bytex.Core.Tests.Adapters;
@@ -41,6 +42,66 @@ public sealed class HeldBracketTests
         await submission;
         client.EmitFilled(entry, "second", "0.600", "50000.00");
         Assert.Equal(2, released.Count);
+    }
+
+    [Theory]
+    [InlineData(OmsType.Netting, false)]
+    [InlineData(OmsType.Hedging, false)]
+    [InlineData(OmsType.Hedging, true)]
+    public void A_held_child_on_another_instrument_is_released_into_its_own_position(OmsType oms, bool namePosition)
+    {
+        using TradingRuntimeHarness h = new(clientOms: oms);
+        var strategy = h.StartWithStrategy();
+        (MarketOrder entry, MarketOrder second) = Pair();
+
+        strategy.DoSubmitList(List(entry, second), namePosition ? new PositionId("PAIR-BTC") : null);
+        h.Accept(entry);
+        h.Client.EmitFilled(entry, "first", "1.000", "50000.00");
+
+        Assert.Equal([entry.ClientOrderId, second.ClientOrderId],
+            h.Client.Received<SubmitOrder>().Select(c => c.Order.ClientOrderId));
+
+        h.Accept(second);
+        h.Client.EmitFilled(second, "second", "2.000", "2500.00");
+
+        Assert.Equal(OrderStatus.Filled, second.Status);
+        AssertOneLegEach(h);
+    }
+
+    [Theory]
+    [InlineData(OmsType.Netting, false)]
+    [InlineData(OmsType.Hedging, false)]
+    [InlineData(OmsType.Hedging, true)]
+    public void A_scheduled_entry_releases_a_child_on_another_instrument_into_its_own_position(OmsType oms, bool namePosition)
+    {
+        using TradingRuntimeHarness h = new(clientOms: oms);
+        var schedule = new TwapSchedule(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(2), Interval = TimeSpan.FromSeconds(2) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        (MarketOrder entry, MarketOrder second) = Pair(schedule.OrderScheduleId);
+
+        strategy.DoSubmitList(List(entry, second), namePosition ? new PositionId("PAIR-BTC") : null);
+        Order slice = Assert.Single(h.Client.Received<SubmitOrder>()).Order;
+        h.Accept(slice);
+        h.Client.EmitFilled(slice, "first", "1.000", "50000.00");
+        h.Accept(second);
+        h.Client.EmitFilled(second, "second", "2.000", "2500.00");
+
+        Assert.Equal(OrderStatus.Filled, second.Status);
+        AssertOneLegEach(h);
+    }
+
+    /// <summary>A market buy of BTC that triggers a market buy of ETH.</summary>
+    private static (MarketOrder Entry, MarketOrder Second) Pair(OrderScheduleId? schedule = null) => (
+        MarketOrder.Create(TestOrders.Params("PAIR-ENTRY", TestIds.BtcUsdt, OrderSide.Buy, "1.000",
+            contingency: ContingencyType.Oto, orderScheduleId: schedule)),
+        MarketOrder.Create(TestOrders.Params("PAIR-SECOND", TestIds.EthUsdt, OrderSide.Buy, "2.000",
+            parent: new ClientOrderId("PAIR-ENTRY"))));
+
+    private static void AssertOneLegEach(TradingRuntimeHarness h)
+    {
+        Assert.Equal(1m, Assert.Single(h.Cache.PositionsOpen(marketKey: TestIds.BtcUsdt)).SignedQuantity);
+        Assert.Equal(2m, Assert.Single(h.Cache.PositionsOpen(marketKey: TestIds.EthUsdt)).SignedQuantity);
     }
 
     private static TradingRuntimeServices Services(out TestClock clock, out MessageBus bus)
