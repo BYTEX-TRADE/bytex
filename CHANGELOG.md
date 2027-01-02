@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Documents
+
+- A run that does not repeat no longer places an entry after it has finished. An `act.grid` level whose exit filled while it was being placed could arm itself again after the strategy had stopped, leaving a buy on the venue with nothing to protect what it filled.
+
 ## [1.0.3]
 
 ### Node control on macOS
