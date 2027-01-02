@@ -1,0 +1,22 @@
+rule: out after strange days       return    +292.8 %  deepest fall  59.3 %  Sharpe +0.69  fills   941  fees    62,758
+control: out after big moves       return     -46.5 %  deepest fall  81.7 %  Sharpe +0.08  fills   858  fees    11,569
+control: in after strange days     return     -50.7 %  deepest fall  75.4 %  Sharpe -0.12  fills   904  fees     7,049
+control: all twelve                return    +165.0 %  deepest fall  73.8 %  Sharpe +0.59  fills   230  fees     3,693
+rule at double cost                return    +251.1 %  deepest fall  61.1 %  Sharpe +0.66  fills   941  fees   118,626
+BTC bought and held                return    +102.9 %  deepest fall  76.6 %  Sharpe +0.49
+rule: out after strange days       first half   +529.9 %   second half    -37.6 %
+control: out after big moves       first half    +41.7 %   second half    -62.2 %
+control: in after strange days     first half    -45.4 %   second half     -9.7 %
+control: all twelve                first half   +294.2 %   second half    -32.8 %
+rule at double cost                first half   +489.8 %   second half    -40.5 %
+accounts rebuilt from the fills alone: largest gap 0.0000 %
+faulted: []
+
+PASS  1 ends ahead after costs: +292.8 %
+PASS  2 earns more than leaving after big moves: +292.8 % vs -46.5 %
+PASS  3 earns more than leaving after big moves in both halves: +529.9 % vs +41.7 %; -37.6 % vs -62.2 %
+PASS  4 earns more than its opposite: +292.8 % vs -50.7 %
+PASS  5 better Sharpe than all twelve coins: +0.69 vs +0.59
+PASS  6 smaller deepest fall than all twelve coins: 59.3 % vs 73.8 %
+PASS  7 still ahead at double cost: +251.1 %
+ALL MARKS PASS
