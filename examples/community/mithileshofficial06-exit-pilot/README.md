@@ -117,6 +117,14 @@ All of this takes about two and a half minutes on a Windows laptop, and half of 
 
 Each validator's ETH is booked in at its promised price. So the account changes by exactly the difference between delivered and promised: +16,777.80 USDT.
 
+**A second calculation, without Bytex and without .NET.** [check.py](check.py) needs only Python and works out all 100 receipts again from Binance's price files and the lists. It takes about 25 seconds, download included (on Windows, write `python` instead of `python3`):
+
+```sh
+python3 examples/community/mithileshofficial06-exit-pilot/check.py
+```
+
+It picks the same 100 validators, names the same days to the second, and also finds 100 of 100 within 1% with ExitPilot and 5 of 100 without. It leaves out the cost of moving the cash (3 to 168 USDT for each receipt). With that cost, no receipt is more than 0.30 USDT away from Bytex's.
+
 ## Results
 
 **The main run.** For each day from 25 July to 1 November 2025, `backtest.json` takes the first block with the most exits, always 16. They are treated as one owner who takes out the validator that the rule picks. All 100 share one wallet, and up to 50 wait at the same time.
