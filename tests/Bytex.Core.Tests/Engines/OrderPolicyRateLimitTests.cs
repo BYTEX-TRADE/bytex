@@ -5,6 +5,7 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Tests.Support;
+using Bytex.Core.Trading;
 
 namespace Bytex.Core.Tests.Engines;
 
@@ -211,5 +212,30 @@ public class OrderPolicyRateLimitTests
 
         Assert.Equal(100, h.Forwarded.Count);
         Assert.Equal("O-101", Assert.Single(h.Denied).ClientOrderId.Value);
+    }
+
+    [Fact]
+    public void Released_bracket_children_are_not_denied_by_the_submit_rate_their_list_already_passed()
+    {
+        // The bracket was one submission and passed the window. Its stop-loss and take-profit are released by the
+        // entry fill inside the same interval: they are not new commands and must not be refused as a burst,
+        // or the filled entry is left without its exits.
+        RiskHarness h = Harness(submitRate: 1);
+        OrderList bracket = new OrderFactory(TestIds.ModuleHost, TestIds.Strategy, h.Clock)
+            .BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"), Price.Parse("45000.00"), Price.Parse("55000.00"));
+        SubmitOrderList list = new(TestIds.ModuleHost, TestIds.Strategy, bracket, null, null, null, Guid.NewGuid(), h.Clock.Timestamp);
+        h.Bus.Send(Endpoints.OrderPolicyExecute, list);
+        Assert.Single(h.Forwarded);
+        foreach (Order leg in bracket.Orders) { h.Cache.AddOrder(leg); }
+
+        foreach (Order child in bracket.Orders.Skip(1))
+        {
+            h.Bus.Send(Endpoints.OrderPolicyExecute, new ReleaseHeldOrder(new SubmitOrder(TestIds.ModuleHost, TestIds.Strategy, child,
+                null, null, null, Guid.NewGuid(), h.Clock.Timestamp)));
+        }
+
+        Assert.Empty(h.Denied);
+        Assert.Equal(bracket.Orders.Skip(1).Select(o => o.ClientOrderId),
+            h.Forwarded.Skip(1).Cast<SubmitOrder>().Select(s => s.Order.ClientOrderId));
     }
 }
