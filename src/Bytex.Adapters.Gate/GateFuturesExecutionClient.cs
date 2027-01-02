@@ -251,7 +251,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
                     ct).ConfigureAwait(false);
                 lock (_gate) { _appliedLeverages[instrument.Id] = leverage; }
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 Log.LogError(
                     e,

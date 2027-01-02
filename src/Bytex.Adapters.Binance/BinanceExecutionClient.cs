@@ -129,7 +129,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     1,
                     ct).ConfigureAwait(false);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 Log.LogError(
                     e,
@@ -614,7 +614,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
             GenerateAccountState(balances, [], reported: true, Clock.Timestamp, defaultLeverage: _futures ? _config.Leverage : null);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             Log.LogError(e, "Failed to load Binance account state");
         }

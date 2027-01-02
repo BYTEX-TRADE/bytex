@@ -150,7 +150,7 @@ public sealed class BinanceInstrumentProvider : InstrumentProviderBase
         {
             doc = await _http.GetSignedAsync(BinanceVenue.LeverageBracketPath(_accountType), query, BinanceVenue.LeverageBracketWeight, ct).ConfigureAwait(false);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             // A key that cannot read brackets is not a reason to refuse an instrument list. Logged loudly, because
             // what is lost is the difference between the venue's real margin and a default six times larger.

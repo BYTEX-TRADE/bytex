@@ -334,7 +334,7 @@ public sealed class GateExecutionClient : ExecutionClientBase
 
             GenerateAccountState(all, [], reported: true, Clock.Timestamp);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             Log.LogError(e, "Failed to load Gate spot account state");
         }

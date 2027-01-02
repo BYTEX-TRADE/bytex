@@ -431,7 +431,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
 
             GenerateAccountState(all, [], reported: true, Clock.Timestamp, leverages: _leverages);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             Log.LogError(e, "Failed to load KuCoin futures account state");
         }

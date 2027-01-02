@@ -587,7 +587,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
             HandleBalances(data, Clock.Timestamp, snapshot: true);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             Log.LogError(e, "Failed to load Bitget {Market} account state", Market);
         }
@@ -687,7 +687,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 {
                     await _http.PostSignedAsync(BitgetVenue.LeveragePath, body, ct).ConfigureAwait(false);
                 }
-                catch (Exception e) when (e is not OperationCanceledException)
+                catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
                     applied = false;
                     Log.LogError(

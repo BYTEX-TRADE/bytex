@@ -169,7 +169,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             {
                 // The venue refuses a change to the figure already in force. Nothing to do and nothing wrong.
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 Log.LogError(
                     e,
@@ -372,7 +372,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                 HandleWallet(account, Clock.Timestamp);
             }
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             Log.LogError(e, "Failed to load Bybit account state");
         }

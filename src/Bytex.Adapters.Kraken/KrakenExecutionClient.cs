@@ -549,7 +549,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
             GenerateAccountState(Snapshot(), [], reported: true, Clock.Timestamp);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             Log.LogError(e, "Failed to load Kraken spot account state");
         }
