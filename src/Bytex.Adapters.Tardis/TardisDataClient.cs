@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using Bytex.Core.Adapters;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
@@ -136,6 +137,9 @@ public sealed class TardisDataClient : DataClientBase
     /// levels of one side are four apart and not two. Measured from the vendor's header.
     /// </summary>
     private const int ColumnsPerLevel = 4;
+
+    /// <summary>The vendor's code, under HTTP 400, for a day it has no file for.</summary>
+    private const int DayWithoutDataCode = 140;
 
     /// <summary>
     /// The first two bytes of a gzip member. MEASURED against the vendor rather than assumed: it serves these files
@@ -619,10 +623,33 @@ public sealed class TardisDataClient : DataClientBase
 
             return bytes;
         }
-        catch (VenueHttpException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
+        catch (VenueHttpException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound || IsDayWithoutData(e))
         {
             Log.LogDebug("Tardis dataset {Path} not found", path);
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Whether the vendor has no file for the day: it is before the market was first recorded, or not published yet,
+    /// as today's never is. The answer is HTTP 400 with this code rather than 404. An unknown symbol is a 400 as well,
+    /// under another code, and stays an error.
+    /// </summary>
+    private static bool IsDayWithoutData(VenueHttpException e)
+    {
+        if (e.StatusCode != System.Net.HttpStatusCode.BadRequest) { return false; }
+        try
+        {
+            using JsonDocument body = JsonDocument.Parse(e.Body);
+            return body.RootElement.ValueKind == JsonValueKind.Object
+                && body.RootElement.TryGetProperty("code", out JsonElement code)
+                && code.ValueKind == JsonValueKind.Number
+                && code.TryGetInt32(out int value)
+                && value == DayWithoutDataCode;
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 
