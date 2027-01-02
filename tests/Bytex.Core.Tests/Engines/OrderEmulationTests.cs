@@ -95,6 +95,22 @@ public class OrderEmulationTests
         Assert.Equal(new ClientOrderId("O-1"), released.ClientOrderId);
     }
 
+    // Why: the order of release decides which order meets the book and the submit limits first.
+    [Fact]
+    public void Orders_reached_by_one_price_leave_in_the_order_they_were_held_also_after_a_cancel()
+    {
+        ExecHarness h = new();
+        StopMarketOrder first = StopMarketOrder.Create(Emulated("O-1", OrderSide.Buy), Price.Parse("52000.00"));
+        h.Submit(first);
+        h.Submit(StopMarketOrder.Create(Emulated("O-2", OrderSide.Buy), Price.Parse("51000.00")));
+        h.Engine.Execute(new CancelOrder(first.ModuleHostId, first.StrategyId, first.MarketKey, first.ClientOrderId, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+        h.Submit(StopMarketOrder.Create(Emulated("O-3", OrderSide.Buy), Price.Parse("51000.00")));
+
+        Traded(h, "51000.00");
+
+        Assert.Equal(["O-2", "O-3"], h.Client.Received<SubmitOrder>().Select(c => c.Order.ClientOrderId.Value));
+    }
+
     [Theory]
     [InlineData(OrderSide.Buy, "51000.00", "50900.00", false)]  // a buy stop waits for the market to rise to it
     [InlineData(OrderSide.Buy, "51000.00", "51100.00", true)]
