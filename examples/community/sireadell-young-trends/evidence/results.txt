@@ -1,0 +1,22 @@
+rule: young trends                 return     +96.5 %  deepest fall  34.3 %  Sharpe +0.58  fills   526  fees     8,694
+control: old trends                return    +159.2 %  deepest fall  60.0 %  Sharpe +0.62  fills   294  fees     9,020
+control: trends of any age         return    +350.6 %  deepest fall  64.1 %  Sharpe +0.78  fills   562  fees    21,959
+control: all twelve                return    +165.0 %  deepest fall  73.8 %  Sharpe +0.59  fills   230  fees     3,693
+rule at double cost                return     +84.8 %  deepest fall  35.3 %  Sharpe +0.54  fills   526  fees    16,831
+BTC bought and held                return    +102.9 %  deepest fall  76.6 %  Sharpe +0.49
+rule: young trends                 first half    +30.3 %   second half    +50.8 %
+control: old trends                first half   +203.2 %   second half    -14.5 %
+control: trends of any age         first half   +275.1 %   second half    +20.1 %
+control: all twelve                first half   +294.2 %   second half    -32.8 %
+rule at double cost                first half    +26.0 %   second half    +46.7 %
+accounts rebuilt from the fills alone: largest gap 0.0000 %
+faulted: []
+
+PASS  1 ends ahead after costs: +96.5 %
+FAIL  2 earns more than the old trends: +96.5 % vs +159.2 %
+FAIL  3 earns more than the old trends in both halves: +30.3 % vs +203.2 %; +50.8 % vs -14.5 %
+FAIL  4 better Sharpe than trends of any age: +0.58 vs +0.78
+FAIL  5 better Sharpe than all twelve coins: +0.58 vs +0.59
+PASS  6 smaller deepest fall than all twelve coins: 34.3 % vs 73.8 %
+PASS  7 still ahead at double cost: +84.8 %
+THE ENTRY FAILS: 4 of 7 marks not met
