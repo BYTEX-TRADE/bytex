@@ -422,6 +422,25 @@ public sealed partial class VerifyKeysCommandTests
         Assert.True(run.Requests.Count > 1);
     }
 
+    // Hyperliquid has no error codes at all and Gate wraps every error answer, so for both the HTTP status is what says
+    // that a proxy or the venue's edge limited or refused the caller.
+    [Theory]
+    [InlineData("HYPERLIQUID", 429, "null", "rate_limited")]
+    [InlineData("HYPERLIQUID", 451, "Unavailable For Legal Reasons", "geo_blocked")]
+    [InlineData("HYPERLIQUID", 403, "<html>The distribution is configured to block access from your country.</html>", "geo_blocked")]
+    [InlineData("GATE", 451, "<html>Unavailable For Legal Reasons</html>", "geo_blocked")]
+    [InlineData("GATE", 403, "<html>The distribution is configured to block access from your country.</html>", "geo_blocked")]
+    public async Task A_status_that_names_the_reason_is_kept_when_the_venue_gives_no_code(string venue, int status, string body, string code)
+    {
+        string env = venue == "GATE"
+            ? $"GATE_API_KEY={Key}\nGATE_API_SECRET={Secret}\n"
+            : "HYPERLIQUID_PRIVATE_KEY=" + "1".PadLeft(64, '0') + "\n";
+
+        Run run = await VerifyAsync(venue, env, _ => new StubResponse(status, body, "text/html"));
+
+        AssertFailure(run, code, status, null);
+    }
+
     [Fact]
     public async Task A_server_error_without_a_venue_code_is_a_venue_error()
     {

@@ -983,23 +983,23 @@ internal static class KeyCommands
             case BybitApiException bybit:
                 return new Failure(BybitCode(bybit.Code) ?? "venue_error", null, bybit.Code.ToString(CultureInfo.InvariantCulture), e.Message);
             case KrakenApiException kraken:
-                return new Failure(KrakenCode(kraken.Code) ?? "venue_error", kraken.HttpStatus == 200 ? null : kraken.HttpStatus, kraken.Code, e.Message);
+                return new Failure(KrakenCode(kraken.Code) ?? StatusReason(kraken.HttpStatus, e.Message) ?? "venue_error", kraken.HttpStatus == 200 ? null : kraken.HttpStatus, kraken.Code, e.Message);
             case BitgetApiException bitget:
-                return new Failure(BitgetCode(bitget.Code) ?? "venue_error", bitget.HttpStatus == 200 ? null : bitget.HttpStatus, bitget.Code, e.Message);
+                return new Failure(BitgetCode(bitget.Code) ?? StatusReason(bitget.HttpStatus, e.Message) ?? "venue_error", bitget.HttpStatus == 200 ? null : bitget.HttpStatus, bitget.Code, e.Message);
             case GateApiException gate:
-                return new Failure(GateCode(gate.Label) ?? (gate.HttpStatus is (int)HttpStatusCode.TooManyRequests ? "rate_limited" : "venue_error"), gate.HttpStatus, gate.Label.Length > 0 ? gate.Label : null, e.Message);
+                return new Failure(GateCode(gate.Label) ?? StatusReason(gate.HttpStatus, e.Message) ?? "venue_error", gate.HttpStatus, gate.Label.Length > 0 ? gate.Label : null, e.Message);
             case HyperliquidApiException hyperliquid:
                 // No code to carry: this venue refuses with an English sentence and nothing structured. The one
                 // worth separating is the refusal that means the digest was wrong rather than the key.
                 return new Failure(
-                    hyperliquid.Detail.Contains("recover signer", StringComparison.OrdinalIgnoreCase) ? "bad_signature" : "venue_error",
+                    hyperliquid.Detail.Contains("recover signer", StringComparison.OrdinalIgnoreCase) ? "bad_signature" : StatusReason(hyperliquid.HttpStatus, e.Message) ?? "venue_error",
                     hyperliquid.HttpStatus == 200 ? null : hyperliquid.HttpStatus,
                     null,
                     e.Message);
             case KucoinApiException kucoin:
-                return new Failure(KucoinCode(kucoin.Code) ?? (kucoin.HttpStatus is (int)HttpStatusCode.TooManyRequests ? "rate_limited" : "venue_error"), kucoin.HttpStatus == 200 ? null : kucoin.HttpStatus, kucoin.Code, e.Message);
+                return new Failure(KucoinCode(kucoin.Code) ?? StatusReason(kucoin.HttpStatus, e.Message) ?? "venue_error", kucoin.HttpStatus == 200 ? null : kucoin.HttpStatus, kucoin.Code, e.Message);
             case OkxApiException okx:
-                return new Failure(OkxCode(okx.Code) ?? (okx.HttpStatus is (int)HttpStatusCode.TooManyRequests ? "rate_limited" : "venue_error"), okx.HttpStatus == 200 ? null : okx.HttpStatus, okx.Code, e.Message);
+                return new Failure(OkxCode(okx.Code) ?? StatusReason(okx.HttpStatus, e.Message) ?? "venue_error", okx.HttpStatus == 200 ? null : okx.HttpStatus, okx.Code, e.Message);
             case VenueHttpException http:
                 return ClassifyHttp(http);
             case HttpRequestException or OperationCanceledException or TimeoutException or AuthenticationException or System.Net.Sockets.SocketException:
@@ -1031,22 +1031,19 @@ internal static class KeyCommands
 
         string? venueText = venueCode?.ToString(CultureInfo.InvariantCulture);
         string? code = venueCode is null ? null : venueCode < 0 ? BinanceCode(venueCode.Value) : BybitCode(venueCode.Value);
-        if (code is null)
-        {
-            bool restrictedPlace = e.Body.Contains("restricted", StringComparison.OrdinalIgnoreCase) || e.Body.Contains("country", StringComparison.OrdinalIgnoreCase) || e.Body.Contains("region", StringComparison.OrdinalIgnoreCase);
-            code = e.StatusCode switch
-            {
-                HttpStatusCode.TooManyRequests => "rate_limited",
-                (HttpStatusCode)BinanceTeapot => "rate_limited",
-                HttpStatusCode.UnavailableForLegalReasons => "geo_blocked",
-                HttpStatusCode.Forbidden when restrictedPlace => "geo_blocked",
-                HttpStatusCode.Unauthorized => "bad_key",
-                _ => "venue_error",
-            };
-        }
+        code ??= StatusReason(status, e.Body) ?? (e.StatusCode == HttpStatusCode.Unauthorized ? "bad_key" : "venue_error");
 
         return new Failure(code, status, venueText, WithoutQuery(e.Message));
     }
+
+    // What the status alone says, for a refusal that carries no code known here.
+    private static string? StatusReason(int status, string body) => status switch
+    {
+        (int)HttpStatusCode.TooManyRequests or BinanceTeapot => "rate_limited",
+        (int)HttpStatusCode.UnavailableForLegalReasons => "geo_blocked",
+        (int)HttpStatusCode.Forbidden when body.Contains("restricted", StringComparison.OrdinalIgnoreCase) || body.Contains("country", StringComparison.OrdinalIgnoreCase) || body.Contains("region", StringComparison.OrdinalIgnoreCase) => "geo_blocked",
+        _ => null,
+    };
 
     // The request line in the message carries the signed query; the signature is of no use to a reader.
     private static string WithoutQuery(string message)
