@@ -320,3 +320,8 @@ at it with `baseUrlHttp` and `baseUrlWs`; see the venue's own page under
 `docs/integrations/`. Hyperliquid additionally takes `testnet` on its client
 config, because there the address decides which network a *signature* is for and
 a proxy cannot be recognised by inspection.
+
+A path in either address is kept, so a proxy mounted under a prefix works:
+with `"baseUrlHttp": "https://proxy.example/venue"` a request for `/api/v3/time`
+goes to `/venue/api/v3/time`. An address that already ends with the start of the
+venue's own path, such as `/api/v4` on Gate, does not get it twice.
