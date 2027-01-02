@@ -408,7 +408,11 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         ReseedOrderIds(order, venueOrderId);
 
         _orders[order.ClientOrderId] = order;
-        Reserve(order, order.LeavesQuantity, converted: order.QuantityInBase);
+        // A fresh venue has no market yet. A market remainder carries no price of its own, so it holds at the price it
+        // last filled at, as it did before the restart, rather than holding nothing until the next price arrives.
+        Price? basis = order.Price is null && order.TriggerPrice is null
+            ? order.Events.OfType<OrderFilled>().LastOrDefault()?.LastPx : null;
+        Reserve(order, order.LeavesQuantity, basis, converted: order.QuantityInBase);
         if (linkedOrderIds is { Count: > 0 })
         {
             _restoredLinks[order.ClientOrderId] = linkedOrderIds;
