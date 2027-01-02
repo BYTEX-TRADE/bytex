@@ -52,6 +52,7 @@ public sealed class HttpClientWrapperTests
     [InlineData("/gateway", "/api/v3/ping", "/gateway/api/v3/ping")]
     [InlineData("/gateway/", "/api/v3/ping", "/gateway/api/v3/ping")]
     [InlineData("/edge/venue", "/info", "/edge/venue/info")]
+    [InlineData("//gateway", "/api/v3/ping", "/gateway/api/v3/ping")]
     [InlineData("/api/v4", "/api/v4/spot/time", "/api/v4/spot/time")]
     [InlineData("/api/v4", "/api/v4", "/api/v4")]
     [InlineData("/api", "/apiv2/time", "/api/apiv2/time")]

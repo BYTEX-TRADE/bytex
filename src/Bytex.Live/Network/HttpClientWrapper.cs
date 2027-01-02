@@ -353,8 +353,10 @@ public sealed class HttpClientWrapper : IDisposable
     // carries, such as the prefix a proxy is mounted under. A path that already starts with that prefix is left as it is.
     private void KeepBasePath(HttpRequestMessage request)
     {
-        string prefix = _http.BaseAddress!.AbsolutePath.TrimEnd('/');
-        if (prefix.Length == 0 || request.RequestUri is not { IsAbsoluteUri: false, OriginalString: ['/', ..] path })
+        // Every leading slash is trimmed: a path starting "//" would be read as naming another host.
+        string trimmed = _http.BaseAddress!.AbsolutePath.Trim('/');
+        string prefix = "/" + trimmed;
+        if (trimmed.Length == 0 || request.RequestUri is not { IsAbsoluteUri: false, OriginalString: ['/', ..] path })
         {
             return;
         }

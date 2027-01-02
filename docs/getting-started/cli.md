@@ -323,5 +323,7 @@ a proxy cannot be recognised by inspection.
 
 A path in either address is kept, so a proxy mounted under a prefix works:
 with `"baseUrlHttp": "https://proxy.example/venue"` a request for `/api/v3/time`
-goes to `/venue/api/v3/time`. An address that already ends with the start of the
-venue's own path, such as `/api/v4` on Gate, does not get it twice.
+goes to `/venue/api/v3/time`. A REST path is not added again when the venue's own
+path already starts with the whole of it, so
+`https://api-testnet.gateapi.io/api/v4` works as written. Give a proxy's prefix
+without the venue's own `/api/...` part.
