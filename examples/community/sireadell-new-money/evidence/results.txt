@@ -1,0 +1,16 @@
+rule: moves with new contracts   return    +70.3 %  halves    +40.4 %    +21.3 %  deepest fall  37.9 %  Sharpe +0.49  with bitcoin -0.20  fills  1525  fees   25,212  funding paid  +15,083
+control: moves without           return   +181.7 %  halves    +98.1 %    +42.2 %  deepest fall  24.0 %  Sharpe +0.89  with bitcoin -0.25  fills  1303  fees   25,474  funding paid   +4,612
+control: every move              return   +326.0 %  halves   +159.2 %    +64.3 %  deepest fall  42.0 %  Sharpe +0.83  with bitcoin -0.25  fills  1665  fees   39,644  funding paid  +26,864
+rule without funding             return    +87.7 %  halves    +50.5 %    +24.7 %  deepest fall  37.3 %  Sharpe +0.55  with bitcoin -0.20  fills  1524  fees   26,911  funding paid       +0
+rule at double cost              return    +42.4 %  halves    +28.3 %    +11.0 %  deepest fall  39.7 %  Sharpe +0.38  with bitcoin -0.20  fills  1525  fees   45,795  funding paid  +14,038
+BTC future held, no costs        return    +28.9 %  deepest fall  66.9 %  Sharpe +0.35
+accounts rebuilt from fills, candles and funding: largest gap 0.0000 %
+
+PASS  1 ends ahead after costs and funding: +70.3 %
+FAIL  2 better Sharpe than the moves without new contracts: +0.49 vs +0.89
+FAIL  3 better Sharpe than every move: +0.49 vs +0.83
+PASS  4 ahead in both halves: +40.4 %; +21.3 %
+FAIL  5 deepest fall under 30 %: 37.9 %
+PASS  6 moves with bitcoin by less than 0.3 either way: -0.20
+PASS  7 still ahead at double cost: +42.4 %
+THE ENTRY FAILS: 3 of 7 marks not met

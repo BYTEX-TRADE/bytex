@@ -45,7 +45,8 @@ def rebuilt(run, funding):
     events += [(t, 0, c, close, 0, 0) for c in COINS for t, close, _ in PRICES[c]]
     if funding:
         events += [(datetime.fromtimestamp(int(r["timestamp"]) / 1000, timezone.utc), 2, c, float(r["rate"]), 0, 0) for c in COINS for r in rows(f"{OUT}/funding-{c}.csv")]
-    cash, paid, held, price, value = 100_000.0, 0.0, dict.fromkeys(COINS, 0.0), {}, {}
+    # The venue that carries the counts holds 1 USDT that is never used, and the engine's curve includes it.
+    cash, paid, held, price, value = 100_001.0, 0.0, dict.fromkeys(COINS, 0.0), {}, {}
     for time, kind, coin, a, b, c in sorted(events, key=lambda e: e[:3]):
         if kind == 0:
             price[coin] = a

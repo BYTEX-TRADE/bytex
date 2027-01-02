@@ -1,5 +1,9 @@
 # New money
 
+**Result: the entry FAILS, with 4 of 7 pass marks met. From 2022 to November 2026 it made 70.3 % after costs and funding, with a deepest fall of 37.9 %. But the
+idea is wrong on this data: following only the moves *without* new contracts made 181.7 % with a smaller fall, and following every move made 326.0 %. Looking at the
+contracts made things worse.**
+
 A price can rise because people open new positions, or because those who were short give up and buy back. The chart looks the same. The number
 of open futures contracts doesn't: it grows in the first case and shrinks in the second. Binance publishes that number, and I found no entry that
 uses it. This one follows a four week move, up or down, only if contracts were added along the way.
@@ -59,7 +63,44 @@ I had not looked at the counts before writing this. I have used Binance's daily 
 
 ## Results
 
-Not run yet.
+| Run | Return | First half | Second half | Deepest fall | Sharpe | With bitcoin | Fills | Fees, USDT | Funding paid, USDT |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| rule: moves with new contracts | +70.3 % | +40.4 % | +21.3 % | 37.9 % | +0.49 | -0.20 | 1525 | 25,212 | +15,083 |
+| control: moves without | +181.7 % | +98.1 % | +42.2 % | 24.0 % | +0.89 | -0.25 | 1303 | 25,474 | +4,612 |
+| control: every move | +326.0 % | +159.2 % | +64.3 % | 42.0 % | +0.83 | -0.25 | 1665 | 39,644 | +26,864 |
+| rule without funding | +87.7 % | +50.5 % | +24.7 % | 37.3 % | +0.55 | -0.20 | 1524 | 26,911 | +0 |
+| rule at double cost | +42.4 % | +28.3 % | +11.0 % | 39.7 % | +0.38 | -0.20 | 1525 | 45,795 | +14,038 |
+| BTC future held, no costs | +28.9 % |  |  | 66.9 % | +0.35 |  |  |  |  |
+
+The first half is January 2022 to June 2024. Sharpe is daily, times the square root of 365. The last figure is negative when the run was paid more funding than it paid.
+
+The entry fails: 3 of 7 marks not met:
+
+- PASS 1 ends ahead after costs and funding: +70.3 %
+- FAIL 2 better Sharpe than the moves without new contracts: +0.49 vs +0.89
+- FAIL 3 better Sharpe than every move: +0.49 vs +0.83
+- PASS 4 ahead in both halves: +40.4 %; +21.3 %
+- FAIL 5 deepest fall under 30 %: 37.9 %
+- PASS 6 moves with bitcoin by less than 0.3 either way: -0.20
+- PASS 7 still ahead at double cost: +42.4 %
+
+What I take from it:
+
+- The profit belongs to the old idea, following four week moves, and not to the contracts. The rule is that old idea with its better part taken out.
+- The difference is on the short side. Before costs and funding, shorts made 46,944 USDT in the rule and 167,068 in the control without new contracts. When a coin had fallen for
+  four weeks and contracts had closed, it fell another 1.5 % in the next week on average. With new contracts it fell 0.6 %.
+- I expected the reverse, that a fall on closing contracts is nearly over. After a rise the contracts helped a little: 1.1 % in the next week with new ones, 0.9 % without. These
+  averages were worked out after the runs. They explain the result and are no test of anything.
+- I don't suggest turning the rule round. The control without new contracts ended ahead in both halves and its deepest fall was 24.0 %, but I only know that because I ran it here.
+- It is uneven. The trades made money before costs in 2022, 2024 and 2025 and lost in 2023 and 2026, with 37,228 USDT lost in 2026 alone.
+- The rule paid 25,212 USDT in fees and 15,083 in funding. Together that is more than a third of the 110,578 its trades made.
+- From 9 to 18 November 2022, when FTX failed, Binance charged SOL's funding more often, every 4 and then every 2 hours. On Monday 14 November three payments fell between midnight and 08:00 and went to the old position, because the
+  engine books a fill at the end of its 8 hour candle.
+- The starting balance in `result.json` is 100,001 USDT. The venue that carries the counts has to hold something, and holds 1 USDT that is never used.
+
+`result.json` is the engine's own export of the rule's run, with its two longest lists, `accounts` and `funding`, left empty by `evidence/shorten.py` because the whole file has 20 MB. Its USDT figures are `endingBalance` 170,323.97 (open positions not counted),
+`totalCommissions` 25,212.01 and `maxDrawdownPercent` 39.31. The returns above come from the engine's account curve at the end of each day, open positions
+at their last price. `score.py` also rebuilds each account from the fills, the candles and the funding record alone, and the two agree.
 
 ## Nearest entries
 
