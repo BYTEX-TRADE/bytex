@@ -201,22 +201,38 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
     private async Task RotateAsync(CancellationToken ct)
     {
+        // Nothing else reopens this stream: the expired key's socket is gone and will not announce its expiry again.
+        // So a renewal the venue or the network fails is repeated until it succeeds or the client is disconnected.
+        TimeSpan delay = TimeSpan.FromSeconds(1);
+        bool reported = false;
         try
         {
-            await CloseStreamAsync(ct).ConfigureAwait(false);
-            ct.ThrowIfCancellationRequested();
-            await StartUserStreamAsync(ct).ConfigureAwait(false);
+            while (true)
+            {
+                try
+                {
+                    await CloseStreamAsync(ct).ConfigureAwait(false);
+                    ct.ThrowIfCancellationRequested();
+                    await StartUserStreamAsync(ct).ConfigureAwait(false);
+                    break;
+                }
+                catch (Exception e) when (!ct.IsCancellationRequested)
+                {
+                    Log.LogWarning(e, "Failed to renew Binance user stream, trying again in {Delay}", delay);
+                    if (!reported) { NotifyDisconnected("listen key renewal failed"); }
+                    reported = true;
+                }
+
+                await Task.Delay(delay, ct).ConfigureAwait(false);
+                delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, 30));
+            }
+
             lock (_rotationGate)
             {
                 if (_rotationLifetime is not null && !ct.IsCancellationRequested) { NotifyConnected(); }
             }
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
-        catch (Exception e)
-        {
-            Log.LogWarning(e, "Failed to renew Binance user stream");
-            NotifyDisconnected("listen key renewal failed");
-        }
+        catch (Exception) when (ct.IsCancellationRequested) { }
     }
 
     private async Task CloseStreamAsync(CancellationToken ct)
