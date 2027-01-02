@@ -1,0 +1,25 @@
+regret        full period return    140.62 %  max drawdown  51.06 %  return / drawdown 2.754
+regret        to 2021     return    179.79 %  max drawdown  47.49 %  return / drawdown 3.786
+regret        from 2022   return    -14.00 %  max drawdown  51.06 %  return / drawdown -0.274
+regret        fees 0.361 % of average equity a year
+constant-mix  full period return    125.92 %  max drawdown  50.38 %  return / drawdown 2.499
+constant-mix  to 2021     return    110.09 %  max drawdown  50.38 %  return / drawdown 2.185
+constant-mix  from 2022   return      7.54 %  max drawdown  35.20 %  return / drawdown 0.214
+constant-mix  fees 0.315 % of average equity a year
+no-clip       full period return     84.31 %  max drawdown  55.84 %  return / drawdown 1.510
+no-clip       to 2021     return    117.89 %  max drawdown  51.96 %  return / drawdown 2.269
+no-clip       from 2022   return    -15.41 %  max drawdown  49.80 %  return / drawdown -0.309
+no-clip       fees 0.407 % of average equity a year
+trend90       full period return    286.24 %  max drawdown  40.49 %  return / drawdown 7.069
+trend90       to 2021     return    187.40 %  max drawdown  35.14 %  return / drawdown 5.333
+trend90       from 2022   return     34.39 %  max drawdown  35.16 %  return / drawdown 0.978
+trend90       fees 0.784 % of average equity a year
+buy-and-hold  full period return    208.78 %  max drawdown  66.73 %  return / drawdown 3.129
+buy-and-hold  to 2021     return    160.72 %  max drawdown  66.73 %  return / drawdown 2.408
+buy-and-hold  from 2022   return     18.43 %  max drawdown  48.71 %  return / drawdown 0.378
+buy-and-hold  fees 0.378 % of average equity a year
+PASS mark 2: return / drawdown above the constant mix, full period
+FAIL mark 3: the same up to the end of 2021 and from 2022 on, each alone
+FAIL mark 4: maximum drawdown at most 30 %
+PASS mark 5: fees at most 1.5 % of average equity a year
+PASS mark 6: return / drawdown above the older rule without the clip
