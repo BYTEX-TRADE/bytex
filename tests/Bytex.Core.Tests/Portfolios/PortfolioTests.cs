@@ -341,6 +341,31 @@ public class PortfolioTests
     }
 
     [Fact]
+    public void Net_exposure_is_a_size_when_the_mid_is_below_zero()
+    {
+        Fixture f = new();
+        FuturesContract oil = new(Model.ModelFixtures.EsFutureSpec() with
+        {
+            Id = MarketKey.Parse("bx-market:v2/BINANCE/OIL"),
+            AssetClass = AssetClass.Commodity,
+            PriceIncrement = Price.Parse("0.01"),
+            Multiplier = Quantity.Parse("1000"),
+        }, "OIL", Model.ModelFixtures.T0, Model.ModelFixtures.At(3600));
+        FuturesContract index = new(Model.ModelFixtures.EsFutureSpec() with { Id = MarketKey.Parse("bx-market:v2/BINANCE/ES") },
+            "ES", Model.ModelFixtures.T0, Model.ModelFixtures.At(3600));
+        f.Cache.AddInstrument(oil);
+        f.Cache.AddInstrument(index);
+        f.Open(oil.Id, OrderSide.Buy, "2", "-15.00", currency: Currencies.USD);
+        f.Open(index.Id, OrderSide.Buy, "1", "4000.00", currency: Currencies.USD);
+        f.Quote(oil.Id, "-20.05", "-19.95"); // mid -20
+        f.Quote(index.Id, "3999.75", "4000.25"); // mid 4,000
+
+        // Oil: 2 * 1,000 * |-20| = 40,000. ES: 1 * 50 * 4,000 = 200,000. Together 240,000.
+        Assert.Equal(Money.Parse("40000 USD"), f.Portfolio.NetExposure(oil.Id));
+        Assert.Equal(Money.Parse("240000 USD"), f.Portfolio.NetExposures(TestIds.Binance)[Currencies.USD]);
+    }
+
+    [Fact]
     public void Net_exposure_is_zero_when_flat_unknown_without_a_price_and_null_for_unknown_instruments()
     {
         Fixture f = new();
