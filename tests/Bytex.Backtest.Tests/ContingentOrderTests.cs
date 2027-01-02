@@ -1,6 +1,7 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
+using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 
 namespace Bytex.Backtest.Tests;
@@ -114,6 +115,55 @@ public sealed class ContingentOrderTests
         Assert.Single(bracket.Orders[1].Events.OfType<OrderAccepted>());
         Assert.Equal(OrderStatus.Canceled, bracket.Orders[2].Status);
         Assert.Equal(0, sim.Exchange.OpenOrderCount);
+        Assert.True(Assert.Single(sim.Positions).IsClosed);
+    }
+
+    // An entry that fills partway down a bar's move releases its trailing stop at the entry's price, not at the low the
+    // move goes on to: from 100 a 2.00 trail sits at 98, and the fall to 95 stops it out at 98, as it does a plain stop
+    // released the same way.
+    [Theory]
+    [InlineData(OrderType.StopMarket)]
+    [InlineData(OrderType.TrailingStopMarket)]
+    public void A_held_trailing_stop_starts_where_its_entry_filled_inside_a_bar_move(OrderType exitType)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? list = null;
+        sim.Quote(1000, 104m, 104.1m)
+            .At(1500, s =>
+            {
+                ClientOrderId entryId = s.Orders.GenerateClientOrderId();
+                ClientOrderId exitId = s.Orders.GenerateClientOrderId();
+                OrderListId listId = s.Orders.GenerateOrderListId();
+                OrderParams Params(ClientOrderId id, OrderSide side, ContingencyType contingency, IReadOnlyList<ClientOrderId> linked, ClientOrderId? parent) => new()
+                {
+                    ModuleHostId = s.ModuleHostId,
+                    StrategyId = s.StrategyId,
+                    MarketKey = sim.Id,
+                    ClientOrderId = id,
+                    Side = side,
+                    Quantity = sim.Qty(1m),
+                    Contingency = contingency,
+                    OrderListId = listId,
+                    LinkedOrderIds = linked,
+                    ParentOrderId = parent,
+                    InitId = Guid.NewGuid(),
+                    CreatedTime = s.Now,
+                };
+
+                Order entry = LimitOrder.Create(Params(entryId, OrderSide.Buy, ContingencyType.Oto, [exitId], null), sim.Px(100m));
+                OrderParams exitParams = Params(exitId, OrderSide.Sell, ContingencyType.None, [], entryId);
+                Order exit = exitType == OrderType.StopMarket
+                    ? StopMarketOrder.Create(exitParams, sim.Px(98m))
+                    : TrailingStopMarketOrder.Create(exitParams, 2m, TrailingOffsetType.Price, null, null, TriggerType.Default);
+                list = s.SubmitList(new OrderList(listId, [entry, exit]));
+            })
+            .Bar(2000, 104m, 104.5m, 95m, 96m) // high first: 104 -> 104.5 -> 95 -> 96
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, list!.First.Status);
+        Assert.Equal(sim.Px(100m), sim.SingleFill(list.First).LastPx);
+        Assert.Equal(OrderStatus.Filled, list.Orders[1].Status);
+        Assert.Equal(sim.Px(98m), sim.SingleFill(list.Orders[1]).LastPx);
         Assert.True(Assert.Single(sim.Positions).IsClosed);
     }
 

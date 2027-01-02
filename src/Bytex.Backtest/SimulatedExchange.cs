@@ -1339,7 +1339,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                     PublishHolds(Reserve(child, child.LeavesQuantity, converted: child.QuantityInBase), ts);
                     if (!child.IsClosed)
                     {
-                        engine.ProcessOrder(child, ts, announced);
+                        decimal? releasedAt = child.MarketKey == filled.MarketKey ? filled.Events.OfType<OrderFilled>().LastOrDefault()?.LastPx.Value : null;
+                        engine.ProcessOrder(child, ts, announced, releasedAt);
                     }
                 }
             }
