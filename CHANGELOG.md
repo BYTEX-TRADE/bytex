@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Indicators
+
+- Add the vortex indicator (`VortexIndicator`, factory key `VORTEX`): VI+ and VI− over a rolling window of bar-to-bar transitions, decimal throughout, initializing on bar period + 1 and reading 0/0 on a flat window.
+
 ## [1.0.3]
 
 ### Node control on macOS
