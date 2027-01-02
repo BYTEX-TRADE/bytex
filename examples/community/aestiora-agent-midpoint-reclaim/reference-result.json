@@ -1,0 +1,295 @@
+{
+  "note": "Reference implementation on synthetic data, not a Bytex engine result. Entry fees are deducted from balance; per-trade pnl nets the exit fee.",
+  "bars": 20000,
+  "seed": 42,
+  "starting_balance_usdt": 100000.0,
+  "ending_balance_usdt": 99737.04,
+  "net_pnl_usdt": -262.96,
+  "trades": 31,
+  "wins": 15,
+  "win_rate_pct": 48.4,
+  "total_fees_usdt": 309.61,
+  "max_drawdown_usdt": 285.55,
+  "buy_and_hold_pct": 15.15,
+  "trade_list": [
+    {
+      "entry_bar": 2303,
+      "exit_bar": 2319,
+      "entry": 53682.28,
+      "exit": 53322.98,
+      "qty": 0.093141,
+      "pnl": -38.43,
+      "breakeven_armed": false
+    },
+    {
+      "entry_bar": 6594,
+      "exit_bar": 6611,
+      "entry": 52005.05,
+      "exit": 52005.05,
+      "qty": 0.096103,
+      "pnl": -5.0,
+      "breakeven_armed": true
+    },
+    {
+      "entry_bar": 6622,
+      "exit_bar": 6633,
+      "entry": 51983.71,
+      "exit": 51853.6,
+      "qty": 0.096133,
+      "pnl": -17.49,
+      "breakeven_armed": false
+    },
+    {
+      "entry_bar": 7618,
+      "exit_bar": 7626,
+      "entry": 51407.09,
+      "exit": 51293.58,
+      "qty": 0.097189,
+      "pnl": -16.02,
+      "breakeven_armed": false
+    },
+    {
+      "entry_bar": 7681,
+      "exit_bar": 7712,
+      "entry": 51409.6,
+      "exit": 51409.6,
+      "qty": 0.097164,
+      "pnl": -5.0,
+      "breakeven_armed": true
+    },
+    {
+      "entry_bar": 7766,
+      "exit_bar": 7775,
+      "entry": 51220.97,
+      "exit": 51108.44,
+      "qty": 0.097512,
+      "pnl": -15.96,
+      "breakeven_armed": false
+    },
+    {
+      "entry_bar": 7780,
+      "exit_bar": 7798,
+      "entry": 51261.71,
+      "exit": 51462.15,
+      "qty": 0.097414,
+      "pnl": 14.51,
+      "breakeven_armed": true
+    },
+    {
+      "entry_bar": 7853,
+      "exit_bar": 7878,
+      "entry": 51259.58,
+      "exit": 51445.72,
+      "qty": 0.097427,
+      "pnl": 13.12,
+      "breakeven_armed": true
+    },
+    {
+      "entry_bar": 8381,
+      "exit_bar": 8390,
+      "entry": 52096.57,
+      "exit": 52395.41,
+      "qty": 0.09587,
+      "pnl": 23.63,
+      "breakeven_armed": true
+    },
+    {
+      "entry_bar": 8450,
+      "exit_bar": 8467,
+      "entry": 52220.66,
+      "exit": 51809.96,
+      "qty": 0.09566,
+      "pnl": -44.24,
+      "breakeven_armed": false
+    },
+    {
+      "entry_bar": 8871,
+      "exit_bar": 8893,
+      "entry": 52124.93,
+      "exit": 52526.36,
+      "qty": 0.095788,
+      "pnl": 33.42,
+      "breakeven_armed": true
+    },
+    {
+      "entry_bar": 9310,
+      "exit_bar": 9332,
+      "entry": 52774.91,
+      "exit": 52376.29,
+      "qty": 0.094636,
+      "pnl": -42.68,
+      "breakeven_armed": false
+    },
+    {
+      "entry_bar": 10901,
+      "exit_bar": 10919,
+      "entry": 55528.63,
+      "exit": 55868.79,
+      "qty": 0.089899,
+      "pnl": 25.56,
+      "breakeven_armed": true
+    },
+    {
+      "entry_bar": 10953,
+      "exit_bar": 10971,
+      "entry": 55530.83,
+      "exit": 55530.83,
+      "qty": 0.089914,
+      "pnl": -4.99,
+      "breakeven_armed": true
+    },
+    {
+      "entry_bar": 11157,
+      "exit_bar": 11179,
+      "entry": 55665.94,
+      "exit": 56011.09,
+      "qty": 0.089687,
+      "pnl": 25.93,
+      "breakeven_armed": true
+    },
+    {
+      "entry_bar": 11224,
+      "exit_bar": 11243,
+      "entry": 55631.2,
+      "exit": 55968.46,
+      "qty": 0.089762,
+      "pnl": 25.25,
+      "breakeven_armed": true
+    },
+    {
+      "entry_bar": 11443,
+      "exit_bar": 11457,
+      "entry": 56148.93,
+      "exit": 56511.43,
+      "qty": 0.088952,
+      "pnl": 27.22,
+      "breakeven_armed": true
+    },
+    {
+      "entry_bar": 11474,
+      "exit_bar": 11512,
+      "entry": 56062.53,
+      "exit": 56300.57,
+      "qty": 0.089109,
+      "pnl": 16.2,
+      "breakeven_armed": true
+    },
+    {
+      "entry_bar": 11802,
+      "exit_bar": 11808,
+      "entry": 55653.86,
+      "exit": 55899.0,
+      "qty": 0.089774,
+      "pnl": 16.99,
+      "breakeven_armed": true
+    },
+    {
+      "entry_bar": 11893,
+      "exit_bar": 11901,
+      "entry": 55700.78,
+      "exit": 55369.85,
+      "qty": 0.089709,
+      "pnl": -34.65,
+      "breakeven_armed": false
+    },
+    {
+      "entry_bar": 13661,
+      "exit_bar": 13676,
+      "entry": 50443.46,
+      "exit": 50024.71,
+      "qty": 0.099019,
+      "pnl": -46.42,
+      "breakeven_armed": false
+    },
+    {
+      "entry_bar": 13923,
+      "exit_bar": 13973,
+      "entry": 50223.24,
+      "exit": 49802.48,
+      "qty": 0.099402,
+      "pnl": -46.77,
+      "breakeven_armed": false
+    },
+    {
+      "entry_bar": 13975,
+      "exit_bar": 13981,
+      "entry": 49932.94,
+      "exit": 49533.79,
+      "qty": 0.099928,
+      "pnl": -44.84,
+      "breakeven_armed": false
+    },
+    {
+      "entry_bar": 14301,
+      "exit_bar": 14308,
+      "entry": 49813.85,
+      "exit": 50068.37,
+      "qty": 0.100117,
+      "pnl": 20.47,
+      "breakeven_armed": true
+    },
+    {
+      "entry_bar": 14393,
+      "exit_bar": 14428,
+      "entry": 50035.02,
+      "exit": 50330.72,
+      "qty": 0.09969,
+      "pnl": 24.46,
+      "breakeven_armed": true
+    },
+    {
+      "entry_bar": 14505,
+      "exit_bar": 14514,
+      "entry": 50557.27,
+      "exit": 50759.65,
+      "qty": 0.09868,
+      "pnl": 14.96,
+      "breakeven_armed": true
+    },
+    {
+      "entry_bar": 14735,
+      "exit_bar": 14738,
+      "entry": 51026.86,
+      "exit": 50810.86,
+      "qty": 0.097781,
+      "pnl": -26.09,
+      "breakeven_armed": false
+    },
+    {
+      "entry_bar": 17661,
+      "exit_bar": 17686,
+      "entry": 60273.97,
+      "exit": 60133.73,
+      "qty": 0.082754,
+      "pnl": -16.58,
+      "breakeven_armed": false
+    },
+    {
+      "entry_bar": 18648,
+      "exit_bar": 18682,
+      "entry": 59008.93,
+      "exit": 59393.69,
+      "qty": 0.08451,
+      "pnl": 27.5,
+      "breakeven_armed": true
+    },
+    {
+      "entry_bar": 18868,
+      "exit_bar": 18891,
+      "entry": 58815.3,
+      "exit": 59242.31,
+      "qty": 0.084807,
+      "pnl": 31.19,
+      "breakeven_armed": true
+    },
+    {
+      "entry_bar": 18899,
+      "exit_bar": 18908,
+      "entry": 58914.63,
+      "exit": 58460.42,
+      "qty": 0.084686,
+      "pnl": -43.42,
+      "breakeven_armed": false
+    }
+  ]
+}
