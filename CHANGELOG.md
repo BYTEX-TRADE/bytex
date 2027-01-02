@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Kraken futures finds an open order that was placed without a client order id when it is queried by its venue order id, so an adopted order catches up like any other. It was reported as not found.
+
 ## [1.0.3]
 
 ### Node control on macOS

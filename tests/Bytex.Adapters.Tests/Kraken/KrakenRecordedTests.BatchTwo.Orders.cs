@@ -136,6 +136,24 @@ public sealed partial class KrakenRecordedTests
             Assert.NotNull(await f.Client.GenerateOrderStatusReportAsync(_perp,valid.ClientOrderId,valid.VenueOrderId,default));
         }
 
+        [Fact]
+        public async Task A_futures_order_placed_without_a_client_id_is_found_by_its_venue_id()
+        {
+            using Fixture f = new(true);
+            await f.Instruments.LoadAllAsync(default);
+            // An order placed on the venue's own screen carries no cliOrdId; the engine adopts it under one of its own.
+            f.Reply = (_, _) => KrakenPayloads.OpenOrders("x").Replace("\"cliOrdId\":\"x\",", "", StringComparison.Ordinal);
+            var listed = Assert.Single(await f.Client.GenerateOrderStatusReportsAsync(_perp, null, null, true, default));
+            Assert.Null(listed.ClientOrderId);
+            var adopted = new ClientOrderId($"O-{listed.VenueOrderId}");
+
+            var found = await f.Client.GenerateOrderStatusReportAsync(_perp, adopted, listed.VenueOrderId, default);
+
+            Assert.Equal(listed.VenueOrderId, found?.VenueOrderId);
+            Assert.Null(await f.Client.GenerateOrderStatusReportAsync(_perp, adopted, new VenueOrderId("other"), default));
+            Assert.Null(await f.Client.GenerateOrderStatusReportAsync(_perp, adopted, null, default));
+        }
+
         [Theory]
         [InlineData(TriggerType.LastPrice,"last")]
         [InlineData(TriggerType.IndexPrice,"index")]
