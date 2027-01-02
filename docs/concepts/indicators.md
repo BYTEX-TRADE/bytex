@@ -14,6 +14,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | EMA | `ExponentialMovingAverage(period)` | `Value` |
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
+| TEMA | `TripleExponentialMovingAverage(period)` | `Value` (3*EMA - 3*EMA(EMA) + EMA(EMA(EMA)), each stage seeded with its first input like EMA; initialized on the Nth input, period 1 reproduces the input) |
 | HMA | `HullMovingAverage(period)` | `Value` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
