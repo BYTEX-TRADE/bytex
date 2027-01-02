@@ -246,41 +246,50 @@ public sealed record DataResponse(
 /// </summary>
 public static class Topics
 {
-    public static string Instruments(Venue venue) => $"data.instrument.{venue}.*";
+    // A segment is somebody else's text - a venue-native symbol, a strategy id, a signal name - and
+    // nothing stops it carrying the bus's wildcard characters. Written raw, subscribing to the one
+    // instrument whose symbol reads "BTC*" became a pattern over every BTC-prefixed instrument, and
+    // "BTC?SDT" matched BTCUSDT. Escaping keeps an exact topic exact; ordinary segments (letters,
+    // digits, hyphens, underscores) come through unchanged, so existing topics do not move.
+    private static string Segment(string value) => Uri.EscapeDataString(value);
 
-    public static string Instrument(MarketKey id) => $"data.instrument.{id.Venue}.{id.Symbol}";
+    private static string Market(MarketKey id) => $"{Segment(id.Venue.Value)}.{Segment(id.Symbol.Value)}";
 
-    public static string Quotes(MarketKey id) => $"data.quotes.{id.Venue}.{id.Symbol}";
+    public static string Instruments(Venue venue) => $"data.instrument.{Segment(venue.Value)}.*";
 
-    public static string Trades(MarketKey id) => $"data.trades.{id.Venue}.{id.Symbol}";
+    public static string Instrument(MarketKey id) => $"data.instrument.{Market(id)}";
+
+    public static string Quotes(MarketKey id) => $"data.quotes.{Market(id)}";
+
+    public static string Trades(MarketKey id) => $"data.trades.{Market(id)}";
 
     public static string Bars(CandleSeries candleSeries) => $"data.bars.{candleSeries}";
 
-    public static string BookDeltas(MarketKey id) => $"data.book.deltas.{id.Venue}.{id.Symbol}";
+    public static string BookDeltas(MarketKey id) => $"data.book.deltas.{Market(id)}";
 
-    public static string BookSnapshots(MarketKey id) => $"data.book.snapshots.{id.Venue}.{id.Symbol}";
+    public static string BookSnapshots(MarketKey id) => $"data.book.snapshots.{Market(id)}";
 
-    public static string Status(MarketKey id) => $"data.status.{id.Venue}.{id.Symbol}";
+    public static string Status(MarketKey id) => $"data.status.{Market(id)}";
 
-    public static string MarkPrices(MarketKey id) => $"data.mark.{id.Venue}.{id.Symbol}";
+    public static string MarkPrices(MarketKey id) => $"data.mark.{Market(id)}";
 
-    public static string IndexPrices(MarketKey id) => $"data.index.{id.Venue}.{id.Symbol}";
+    public static string IndexPrices(MarketKey id) => $"data.index.{Market(id)}";
 
-    public static string FundingRates(MarketKey id) => $"data.funding.{id.Venue}.{id.Symbol}";
+    public static string FundingRates(MarketKey id) => $"data.funding.{Market(id)}";
 
     public static string Custom(DataType dataType) => $"data.custom.{dataType.Topic}";
 
-    public static string Signal(string name) => $"signal.{name}";
+    public static string Signal(string name) => $"signal.{Segment(name)}";
 
-    public static string OrderEvents(StrategyId strategyId) => $"events.order.{strategyId}";
+    public static string OrderEvents(StrategyId strategyId) => $"events.order.{Segment(strategyId.Value)}";
 
-    public static string PositionEvents(StrategyId strategyId) => $"events.position.{strategyId}";
+    public static string PositionEvents(StrategyId strategyId) => $"events.position.{Segment(strategyId.Value)}";
 
-    public static string AccountEvents(AccountId accountId) => $"events.account.{accountId}";
+    public static string AccountEvents(AccountId accountId) => $"events.account.{Segment(accountId.Value)}";
 
-    public static string SystemEvents(ComponentId componentId) => $"events.system.{componentId}";
+    public static string SystemEvents(ComponentId componentId) => $"events.system.{Segment(componentId.Value)}";
 
-    public static string DataResponses(RuntimeModuleId runtimeModuleId) => $"responses.data.{runtimeModuleId}";
+    public static string DataResponses(RuntimeModuleId runtimeModuleId) => $"responses.data.{Segment(runtimeModuleId.Value)}";
 
     /// <summary>Every instrument's quotes, trades, bars and mark prices: what moves what an open position is worth.</summary>
     public const string AllQuotes = "data.quotes.*";

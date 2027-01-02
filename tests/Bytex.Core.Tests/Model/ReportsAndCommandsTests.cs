@@ -1,3 +1,4 @@
+using Bytex.Core.Messaging;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
@@ -196,5 +197,32 @@ public class ReportsAndCommandsTests
         Assert.StartsWith(Topics.AllOrderEvents.TrimEnd('*'), Topics.OrderEvents(Strategy), StringComparison.Ordinal);
         Assert.StartsWith(Topics.AllPositionEvents.TrimEnd('*'), Topics.PositionEvents(Strategy), StringComparison.Ordinal);
         Assert.StartsWith(Topics.AllAccountEvents.TrimEnd('*'), Topics.AccountEvents(Account), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_symbol_carrying_wildcard_characters_stays_an_exact_topic()
+    {
+        // A symbol is venue-native text and nothing stops it holding the bus's wildcard
+        // characters. Written raw, the exact topic for "BTC*" was a pattern over every
+        // BTC-prefixed instrument and "BTC?SDT" matched BTCUSDT, so a subscriber to one
+        // instrument received another instrument's quotes.
+        MarketKey wildcard = new(new Symbol("BTC*"), new Venue("BINANCE"));
+        MarketKey question = new(new Symbol("BTC?SDT"), new Venue("BINANCE"));
+
+        Assert.Equal("data.quotes.BINANCE.BTC%2A", Topics.Quotes(wildcard));
+        Assert.Equal("data.quotes.BINANCE.BTC%3FSDT", Topics.Quotes(question));
+        Assert.Equal("data.quotes.BINANCE.BTCUSDT", Topics.Quotes(_btc));
+
+        MessageBus bus = new(new ModuleHostId("TRADER-001"));
+        List<object> wildcardReceived = [];
+        List<object> questionReceived = [];
+        bus.Subscribe(Topics.Quotes(wildcard), wildcardReceived.Add);
+        bus.Subscribe(Topics.Quotes(question), questionReceived.Add);
+
+        bus.Publish(Topics.Quotes(_btc), "quote:BTCUSDT");
+        bus.Publish(Topics.Quotes(wildcard), "quote:BTC*");
+
+        Assert.Equal(["quote:BTC*"], wildcardReceived);
+        Assert.Empty(questionReceived);
     }
 }
