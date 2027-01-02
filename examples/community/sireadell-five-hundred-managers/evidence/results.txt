@@ -1,0 +1,22 @@
+rule: say grows with earnings      return    +180.0 %  deepest fall  73.0 %  Sharpe +0.60  fills   190  fees     3,253
+control: only the best manager     return    +171.2 %  deepest fall  75.9 %  Sharpe +0.59  fills   529  fees    15,897
+control: equal say for ever        return    +186.9 %  deepest fall  73.1 %  Sharpe +0.60  fills   224  fees     3,958
+rule with 500 other managers       return    +178.1 %  deepest fall  72.8 %  Sharpe +0.60  fills   206  fees     3,292
+rule at double cost                return    +189.3 %  deepest fall  73.0 %  Sharpe +0.61  fills   200  fees     6,781
+BTC bought and held                return    +102.9 %  deepest fall  76.6 %  Sharpe +0.49
+rule: say grows with earnings      first half   +323.0 %   second half    -33.8 %
+control: only the best manager     first half   +381.1 %   second half    -43.6 %
+control: equal say for ever        first half   +320.1 %   second half    -31.7 %
+rule with 500 other managers       first half   +304.8 %   second half    -31.3 %
+rule at double cost                first half   +322.3 %   second half    -31.5 %
+accounts rebuilt from the fills alone: largest gap 0.0000 %
+faulted: []
+
+PASS  1 ends ahead after costs: +180.0 %
+FAIL  2 earns more than equal say: +180.0 % vs +186.9 %
+FAIL  3 earns more than equal say in both halves: +323.0 % vs +320.1 %; -33.8 % vs -31.7 %
+FAIL  4 better Sharpe than equal say: +0.60 vs +0.60
+PASS  5 smaller deepest fall than the best manager: 73.0 % vs 75.9 %
+PASS  6 better Sharpe than the best manager: +0.60 vs +0.59
+PASS  7 still ahead at double cost: +189.3 %
+THE ENTRY FAILS: 3 of 7 marks not met
