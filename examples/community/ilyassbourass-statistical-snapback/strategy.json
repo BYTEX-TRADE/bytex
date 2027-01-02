@@ -1,0 +1,488 @@
+{
+  "schemaVersion": "2.0",
+  "id": "ilyassbourass-statistical-snapback",
+  "name": "Statistical snapback (z-score stretch + reversal confirmation, trend-hold exit)",
+  "description": "Buys a statistically stretched pullback (close at least 1.5 standard deviations below its 60-bar mean) only when a reversal cue appears (bullish pin bar, bullish engulfing, or the z-score turning back up) and the 200-EMA is still rising. The position is then held while the uptrend runs, with volatility-scaled risk sizing from the 4-ATR stop, a 4R limit profit target, an extreme upper-stretch z-score exit (z >= 4), and a 2-day time stop; a 20-bar cooldown after a losing close reduces revenge re-entries.",
+  "metadata": {
+    "tags": [
+      "mean-reversion",
+      "z-score",
+      "candlestick",
+      "volatility"
+    ],
+    "createdWith": "bytex/1.0.3",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging-in-uptrend"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "lookback",
+      "type": "int",
+      "label": "Z-score lookback (bars)",
+      "value": "60",
+      "min": "20",
+      "max": "250",
+      "step": "5"
+    },
+    {
+      "name": "entryZ",
+      "type": "decimal",
+      "label": "Entry z-score threshold",
+      "value": "-1.5",
+      "min": "-4",
+      "max": "-1",
+      "step": "0.1"
+    },
+    {
+      "name": "turnBars",
+      "type": "int",
+      "label": "Z-score turn lookback (bars)",
+      "value": "3",
+      "min": "1",
+      "max": "20",
+      "step": "1"
+    },
+    {
+      "name": "exitZ",
+      "type": "decimal",
+      "label": "Exit z-score threshold",
+      "value": "4",
+      "min": "-0.5",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "ATR stop distance",
+      "value": "4",
+      "min": "1",
+      "max": "10",
+      "step": "0.5"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "2880",
+      "min": "10",
+      "max": "10000",
+      "step": "10"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of balance)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "maxBalancePct",
+      "type": "decimal",
+      "label": "Position ceiling (% of balance)",
+      "value": "100",
+      "min": "1",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a loss (bars)",
+      "value": "20",
+      "min": "1",
+      "max": "500",
+      "step": "10"
+    },
+    {
+      "name": "trendEma",
+      "type": "int",
+      "label": "Trend EMA period",
+      "value": "200",
+      "min": "50",
+      "max": "400",
+      "step": "10"
+    },
+    {
+      "name": "slopeLookback",
+      "type": "int",
+      "label": "Trend slope lookback (bars)",
+      "value": "15",
+      "min": "3",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Profit target (R multiples)",
+      "value": "4",
+      "min": "0.5",
+      "max": "20",
+      "step": "0.5"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "z",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "lookback"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "trend",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendEma"
+        }
+      }
+    },
+    {
+      "id": "trendSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": {
+          "$param": "slopeLookback"
+        },
+        "percent": false
+      }
+    },
+    {
+      "id": "zLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "entryZ"
+        }
+      }
+    },
+    {
+      "id": "pin",
+      "type": "cond.pattern.pinBar",
+      "params": {
+        "direction": "bullish",
+        "wickRatio": "0.66",
+        "bodyMax": "0.3"
+      }
+    },
+    {
+      "id": "engulf",
+      "type": "cond.pattern.engulfing",
+      "params": {
+        "direction": "bullish"
+      }
+    },
+    {
+      "id": "zSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": {
+          "$param": "turnBars"
+        },
+        "percent": false
+      }
+    },
+    {
+      "id": "zTurn",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": 0
+      }
+    },
+    {
+      "id": "reversal",
+      "type": "cond.any"
+    },
+    {
+      "id": "slopeOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": 0
+      }
+    },
+    {
+      "id": "cool",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "atrStop",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopPx",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": {
+            "$param": "maxBalancePct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": false
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    },
+    {
+      "id": "zBack",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "exitZ"
+        }
+      }
+    },
+    {
+      "id": "closePos",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:close",
+      "to": "z:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "trend:value",
+      "to": "trendSlope:value"
+    },
+    {
+      "from": "z:value",
+      "to": "zLow:a"
+    },
+    {
+      "from": "bars:bars",
+      "to": "pin:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "engulf:bars"
+    },
+    {
+      "from": "z:value",
+      "to": "zSlope:value"
+    },
+    {
+      "from": "zSlope:value",
+      "to": "zTurn:a"
+    },
+    {
+      "from": "pin:out",
+      "to": "reversal:a"
+    },
+    {
+      "from": "engulf:out",
+      "to": "reversal:b"
+    },
+    {
+      "from": "zTurn:out",
+      "to": "reversal:c"
+    },
+    {
+      "from": "trendSlope:value",
+      "to": "slopeOk:a"
+    },
+    {
+      "from": "zLow:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "reversal:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "slopeOk:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cool:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrStop:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPx:a"
+    },
+    {
+      "from": "atrStop:value",
+      "to": "stopPx:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopPx:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "z:value",
+      "to": "zBack:a"
+    },
+    {
+      "from": "zBack:out",
+      "to": "closePos:trigger"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "zLow",
+        "pin",
+        "engulf",
+        "zTurn",
+        "reversal",
+        "slopeOk",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": [
+        "zBack",
+        "closePos"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}

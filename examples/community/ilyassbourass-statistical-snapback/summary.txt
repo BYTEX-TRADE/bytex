@@ -1,0 +1,9 @@
+Backtest statistical-snapback-001 (BACKTESTER-001)
+  Period:      2025-01-01T00:01:00.0000000Z -> 2025-02-11T16:00:00.0000000Z
+  Iterations:  60000 in 10.352s
+  Orders:      282   Positions: 94 (closed 94, open 0)
+  Win rate:    64.9 %   Winners: 61   Losers: 33   Avg duration: 06:07:52.3404255
+  [USDT] start 100,000.00  end 245,358.86076504  pnl 145,358.86076504 (145.36%)  realized 145,358.86076504  unrealized 0.00  fees 25,761.44176373
+           max drawdown 6,585.47567176 (3.62%)  sharpe 18.89  sortino 110.91  profit factor 5.05  expectancy 1,546.37
+  [BTC] start 1.00  end 1.00  pnl 0.00 (0.00%)  realized 0.00  unrealized 0.00  fees 0.00
+           max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
