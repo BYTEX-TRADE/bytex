@@ -725,7 +725,7 @@ public sealed class OrderPolicy : Component
                 Money bounds = instrument.IsInverse && !amendedInQuote
                     ? instrument.NotionalValue(amended, Price.Zero(0), useQuoteForInverse: true) : notional.Value;
                 if (instrument.MinNotional is { } min && bounds.Currency == min.Currency && bounds.Amount < min.Amount &&
-                    !(order.IsReduceOnly && WouldReduce(order, command.ClientId)))
+                    !(order.IsReduceOnly && (WouldReduce(order, command.ClientId) || StillCloses(instrument, order, amended, amendedInQuote, command.ClientId))))
                 {
                     RejectModify(order, $"NOTIONAL_LESS_THAN_MIN: {bounds} < {min}");
                     return;
@@ -750,6 +750,13 @@ public sealed class OrderPolicy : Component
         }
 
         Forward(command);
+    }
+
+    // A partly filled exit has already taken its fills off the position. What it can still close is its unfilled part.
+    private bool StillCloses(Instrument instrument, Order order, Quantity amended, bool amendedInQuote, ClientId? clientId)
+    {
+        decimal held = Holding(instrument, clientId);
+        return !amendedInQuote && Opposes(order, held) && amended.Value - order.FilledQuantity.Value <= Math.Abs(held);
     }
 
     private string? CheckTriggerPrice(Instrument instrument, Order order, Price price)
