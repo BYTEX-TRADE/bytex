@@ -88,6 +88,44 @@ public class StrategyContingencyTests
         Assert.Equal(b.ClientOrderId, Assert.Single(h.Client.Received<CancelOrder>()).ClientOrderId);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Oco_sibling_rejected_or_expired_after_a_partial_fill_leaves_the_filling_leg_working(bool expired)
+    {
+        using TradingRuntimeHarness h = new();
+        ProbeStrategy strategy = h.StartWithStrategy(Managing());
+        (LimitOrder a, LimitOrder b) = LinkedPair(ContingencyType.Oco);
+        strategy.DoSubmit(a);
+        strategy.DoSubmit(b);
+        h.Accept(a);
+        h.Client.EmitSubmitted(b);
+        if (expired)
+        {
+            h.Client.EmitAccepted(b, "V-O-B");
+        }
+
+        h.Client.Commands.Clear();
+
+        // A fills 0.250 and the strategy cancels B, as in Oco_partial_fill_already_cancels_the_sibling.
+        h.Client.EmitFilled(a, "T-1", "0.250", "55000.00");
+        Assert.Equal(b.ClientOrderId, Assert.Single(h.Client.Received<CancelOrder>()).ClientOrderId);
+
+        // B leaves before that cancel lands: the venue rejects the new order, or B reaches its own expiry.
+        if (expired)
+        {
+            h.Client.EmitExpired(b);
+        }
+        else
+        {
+            h.Client.EmitRejected(b, "post-only order would cross");
+        }
+
+        Assert.DoesNotContain(h.Client.Received<CancelOrder>(), c => c.ClientOrderId == a.ClientOrderId);
+        Assert.True(h.Cache.Order(a.ClientOrderId)!.IsOpen);
+        Assert.Equal(Quantity.Parse("0.750"), h.Cache.Order(a.ClientOrderId)!.LeavesQuantity);
+    }
+
     [Fact]
     public void Oco_cancel_of_one_order_cancels_the_other()
     {

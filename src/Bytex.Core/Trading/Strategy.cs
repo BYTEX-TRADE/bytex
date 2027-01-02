@@ -540,7 +540,10 @@ public abstract class Strategy : RuntimeModule
         if (order.IsClosed)
         {
             _pendingRemainders.Remove(order.ClientOrderId);
-            if (_ocoCancellations.Remove(order.ClientOrderId) && e is OrderCanceled)
+            // The sibling's fill already decided this leg's fate. However it leaves the venue (the cancel landing, a
+            // rejection or an expiry that beat the cancel), the partly filled winner keeps working. Only a fill that
+            // beat the cancel still cancels the other legs.
+            if (_ocoCancellations.Remove(order.ClientOrderId) && e is not OrderFilled)
             {
                 return;
             }
