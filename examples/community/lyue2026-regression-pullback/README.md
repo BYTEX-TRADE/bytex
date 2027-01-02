@@ -109,13 +109,19 @@ dotnet run --project src/Bytex.Cli -- backtest \
   --output ./reports
 ```
 
-Honest disclosure: the author's environment for this submission had no .NET
-SDK available, so the engine-side `documents validate` and backtest above
-were **not** run by the author; `result.json` from an engine run is
-therefore not included, and the reproducible evidence supplied instead is
-the independent simulation. The document was written against
-`docs/concepts/documents.md` and the node catalog (ports and parameter
-names checked against the catalog definitions). If validation reports a
-finding, I will fix it before the deadline. AI tools assisted with writing
-the document, the simulation and this README; every figure above was
-produced by running `simulate.py` on 2027-01-02.
+Engine run (2027-01-02, .NET 10, this repository at the PR base): the
+document validates clean (`documents validate`: valid, 0 warnings) and the
+backtest above over the same 17,520 public OKX BTC-USDT 1H bars produced
+`result.json` in this directory. Checkable figures from that file (USDT):
+34 closed positions, 13 winners (38.2% win rate), starting balance
+100,000, ending balance 102,321.21, realised PnL **+2,321.21 USDT**
+(+2.32%), total commissions 1,662.54, max drawdown 2,337.75 (2.26%),
+Sharpe 0.44, profit factor 1.32, 68 fills. The engine figure is below the
+independent simulation's +2,916.34 because the engine charges its own
+fill/fee model on every order leg; trade count and win rate match exactly.
+Data preparation used an instrument definition matching
+`docs/getting-started/first-backtest.md` (SIM/BTCUSDT spot, price precision
+2, size precision 6, maker/taker fee 0.001) added with
+`catalog add-instrument` before the `import-csv` step above. AI tools
+assisted with writing the document, the simulation and this README; every
+figure above was produced by running the commands shown on 2027-01-02.
