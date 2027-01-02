@@ -84,6 +84,11 @@ refuses every demo subscription** with `30001 ... doesn't exist`. It is not used
 `40034`. The clients refuse that combination at construction rather than connecting to
 something that cannot work.
 
+For paper trading on spot, use the live public feed with the `SANDBOX` execution client:
+`examples/configs/sandbox-bitget-ema-cross.json` runs the EMA cross that way and needs no
+key. Orders are matched against Bitget's real book. At a quiet moment the best level can
+hold less than 0.001 BTC, so even a 0.01 BTC order may fill in several pieces.
+
 ## Candles
 
 The recent and historical endpoints are genuinely different, and only one is usable:
