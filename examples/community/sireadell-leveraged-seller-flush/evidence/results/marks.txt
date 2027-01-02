@@ -1,0 +1,30 @@
+discZ -2.5 (submitted), rule     closed  26  average  -0.338 %  return   -1.63 %  drawdown  2.97 %  unfilled 0
+discZ -2.5 (submitted), control  closed 386  average  -0.426 %  return  -28.78 %  drawdown 28.84 %  unfilled 0
+discZ -1 (weak filter), rule     closed 169  average  -0.033 %  return   -7.15 %  drawdown  9.08 %  unfilled 0
+discZ -1 (weak filter), control  closed 362  average  -0.442 %  return  -25.80 %  drawdown 25.88 %  unfilled 0
+discZ -2, rule                   closed  54  average  -0.305 %  return   -4.35 %  drawdown  6.76 %  unfilled 0
+discZ -2, control                closed 384  average  -0.407 %  return  -27.12 %  drawdown 27.18 %  unfilled 0
+discZ -3, rule                   closed  16  average   0.517 %  return    1.02 %  drawdown  1.35 %  unfilled 0
+discZ -3, control                closed 388  average  -0.466 %  return  -30.27 %  drawdown 30.32 %  unfilled 0
+fallZ -1.75, rule                closed  29  average  -0.508 %  return   -3.18 %  drawdown  4.47 %  unfilled 0
+fallZ -1.75, control             closed 480  average  -0.306 %  return  -29.32 %  drawdown 31.05 %  unfilled 0
+fallZ -2.25, rule                closed  23  average  -0.205 %  return   -1.13 %  drawdown  2.89 %  unfilled 0
+fallZ -2.25, control             closed 312  average  -0.223 %  return  -18.71 %  drawdown 19.33 %  unfilled 0
+holdBars 12, rule                closed  26  average  -0.631 %  return   -1.83 %  drawdown  3.30 %  unfilled 0
+holdBars 12, control             closed 412  average  -0.512 %  return  -35.39 %  drawdown 35.59 %  unfilled 0
+holdBars 48, rule                closed  26  average  -0.637 %  return   -1.86 %  drawdown  3.56 %  unfilled 0
+holdBars 48, control             closed 364  average  -0.200 %  return  -18.67 %  drawdown 19.74 %  unfilled 0
+atrMult 2, rule                  closed  26  average  -0.761 %  return   -3.73 %  drawdown  5.66 %  unfilled 0
+atrMult 2, control               closed 399  average  -0.472 %  return  -38.62 %  drawdown 38.81 %  unfilled 0
+atrMult 4, rule                  closed  26  average   0.917 %  return    0.12 %  drawdown  2.14 %  unfilled 0
+atrMult 4, control               closed 383  average  -0.465 %  return  -24.72 %  drawdown 24.76 %  unfilled 0
+market entry, rule               closed  26  average  -2.161 %  return   -5.69 %  drawdown  5.98 %  unfilled 0
+
+FAIL mark 1: 26 closed trades (at least 40 wanted; fewer is 'not enough evidence')
+FAIL mark 2: average net result per trade -0.338 %
+FAIL mark 3: average minus control +0.088 points (at least +0.30 wanted; control -0.426 %, 386 trades)
+FAIL mark 4: to June 2023 -0.312 % against -0.526 %, from July 2023 -0.388 % against -0.344 %
+FAIL mark 5: average without the best 3 trades -2.092 %
+PASS mark 6: maximum drawdown 2.97 % (at most 10 wanted)
+FAIL mark 7: 4 of 8 neighbours beat the matching control (at least 6 wanted)
+unfilled entry orders, submitted run: 0 of 26
