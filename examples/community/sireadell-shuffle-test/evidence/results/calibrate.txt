@@ -1,0 +1,2 @@
+200000 generated candles, 4761 windows that share no move, 3184 of them rose
+PASS mark 1, false passes: 148 of 3184 = 4.65 % (4 to 6 % wanted; chance alone moves this by about 0.39 points)

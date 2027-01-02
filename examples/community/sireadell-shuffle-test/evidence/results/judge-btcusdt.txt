@@ -1,0 +1,139 @@
+run 000: gate, seed 20260101
+13151 candles, 132 fills, 66 closed trades, return 34.18 %, largest fall 5.36 %, average exposure 2.5 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 132 of 132
+PASS trade sizes: 66 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.4637 of its own starting risk
+run 001: off, seed 20260101
+13151 candles, 591 fills, 295 closed trades and one still open, return 31.46 %, largest fall 10.86 %, average exposure 10.6 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 591 of 591
+PASS trade sizes: 295 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.1013 of its own starting risk
+run 002: placebo, seed 20260101
+13151 candles, 269 fills, 134 closed trades and one still open, return 31.41 %, largest fall 6.96 %, average exposure 5.1 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 269 of 269
+PASS trade sizes: 134 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.2228 of its own starting risk
+run 003: placebo, seed 20260102
+13151 candles, 286 fills, 143 closed trades, return 24.60 %, largest fall 4.97 %, average exposure 5.1 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 286 of 286
+PASS trade sizes: 143 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.1753 of its own starting risk
+run 004: placebo, seed 20260103
+13151 candles, 268 fills, 134 closed trades, return 17.90 %, largest fall 5.36 %, average exposure 4.9 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 268 of 268
+PASS trade sizes: 134 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.1306 of its own starting risk
+run 005: placebo, seed 20260104
+13151 candles, 244 fills, 122 closed trades, return 15.63 %, largest fall 6.51 %, average exposure 4.2 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 244 of 244
+PASS trade sizes: 122 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.1315 of its own starting risk
+run 006: placebo, seed 20260105
+13151 candles, 290 fills, 145 closed trades, return 4.02 %, largest fall 10.08 %, average exposure 5.4 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 290 of 290
+PASS trade sizes: 145 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.0347 of its own starting risk
+run 007: placebo, seed 20260106
+13151 candles, 264 fills, 132 closed trades, return 18.35 %, largest fall 4.54 %, average exposure 5.0 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 264 of 264
+PASS trade sizes: 132 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.1351 of its own starting risk
+run 008: placebo, seed 20260107
+13151 candles, 273 fills, 136 closed trades and one still open, return 14.55 %, largest fall 9.13 %, average exposure 5.2 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 273 of 273
+PASS trade sizes: 136 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.1067 of its own starting risk
+run 009: placebo, seed 20260108
+13151 candles, 271 fills, 135 closed trades and one still open, return 13.25 %, largest fall 7.84 %, average exposure 4.8 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 271 of 271
+PASS trade sizes: 135 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.1101 of its own starting risk
+run 010: placebo, seed 20260109
+13151 candles, 277 fills, 138 closed trades and one still open, return 20.12 %, largest fall 7.57 %, average exposure 5.1 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 277 of 277
+PASS trade sizes: 138 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.1428 of its own starting risk
+run 011: placebo, seed 20260110
+13151 candles, 265 fills, 132 closed trades and one still open, return 15.19 %, largest fall 7.12 %, average exposure 4.9 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 265 of 265
+PASS trade sizes: 132 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.1207 of its own starting risk
+run 012: placebo, seed 20260111
+13151 candles, 274 fills, 137 closed trades, return 3.30 %, largest fall 9.67 %, average exposure 5.1 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 274 of 274
+PASS trade sizes: 137 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.0302 of its own starting risk
+run 013: placebo, seed 20260112
+13151 candles, 269 fills, 134 closed trades and one still open, return 0.02 %, largest fall 9.32 %, average exposure 4.7 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 269 of 269
+PASS trade sizes: 134 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.0119 of its own starting risk
+run 014: placebo, seed 20260113
+13151 candles, 291 fills, 145 closed trades and one still open, return 33.46 %, largest fall 9.24 %, average exposure 5.6 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 291 of 291
+PASS trade sizes: 145 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.2205 of its own starting risk
+run 015: placebo, seed 20260114
+13151 candles, 272 fills, 136 closed trades, return 37.39 %, largest fall 5.84 %, average exposure 5.4 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 272 of 272
+PASS trade sizes: 136 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.2483 of its own starting risk
+run 016: placebo, seed 20260115
+13151 candles, 271 fills, 135 closed trades and one still open, return 46.87 %, largest fall 5.22 %, average exposure 5.2 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 271 of 271
+PASS trade sizes: 135 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.3021 of its own starting risk
+run 017: placebo, seed 20260116
+13151 candles, 267 fills, 133 closed trades and one still open, return 32.39 %, largest fall 5.71 %, average exposure 5.4 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 267 of 267
+PASS trade sizes: 133 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.2224 of its own starting risk
+run 018: placebo, seed 20260117
+13151 candles, 278 fills, 139 closed trades, return 19.69 %, largest fall 10.12 %, average exposure 5.4 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 278 of 278
+PASS trade sizes: 139 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.1499 of its own starting risk
+run 019: placebo, seed 20260118
+13151 candles, 281 fills, 140 closed trades and one still open, return 21.43 %, largest fall 7.24 %, average exposure 5.0 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 281 of 281
+PASS trade sizes: 140 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.1516 of its own starting risk
+run 020: placebo, seed 20260119
+13151 candles, 284 fills, 142 closed trades, return 32.12 %, largest fall 7.50 %, average exposure 5.0 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 284 of 284
+PASS trade sizes: 142 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.2048 of its own starting risk
+run 021: placebo, seed 20260120
+13151 candles, 284 fills, 142 closed trades, return 23.52 %, largest fall 7.48 %, average exposure 5.6 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 284 of 284
+PASS trade sizes: 142 exactly as the rule gives, 0 smaller (part filled), 0 larger
+average trade 0.1778 of its own starting risk
+buy and hold with 2.5 % of the cash (the strategy's average exposure): return 27.62 %, largest fall 14.97 %
+PASS mark 2, closed trades: 66 (at least 40 wanted)
+PASS mark 3, average trade after fees: 0.4637 of its own starting risk (above 0 wanted)
+PASS mark 4, against the controls: off averages 0.1013, and 20 of 20 placebos are beaten (off and at least 19 of 20 wanted)
+PASS mark 5, each half on its own: before 2023 0.4752 against 0.0855 for off; from 2023 0.4535 against 0.1164 for off
+PASS mark 6, largest fall of equity: 5.36 % (under 15 % wanted)
+VERDICT: marks 2 to 6 are all met

@@ -1,0 +1,2 @@
+# The SHA-256 in evidence/real/FROZEN.sha256 are of these files with LF line endings; keep them LF on every checkout.
+* text eol=lf
