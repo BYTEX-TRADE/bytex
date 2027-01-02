@@ -39,12 +39,14 @@ A CSV without a header row, or with its columns in another order, is read by
 position:
 
 ```bash
-bytex catalog import-csv --path ./catalog --file bars.csv --kind bars   --instrument bx-market:v2/BINANCE/BTCUSDT --candle-series bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider   --timestamp-format unix_ms --no-header --separator ";"   --columns timestamp,open,high,low,close,volume
+bytex catalog import-csv --path ./catalog --file bars.csv --kind bars   --instrument bx-market:v2/BINANCE/BTCUSDT --candle-series bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider   --timestamp-format unix_ms --no-header --separator ";"   --columns timestamp=0,open=1,high=2,low=3,close=4,volume=5
 ```
 
-`--columns` names what each position holds, `--no-header` says the first line is
-data rather than names, and `--separator` takes a single character. A quoted
-field carrying the separator is read as one value.
+`--columns` takes `field=source` pairs, where a source is a 0-based position
+for a headerless file (or a header name when the file has one), `--no-header`
+says the first line is data rather than names, and `--separator` takes a
+single character or `tab`. A quoted field
+carrying the separator is read as one value.
 
 The examples project can write a synthetic catalog for experiments:
 
