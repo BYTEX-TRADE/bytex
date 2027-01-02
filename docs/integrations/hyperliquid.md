@@ -251,6 +251,13 @@ The trade side is the aggressor's, as one letter: `B` means the buyer crossed.
 
 ## Execution
 
+Use the sandbox execution client with the Hyperliquid data client for paper
+trading: `examples/configs/sandbox-hyperliquid-ema-cross.json` runs the EMA
+crossover example on public BTC perpetual data with simulated margin execution
+(`HYPERLIQUID-SANDBOX`, 100000 USDC) and needs no exchange credentials. The
+private key and account address are left empty for that run; live trading
+requires both as described under Configuration above.
+
 ### There is no market order
 
 Measured: an order whose type is `{"market":{}}` is refused at HTTP 422 before
