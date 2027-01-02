@@ -7,6 +7,9 @@ using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Timing;
+using Bytex.Core.TradingRuntime;
+using Bytex.Documents.Catalog;
 using Bytex.Documents.Runtime;
 using Bytex.Documents.Schema;
 
@@ -154,5 +157,84 @@ public sealed class Batch1DocumentLifecycleTests
         FinishHistory(strategy);
         Assert.Equal(1, strategy.BarFrames);
         Assert.Equal(102m, strategy.LastValues["bars:close"]);
+    }
+
+    [Fact]
+    public void Omitted_config_environment_follows_the_live_rules_of_the_host()
+    {
+        var document = Template with
+        {
+            Nodes = [.. Template.Nodes, Node("news", "risk.noEntryNear", new { includeAiClassified = true })],
+        };
+
+        // Constructing with Config.Environment == null succeeds because the host environment is not known yet.
+        var strategy = new DocumentStrategy(new DocumentStrategyConfig { Document = document, WarmupBars = 0 });
+
+        using TradingRuntime liveRuntime = new(
+            new TradingRuntimeConfig { Environment = TradingEnvironment.Live },
+            new TestClock());
+
+        var error = Assert.Throws<InvalidOperationException>(() => liveRuntime.ModuleHost.AddStrategy(strategy));
+        Assert.Contains("LIVE_AI_EVENT_CONDITION", error.Message);
+        Assert.Empty(liveRuntime.ModuleHost.Strategies);
+
+        // Positive control: the same document starts cleanly on a Sandbox runtime or with the Live opt-in.
+        var sandboxStrategy = new DocumentStrategy(new DocumentStrategyConfig { Document = document, WarmupBars = 0 });
+        using TradingRuntime sandboxRuntime = new(
+            new TradingRuntimeConfig { Environment = TradingEnvironment.Sandbox },
+            new TestClock());
+        sandboxRuntime.ModuleHost.AddStrategy(sandboxStrategy);
+        sandboxStrategy.Start();
+        Assert.True(sandboxStrategy.IsRunning);
+
+        var optedIn = document with
+        {
+            Modes = new ModeSettings { Live = new LiveModeSettings { AllowAiAnnotationConditions = true } },
+        };
+        var liveOptInStrategy = new DocumentStrategy(new DocumentStrategyConfig { Document = optedIn, WarmupBars = 0 });
+        using TradingRuntime liveOptInRuntime = new(
+            new TradingRuntimeConfig { Environment = TradingEnvironment.Live },
+            new TestClock());
+        liveOptInRuntime.ModuleHost.AddStrategy(liveOptInStrategy);
+        liveOptInStrategy.Start();
+        Assert.True(liveOptInStrategy.IsRunning);
+    }
+
+    [Fact]
+    public void Omitted_config_environment_refuses_a_lab_only_node_on_sandbox_and_live_hosts()
+    {
+        NodeTypeDescriptor labOnly = new()
+        {
+            Type = "custom.labOnly",
+            Kind = NodeKind.Condition,
+            DisplayName = "Lab only",
+            Description = "Allowed only in backtest.",
+            FaceTemplate = "Lab only",
+            Outputs = [new PortSpec("out", ValueKind.Bool)],
+            Modes = NodeModes.Lab,
+            Factory = _ => new NoopEvaluator(),
+        };
+        NodeCatalog catalog = new(NodeCatalog.Default.Types);
+        catalog.Register(labOnly);
+
+        var document = Template with
+        {
+            Nodes = [.. Template.Nodes, new NodeDef { Id = "lab", Type = "custom.labOnly" }],
+        };
+
+        foreach (TradingEnvironment env in new[] { TradingEnvironment.Sandbox, TradingEnvironment.Live })
+        {
+            var strategy = new DocumentStrategy(new DocumentStrategyConfig { Document = document, WarmupBars = 0 }, catalog);
+            using TradingRuntime runtime = new(new TradingRuntimeConfig { Environment = env }, new TestClock());
+
+            var error = Assert.Throws<InvalidOperationException>(() => runtime.ModuleHost.AddStrategy(strategy));
+            Assert.Contains("NODE_MODE_NOT_ALLOWED", error.Message);
+            Assert.Empty(runtime.ModuleHost.Strategies);
+        }
+    }
+
+    private sealed class NoopEvaluator : INodeEvaluator
+    {
+        public void Evaluate(EvalContext context) => context.Set("out", false);
     }
 }

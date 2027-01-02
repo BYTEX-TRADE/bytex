@@ -182,10 +182,10 @@ public sealed class DocumentValidator
         return new ValidationReport(findings, "context");
     }
 
-    internal ValidationReport ValidateConfigured(DocumentStrategyConfig config)
+    internal ValidationReport ValidateConfigured(DocumentStrategyConfig config, TradingEnvironment? environment = null)
     {
         StrategyDocument doc = config.Document;
-        var context = new EmptyValidationContext(config.Environment ?? TradingEnvironment.Backtest);
+        var context = new EmptyValidationContext(environment ?? config.Environment ?? TradingEnvironment.Backtest);
         ValidationReport saved = Validate(doc, context);
         if (!saved.IsValid || config.ParameterOverrides is not { Count: > 0 } overrides)
         {
