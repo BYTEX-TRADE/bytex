@@ -101,6 +101,28 @@ internal sealed class PostgresStore : IKeyValueStore, IDisposable
             ("key", key),
             ("value", value));
 
+    public bool TryReplaceString(string key, byte[]? expected, byte[] value)
+    {
+        using NpgsqlConnection connection = _source.OpenConnection();
+        if (expected is null)
+        {
+            using NpgsqlCommand insert = new(
+                $"INSERT INTO {_kv} (key, value) VALUES (@key, @value) ON CONFLICT (key) DO NOTHING",
+                connection);
+            insert.Parameters.AddWithValue("key", key);
+            insert.Parameters.AddWithValue("value", value);
+            return insert.ExecuteNonQuery() == 1;
+        }
+
+        using NpgsqlCommand update = new(
+            $"UPDATE {_kv} SET value = @value WHERE key = @key AND value = @expected",
+            connection);
+        update.Parameters.AddWithValue("key", key);
+        update.Parameters.AddWithValue("expected", expected);
+        update.Parameters.AddWithValue("value", value);
+        return update.ExecuteNonQuery() == 1;
+    }
+
     public IReadOnlyList<string> SetMembers(string key) => Strings($"SELECT member FROM {_set} WHERE key = @key", key);
 
     /// <summary>Adding a member twice leaves one, which the primary key decides rather than a read before the write.</summary>

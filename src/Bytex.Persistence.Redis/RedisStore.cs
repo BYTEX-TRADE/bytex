@@ -35,6 +35,21 @@ internal sealed class RedisStore : IRedisStore
 
     public void StringSet(string key, byte[] value) => _db.StringSet(key, value);
 
+    public bool TryReplaceString(string key, byte[]? expected, byte[] value)
+    {
+        ITransaction transaction = _db.CreateTransaction();
+        transaction.AddCondition(expected is null
+            ? Condition.KeyNotExists(key)
+            : Condition.StringEqual(key, expected));
+        Task<bool> written = transaction.StringSetAsync(key, value);
+        if (!transaction.Execute())
+        {
+            return false;
+        }
+
+        return written.GetAwaiter().GetResult();
+    }
+
     public IReadOnlyList<string> SetMembers(string key) => _db.SetMembers(key).Select(v => (string)v!).ToList();
 
     public void SetAdd(string key, string member) => _db.SetAdd(key, member);

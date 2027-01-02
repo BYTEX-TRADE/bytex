@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Bytex.Core.Caching;
 using Bytex.Core.Model;
@@ -48,6 +47,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     private readonly IKeyValueStore _db;
     private readonly ILogger _log;
     private readonly string _prefix;
+    private readonly Dictionary<AccountId, CalculatedSnapshot> _calculatedSnapshots = [];
 
     /// <param name="store">The backing key/value store.</param>
     /// <param name="prefix">Everything this node writes lives under it, and it carries the moduleHost id.</param>
@@ -66,6 +66,11 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
 
     public void Flush()
     {
+        foreach (string id in _db.SetMembers(IndexKey("accounts")))
+        {
+            _db.KeyDelete(Key("account-balances", id));
+        }
+
         foreach (string kind in new[] { "orders", "positions", "accounts", "instruments", "currencies", "runtimeModules", "general", "orderlists" })
         {
             foreach (string id in _db.SetMembers(IndexKey(kind)))
@@ -76,6 +81,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
             _db.KeyDelete(IndexKey(kind));
         }
 
+        _calculatedSnapshots.Clear();
         _log.LogInformation("Flushed stored state for {Prefix}", _prefix);
     }
 
@@ -129,7 +135,11 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
 
     // ----- Accounts -----
 
-    private const string CalculatedBalances = "calculatedBalances";
+    private const string CalculatedBalancesKind = "account-balances";
+
+    private sealed record CalculatedBalancesDto(long Version, int EventCount, IReadOnlyList<AccountBalance> Balances);
+
+    private sealed record CalculatedSnapshot(long Version, int EventCount, AccountBalance[] Balances, byte[] RawBytes);
 
     // Never return a partially replayed entity or hide a database outage. Only decoding and
     // applying a single stored history can fail independently of the rest of the index.
@@ -152,52 +162,97 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         return result;
     }
 
-    public IReadOnlyList<Account> LoadAccounts() =>
-        Recover<Account>("accounts", events =>
-        {
-            if (events.Count == 0) { return null; }
-            using var tail = JsonDocument.Parse(events[^1]);
-            bool calculated = tail.RootElement.TryGetProperty(CalculatedBalances, out var balances);
-            Account? account = null;
-            foreach (string json in events)
-            {
-                AccountState state = EventSerializer.DeserializeAccountState(json)
-                    ?? throw new InvalidDataException("Missing or invalid account state.");
-                if (account is null)
-                {
-                    account = state.AccountType == AccountType.Margin ? new MarginAccount(state, calculated) : new CashAccount(state, calculated);
-                }
-                else
-                {
-                    account.Apply(state);
-                }
-            }
-
-            if (calculated)
-            {
-                account!.UpdateBalances(balances.Deserialize<AccountBalance[]>(BytexJson.Options)
-                    ?? throw new InvalidDataException("Missing calculated account balances."));
-            }
-            return account;
-        });
-
-    // Local debits and holds need not produce a venue report. Keep their snapshot on the last
-    // envelope so the event count and the original reports survive one atomic list replacement.
-    private static void AttachBalances(string[] history, Account account)
+    public IReadOnlyList<Account> LoadAccounts()
     {
-        var tail = JsonNode.Parse(history[^1])!.AsObject();
-        tail[CalculatedBalances] = JsonSerializer.SerializeToNode(account.Balances.Values, BytexJson.Options);
-        history[^1] = tail.ToJsonString(BytexJson.Options);
+        List<Account> result = [];
+        foreach (string id in _db.SetMembers(IndexKey("accounts")))
+        {
+            IReadOnlyList<string> events = _db.ListRange(Key("accounts", id));
+            byte[]? snapshotBytes = _db.StringGet(Key(CalculatedBalancesKind, id));
+            try
+            {
+                if (events.Count == 0) { continue; }
+                CalculatedBalancesDto? snapshot = snapshotBytes is null
+                    ? null
+                    : JsonSerializer.Deserialize<CalculatedBalancesDto>(snapshotBytes, BytexJson.Options)
+                        ?? throw new InvalidDataException("Missing calculated account balances.");
+                bool calculated = snapshot is not null;
+                Account? account = null;
+                foreach (string json in events)
+                {
+                    AccountState state = EventSerializer.DeserializeAccountState(json)
+                        ?? throw new InvalidDataException("Missing or invalid account state.");
+                    if (account is null)
+                    {
+                        account = state.AccountType == AccountType.Margin ? new MarginAccount(state, calculated) : new CashAccount(state, calculated);
+                    }
+                    else
+                    {
+                        account.Apply(state);
+                    }
+                }
+
+                if (snapshot is not null && account is not null)
+                {
+                    if (snapshot.Balances is null)
+                    {
+                        throw new InvalidDataException("Missing calculated account balances.");
+                    }
+
+                    // Keep a newer venue report if a crash occurred between appending it and updating the snapshot.
+                    if (snapshot.EventCount >= account.EventCount)
+                    {
+                        account.UpdateBalances(snapshot.Balances);
+                    }
+
+                    AccountBalance[] sorted = [.. snapshot.Balances.OrderBy(static b => b.Currency.Code, StringComparer.Ordinal)];
+                    _calculatedSnapshots[account.Id] = new CalculatedSnapshot(snapshot.Version, snapshot.EventCount, sorted, snapshotBytes!);
+                }
+
+                if (account is not null) { result.Add(account); }
+            }
+            catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
+            {
+                _log.LogError(e, "Failed to rebuild {Kind} entry {EntryId} from the store: {Reason}", "accounts", id, e.Message);
+            }
+        }
+
+        return result;
+    }
+
+    // Store local debits and holds outside the append-only venue report stream and guard
+    // replacements with compare-and-set so stale snapshots at the same event count cannot win.
+    private void SaveCalculatedBalances(Account account)
+    {
+        string snapshotKey = Key(CalculatedBalancesKind, account.Id.Value);
+        AccountBalance[] balances = [.. account.Balances.Values.OrderBy(static b => b.Currency.Code, StringComparer.Ordinal)];
+        _calculatedSnapshots.TryGetValue(account.Id, out CalculatedSnapshot? prior);
+        if (prior is not null && prior.EventCount == account.EventCount && prior.Balances.SequenceEqual(balances))
+        {
+            return;
+        }
+
+        long version = (prior?.Version ?? 0) + 1;
+        byte[] nextBytes = JsonSerializer.SerializeToUtf8Bytes(
+            new CalculatedBalancesDto(version, account.EventCount, balances),
+            BytexJson.Options);
+        if (!_db.TryReplaceString(snapshotKey, prior?.RawBytes, nextBytes))
+        {
+            throw new InvalidOperationException($"The saved calculated balances for '{account.Id}' changed concurrently.");
+        }
+
+        _calculatedSnapshots[account.Id] = new CalculatedSnapshot(version, account.EventCount, balances, nextBytes);
     }
 
     public void AddAccount(Account account)
     {
         ArgumentNullException.ThrowIfNull(account);
         string key = Key("accounts", account.Id.Value);
-        int length = checked((int)_db.ListLength(key));
-        string[] history = [.. account.Events.Select(EventSerializer.Serialize)];
-        if (account.Calculated) { AttachBalances(history, account); }
-        _db.ReplaceList(key, length, history);
+        _db.ReplaceList(key, checked((int)_db.ListLength(key)), account.Events.Select(EventSerializer.Serialize).ToArray());
+        if (account.Calculated)
+        {
+            SaveCalculatedBalances(account);
+        }
 
         _db.SetAdd(IndexKey("accounts"), account.Id.Value);
     }
@@ -205,7 +260,12 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     public void UpdateAccount(Account account)
     {
         ArgumentNullException.ThrowIfNull(account);
-        AppendChanges(Key("accounts", account.Id.Value), account.Events, account.Calculated ? account : null);
+        AppendChanges(Key("accounts", account.Id.Value), account.Events);
+        if (account.Calculated)
+        {
+            SaveCalculatedBalances(account);
+        }
+
         _db.SetAdd(IndexKey("accounts"), account.Id.Value);
     }
 
@@ -292,21 +352,11 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         _db.SetAdd(IndexKey("positions"), position.Id.Value);
     }
 
-    private void AppendChanges(string key, IReadOnlyList<Event> events, Account? calculated = null)
+    private void AppendChanges(string key, IReadOnlyList<Event> events)
     {
         // A shared final event says nothing about the identity or shape of the preceding history.
         IReadOnlyList<string> stored = _db.ListRange(key);
         string[] canonical = [.. events.Select(EventSerializer.Serialize)];
-        if (calculated is not null && stored.Count > 0)
-        {
-            // Compare the reports independently of the mutable balance snapshot.
-            var tail = JsonNode.Parse(stored[^1])!.AsObject();
-            if (tail.Remove(CalculatedBalances))
-            {
-                stored = [.. stored.SkipLast(1), tail.ToJsonString(BytexJson.Options)];
-            }
-        }
-        bool replace = calculated is not null;
         if (stored.Count > canonical.Length || !stored.SequenceEqual(canonical.Take(stored.Count), StringComparer.Ordinal))
         {
             // An identical duplicate (e.g. a retransmitted fill) can be removed only when
@@ -326,12 +376,6 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
                 }
             }
 
-            replace = true;
-        }
-
-        if (replace)
-        {
-            if (calculated is not null) { AttachBalances(canonical, calculated); }
             _db.ReplaceList(key, stored.Count, canonical);
             return;
         }

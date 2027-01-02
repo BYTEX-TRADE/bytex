@@ -68,6 +68,12 @@ public sealed class Batch1PersistenceTests
 
         public byte[]? StringGet(string key) => Inner.StringGet(key);
         public void StringSet(string key, byte[] value) => Write(() => Inner.StringSet(key, value));
+        public bool TryReplaceString(string key, byte[]? expected, byte[] value)
+        {
+            bool replaced = Inner.TryReplaceString(key, expected, value);
+            if (replaced) { AfterMutation?.Invoke(); }
+            return replaced;
+        }
         public IReadOnlyList<string> SetMembers(string key) => Inner.SetMembers(key);
         public void SetAdd(string key, string member) => Write(() => Inner.SetAdd(key, member));
         public void SetRemove(string key, string member) => Write(() => Inner.SetRemove(key, member));

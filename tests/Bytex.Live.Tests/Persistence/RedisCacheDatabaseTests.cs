@@ -242,10 +242,18 @@ public sealed partial class RedisCacheDatabaseTests
         db.AddAccount(account);
 
         // A fill changes locally calculated balances between account reports.
+        string eventsKey = "bytex:TESTER-001:accounts:" + _account.Value;
+        string snapshotKey = "bytex:TESTER-001:account-balances:" + _account.Value;
+        List<string> eventsBeforeUpdate = store.Lists[eventsKey];
         account.UpdateBalance(AccountBalance.Of(new Money(750m, Currencies.USDT), new Money(50m, Currencies.USDT)));
         account.UpdateBalance(AccountBalance.Of(new Money(.005m, Currencies.BTC), Money.Zero(Currencies.BTC)));
         db.UpdateAccount(account);
+        byte[] snapshotAfterChange = store.Strings[snapshotKey];
         db.UpdateAccount(account);
+
+        // Normal updates keep the venue event stream append-only and skip unchanged snapshot retries.
+        Assert.Same(eventsBeforeUpdate, store.Lists[eventsKey]);
+        Assert.Same(snapshotAfterChange, store.Strings[snapshotKey]);
 
         var restarted = new RedisCacheDatabase(_config, store);
         Account restored = Assert.Single(restarted.LoadAccounts());
@@ -263,10 +271,37 @@ public sealed partial class RedisCacheDatabaseTests
             Balances = [AccountBalance.Of(new Money(800m, Currencies.USDT), Money.Zero(Currencies.USDT))],
         });
         restarted.UpdateAccount(restored);
+        Assert.Same(eventsBeforeUpdate, store.Lists[eventsKey]);
+        Assert.Equal(2, store.ListLength(eventsKey));
         Account latest = Assert.Single(db.LoadAccounts());
         Assert.Equal(2, latest.EventCount);
         Assert.Equal(800m, latest.BalanceTotal(Currencies.USDT)!.Value.Amount);
         Assert.Equal(.005m, latest.BalanceTotal(Currencies.BTC)!.Value.Amount);
+    }
+
+    [Fact]
+    public void Stale_calculated_balance_snapshot_at_the_same_event_count_cannot_overwrite_newer_balances()
+    {
+        (RedisCacheDatabase seed, MemoryRedisStore store) = New();
+        AccountState opening = new(_account, AccountType.Cash, Currencies.USDT, false,
+            [AccountBalance.Of(new Money(1_000m, Currencies.USDT), Money.Zero(Currencies.USDT))],
+            [], new Dictionary<string, string>(), Guid.Parse("20100000-0000-0000-0000-000000000011"), _ts, _ts);
+        seed.AddAccount(new CashAccount(opening, calculateAccountState: true));
+
+        RedisCacheDatabase readerA = new(_config, store);
+        RedisCacheDatabase readerB = new(_config, store);
+        Account accountA = Assert.Single(readerA.LoadAccounts());
+        Account accountB = Assert.Single(readerB.LoadAccounts());
+
+        accountA.UpdateBalance(AccountBalance.Of(new Money(750m, Currencies.USDT), new Money(50m, Currencies.USDT)));
+        readerA.UpdateAccount(accountA);
+
+        accountB.UpdateBalance(AccountBalance.Of(new Money(600m, Currencies.USDT), Money.Zero(Currencies.USDT)));
+        Assert.Throws<InvalidOperationException>(() => readerB.UpdateAccount(accountB));
+
+        Account restored = Assert.Single(new RedisCacheDatabase(_config, store).LoadAccounts());
+        Assert.Equal(750m, restored.BalanceTotal(Currencies.USDT)!.Value.Amount);
+        Assert.Equal(700m, restored.BalanceFree(Currencies.USDT)!.Value.Amount);
     }
 
     [Fact]
