@@ -1242,7 +1242,7 @@ public sealed class OrderPolicy : Component
             foreach (Venue venue in WatchedVenues()) { MarkFor(venue); }
         }
 
-        if (_config.Bypass || TradingState != TradingState.Active || (_limits.MaxLossPerPeriod is null && _limits.MaxDrawdown is null))
+        if (_config.Bypass || (TradingState != TradingState.Active && !TracksHigh) || (_limits.MaxLossPerPeriod is null && _limits.MaxDrawdown is null))
         {
             return;
         }
@@ -1267,6 +1267,15 @@ public sealed class OrderPolicy : Component
     public void WatchOpenLoss()
     {
         LossWatchCount++;
+        if (!_config.Bypass && TradingState != TradingState.Active && TracksHigh)
+        {
+            // Nothing is stopped twice, but a peak the account reaches while it is stopped is still its high.
+            foreach (Venue venue in WatchedVenues())
+            {
+                foreach (Currency currency in LossCurrencies(venue)) { NoteHigh(venue, currency); }
+            }
+        }
+
         if (_config.Bypass || TradingState != TradingState.Active || (_limits.MaxLossPerPeriod is null && _limits.MaxDrawdown is null))
         {
             return;
@@ -1294,6 +1303,8 @@ public sealed class OrderPolicy : Component
             }
         }
     }
+
+    private bool TracksHigh => _limits.MaxDrawdown is not null && _limits.DrawdownBaseline == DrawdownBaseline.SinceHigh;
 
     /// <summary>The currencies a venue has anything to lose in: what it has realised, and what its open positions are in.</summary>
     private IEnumerable<Venue> WatchedVenues() => _cache.Accounts().Select(a => a.Id.Venue)
