@@ -24,6 +24,12 @@ internal interface IKeyValueStore
 
     void StringSet(string key, byte[] value);
 
+    /// <summary>
+    /// Atomically writes <paramref name="value"/> only when the current value matches <paramref name="expected"/>
+    /// (or the key does not exist when <paramref name="expected"/> is null).
+    /// </summary>
+    bool TryReplaceString(string key, byte[]? expected, byte[] value);
+
     /// <summary>The members of a set, in no particular order. A key that holds nothing is empty, not an error.</summary>
     IReadOnlyList<string> SetMembers(string key);
 

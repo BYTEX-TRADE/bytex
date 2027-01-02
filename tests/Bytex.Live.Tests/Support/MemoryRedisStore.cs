@@ -50,6 +50,21 @@ internal sealed class MemoryRedisStore : IRedisStore
 
     public void StringSet(string key, byte[] value) => Strings[key] = value;
 
+    public bool TryReplaceString(string key, byte[]? expected, byte[] value)
+    {
+        byte[]? current = StringGet(key);
+        bool matches = expected is null
+            ? current is null
+            : current is not null && current.AsSpan().SequenceEqual(expected);
+        if (!matches)
+        {
+            return false;
+        }
+
+        Strings[key] = value;
+        return true;
+    }
+
     public IReadOnlyList<string> SetMembers(string key) => Sets.TryGetValue(key, out HashSet<string>? set) ? set.Order(StringComparer.Ordinal).ToList() : [];
 
     public void SetAdd(string key, string member) => (Sets.TryGetValue(key, out HashSet<string>? set) ? set : Sets[key] = new(StringComparer.Ordinal)).Add(member);
