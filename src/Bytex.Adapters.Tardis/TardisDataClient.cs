@@ -437,7 +437,10 @@ public sealed class TardisDataClient : DataClientBase
             if (rawPrice <= 0m || amount < 0m) { continue; }
             Price price = instrument.MakePrice(rawPrice);
             Quantity size = QuantityOf(instrument, amount);
-            if (price.Value <= 0m || (amount > 0m && size.Value == 0m)) { continue; }
+            // A snapshot level under one size step is not worth listing, but an update that shrinks a level below
+            // it still has to take the earlier size off the book.
+            bool gone = size.Value == 0m;
+            if (price.Value <= 0m || (snapshot && amount > 0m && gone)) { continue; }
 
             if (snapshot && !inSnapshot)
             {
@@ -453,7 +456,7 @@ public sealed class TardisDataClient : DataClientBase
                 if (!firstWindowFile) { continue; }
                 if (resetPending) { previous.Clear(); }
                 resetPending = false;
-                if (amount == 0m)
+                if (gone)
                 {
                     previous.Remove((side, price));
                 }
@@ -476,7 +479,7 @@ public sealed class TardisDataClient : DataClientBase
             }
 
             resetPending = false;
-            BookAction action = amount == 0m ? BookAction.Delete : snapshot ? BookAction.Add : BookAction.Update;
+            BookAction action = gone ? BookAction.Delete : snapshot ? BookAction.Add : BookAction.Update;
             events.Add(new OrderBookDelta(instrument.Id, action, new BookOrder(side, price, size, ++orderId),
                 snapshot ? RecordFlags.Snapshot : RecordFlags.None, 0, ts, local));
         }
