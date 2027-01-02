@@ -1,0 +1,198 @@
+{
+  "$schema": "https://bytex.trade/schemas/strategy-document-v2.json",
+  "schemaVersion": "2.0",
+  "providerId": "bytex.document",
+  "name": "CMO Divergence Scale-out (document)",
+  "description": "Mean-reversion / divergence strategy: enters on CMO extreme oversold with RSI confirmation, exits via partial scale-outs at ATR multiples and a trailing stop. Includes daily loss guard and post-loss cooldown.",
+  "version": "1.0.0",
+  "author": "gynius-84",
+  "markets": [
+    {
+      "instrumentId": "bx-market:v2/SIM/BTCUSDT",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "cmoPeriod",
+      "type": "int",
+      "default": 14,
+      "description": "Chande Momentum Oscillator lookback period"
+    },
+    {
+      "name": "cmoLower",
+      "type": "int",
+      "default": -50,
+      "description": "CMO oversold threshold (entry when CMO <= this value)"
+    },
+    {
+      "name": "cmoUpper",
+      "type": "int",
+      "default": 50,
+      "description": "CMO overbought threshold (not used for entry, available for future logic)"
+    },
+    {
+      "name": "rsiPeriod",
+      "type": "int",
+      "default": 14,
+      "description": "RSI lookback period for confirmation"
+    },
+    {
+      "name": "rsiOversold",
+      "type": "int",
+      "default": 30,
+      "description": "RSI oversold confirmation threshold"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "default": 14,
+      "description": "ATR period for stop and target distances"
+    },
+    {
+      "name": "target1Mult",
+      "type": "float",
+      "default": 1.0,
+      "description": "First scale-out target: entry + 1.0 × ATR"
+    },
+    {
+      "name": "target2Mult",
+      "type": "float",
+      "default": 2.0,
+      "description": "Second scale-out target: entry + 2.0 × ATR"
+    },
+    {
+      "name": "target3Mult",
+      "type": "float",
+      "default": 3.0,
+      "description": "Final target (remaining position): entry + 3.0 × ATR"
+    },
+    {
+      "name": "trailMult",
+      "type": "float",
+      "default": 1.5,
+      "description": "Trailing stop distance: 1.5 × ATR below highest high since entry"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "default": 480,
+      "description": "Time-based exit after 480 bars (8 hours on 1m) if position still open"
+    },
+    {
+      "name": "riskPct",
+      "type": "float",
+      "default": 0.5,
+      "description": "Risk per trade as % of free balance (between entry and initial stop)"
+    },
+    {
+      "name": "maxBalancePct",
+      "type": "int",
+      "default": 25,
+      "description": "Hard cap on position size as % of free balance"
+    },
+    {
+      "name": "dailyLossPct",
+      "type": "float",
+      "default": 2.0,
+      "description": "Daily realized loss limit as % of free balance (UTC day)"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "default": 60,
+      "description": "Cooldown in bars after any losing trade closes"
+    }
+  ],
+  "entry": {
+    "conditions": [
+      {
+        "indicator": "cmo",
+        "params": { "period": 14 },
+        "operator": "<=",
+        "value": -50,
+        "series": "close"
+      },
+      {
+        "indicator": "rsi",
+        "params": { "period": 14 },
+        "operator": "<=",
+        "value": 30,
+        "series": "close"
+      }
+    ],
+    "logic": "all",
+    "onlyWhenFlat": true,
+    "direction": "long"
+  },
+  "exit": {
+    "conditions": [
+      {
+        "name": "scaleOut1",
+        "type": "limit",
+        "quantityPct": 33,
+        "offset": {
+          "anchor": "entry",
+          "unit": "atr",
+          "value": 1.0,
+          "atrPeriod": 14
+        }
+      },
+      {
+        "name": "scaleOut2",
+        "type": "limit",
+        "quantityPct": 33,
+        "offset": {
+          "anchor": "entry",
+          "unit": "atr",
+          "value": 2.0,
+          "atrPeriod": 14
+        }
+      },
+      {
+        "name": "scaleOut3",
+        "type": "limit",
+        "quantityPct": 34,
+        "offset": {
+          "anchor": "entry",
+          "unit": "atr",
+          "value": 3.0,
+          "atrPeriod": 14
+        }
+      },
+      {
+        "name": "trailingStop",
+        "type": "trailing",
+        "offset": {
+          "anchor": "high",
+          "unit": "atr",
+          "value": 1.5,
+          "atrPeriod": 14
+        }
+      },
+      {
+        "name": "timeStop",
+        "type": "time",
+        "bars": 480
+      }
+    ],
+    "logic": "any"
+  },
+  "risk": {
+    "entry": {
+      "sizing": {
+        "mode": "riskPercent",
+        "riskPercent": 0.5,
+        "stopAnchor": {
+          "anchor": "entry",
+          "unit": "atr",
+          "value": 1.0,
+          "atrPeriod": 14
+        },
+        "maxPercentOfBalance": 25
+      }
+    },
+    "dailyLoss": 2.0,
+    "cooldown": 60
+  }
+}
