@@ -1626,11 +1626,28 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
     }
 
+    /// <summary>
+    /// The tracked order a report without a known client id is about. Venues number orders per market, and the
+    /// venue id index keeps one owner per number, so a hit counts only on the market and account reported.
+    /// </summary>
+    private Order? OrderForReport(OrderStatusReport report)
+    {
+        bool Reported(Order order) => order.MarketKey == report.MarketKey && (order.AccountId is not { } account || account == report.AccountId);
+
+        Order? indexed = _cache.OrderForVenueId(report.VenueOrderId);
+        if (indexed is null || Reported(indexed))
+        {
+            return indexed;
+        }
+
+        return _cache.Orders(marketKey: report.MarketKey).FirstOrDefault(o => Reported(o) && o.VenueOrderIds.Contains(report.VenueOrderId));
+    }
+
     private void PrepareReport(OrderStatusReport report, IReadOnlyList<FillReport> fills, List<(UnixNanos At, Action Apply)> timeline)
     {
         ArgumentNullException.ThrowIfNull(report);
         Order? order = report.ClientOrderId is { } clientOrderId ? _cache.Order(clientOrderId) : null;
-        order ??= _cache.OrderForVenueId(report.VenueOrderId);
+        order ??= OrderForReport(report);
 
         bool adopted = order is null;
         if (order is null)
@@ -1800,6 +1817,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         StrategyId strategyId = owner ?? (_externalClaims.TryGetValue(report.MarketKey, out StrategyId claimed) ? claimed : StrategyId.External);
         ClientOrderId clientOrderId = report.ClientOrderId ?? new ClientOrderId($"O-{report.VenueOrderId}");
+        if (report.ClientOrderId is null && _cache.OrderExists(clientOrderId))
+        {
+            // The same number was adopted on another market or account already.
+            clientOrderId = new ClientOrderId($"O-{report.AccountId}-{report.MarketKey}-{report.VenueOrderId}");
+        }
+
         bool missingExpiry = report.TimeInForce == TimeInForce.Gtd && report.ExpireTime is null;
         if (missingExpiry)
         {
