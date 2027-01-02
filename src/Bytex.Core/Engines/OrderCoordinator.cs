@@ -1072,11 +1072,20 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             {
                 order = null;
             }
+            // Same guard for cancel rejections: only a matching order awaiting cancellation can own a foreign-ID reply.
+            else if (e is OrderCancelRejected && order is not null &&
+                ((order.Status != OrderStatus.PendingCancel && !_cache.IsOrderPendingCancelLocal(order.ClientOrderId)) ||
+                 order.ModuleHostId != e.ModuleHostId ||
+                 order.StrategyId != e.StrategyId || order.MarketKey != e.MarketKey ||
+                 (e.AccountId is { } cancelAccount && order.AccountId != cancelAccount)))
+            {
+                order = null;
+            }
         }
 
         if (order is null)
         {
-            if (e is OrderModifyRejected)
+            if (e is OrderModifyRejected or OrderCancelRejected)
             {
                 _bus.Publish(Topics.OrderEvents(e.StrategyId), e);
                 return;
