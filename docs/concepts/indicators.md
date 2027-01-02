@@ -19,6 +19,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
+| TRIX | `Trix(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
@@ -35,6 +36,23 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
+
+### TRIX
+
+TRIX is the one-period percentage change of the third of three successive EMAs
+of equal period: `100 × (EMA3[t] / EMA3[t−1] − 1)`. Each EMA uses the engine
+seed (first observation, alpha `2 / (period + 1)`), and the cascade is fed from
+the first input. The factory key is `TRIX`; the default period is 15.
+
+The first valid observation is input `period + 1`. After `period` inputs the
+third EMA has filled, and TRIX still needs a previous third-stage value.
+Until then `Value` is 0 and `IsInitialized` is false. A period of 1 makes each
+EMA the identity, so `Trix(1)` matches `RateOfChange(1)`.
+
+If the previous third EMA is zero the percentage is undefined. TRIX then
+reports 0 and stays uninitialized, the same convention `RateOfChange` uses
+for a zero base, and it recovers on the next input whose previous third EMA
+is not zero.
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
