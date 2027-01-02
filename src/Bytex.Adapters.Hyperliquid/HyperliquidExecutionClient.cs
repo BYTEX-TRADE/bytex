@@ -290,7 +290,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 leverages: leverages.Count == 0 ? null : leverages,
                 defaultLeverage: _config.Leverage);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             Log.LogError(e, "Failed to load the Hyperliquid account state for {Account}", _credentials.Account);
         }

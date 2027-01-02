@@ -228,7 +228,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                     },
                     ct).ConfigureAwait(false);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 Log.LogError(
                     e,
@@ -536,7 +536,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 HandleBalances(account);
             }
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             Log.LogError(e, "Failed to load OKX account state");
         }

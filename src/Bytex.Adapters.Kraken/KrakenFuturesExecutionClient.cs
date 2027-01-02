@@ -221,7 +221,8 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                     instrument.Id,
                     leverage);
             }
-            catch (Exception e) when (e is KrakenApiException or VenueHttpException or HttpRequestException)
+            catch (Exception e) when (e is KrakenApiException or VenueHttpException or HttpRequestException
+                || (e is OperationCanceledException && !ct.IsCancellationRequested))
             {
                 // Usually the account not being entitled to the figure asked for, which a node cannot fix. Logged
                 // and the node starts: abandoning a start silently would be worse than trading at a leverage a
@@ -538,7 +539,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
 
             GenerateAccountState(Snapshot(), [], reported: true, Clock.Timestamp, leverages: AppliedLeverages());
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             Log.LogError(e, "Failed to load Kraken futures account state");
         }

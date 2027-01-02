@@ -25,11 +25,12 @@ public sealed partial class GateRecordedExecutionTests
 
     private sealed class Fixture : IDisposable
     {
-        public Fixture(GateProductType product = GateProductType.Futures)
+        public Fixture(GateProductType product = GateProductType.Futures, decimal? leverage = null)
         {
             GateExecutionClientConfig config = new()
             {
                 ProductType = product, ApiKey = "fixture", ApiSecret = "fixture", BaseUrlHttp = OfflineVenue.Origin,
+                Leverage = leverage,
             };
             Client = new GateExecutionClientFactory().Create(new ClientId("GATE"), config, Runtime.Services);
             Client.AttachSink(Sink);
