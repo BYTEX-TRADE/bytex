@@ -182,6 +182,31 @@ public class ModuleHostTests
     }
 
     [Fact]
+    public void Component_that_fails_to_dispose_does_not_keep_the_others_from_being_disposed()
+    {
+        // Not a using: the moduleHost is what is under test, and a failure here must not be replaced by the runtime's
+        // own dispose failing on the same moduleHost.
+        TradingRuntimeHarness h = new();
+        ProbeRuntimeModule fine = NewRuntimeModule("Fine-001");
+        ProbeRuntimeModule broken = NewRuntimeModule("Broken-001");
+        broken.ThrowIn = "OnDispose";
+        ProbeStrategy strategy = NewStrategy("S-001");
+        h.TradingRuntime.ModuleHost.AddRuntimeModules([fine, broken, strategy]);
+        h.TradingRuntime.ModuleHost.Start();
+
+        // Disposed in reverse: S-001, then Broken-001, then Fine-001.
+        Exception? thrown = Record.Exception(h.TradingRuntime.ModuleHost.Dispose);
+
+        Assert.Null(thrown);
+        Assert.Equal(ComponentState.Disposed, strategy.State);
+        Assert.Equal(ComponentState.Disposed, fine.State);
+        Assert.Contains("OnDispose", fine.Calls);
+        Assert.Equal(ComponentState.Disposed, h.TradingRuntime.ModuleHost.State);
+        Assert.Empty(h.TradingRuntime.ModuleHost.AllComponents);
+        h.Dispose();
+    }
+
+    [Fact]
     public void Clear_is_refused_while_running_and_otherwise_removes_everything()
     {
         using TradingRuntimeHarness h = new();
