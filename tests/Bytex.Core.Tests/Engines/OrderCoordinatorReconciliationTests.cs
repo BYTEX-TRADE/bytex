@@ -489,6 +489,26 @@ public class OrderCoordinatorReconciliationTests
         Assert.Equal(Quantity.Parse("0.500"), h.Cache.Orders().Single(o => o.ClientOrderId.Value.StartsWith("RECON-POS-", StringComparison.Ordinal)).FilledQuantity);
     }
 
+    // Why: the venue's average entry price covers its whole position, not the part the node was missing. Booking the
+    // missing part at that average left the node's position at a blend of its own cost and the venue's, so every later
+    // unrealised and realised P&L figure differed from the venue's.
+    [Fact]
+    public void A_position_topped_up_by_reconciliation_ends_at_the_venues_average_price()
+    {
+        ExecHarness h = new();
+        h.Engine.RegisterExternalOrderClaims(TestIds.Strategy, [TestIds.BtcUsdt]);
+        h.FillMarket("O-1", OrderSide.Buy, "1.000", "50000.00");
+
+        h.Engine.ReconcileMassStatus(PositionsOnly(h, PositionReport(PositionSide.Long, "1.500", 51_000m)));
+
+        // The venue holds 1.5 at 51,000 (76,500 of cost) and the node 1.0 at 50,000, so the missing
+        // 0.5 cost 76,500 - 50,000 = 26,500, which is 53,000 a unit.
+        Position position = Assert.Single(h.Cache.PositionsOpen());
+        Assert.Equal((1.500m, 51_000m), (position.SignedQuantity, position.AvgPxOpen));
+        OrderFilled adopted = h.OrderEvents.Of<OrderFilled>().Single(f => f.TradeId.Value.StartsWith("RECON-POS-", StringComparison.Ordinal));
+        Assert.Equal(53_000m, adopted.LastPx.Value);
+    }
+
     [Fact]
     public void A_position_the_engine_and_the_venue_agree_on_is_left_alone()
     {
