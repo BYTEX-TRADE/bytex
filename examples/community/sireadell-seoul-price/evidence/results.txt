@@ -1,0 +1,16 @@
+rule: against the Korean crowd   return    -26.9 %  halves    -33.7 %    +10.2 %  deepest fall  43.7 %  Sharpe -0.10  with bitcoin -0.02  fills  2888  fees   40,746  funding paid   +7,229
+control: with the Korean crowd   return    -62.6 %  halves    -18.9 %    -53.9 %  deepest fall  72.2 %  Sharpe -0.54  with bitcoin +0.02  fills  2894  fees   35,253  funding paid   -5,586
+control: without Seoul           return    -37.9 %  halves    -25.1 %    -17.2 %  deepest fall  59.3 %  Sharpe -0.17  with bitcoin +0.04  fills  1443  fees   16,508  funding paid     +141
+rule without funding             return    -20.2 %  halves    -31.5 %    +16.6 %  deepest fall  42.8 %  Sharpe -0.04  with bitcoin -0.03  fills  2889  fees   42,246  funding paid       +0
+rule at double cost              return    -56.1 %  halves    -48.6 %    -14.5 %  deepest fall  59.4 %  Sharpe -0.46  with bitcoin -0.03  fills  2886  fees   64,728  funding paid   +5,583
+BTC future held, no costs        return   +105.8 %  deepest fall  76.7 %  Sharpe +0.50
+accounts rebuilt from fills, candles and funding: largest gap 0.0000 %
+
+FAIL  1 ends ahead after costs and funding: -26.9 %
+PASS  2 earns more than its opposite: -26.9 % vs -62.6 %
+PASS  3 better Sharpe than the same sum without Seoul: -0.10 vs -0.17
+FAIL  4 ahead in both halves: -33.7 %; +10.2 %
+FAIL  5 deepest fall under 30 %: 43.7 %
+PASS  6 moves with bitcoin by less than 0.3 either way: -0.02
+FAIL  7 still ahead at double cost: -56.1 %
+THE ENTRY FAILS: 4 of 7 marks not met

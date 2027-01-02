@@ -1,5 +1,9 @@
 # Seoul price
 
+**Result: the entry FAILS, with 3 of 7 pass marks met. From 2021 to November 2026 it lost 26.9 % after costs and funding, with a deepest fall of 43.7 %. The
+direction was right: before costs the trades made about 21,000 USDT on 100,000, and the opposite bet lost 62.6 %. But the fills cost 40,746 USDT, twice what the
+idea earned.**
+
 Koreans mostly buy coins on Korean exchanges, for won, and little money can cross the border to even the prices out. When a coin gets
 popular there, it costs more in Seoul than in the rest of the world. This is known as the kimchi premium, and people usually watch it for
 bitcoin. I look at it coin by coin, and bet that a coin Seoul suddenly overpays for has been bought by people in a hurry, and will lag.
@@ -61,7 +65,42 @@ I had not looked at Upbit's prices before writing this. I have used Binance's da
 
 ## Results
 
-Not run yet.
+| Run | Return | First half | Second half | Deepest fall | Sharpe | With bitcoin | Fills | Fees, USDT | Funding paid, USDT |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| rule: against the Korean crowd | -26.9 % | -33.7 % | +10.2 % | 43.7 % | -0.10 | -0.02 | 2888 | 40,746 | +7,229 |
+| control: with the Korean crowd | -62.6 % | -18.9 % | -53.9 % | 72.2 % | -0.54 | +0.02 | 2894 | 35,253 | -5,586 |
+| control: without Seoul | -37.9 % | -25.1 % | -17.2 % | 59.3 % | -0.17 | +0.04 | 1443 | 16,508 | +141 |
+| rule without funding | -20.2 % | -31.5 % | +16.6 % | 42.8 % | -0.04 | -0.03 | 2889 | 42,246 | +0 |
+| rule at double cost | -56.1 % | -48.6 % | -14.5 % | 59.4 % | -0.46 | -0.03 | 2886 | 64,728 | +5,583 |
+| BTC future held, no costs | +105.8 % |  |  | 76.7 % | +0.50 |  |  |  |  |
+
+The first half is 2021 to 2023. Sharpe is daily, times the square root of 365. The last figure is negative when the run was paid more funding than it paid.
+
+The entry fails: 4 of 7 marks not met:
+
+- FAIL 1 ends ahead after costs and funding: -26.9 %
+- PASS 2 earns more than its opposite: -26.9 % vs -62.6 %
+- PASS 3 better Sharpe than the same sum without Seoul: -0.10 vs -0.17
+- FAIL 4 ahead in both halves: -33.7 %; +10.2 %
+- FAIL 5 deepest fall under 30 %: 43.7 %
+- PASS 6 moves with bitcoin by less than 0.3 either way: -0.02
+- FAIL 7 still ahead at double cost: -56.1 %
+
+What I take from it:
+
+- Seoul does say something. Before costs and funding the rule made 21,050 USDT. The same sum without Seoul lost 21,290 and following the crowd lost 32,902. But that is one test
+  on twelve coins, and the rule's gain came mostly from 2021 and 2024. In 2022 it lost 17,575.
+- It trades far too much for an edge this small: 27 million USDT changed hands over six years, in an account of 100,000. The Korean extra of a coin jumps
+  around from week to week, so more than half of the basket changes every Sunday. The price control needed only 11 million.
+- At Binance's fee alone, 0.05 % and no slippage, the fills would have cost a third. By that count the rule ends roughly level, and I wouldn't call that a strategy either.
+- The short side lost 46,447 before costs and the long side made 67,498. That is what a rising market does to a book like this. It moved independently of bitcoin,
+  with a correlation of -0.02.
+- It paid 7,229 USDT of funding. The coins it bought paid 20,875, and the shorts got 13,647 of it back.
+- CVC's future only opened in November 2020, so the sixty days were full a little late and the first decision came on Sunday 10 January 2021.
+
+`result.json` is the engine's own export of the rule's run, with its two longest lists, `accounts` and `funding`, left empty by `evidence/shorten.py` because the whole file has 31 MB. Its USDT figures are `endingBalance` 71,273.68 (open positions not counted),
+`totalCommissions` 40,745.67 and `maxDrawdownPercent` 43.84. The returns above come from the engine's account curve at the end of each day, open positions
+at their last price. `score.py` also rebuilds each account from the fills, the candles and the funding record alone, and the two agree.
 
 ## Nearest entries
 
