@@ -335,6 +335,16 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             {
                 Log.LogWarning("Hyperliquid refused {Leverage}x on {Instrument}: {Reason}", leverage, instrument.Id, e.Detail);
             }
+            catch (Exception e) when (!ct.IsCancellationRequested)
+            {
+                // No usable answer: a lost connection, a request that timed out on its own, or a body that is not
+                // JSON. The venue may or may not have applied it, so it is said, and the other contracts are still set.
+                Log.LogError(
+                    e,
+                    "Hyperliquid did not confirm {Leverage}x on {Instrument}; it may trade at whatever the account is set to",
+                    leverage,
+                    instrument.Id);
+            }
         }
     }
 
