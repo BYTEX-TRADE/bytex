@@ -1,0 +1,50 @@
+{
+  "engine": {
+    "runId": "spooks444-keltner-mfi-reversion",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["1000000 USDT", "10 BTC"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog_sample",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Keltner + RSI + MFI Mean Reversion",
+      "payload": {
+        "documentPath": "./examples/community/spooks444-keltner-mfi-reversion/strategy.json",
+        "strategyId": "KeltnerMfiRev-001",
+        "parameterOverrides": {
+          "keltnerPeriod": 20,
+          "keltnerK": 1.8,
+          "keltnerAtrPeriod": 10,
+          "rsiPeriod": 14,
+          "rsiOversold": 35,
+          "mfiPeriod": 14,
+          "mfiOversold": 35,
+          "stopAtr": 1.8,
+          "riskPercent": 0.5
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
