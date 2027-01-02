@@ -601,4 +601,95 @@ public class ValidatorTests
         Assert.Equal("structural", Check(Sound() with { Instruments = [] }).StoppedAt);
         Assert.Equal("context", Check(Sound()).StoppedAt);
     }
+
+    [Fact]
+    public void Mode_governed_percent_bounds_reject_values_above_100_and_allow_valid_limits()
+    {
+        StrategyDocument doc = Sound();
+
+        // 1. sizing.mode = percentOfBalance with value > 100 is blocked.
+        NodeDef overPercent = doc.Nodes[3] with
+        {
+            Params = Json("""{ "side": "buy", "orderType": "market", "sizing": { "mode": "percentOfBalance", "value": "10000" } }"""),
+        };
+        Finding percentBlock = Block(doc with { Nodes = [doc.Nodes[0], doc.Nodes[1], doc.Nodes[2], overPercent] }, Codes.ParamOutOfRange);
+        Assert.Contains("sizing.value", percentBlock.Message, StringComparison.Ordinal);
+        Assert.Contains("100", percentBlock.Message, StringComparison.Ordinal);
+
+        // 2. sizing.mode = riskPercent with value > 100 is blocked (even with stop wired).
+        NodeDef stopLevel = new() { Id = "stop", Type = "level.pinned", Params = Json("""{ "price": "49000" }""") };
+        NodeDef overRisk = doc.Nodes[3] with
+        {
+            Params = Json("""{ "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": "10000" } }"""),
+        };
+        StrategyDocument overRiskDoc = doc with
+        {
+            Nodes = [doc.Nodes[0], doc.Nodes[1], doc.Nodes[2], stopLevel, overRisk],
+            Edges = [.. doc.Edges, new EdgeDef { From = "stop:price", To = "buy:stop" }],
+        };
+        Finding riskBlock = Block(overRiskDoc, Codes.ParamOutOfRange);
+        Assert.Contains("sizing.value", riskBlock.Message, StringComparison.Ordinal);
+
+        // 3. risk.dailyLoss with unit = percentOfBalance and limit > 100 is blocked.
+        NodeDef overDailyLoss = new()
+        {
+            Id = "daily",
+            Type = "risk.dailyLoss",
+            Params = Json("""{ "unit": "percentOfBalance", "limit": "10000" }"""),
+        };
+        Finding dailyBlock = Block(doc with { Nodes = [.. doc.Nodes, overDailyLoss] }, Codes.ParamOutOfRange);
+        Assert.Contains("limit", dailyBlock.Message, StringComparison.Ordinal);
+
+        // 4. Document parameter references ($param) for both enum and numeric values are also enforced.
+        NodeDef paramDailyLoss = new()
+        {
+            Id = "daily",
+            Type = "risk.dailyLoss",
+            Params = Json("""{ "unit": { "$param": "lossUnit" }, "limit": { "$param": "lossCap" } }"""),
+        };
+        StrategyDocument paramDoc = doc with
+        {
+            Parameters =
+            [
+                new ParameterDef { Name = "lossUnit", Type = "enum", Value = "percentOfBalance" },
+                new ParameterDef { Name = "lossCap", Type = "decimal", Value = "150" },
+            ],
+            Nodes = [.. doc.Nodes, paramDailyLoss],
+        };
+        Block(paramDoc, Codes.ParamOutOfRange);
+
+        // 5. Boundary value 100 for percent modes is allowed.
+        NodeDef exactPercent = doc.Nodes[3] with
+        {
+            Params = Json("""{ "side": "buy", "orderType": "market", "sizing": { "mode": "percentOfBalance", "value": "100" } }"""),
+        };
+        NodeDef exactDailyLoss = new()
+        {
+            Id = "daily",
+            Type = "risk.dailyLoss",
+            Params = Json("""{ "unit": "percentOfBalance", "limit": "100" }"""),
+        };
+        Assert.True(Check(doc with { Nodes = [doc.Nodes[0], doc.Nodes[1], doc.Nodes[2], exactPercent, exactDailyLoss] }).IsValid);
+
+        // 6. Non-percent modes (notional, quote) have no 100 ceiling.
+        NodeDef highNotional = doc.Nodes[3] with
+        {
+            Params = Json("""{ "side": "buy", "orderType": "market", "sizing": { "mode": "notional", "value": "10000" } }"""),
+        };
+        NodeDef highQuoteLoss = new()
+        {
+            Id = "daily",
+            Type = "risk.dailyLoss",
+            Params = Json("""{ "unit": "quote", "limit": "10000" }"""),
+        };
+        Assert.True(Check(doc with { Nodes = [doc.Nodes[0], doc.Nodes[1], doc.Nodes[2], highNotional, highQuoteLoss] }).IsValid);
+
+        // 7. Negative value does not emit duplicate PARAM_OUT_OF_RANGE findings.
+        NodeDef negativePercent = doc.Nodes[3] with
+        {
+            Params = Json("""{ "side": "buy", "orderType": "market", "sizing": { "mode": "percentOfBalance", "value": "-5" } }"""),
+        };
+        ValidationReport negReport = Check(doc with { Nodes = [doc.Nodes[0], doc.Nodes[1], doc.Nodes[2], negativePercent] });
+        Assert.Single(negReport.Blocks, b => b.Code == Codes.ParamOutOfRange && b.NodeId == "buy");
+    }
 }
