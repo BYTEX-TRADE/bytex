@@ -1003,4 +1003,47 @@ public sealed class NodeControlTests
         Assert.False(reconciliation.TryGetProperty("lastFailureTs", out JsonElement lastFailure) && lastFailure.ValueKind != JsonValueKind.Null,
             "a node whose checks have all succeeded reports no time for a failure");
     }
+
+    // Why: every status, heartbeat and view carries the limits "as the text a host would send back", so a host that
+    // reads them and sends them back with one value changed must not lose the others. A drawdown stop, a reset time
+    // or a position cap missing from the report is cleared by exactly that round trip.
+    [Fact]
+    public async Task The_reported_limits_carry_every_limit_the_node_enforces()
+    {
+        RiskLimits configured = new()
+        {
+            MaxLossPerPeriod = RiskLimit.Parse("1000 USDT"),
+            LossReset = TimeSpan.FromHours(8),
+            MaxDrawdown = RiskLimit.Parse("10%"),
+            DrawdownBaseline = DrawdownBaseline.SinceStart,
+            MaxPositionBase = new Dictionary<string, decimal> { ["BTCUSDT.FAKE"] = 2m },
+        };
+        await using TradingNode node = new(new TradingNodeConfig
+        {
+            TradingRuntime = new TradingRuntimeConfig
+            {
+                Environment = TradingEnvironment.Live,
+                ModuleHostId = new ModuleHostId("TESTER-001"),
+                OrderPolicy = new OrderPolicyConfig { Limits = configured },
+            },
+            HeartbeatInterval = TimeSpan.Zero,
+        });
+        await using NodeControlServer server = new("ctl-" + Guid.NewGuid().ToString("N")[..8], node);
+
+        JsonElement limits = JsonSerializer.SerializeToElement(server.StatusPayload(), Bytex.Core.Serialization.BytexJson.Options)
+            .GetProperty("limits");
+        Assert.Equal("10%", limits.TryGetProperty("maxDrawdown", out JsonElement drawdown) ? drawdown.GetString() : null);
+        Assert.Equal("sinceStart", limits.TryGetProperty("drawdownBaseline", out JsonElement baseline) ? baseline.GetString() : null);
+        Assert.Equal("08:00:00", limits.TryGetProperty("lossReset", out JsonElement reset) ? reset.GetString() : null);
+        Assert.True(limits.TryGetProperty("maxPositionBase", out JsonElement caps), "the position caps are not reported");
+        Assert.Equal(2m, caps.GetProperty("BTCUSDT.FAKE").GetDecimal());
+
+        RiskLimits sentBack = JsonSerializer.Deserialize<RiskLimits>(limits.GetRawText(), Bytex.Core.Serialization.BytexJson.Strict)!;
+
+        Assert.Equal(configured.MaxLossPerPeriod.ToString(), sentBack.MaxLossPerPeriod?.ToString());
+        Assert.Equal(configured.MaxDrawdown.ToString(), sentBack.MaxDrawdown?.ToString());
+        Assert.Equal(configured.LossReset, sentBack.LossReset);
+        Assert.Equal(configured.DrawdownBaseline, sentBack.DrawdownBaseline);
+        Assert.Equal(2m, Assert.Single(sentBack.MaxPositionBase ?? new Dictionary<string, decimal>()) is { Key: "BTCUSDT.FAKE" } cap ? cap.Value : 0m);
+    }
 }
