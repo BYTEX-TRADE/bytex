@@ -151,6 +151,36 @@ public sealed class ExitBoundaryTests
         Assert.Equal(89m, result["stop"]);
     }
 
+    [Theory]
+    [InlineData(150)]
+    [InlineData(100)]
+    public void Percent_stop_anchor_at_or_past_one_hundred_falls_back_instead_of_going_negative(decimal percent)
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(1m, 100m);
+        var exit = h.Create("risk.exit", new { stop = new { anchor = "percent", offset = new { value = percent } } });
+        var result = h.Eval(exit, 1, new() { ["position"] = position.Id });
+        // A long's stop must be a positive price below the entry: percent 100 computes exactly 0
+        // and percent 150 computes -0.5x the entry. Both fall back to one percent away instead of
+        // submitting a stop at a non-positive price - the venue would reject it, or worse accept
+        // it and leave the position unprotected while the document looks valid.
+        Assert.Equal(99m, result["stop"]);
+        Assert.All(h.Orders.Where(o => o.Tags.Contains("exit:stop")), o => Assert.True(o.TriggerPrice!.Value.Value > 0m));
+    }
+
+    [Fact]
+    public void Percent_offset_on_the_entry_anchor_cannot_produce_a_negative_stop()
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(1m, 100m);
+        var exit = h.Create("risk.exit", new { stop = new { anchor = "entry", offset = new { unit = "percent", value = 150m } } });
+        var result = h.Eval(exit, 1, new() { ["position"] = position.Id });
+        // The same family through ApplyOffset: entry 100 with a 150% offset on the losing side
+        // computes -50. The guard treats it like any other wrong-side stop and falls back.
+        Assert.Equal(99m, result["stop"]);
+        Assert.All(h.Orders.Where(o => o.Tags.Contains("exit:stop")), o => Assert.True(o.TriggerPrice!.Value.Value > 0m));
+    }
+
     [Fact]
     public void Trail_afterR_is_an_activation_threshold()
     {
