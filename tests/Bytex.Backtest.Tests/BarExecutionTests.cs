@@ -1,6 +1,8 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 
@@ -232,5 +234,55 @@ public sealed class BarExecutionTests
             (OrderStatus.Canceled, OrderStatus.Filled) => "stop-loss",
             _ => $"take-profit {takeProfit.Status}, stop-loss {stopLoss.Status}",
         };
+    }
+
+    [Fact]
+    public void Limit_placed_when_a_bar_closes_does_not_fill_on_a_price_from_inside_that_bar()
+    {
+        using SimHarness h = SimHarness.Spot();
+        LimitOrder? order = null;
+        h.Bar(60_000, 100m, 100m, 100m, 100m)
+            .At(120_000, s => order = s.Submit(s.Orders.Limit(h.Id, OrderSide.Buy, h.Qty(1m), h.Px(95m))))
+            .Bar(120_000, 100m, 101m, 90m, 100m)
+            .Bar(180_000, 100m, 100m, 100m, 100m)
+            .Run();
+
+        Assert.Empty(h.Fills(order!));
+        Assert.Equal(OrderStatus.Accepted, order!.Status);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Order_placed_on_one_markets_close_does_not_trade_on_another_markets_finished_bar(bool signalFirst)
+    {
+        CurrencyPair btc = TestInstruments.Spot(TestInstruments.Sim);
+        CurrencyPair eth = TestInstruments.EthSpot(TestInstruments.Sim);
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "two-markets" });
+        engine.AddInstrument(btc);
+        engine.AddInstrument(eth);
+        engine.AddVenue(new SimulatedVenueConfig { Venue = TestInstruments.Sim, StartingBalances = [new Money(10_000m, Currencies.USDT)] });
+        LimitOrder? order = null;
+        ScriptedStrategy strategy = new(new ScriptedStrategyConfig
+        {
+            StrategyId = SimHarness.StrategyId,
+            BarSubscriptions = [Scripted.MinuteBars(btc)],
+        });
+        strategy.BarHandler = (s, bar) =>
+        {
+            if (bar.EventTime == Scripted.Ms(120_000))
+            {
+                order = s.Submit(s.Orders.Limit(eth.Id, OrderSide.Buy, eth.MakeQuantity(1m), eth.MakePrice(9m)));
+            }
+        };
+        engine.AddStrategy(strategy);
+        Bar signal = Scripted.Bar(btc, 120_000, 100m, 100m, 100m, 100m);
+        Bar traded = Scripted.Bar(eth, 120_000, 10m, 10m, 8m, 10m);
+        engine.AddData([Scripted.Bar(btc, 60_000, 100m, 100m, 100m, 100m), Scripted.Bar(eth, 60_000, 10m, 10m, 10m, 10m)]);
+        engine.AddData(signalFirst ? [signal, traded] : [traded, signal]);
+
+        engine.Run();
+
+        Assert.Equal(OrderStatus.Accepted, order!.Status);
     }
 }
