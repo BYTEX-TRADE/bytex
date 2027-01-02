@@ -35,7 +35,7 @@ Node → host:
 |---|---|
 | `hello` | `{ version, pid, moduleHostId, environment }` on connect |
 | `heartbeat` | `{ moduleHostId, environment, running, tradingState, halted, limits, prices?, queue, processed, orders, positions, strategies[] }` every `--control-heartbeat` (default 5 s) |
-| `event` | `{ channel: order \| position \| account \| decision, data }` — order events (fills carry quantity, price, commission, liquidity), position events, account states, and `StrategyEvent` decisions from document strategies |
+| `event` | `{ channel: order \| position \| account \| decision, data }` — order events (fills carry quantity, price, commission, liquidity; a denial or a rejection carries its `reason`), position events, account states, and `StrategyEvent` decisions from document strategies |
 | `status` | as heartbeat, in reply to a `status` command |
 | `view` | the node as a monitor draws it, in reply to a `view` command; see below |
 | `strategies` | `{ done, refused, strategies[] }` — in reply to any of the five strategy commands; see below |

@@ -327,12 +327,19 @@ public sealed class NodeControlServer : IAsyncDisposable
     internal static object EventPayload(object message) => message switch
         {
             OrderFilled f => new { kind = f.GetType().Name, f.ClientOrderId, f.VenueOrderId, f.MarketKey, f.StrategyId, f.OrderSide, f.LastQty, f.LastPx, f.Commission, f.LiquiditySide, f.EventTime },
+            OrderDenied d => Refusal(d, d.Reason),
+            OrderRejected r => Refusal(r, r.Reason),
+            OrderModifyRejected m => Refusal(m, m.Reason),
+            OrderCancelRejected x => Refusal(x, x.Reason),
             OrderEvent o => new { kind = o.GetType().Name, o.ClientOrderId, o.VenueOrderId, o.MarketKey, o.StrategyId, o.EventTime },
             PositionEvent p => new { kind = p.GetType().Name, p.PositionId, p.MarketKey, p.StrategyId, p.Side, p.Quantity, p.AvgPxOpen, p.RealizedPnl, p.UnrealizedPnl, p.EventTime },
             AccountState a => new { kind = "AccountState", a.AccountId, a.Balances, a.EventTime },
             CustomData c => (object)c,
             _ => new { kind = message.GetType().Name },
         };
+
+    private static object Refusal(OrderEvent o, string reason) =>
+        new { kind = o.GetType().Name, o.ClientOrderId, o.VenueOrderId, o.MarketKey, o.StrategyId, reason, o.EventTime };
 
     internal object StatusPayload() => new
     {
