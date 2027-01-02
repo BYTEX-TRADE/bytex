@@ -768,26 +768,29 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
         try
         {
-            if (clientOrderId is { } stopId && IsUntriggeredStop(stopId))
+            string? stopOid = clientOrderId is { } stopId && IsUntriggeredStop(stopId) ? VenueOid(stopId) : null;
+            if (stopOid is not null)
             {
-                symbol["clientOid"] = VenueOid(stopId);
+                symbol["clientOid"] = stopOid;
                 JsonElement stops = await _http.GetSignedAsync("/api/v1/stop-order/queryOrderByClientOid", symbol, ct).ConfigureAwait(false);
-                if (stops.ValueKind == JsonValueKind.Array)
+                if (stops.ValueKind != JsonValueKind.Array) { return null; }
+                foreach (JsonElement stop in stops.EnumerateArray())
                 {
-                    foreach (JsonElement stop in stops.EnumerateArray())
+                    if (stop.Str("clientOid") == stopOid)
                     {
-                        if (stop.Str("clientOid") == symbol["clientOid"])
-                        {
-                            return ParseOrder(stop, stopOrder: true);
-                        }
+                        return ParseCurrentOrder(stop, stopOrder: true);
                     }
                 }
 
-                return null;
+                // A trigger during a disconnect moves the order off the stop list. Only a successful
+                // empty lookup permits a second read, never a speculative second cancellation.
+                if (stops.GetArrayLength() != 0) { return null; }
+                symbol.Remove("clientOid");
             }
 
             JsonElement o = await _http.GetSignedAsync(path, symbol, ct).ConfigureAwait(false);
-            if (o.ValueKind != JsonValueKind.Object || ParseOrder(o) is not { } report || report.MarketKey != marketKey) { return null; }
+            if (o.ValueKind != JsonValueKind.Object || ParseCurrentOrder(o) is not { } report || report.MarketKey != marketKey) { return null; }
+            if (stopOid is not null && (o.Str("clientOid") != stopOid || report.ClientOrderId != clientOrderId)) { return null; }
             if (RegularId(clientOrderId, venueOrderId) is { } expected)
             {
                 return expected == report.VenueOrderId ? report : null;
@@ -805,10 +808,29 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
     {
         if (start > end) { return []; }
         Dictionary<(MarketKey, VenueOrderId), OrderStatusReport> reports = [];
-        void Include(JsonElement row, bool stop = false)
+        Dictionary<ClientOrderId, VenueOrderId> regularChildren = [];
+        void Include(JsonElement row, bool stop = false, bool history = false)
         {
-            if (ParseOrder(row, stop) is not { } report || (marketKey.HasValue && report.MarketKey != marketKey)
-                || (openOnly && !report.IsOpen) || report.TsLast < start || report.TsLast > end) { return; }
+            var report = history ? ParseOrder(row) : ParseCurrentOrder(row, stop);
+            if (report is null || (marketKey.HasValue && report.MarketKey != marketKey)) { return; }
+            if (!history && report.IsOpen && report.ClientOrderId is { } client &&
+                Services.Cache.Order(client) is { } order && IsStopType(order.Type))
+            {
+                // Active and conditional lists are read separately. Never let page order decide
+                // which of two conflicting orders receives an amendment or cancellation.
+                if (regularChildren.TryGetValue(client, out var previous))
+                {
+                    if (stop && report.OrderStatus == OrderStatus.Triggered) { return; }
+                    if (stop || previous != report.VenueOrderId)
+                    {
+                        throw new InvalidOperationException($"Conflicting KuCoin Spot orders for {client}. Reconciliation must be retried.");
+                    }
+                }
+
+                if (!stop) { regularChildren[client] = report.VenueOrderId; }
+            }
+
+            if ((openOnly && !report.IsOpen) || report.TsLast < start || report.TsLast > end) { return; }
             reports[(report.MarketKey, report.VenueOrderId)] = report;
         }
 
@@ -831,7 +853,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                 Dictionary<string, string> q = new() { ["symbol"] = symbol, ["limit"] = "100" };
                 if (start.HasValue) { q["startAt"] = start.Value.ToMilliseconds().ToString(CultureInfo.InvariantCulture); }
                 if (end.HasValue) { q["endAt"] = end.Value.ToMilliseconds().ToString(CultureInfo.InvariantCulture); }
-                await foreach (var row in HistoryRows("/api/v1/hf/orders/done", q, ct).ConfigureAwait(false)) { Include(row); }
+                await foreach (var row in HistoryRows("/api/v1/hf/orders/done", q, ct).ConfigureAwait(false)) { Include(row, history: true); }
             }
         }
 
@@ -866,6 +888,40 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         return data.ValueKind == JsonValueKind.Object && data.TryGetProperty("symbols", out JsonElement symbols) && symbols.ValueKind == JsonValueKind.Array
             ? symbols.EnumerateArray().Select(s => s.GetString() ?? string.Empty).Where(s => s.Length > 0).ToList()
             : [];
+    }
+
+    private OrderStatusReport? ParseCurrentOrder(JsonElement row, bool stopOrder = false)
+    {
+        var report = ParseOrder(row, stopOrder);
+        if (report?.ClientOrderId is not { } id || Services.Cache.Order(id) is not { } cached || !IsStopType(cached.Type))
+        {
+            return report;
+        }
+
+        // The adapter retains old aliases for history. Only the current generation can
+        // identify a working child. A parent venue ID alone cannot prove ownership.
+        string venueId = report.VenueOrderId.Value;
+        lock (_gate)
+        {
+            if (_venueOids.GetValueOrDefault(id, id.Value) != row.Str("clientOid") || _retiredStops.Contains(venueId)
+                || (_stopVenueIds.TryGetValue(venueId, out var owner) && owner != id)) { return null; }
+        }
+
+        if (cached.MarketKey != report.MarketKey || (cached.AccountId is { } account && account != AccountId)
+            || row.Str("side") != (cached.IsBuy ? "buy" : "sell")
+            || (Services.Cache.OrderForVenueId(report.VenueOrderId) is { } other && other.ClientOrderId != id)) { return null; }
+
+        // A resting regular order proves the trigger even before its first fill. Let
+        // the coordinator record it only if the host accepts the completed snapshot.
+        if (!stopOrder && report.OrderStatus == OrderStatus.Accepted && row.Bool("active")
+            && cached.Status is OrderStatus.Accepted or OrderStatus.Triggered)
+        {
+            string kind = cached.Type is OrderType.StopLimit or OrderType.LimitIfTouched ? "limit" : "market";
+            if (row.Str("type") != kind) { return null; }
+            return report with { OrderStatus = OrderStatus.Triggered };
+        }
+
+        return report;
     }
 
     private OrderStatusReport? ParseOrder(JsonElement o, bool stopOrder = false)
