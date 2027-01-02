@@ -1,6 +1,7 @@
 using Bytex.Core.Caching;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -107,8 +108,123 @@ public class CachePersistenceTests
         Assert.Equal(list.Orders.Skip(1), client.Received<Bytex.Core.Model.Commands.SubmitOrder>().Select(c => c.Order));
     }
 
+    // Why: the database is a copy of the engine's state. A write that fails while a venue event is being applied
+    // must not leave the order filled with no position behind it and no word to the strategy.
+    [Fact]
+    public void A_failed_database_write_does_not_cut_a_fill_short()
+    {
+        FakeDatabase db = new();
+        using Bytex.Core.TradingRuntime.TradingRuntime runtime = PersistingRuntime(db, out RecordingExecutionClient client, out ProbeStrategy strategy);
+        MarketOrder order = TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000");
+        strategy.DoSubmit(order);
+        client.EmitSubmitted(order);
+        client.EmitAccepted(order, "V-1");
+
+        db.Offline = true;
+        client.EmitFilled(order, "T-1", "0.400", "50000.00");
+
+        Assert.Equal(0.4m, Assert.Single(runtime.Cache.PositionsOpen()).SignedQuantity);
+        Assert.Contains("OnOrderFilled", strategy.Calls);
+        Assert.Contains("OnPositionOpened", strategy.Calls);
+
+        client.EmitFilled(order, "T-2", "0.600", "50000.00");
+
+        Assert.Equal(1m, Assert.Single(runtime.Cache.PositionsOpen()).SignedQuantity);
+        Assert.Contains("OnPositionChanged", strategy.Calls);
+    }
+
+    [Fact]
+    public void Held_exits_are_still_sent_when_the_database_fails_during_the_entry_fill()
+    {
+        FakeDatabase db = new();
+        using Bytex.Core.TradingRuntime.TradingRuntime runtime = PersistingRuntime(db, out RecordingExecutionClient client, out ProbeStrategy strategy);
+        OrderList bracket = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"), Price.Parse("45000.00"), Price.Parse("55000.00"));
+        Order entry = bracket.First;
+        strategy.DoSubmitList(bracket);
+        client.EmitSubmitted(entry);
+        client.EmitAccepted(entry, "V-1");
+
+        db.Offline = true;
+        client.EmitFilled(entry, "T-1", "1.000", "50000.00");
+
+        Assert.All(bracket.Orders.Skip(1), exit => Assert.Contains(client.Commands.OfType<SubmitOrder>(), sent => sent.Order.ClientOrderId == exit.ClientOrderId));
+    }
+
+    // Why: a stored position that has run ahead of its stored orders takes the venue's fill a second time on restart.
+    [Fact]
+    public void An_order_the_database_missed_is_written_before_the_position_it_filled()
+    {
+        FakeDatabase db = new();
+        using Bytex.Core.TradingRuntime.TradingRuntime runtime = PersistingRuntime(db, out RecordingExecutionClient client, out ProbeStrategy strategy);
+        MarketOrder order = TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000");
+        strategy.DoSubmit(order);
+        client.EmitSubmitted(order);
+        client.EmitAccepted(order, "V-1");
+
+        db.OrderUpdatesFail = true;
+        client.EmitFilled(order, "T-1", "1.000", "50000.00");
+
+        Assert.DoesNotContain(db.Calls, call => call.StartsWith("AddPosition:", StringComparison.Ordinal));
+
+        db.OrderUpdatesFail = false;
+        runtime.Cache.UpdateOrder(order);
+
+        // The order first, then the position that was held back for it.
+        Assert.Equal("UpdateOrder:O-1:Filled", db.Calls[^2]);
+        Assert.StartsWith("AddPosition:", db.Calls[^1]);
+    }
+
+    // Why: a held order swapped in the cache but not in the database loses every later change, and a cancelled stop
+    // would be held again after a restart.
+    [Fact]
+    public void A_replacement_the_database_refuses_leaves_the_held_order_in_the_cache()
+    {
+        FakeDatabase db = new();
+        Cache cache = new(new CacheConfig { Persist = true }, db);
+        LimitOrder held = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        cache.AddOrder(held);
+        db.NewOrdersFail = true;
+
+        Assert.Throws<IOException>(() => cache.ReplaceOrder(TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000")));
+
+        Assert.Same(held, cache.Order(held.ClientOrderId));
+    }
+
+    private static Bytex.Core.TradingRuntime.TradingRuntime PersistingRuntime(FakeDatabase db, out RecordingExecutionClient client, out ProbeStrategy strategy)
+    {
+        Bytex.Core.TradingRuntime.TradingRuntime runtime = new(
+            new Bytex.Core.TradingRuntime.TradingRuntimeConfig { ModuleHostId = TestIds.ModuleHost, InstanceId = "test", Cache = new CacheConfig { Persist = true } },
+            new Bytex.Core.Timing.TestClock(TestOrders.T0), cacheDatabase: db);
+        client = new(runtime.Services, TestIds.Binance);
+        runtime.AddExecutionClient(client);
+        runtime.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        strategy = new(new() { StrategyId = TestIds.Strategy });
+        runtime.ModuleHost.AddStrategy(strategy);
+        runtime.Start();
+        return runtime;
+    }
+
     private sealed class FakeDatabase : ICacheDatabase
     {
+        /// <summary>When set, every write but an order's first one fails the way a dropped connection does.</summary>
+        public bool Offline { get; set; }
+
+        /// <summary>When set, storing an order as a new record fails.</summary>
+        public bool NewOrdersFail { get; set; }
+
+        /// <summary>When set, only updates to an order fail.</summary>
+        public bool OrderUpdatesFail { get; set; }
+
+        private void Write(string call)
+        {
+            if (Offline)
+            {
+                throw new IOException("database unreachable");
+            }
+
+            Calls.Add(call);
+        }
+
         public List<string> Calls { get; } = new();
 
         public List<Instrument> Instruments { get; } = new();
@@ -145,21 +261,41 @@ public class CachePersistenceTests
 
         public void AddAccount(Account account) => Calls.Add($"AddAccount:{account.Id}");
 
-        public void AddOrder(Order order) => Calls.Add($"AddOrder:{order.ClientOrderId}");
+        public void AddOrder(Order order)
+        {
+            if (NewOrdersFail)
+            {
+                throw new IOException("database unreachable");
+            }
 
-        public void AddPosition(Position position) => Calls.Add($"AddPosition:{position.Id}");
+            Calls.Add($"AddOrder:{order.ClientOrderId}");
+        }
+
+        public void AddPosition(Position position) => Write($"AddPosition:{position.Id}");
 
         public void AddOrderList(OrderList list) => Calls.Add($"AddOrderList:{list.Id}:{list.Orders.Count}");
 
-        public void UpdateAccount(Account account) => Calls.Add($"UpdateAccount:{account.Id}");
+        public void UpdateAccount(Account account) => Write($"UpdateAccount:{account.Id}");
 
-        public void UpdateOrder(Order order) => Calls.Add($"UpdateOrder:{order.ClientOrderId}:{order.Status}");
+        public void UpdateOrder(Order order)
+        {
+            if (OrderUpdatesFail)
+            {
+                throw new IOException("database unreachable");
+            }
 
-        public void UpdatePosition(Position position) => Calls.Add($"UpdatePosition:{position.Id}");
+            Write($"UpdateOrder:{order.ClientOrderId}:{order.Status}");
+        }
+
+        public void UpdatePosition(Position position) => Write($"UpdatePosition:{position.Id}");
 
         public void SaveRuntimeModuleState(RuntimeModuleId runtimeModuleId, IDictionary<string, byte[]> state) => Calls.Add($"SaveRuntimeModuleState:{runtimeModuleId}");
 
-        public void Add(string key, byte[] value) => Blobs[key] = value;
+        public void Add(string key, byte[] value)
+        {
+            Write($"Add:{key}");
+            Blobs[key] = value;
+        }
 
         public byte[]? Get(string key) => Blobs.GetValueOrDefault(key);
     }
