@@ -119,6 +119,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
     private readonly KrakenFuturesInstrumentProvider _instruments;
     private readonly Dictionary<Currency, AccountBalance> _balances = new();
     private readonly HashSet<string> _seenFills = new(StringComparer.Ordinal);
+    private readonly HashSet<ClientOrderId> _amendsUnanswered = [];
     private readonly object _gate = new();
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Order, object> _accepted = new();
     private readonly Dictionary<MarketKey, decimal> _appliedLeverages = new();
@@ -418,8 +419,12 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         Quantity quantity = o.Has("qty") ? instrument.MakeQuantity(o.Dec("qty") + o.Dec("filled")) : order.Quantity;
         Price? price = o.Dec("limit_price") > 0m ? instrument.MakePrice(o.Dec("limit_price")) : order.Price;
         Price? stop = o.Dec("stop_price") > 0m ? instrument.MakePrice(o.Dec("stop_price")) : order.TriggerPrice;
-        if (order.Status == OrderStatus.PendingUpdate || reason == "edited_by_user" || quantity != order.Quantity
-            || price != order.Price || stop != order.TriggerPrice)
+        // While editorder is unanswered, hearing about the order again confirms nothing: a partial fill arrives here
+        // with the old terms, and the venue may yet refuse the amend.
+        bool unanswered;
+        lock (_gate) { unanswered = _amendsUnanswered.Contains(order.ClientOrderId); }
+        if ((order.Status == OrderStatus.PendingUpdate && !unanswered) || reason == "edited_by_user"
+            || quantity.Value != order.Quantity.Value || price?.Value != order.Price?.Value || stop?.Value != order.TriggerPrice?.Value)
         {
             GenerateOrderUpdated(order.StrategyId, order.MarketKey, order.ClientOrderId, id, quantity, price, stop, ts);
         }
@@ -727,6 +732,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             form["stopPrice"] = Json.Fmt(trigger.Value);
         }
 
+        lock (_gate) { _amendsUnanswered.Add(command.ClientOrderId); }
         GenerateOrderPendingUpdate(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
@@ -748,6 +754,10 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                 command.VenueOrderId,
                 e is KrakenApiException refusal ? refusal.Code : e.Message,
                 Clock.Timestamp);
+        }
+        finally
+        {
+            lock (_gate) { _amendsUnanswered.Remove(command.ClientOrderId); }
         }
     }
 
