@@ -379,6 +379,36 @@ internal sealed class OrderMatchingEngine
     }
 
     /// <summary>
+    /// The bells of a time bar whose interval was already matched tick by tick: orders waiting for the open or the
+    /// close fill at the current touch, and nothing else is matched again.
+    /// </summary>
+    internal void ProcessBell(Bar bar)
+    {
+        long length = bar.CandleSeries.Spec.IntervalNanos;
+        if (_finestBar is { } finest && length > finest)
+        {
+            return;
+        }
+
+        _finestBar = length;
+        _now = bar.EventTime;
+        try
+        {
+            foreach (Order order in _orders.ToList())
+            {
+                if (_orders.Contains(order) && Auction(order) && !ExpireIfDue(order, _now))
+                {
+                    FillAtTheBell(order);
+                }
+            }
+        }
+        finally
+        {
+            ReconcileQueue();
+        }
+    }
+
+    /// <summary>
     /// The prices of one bar, in the order this venue presents them (R8.25).
     ///
     /// <para>
