@@ -406,6 +406,7 @@ public static class KucoinHistory
             marketKey,
             (long)decimal.Ceiling((decimal)UnixNanos.FromDateTimeOffset(start).Value / UnixNanos.NanosPerMillisecond),
             end is { } e ? UnixNanos.FromDateTimeOffset(e).ToMilliseconds() : null,
+            null,
             ct);
 
     /// <inheritdoc cref="FetchFundingRatesAsync(KucoinHttp, MarketKey, DateTimeOffset, DateTimeOffset?, CancellationToken)"/>
@@ -414,6 +415,7 @@ public static class KucoinHistory
         MarketKey marketKey,
         long? startMs,
         long? endMs,
+        int? limit,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(http);
@@ -426,7 +428,10 @@ public static class KucoinHistory
         };
 
         List<FundingRateUpdate> rates = [];
-        while (to >= (startMs ?? 0))
+
+        // The pages walk back from the end, so with no start the newest ones already hold what a limit asks for. Without
+        // this a request for five settlements read the contract's history back to its listing and kept the last five.
+        while (to >= (startMs ?? 0) && !(startMs is null && rates.Count >= limit))
         {
             query["to"] = to.ToString(CultureInfo.InvariantCulture);
             JsonElement data = await http.GetPublicAsync("/api/v1/contract/funding-rates", query, ct).ConfigureAwait(false);
