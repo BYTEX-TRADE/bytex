@@ -360,6 +360,43 @@ public class RuntimeModuleTests
     }
 
     [Fact]
+    public void Alert_cancelled_by_an_earlier_handler_at_the_same_instant_does_not_run()
+    {
+        Fixture f = new();
+        ProbeRuntimeModule runtimeModule = f.Running();
+        UnixNanos at = TestOrders.T0 + TimeSpan.FromSeconds(60);
+        List<string> fired = new();
+        runtimeModule.DoSetTimeAlert("check", at, _ =>
+        {
+            fired.Add("check");
+            runtimeModule.DoCancelTimer("exit");
+        });
+        runtimeModule.DoSetTimeAlert("exit", at, _ => fired.Add("exit"));
+
+        f.Clock.AdvanceAndRun(at);
+
+        Assert.Equal(["check"], fired);
+    }
+
+    [Fact]
+    public void Alert_moved_later_by_an_earlier_handler_at_the_same_instant_runs_once_at_its_new_time()
+    {
+        Fixture f = new();
+        ProbeRuntimeModule runtimeModule = f.Running();
+        UnixNanos at = TestOrders.T0 + TimeSpan.FromSeconds(60);
+        UnixNanos later = at + TimeSpan.FromSeconds(30);
+        List<UnixNanos> exits = new();
+        Action<TimeEvent> exit = e => exits.Add(e.EventTime);
+        runtimeModule.DoSetTimeAlert("check", at, _ => runtimeModule.DoSetTimeAlert("exit", later, exit));
+        runtimeModule.DoSetTimeAlert("exit", at, exit);
+
+        f.Clock.AdvanceAndRun(at);
+        f.Clock.AdvanceAndRun(later);
+
+        Assert.Equal([later], exits);
+    }
+
+    [Fact]
     public void Throwing_timer_callback_faults_the_runtimeModule_instead_of_escaping_into_the_clock_loop()
     {
         Fixture f = new();
