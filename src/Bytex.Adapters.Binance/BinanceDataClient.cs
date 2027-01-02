@@ -809,10 +809,11 @@ public sealed class BinanceDataClient : DataClientBase
         // Recent trades do not accept time bounds. Read their full page before trimming.
         bool recentWindow = !_config.UseAggTrades && (request.Start.HasValue || request.End.HasValue);
         string path = _http.Prefix + (_config.UseAggTrades ? "/aggTrades" : "/trades");
+        int page = Math.Min(BinanceVenue.TradePage, recentWindow ? BinanceVenue.TradePage : request.Limit ?? BinanceVenue.TradePage);
         Dictionary<string, string> query = new()
         {
             ["symbol"] = BinanceVenue.ToRawSymbol(request.MarketKey),
-            ["limit"] = Math.Min(BinanceVenue.TradePage, recentWindow ? BinanceVenue.TradePage : request.Limit ?? BinanceVenue.TradePage).ToString(CultureInfo.InvariantCulture),
+            ["limit"] = page.ToString(CultureInfo.InvariantCulture),
         };
         if (_config.UseAggTrades)
         {
@@ -827,8 +828,36 @@ public sealed class BinanceDataClient : DataClientBase
             }
         }
 
-        using JsonDocument doc = await _http.GetPublicAsync(path, query, BinanceVenue.Weights.Trades, ct).ConfigureAwait(false);
         List<IData> trades = new();
+        if (_config.UseAggTrades && BinanceVenue.IsFutures(_config.AccountType) && request.Start is { } first && request.End is { } last)
+        {
+            // The futures families refuse a start and end an hour or more apart, so a longer window is walked in
+            // spans they accept. A full page ends the walk: going on from the next span would leave a gap.
+            long end = last.ToMilliseconds();
+            for (long from = CeilingMilliseconds(first); from <= end; from += BinanceVenue.FuturesTradeWindowMs)
+            {
+                query["startTime"] = from.ToString(CultureInfo.InvariantCulture);
+                query["endTime"] = Math.Min(end, from + BinanceVenue.FuturesTradeWindowMs - 1).ToString(CultureInfo.InvariantCulture);
+                if (await ReadTradesAsync(path, query, request, instrument, trades, ct).ConfigureAwait(false) >= page || trades.Count >= page)
+                {
+                    break;
+                }
+            }
+        }
+        else
+        {
+            await ReadTradesAsync(path, query, request, instrument, trades, ct).ConfigureAwait(false);
+        }
+
+        if (request.Limit is not { } cap) { return trades; }
+        return request.Start is null ? [.. trades.TakeLast(cap)] : [.. trades.Take(cap)];
+    }
+
+    /// <summary>Adds the trades of one answer that belong to the request, and returns how many rows the venue sent.</summary>
+    private async Task<int> ReadTradesAsync(
+        string path, Dictionary<string, string> query, RequestTradeTicks request, Instrument instrument, List<IData> trades, CancellationToken ct)
+    {
+        using JsonDocument doc = await _http.GetPublicAsync(path, query, BinanceVenue.Weights.Trades, ct).ConfigureAwait(false);
         foreach (JsonElement t in doc.RootElement.EnumerateArray())
         {
             bool buyerIsMaker = t.Bool("m") || t.Bool("isBuyerMaker");
@@ -842,8 +871,7 @@ public sealed class BinanceDataClient : DataClientBase
                 buyerIsMaker ? AggressorSide.Seller : AggressorSide.Buyer, new TradeId(id), ts, ts));
         }
 
-        if (request.Limit is not { } cap) { return trades; }
-        return request.Start is null ? [.. trades.TakeLast(cap)] : [.. trades.Take(cap)];
+        return doc.RootElement.GetArrayLength();
     }
 }
 

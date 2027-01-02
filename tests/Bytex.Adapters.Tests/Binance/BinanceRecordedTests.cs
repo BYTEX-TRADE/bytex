@@ -163,6 +163,45 @@ public sealed partial class BinanceRecordedTests
         Assert.Single(f.Calls);
     }
 
+    // Binance futures: "If both startTime and endTime are sent, time between startTime and endTime must be less than
+    // 1 hour." Spot has no such rule.
+    private static string AggregatedTrades(Uri uri, long hourLimit, params long[] times)
+    {
+        Dictionary<string, string> q = uri.Query.TrimStart('?').Split('&').Select(p => p.Split('=')).ToDictionary(p => p[0], p => p[1]);
+        long start = long.Parse(q["startTime"]);
+        long end = long.Parse(q["endTime"]);
+        if (end - start >= hourLimit)
+        {
+            throw new VenueHttpException(System.Net.HttpStatusCode.BadRequest, string.Empty, "window of one hour or more refused");
+        }
+
+        return JsonSerializer.Serialize(times.Where(x => x >= start && x <= end).Take(int.Parse(q["limit"]))
+            .Select(x => new { a = x, T = x, m = false, p = "100", q = "1" }));
+    }
+
+    [Theory]
+    [InlineData(Usd, null, 4, 3)]
+    [InlineData(Coin, null, 4, 3)]
+    [InlineData(Usd, 2, 2, 1)]
+    [InlineData(Spot, null, 4, 1)]
+    public async Task A_trade_window_of_an_hour_or_more_is_asked_for_in_spans_the_venue_accepts(
+        BinanceAccountType type, int? limit, int expected, int requests)
+    {
+        const long Hour = 3_600_000;
+        long start = _now.ToMilliseconds() - (3 * Hour);
+        long[] times = [start, start + Hour - 1, start + Hour, start + (3 * Hour) - 1];
+        using Fixture f = new(type);
+        f.Reply = uri => AggregatedTrades(uri, type == Spot ? long.MaxValue : Hour, times);
+
+        await f.Feed.RequestAsync(Commands.RequestTrades(f.Key, UnixNanos.FromMilliseconds(start),
+            UnixNanos.FromMilliseconds(start + (3 * Hour) - 1), limit), default);
+
+        DataResponse response = await f.Data.NextResponseAsync();
+        Assert.Null(response.Error);
+        Assert.Equal(times.Take(expected), response.Data.Cast<TradeTick>().Select(t => t.EventTime.ToMilliseconds()));
+        Assert.Equal(requests, f.Calls.Count);
+    }
+
     [Theory]
     [InlineData(PriceType.Ask)]
     [InlineData(PriceType.Bid)]
