@@ -25,6 +25,22 @@ public class OrderBoundaryTests
         Assert.Empty(h.Orders);
     }
 
+    [Theory]
+    [InlineData("limit", 94)]
+    [InlineData("stopMarket", 106)]
+    public void Atr_offset_with_wired_atr_not_ready_does_not_place_the_order_at_the_raw_price(string orderType, int expected)
+    {
+        using NodeHarness h = new();
+        var node = h.Create("act.order", new { orderType, offset = new { unit = "atr", value = 2m } }, ["price", "atr"]);
+        h.Eval(node, 1, new() { ["trigger"] = true, ["price"] = 100m, ["quantity"] = 1m, ["atr"] = null });
+        Assert.Empty(h.Orders);
+
+        h.Eval(node, 2, new() { ["trigger"] = false });
+        h.Eval(node, 3, new() { ["trigger"] = true, ["price"] = 100m, ["quantity"] = 1m, ["atr"] = 3m });
+        Order order = Assert.Single(h.Orders);
+        Assert.Equal((decimal)expected, (order.Price ?? order.TriggerPrice)?.Value);
+    }
+
     [Fact]
     public void Unavailable_signal_input_does_not_publish_a_constant()
     {
