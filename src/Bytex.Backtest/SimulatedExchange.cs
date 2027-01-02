@@ -318,6 +318,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         _locked.Clear();
         _announcedChildren.Clear();
         _pendingChildren.Clear();
+        _withdrawing = null;
+        _unannounced.Clear();
         _inflightSeq = 0;
         _moduleClock = null;
         _moduleCharges.Clear();
@@ -1050,6 +1052,10 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     private readonly List<Order> _pendingChildren = new();
     private readonly Dictionary<ClientOrderId, VenueOrderId> _announcedChildren = new();
 
+    // Linked exits a fill has just taken off the book, whose cancellation is announced after that fill.
+    private List<(Order Order, Action Announce)>? _withdrawing;
+    private readonly HashSet<ClientOrderId> _unannounced = new();
+
     internal void Modify(ModifyOrder command)
     {
         Enqueue(_latency.UpdateLatency, ts =>
@@ -1119,6 +1125,12 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     {
         Enqueue(_latency.CancelLatency, ts =>
         {
+            // Already withdrawn by the fill being reported: the cancellation asked for is the one about to be announced.
+            if (_unannounced.Contains(command.ClientOrderId))
+            {
+                return;
+            }
+
             if (!_orders.TryGetValue(command.ClientOrderId, out Order? order) || !_engines.TryGetValue(order.MarketKey, out OrderMatchingEngine? engine))
             {
                 Client.RaiseCancelRejectedById(command, "order not found at venue", ts);
@@ -1213,7 +1225,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         bool released = Release(order);
         _orders.Remove(order.ClientOrderId);
         _announcedChildren.Remove(order.ClientOrderId);
-        Client.RaiseCanceled(order, ts);
+        Announce(order, () => Client.RaiseCanceled(order, ts));
         PublishHolds(released, ts);
         HandleContingencyOnClose(order, ts);
     }
@@ -1223,9 +1235,21 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         bool released = Release(order);
         _orders.Remove(order.ClientOrderId);
         _announcedChildren.Remove(order.ClientOrderId);
-        Client.RaiseExpired(order, ts);
+        Announce(order, () => Client.RaiseExpired(order, ts));
         PublishHolds(released, ts);
         HandleContingencyOnClose(order, ts);
+    }
+
+    private void Announce(Order order, Action raise)
+    {
+        if (_withdrawing is { } held)
+        {
+            held.Add((order, raise));
+        }
+        else
+        {
+            raise();
+        }
     }
 
     public void OnTriggered(Order order, UnixNanos ts) => Client.RaiseTriggered(order, ts);
@@ -1296,12 +1320,28 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             OnUpdated(sibling, adjusted, sibling.Price, sibling.TriggerPrice, ts);
         }
 
+        // The sibling leaves the book before any callback can trade it, but its cancellation is announced after the
+        // fill: a strategy that acts on the cancellation has to find the position that fill leaves behind, or whatever
+        // it fills from there is applied to the position ahead of the execution that came first.
+        List<(Order Order, Action Announce)>? withdrawn = null;
         if (remaining <= 0m && _config.SupportContingentOrders && IsLinked(order))
         {
+            List<(Order Order, Action Announce)>? outer = _withdrawing;
+            _withdrawing = withdrawn = new();
             CancelLinked(order, ts);
+            _withdrawing = outer;
+            foreach ((Order linked, _) in withdrawn)
+            {
+                _unannounced.Add(linked.ClientOrderId);
+            }
         }
         Client.RaiseAccountState(BuildBalances(), _config.AccountType == AccountType.Margin ? BuildMargins() : [], reported: true, ts);
         Client.RaiseFilled(order, tradeId, lastQty, lastPx, commission, liquiditySide, ts, fillReferencePrice);
+        foreach ((Order linked, Action announce) in withdrawn ?? [])
+        {
+            _unannounced.Remove(linked.ClientOrderId);
+            announce();
+        }
 
         // Activate entry children after their parent fill has been applied by the coordinator.
         if (remaining <= 0m && order.Contingency == ContingencyType.Oto)
