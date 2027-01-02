@@ -74,7 +74,9 @@ each venue and account mode.
 
 ## Quick start
 
-With the .NET 10 SDK installed, run the EMA crossover example from source.
+With the
+[.NET 10 SDK installed](https://github.com/BYTEX-TRADE/bytex/blob/main/docs/getting-started/installation.md#install-the-sdk),
+run the EMA crossover example from source.
 The example generates its own market data and requires no venue account.
 
 ```bash
