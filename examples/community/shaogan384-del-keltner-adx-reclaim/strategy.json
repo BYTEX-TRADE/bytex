@@ -1,0 +1,122 @@
+{
+  "schemaVersion": "2.0",
+  "id": "shaogan384-del-keltner-adx-reclaim",
+  "name": "Keltner + ADX Trend Reclaim",
+  "description": "Long-only trend-reclaim strategy: enters when price closes back above the Keltner Channel midline during a directional uptrend (ADX above threshold and +DI > -DI) with positive Chande Momentum Oscillator (CMO > 0) and cooldown clear. Uses risk-percent sizing capped at 25% of balance, ATR-buffered stop below the Keltner lower band, 2.5R target, breakeven trail after 1R, and a 180-bar time stop.",
+  "metadata": {
+    "tags": ["trend-reclaim", "keltner", "adx", "cmo", "risk-managed", "community"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "kcPeriod", "type": "int", "label": "Keltner EMA period", "value": "20", "min": "5", "max": "100", "step": "1" },
+    { "name": "kcWidth", "type": "decimal", "label": "Keltner band width (ATR)", "value": "1.5", "min": "0.5", "max": "4", "step": "0.25" },
+    { "name": "kcAtrPeriod", "type": "int", "label": "Keltner ATR period", "value": "10", "min": "5", "max": "50", "step": "1" },
+    { "name": "adxPeriod", "type": "int", "label": "ADX period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "adxMin", "type": "decimal", "label": "Minimum ADX trend strength", "value": "20", "min": "10", "max": "45", "step": "1" },
+    { "name": "cmoPeriod", "type": "int", "label": "CMO period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "cmoMin", "type": "decimal", "label": "Minimum CMO momentum", "value": "0", "min": "-20", "max": "40", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Stop buffer below Keltner lower (ATR)", "value": "0.5", "min": "0.25", "max": "3", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Take-profit target (R multiple)", "value": "2.5", "min": "1", "max": "5", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1", "min": "0.25", "max": "3", "step": "0.25" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown bars after exit", "value": "10", "min": "0", "max": "60", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "kc", "type": "ind.keltner", "params": { "period": { "$param": "kcPeriod" }, "k": { "$param": "kcWidth" }, "atrPeriod": { "$param": "kcAtrPeriod" } } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": { "$param": "adxPeriod" } } },
+    { "id": "cmo", "type": "ind.cmo", "params": { "period": { "$param": "cmoPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": true } },
+    { "id": "reclaim", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "adxStrong", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "adxMin" } } },
+    { "id": "diBull", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "cmoPos", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "cmoMin" } } },
+    { "id": "trendGate", "type": "cond.all" },
+    { "id": "entry", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": "25"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } }
+        },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": 180
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "kc:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "cmo:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "reclaim:value" },
+    { "from": "kc:middle", "to": "reclaim:reference" },
+    { "from": "adx:value", "to": "adxStrong:a" },
+    { "from": "adx:plusDi", "to": "diBull:a" },
+    { "from": "adx:minusDi", "to": "diBull:b" },
+    { "from": "cmo:value", "to": "cmoPos:a" },
+    { "from": "reclaim:out", "to": "trendGate:a" },
+    { "from": "adxStrong:out", "to": "trendGate:b" },
+    { "from": "diBull:out", "to": "trendGate:c" },
+    { "from": "cmoPos:out", "to": "trendGate:d" },
+    { "from": "trendGate:out", "to": "entry:a" },
+    { "from": "cooldown:ok", "to": "entry:b" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "kc:lower", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "kc:lower", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "scan",
+      "name": "Scan for trend reclaim",
+      "nodes": ["reclaim", "adxStrong", "diBull", "cmoPos", "trendGate", "entry"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "Manage open position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "scan", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "scan", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
