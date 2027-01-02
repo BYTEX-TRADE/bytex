@@ -4,6 +4,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Risk limits
+
+- A `SinceHigh` drawdown limit now records the high of every venue and currency before it judges any of them. A breach
+  on one no longer makes the others forget how far up they have been.
+
 ## [1.0.3]
 
 ### Node control on macOS
