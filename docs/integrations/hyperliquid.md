@@ -383,10 +383,10 @@ These did not have an account to be tried against:
 - Whether `modify` permits a change of **side**. The action's shape is
   accepted, but a resize that silently reverses a position is not worth
   guessing at.
-- Whether the venue has really **approved an API wallet**. The `extraAgents`
-  read answered `[]` on every live account tried, so its populated shape was
-  never seen and is not parsed on trust. `verify-keys` reports which kind of
-  key it is holding and stops short of claiming the venue agrees.
+- Whether an API wallet is approved **for the account being traded**.
+  `verify-keys` reads the role of the key's address (`userRole`) and does not
+  compare the approving account in the answer with the configured one. Any role
+  other than `agent` or `user` is reported as unknown.
 - The **order statuses** other than `open`. Only `open` was seen on the live
   stream. The venue cancels an order for several reasons it spells differently,
   so any ending status whose name carries "canceled" closes the order and the

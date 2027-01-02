@@ -823,8 +823,8 @@ internal static class KeyCommands
     /// anybody should be running a node with; a <c>user</c> is a wallet of its own, which can withdraw.
     /// </para>
     /// <para>
-    /// What this cannot establish: any other role, or no answer, leaves withdrawal unknown. The report does not
-    /// check that an API wallet was approved by the account being traded.
+    /// Any other role, or no answer, leaves withdrawal unknown. The report does not check that an API wallet was
+    /// approved by the account being traded.
     /// </para>
     /// </summary>
     private static async Task VerifyHyperliquidAsync(string? baseUrl, IReadOnlySet<string> supplied, ILoggerFactory loggerFactory, Report report, CancellationToken ct)
