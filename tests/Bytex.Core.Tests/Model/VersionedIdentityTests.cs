@@ -45,6 +45,21 @@ public sealed class VersionedIdentityTests
     [InlineData("bx-candle:v3/SIM/BTCUSDT/minute/1/last/provider")]
     public void Invalid_or_unknown_series_are_rejected(string text) => Assert.False(CandleSeries.TryParse(text, out _));
 
+    [Theory]
+    [InlineData("bx-candle:v2/OKX/BTC-USDT/minute,hour/1/last/provider")]
+    [InlineData("bx-candle:v2/OKX/BTC-USDT/tick,volume/100/last/provider")]
+    [InlineData("bx-candle:v2/OKX/BTC-USDT/minute/1/bid,ask/provider")]
+    [InlineData("bx-candle:v2/OKX/BTC-USDT/9/1/last/provider")]
+    [InlineData("bx-candle:v2/OKX/BTC-USDT/minute/1/4/provider")]
+    [InlineData("bx-candle:v2/OKX/BTC-USDT/minute/1/last/1")]
+    public void Series_settings_must_each_name_one_value(string text)
+    {
+        if (CandleSeries.TryParse(text, out CandleSeries series))
+        {
+            Assert.Fail($"'{text}' parsed as {series}");
+        }
+    }
+
     [Fact]
     public void Percent_literal_and_separator_have_different_market_identities()
     {
