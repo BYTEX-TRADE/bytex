@@ -682,8 +682,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     private static readonly string[] EmulationTopics =
         [Topics.AllQuotes, Topics.AllTrades, Topics.AllBars, Topics.AllMarkPrices, Topics.AllIndexPrices, "data.book.*"];
 
-    /// <summary>The orders held here instead of at the venue, by the instrument whose price will release them.</summary>
-    private readonly Dictionary<MarketKey, HashSet<ClientOrderId>> _emulated = new();
+    /// <summary>
+    /// The orders held here instead of at the venue, by the instrument whose price will release them, in the order they
+    /// were held: one price can reach several, and they leave in that order.
+    /// </summary>
+    private readonly Dictionary<MarketKey, List<ClientOrderId>> _emulated = new();
 
     /// <summary>How many orders the engine is holding locally: what a venue has not been told about yet.</summary>
     public int OrdersHeldLocally => _emulated.Values.Sum(held => held.Count);
@@ -736,13 +739,17 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     private void TrackHeld(Order order)
     {
         MarketKey key = order.TriggerMarketKey ?? order.MarketKey;
-        if (!_emulated.TryGetValue(key, out HashSet<ClientOrderId>? held))
+        if (!_emulated.TryGetValue(key, out List<ClientOrderId>? held))
         {
-            held = new HashSet<ClientOrderId>();
+            held = new List<ClientOrderId>();
             _emulated[key] = held;
         }
 
-        held.Add(order.ClientOrderId);
+        if (!held.Contains(order.ClientOrderId))
+        {
+            held.Add(order.ClientOrderId);
+        }
+
         if (order.TimeInForce == TimeInForce.Gtd && order.ExpireTime is { } deadline && deadline > Clock.Timestamp)
         {
             string timer = HeldExpiryTimer(order);
@@ -774,7 +781,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             Clock.CancelTimer(HeldExpiryTimer(order));
         }
         MarketKey key = order.TriggerMarketKey ?? order.MarketKey;
-        if (_emulated.TryGetValue(key, out HashSet<ClientOrderId>? held) && held.Remove(order.ClientOrderId) && held.Count == 0)
+        if (_emulated.TryGetValue(key, out List<ClientOrderId>? held) && held.Remove(order.ClientOrderId) && held.Count == 0)
         {
             _emulated.Remove(key);
         }
@@ -813,7 +820,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     /// </summary>
     private void Review(MarketKey marketKey, object? update = null)
     {
-        if (!_emulated.TryGetValue(marketKey, out HashSet<ClientOrderId>? held) || held.Count == 0)
+        if (!_emulated.TryGetValue(marketKey, out List<ClientOrderId>? held) || held.Count == 0)
         {
             return;
         }
