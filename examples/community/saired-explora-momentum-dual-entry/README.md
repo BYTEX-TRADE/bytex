@@ -34,15 +34,18 @@ Exits per branch: 5.6xATR stop, 10R target with breakeven trail after
 ## Engine result (result.json)
 
 Run on the official Engine (commit
-`0cc833dadc17d5e616a2109f1c7f184541184ab8`) with real Binance BTCUSDT
-data: 1-minute bars 2023-01-01 to 2026-11-30 (fills) plus the matching
-4-hour series (signals; includes 2022 warm-up bars). Starting balance
+`0d9470cd9988c7e00a25ac668cf1ea1655908b67`, Engine 1.0.2) with real
+Binance BTCUSDT data: 1-minute bars 2023-01-01 to 2026-11-30 plus the
+matching 4-hour series (signals; includes 2022 warm-up bars). Note:
+Engine 1.0.2 fills orders on the 4-hour series during the 2022 warm-up
+period, unlike the earlier engine commit, so positions open from
+2022-02; figures below are the exact 1.0.2 re-run. Starting balance
 10,000 USDT, cash account, instrument fees 0.10% maker/taker.
 
-Checkable figures (USDT): **55 closed positions, 11 winners / 44 losers
-(20.0% win rate), final balance 14,040.83 USDT (+40.41%), realized PnL
-+4,040.83, fees 193.76, max drawdown 695.61 (5.25%), profit factor
-6.13, expectancy 73.47.**
+Checkable figures (USDT): **59 closed positions, 12 winners / 47 losers
+(20.3% win rate), final balance 13,128.38 USDT (+31.28%), realized PnL
++3,128.38, fees 215.52, max drawdown 1,149.89 (10.93%), profit factor
+3.55, expectancy 53.02.**
 
 Honesty note: parameters were selected on 2023-2026 BTC/ETH/SOL research
 data, so this in-sample engine result is not evidence of future returns.
