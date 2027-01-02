@@ -1,0 +1,385 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long only. Buys a pullback recovery inside an established uptrend only when trend strength is present and momentum is neither washed out nor overheated, so the strategy trades rarely enough that taker fees do not dominate. Protects each position with an ATR stop, a 2.5R target, a breakeven trail after 1R, a time stop, and a cooldown after a losing close.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "regime:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveRegime:a"
+    },
+    {
+      "from": "regime:value",
+      "to": "aboveRegime:b"
+    },
+    {
+      "from": "adx:value",
+      "to": "trendStrong:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiRecovering:value"
+    },
+    {
+      "from": "triggerLevel:price",
+      "to": "rsiRecovering:reference"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiNotHot:a"
+    },
+    {
+      "from": "aboveRegime:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "trendStrong:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "rsiRecovering:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "rsiNotHot:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "entry:out",
+      "to": "gated:in"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "gated:enable"
+    },
+    {
+      "from": "gated:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrScaled:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopLevel:a"
+    },
+    {
+      "from": "atrScaled:value",
+      "to": "stopLevel:b"
+    },
+    {
+      "from": "stopLevel:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "stopLevel:value",
+      "to": "protect:stopLevel"
+    }
+  ],
+  "id": "aleshaolshop29-fee-aware-trend-pullback",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "intermediate",
+    "marketRegime": "trending",
+    "tags": [
+      "trend",
+      "pullback",
+      "fee-aware",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Fee-aware trend pullback",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "regime",
+      "params": {
+        "period": {
+          "$param": "regimePeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "triggerLevel",
+      "params": {
+        "price": {
+          "$param": "rsiTrigger"
+        }
+      },
+      "type": "level.pinned"
+    },
+    {
+      "id": "aboveRegime",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "trendStrong",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxFloor"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsiRecovering",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "rsiNotHot",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": 240
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "gated",
+      "type": "flow.gate"
+    },
+    {
+      "id": "atrScaled",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "atrMult"
+        }
+      }
+    },
+    {
+      "id": "stopLevel",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "5",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2.5"
+        },
+        "timeStopBars": 480,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Regime EMA period (bars)",
+      "max": "1000",
+      "min": "50",
+      "name": "regimePeriod",
+      "step": "10",
+      "type": "int",
+      "value": "240"
+    },
+    {
+      "label": "Minimum ADX",
+      "max": "40",
+      "min": "10",
+      "name": "adxFloor",
+      "step": "1",
+      "type": "decimal",
+      "value": "28"
+    },
+    {
+      "label": "RSI recovery trigger",
+      "max": "60",
+      "min": "30",
+      "name": "rsiTrigger",
+      "step": "1",
+      "type": "decimal",
+      "value": "50"
+    },
+    {
+      "label": "RSI cap",
+      "max": "85",
+      "min": "55",
+      "name": "rsiCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "65"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "atrMult",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "3"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "2",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "aboveRegime",
+        "trendStrong",
+        "rsiRecovering",
+        "rsiNotHot",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
