@@ -153,12 +153,13 @@ public static class KrakenVenue
     /// What the venue charges on spot before an instrument is loaded, from its published schedule and NOT from the
     /// API: <c>/0/public/AssetPairs</c> carries <c>fees</c> and <c>fees_maker</c> arrays for every pair and all 1451
     /// of them measured EMPTY, as did <c>?info=fees</c>. There is nothing to read, so an instrument with no rate of
-    /// its own is published with these.
+    /// its own is published with these: the entry tier of the schedule in force since 2026-07-09, at
+    /// https://support.kraken.com/articles/cross-platform-fee-tier-changes.
     /// </summary>
-    public const decimal DefaultMakerFee = 0.0016m;
+    public const decimal DefaultMakerFee = 0.0040m;
 
     /// <inheritdoc cref="DefaultMakerFee"/>
-    public const decimal DefaultTakerFee = 0.0025m;
+    public const decimal DefaultTakerFee = 0.0080m;
 
     /// <summary>
     /// The only pair status this adapter publishes. The venue also lists <c>cancel_only</c> and <c>post_only</c>

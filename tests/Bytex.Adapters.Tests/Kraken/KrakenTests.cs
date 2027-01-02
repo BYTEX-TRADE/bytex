@@ -202,6 +202,18 @@ public sealed partial class KrakenTests
     }
 
     [Fact]
+    public async Task A_spot_pair_is_charged_the_entry_tier_of_the_schedule_in_force()
+    {
+        // Tier 1 of https://support.kraken.com/articles/cross-platform-fee-tier-changes, in force since 2026-07-09:
+        // 0.40 percent maker, 0.80 percent taker. Written out here because the constants are what is being checked.
+        await using LoopbackServer server = new(Catalog().Handle);
+        Instrument btc = (await LoadedAsync(server)).Find(_btc)!;
+
+        Assert.Equal((0.0040m, 0.0080m), (btc.MakerFee, btc.TakerFee));
+        Assert.Equal(80m, btc.CalculateCommission(btc.MakeQuantity(1m), btc.MakePrice(10_000m), LiquiditySide.Taker).Amount);
+    }
+
+    [Fact]
     public async Task Loading_one_pair_loads_one()
     {
         // This endpoint honours its filter today, which its sibling platform's does not - so the provider keeps
