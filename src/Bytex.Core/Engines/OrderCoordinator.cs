@@ -878,7 +878,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 (book.TsLast == latest.EventTime && update is OrderBook or OrderBookDeltas)) =>
                 order.IsBuy ? book.BestAskPrice : book.BestBidPrice,
             TriggerType.BidAsk => _cache.QuoteTick(id)?.ExtractPrice(order.IsBuy ? PriceType.Ask : PriceType.Bid),
-            TriggerType.MarkPrice => _cache.MarkPrice(id)?.Value,
+            TriggerType.MarkPrice => LatestMark(id),
             TriggerType.IndexPrice => _cache.IndexPrice(id)?.Value,
             _ => null,
         };
@@ -890,6 +890,19 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         bool reached = rising ? price.Value >= trigger.Value : price.Value <= trigger.Value;
         return reached ? price : null;
+    }
+
+    /// <summary>
+    /// The newest mark the engine has seen: a mark price update, or the close of a mark candle when that is newer. A
+    /// venue takes a mark candle's close as its mark, so a mark-price trigger held here is judged on the same price.
+    /// </summary>
+    private Price? LatestMark(MarketKey id)
+    {
+        MarkPriceUpdate? update = _cache.MarkPrice(id);
+        Bar? candle = _cache.CandleSeriesDefinitions(id)
+            .Where(s => s.Spec.PriceType == PriceType.Mark).Select(s => _cache.Bar(s))
+            .OfType<Bar>().OrderByDescending(b => b.EventTime).Select(b => (Bar?)b).FirstOrDefault();
+        return candle is { } newest && (update is null || newest.EventTime > update.EventTime) ? newest.Close : update?.Value;
     }
 
     /// <summary>

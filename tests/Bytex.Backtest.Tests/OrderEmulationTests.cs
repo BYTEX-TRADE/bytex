@@ -4,6 +4,7 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Model.Data;
 
 namespace Bytex.Backtest.Tests;
 
@@ -112,6 +113,32 @@ public sealed class OrderEmulationTests
         using SimHarness second = Run();
 
         Assert.Equal(Fingerprint(first), Fingerprint(second));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_mark_price_stop_is_triggered_by_mark_candles_whether_the_venue_or_the_engine_holds_it(bool emulated)
+    {
+        // The venue takes a mark candle's close as the mark price, so a mark-price stop it holds goes off on mark
+        // candles alone. The same stop held here has to go off on the same candle: where it is held is not a reason
+        // for it to sit there while the mark runs through it.
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), NoStopsAtTheVenue with { SupportContingentOrders = true });
+        CandleSeries marks = new(sim.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Mark));
+        sim.Engine.AddData([
+            Scripted.Bar(sim.Instrument, 2000, 49_600m, 49_700m, 49_400m, 49_500m) with { CandleSeries = marks },
+            Scripted.Bar(sim.Instrument, 3000, 49_500m, 49_500m, 48_700m, 48_800m) with { CandleSeries = marks },
+        ]);
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1600, s => s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(49_000m), TriggerType.MarkPrice,
+                reduceOnly: true, emulationTrigger: emulated ? TriggerType.MarkPrice : TriggerType.Default)))
+            .Quote(3500, 48_900.0m, 48_900.0m)
+            .Run();
+
+        Order stop = Assert.Single(sim.Engine.TradingRuntime.Cache.Orders(), o => o.IsSell);
+        Assert.Equal(OrderStatus.Filled, stop.Status);
+        Assert.Equal(0m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
     }
 
     private static string Fingerprint(SimHarness sim) => string.Join(
