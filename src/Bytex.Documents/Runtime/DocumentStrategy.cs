@@ -1256,7 +1256,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         // A warm-up frame has no effect outside the strategy, whatever node asks for one.
         public void SubmitOrder(Order order)
         {
-            if (!_s._warming)
+            if (MaySubmit(order))
             {
                 _s.SubmitOrder(order);
             }
@@ -1264,11 +1264,15 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
         public void SubmitOrder(Order order, PositionId positionId)
         {
-            if (!_s._warming)
+            if (MaySubmit(order))
             {
                 _s.SubmitOrder(order, positionId);
             }
         }
+
+        // A finished run opens nothing. An order can fill while it is being submitted, close the last position and stop
+        // the strategy before the node that placed it has returned, and that node must not go on to place another entry.
+        private bool MaySubmit(Order order) => !_s._warming && (!_s._finished || order.IsReduceOnly);
 
         public void ClosePosition(Position position)
         {

@@ -121,6 +121,46 @@ public sealed class GridNodeTests
         Assert.Equal((decimal)Levels, (decimal)run.Strategy.LastValues[Node + ":levels"]!);
     }
 
+    // A level's exit can fill while it is being placed, which closes the position, finishes a run that does not repeat and
+    // stops the strategy before the node has returned. The level used to arm itself again after that, so a buy rested on
+    // the venue with nothing running to protect what it bought.
+    [Fact]
+    public void A_run_that_does_not_repeat_places_nothing_once_the_round_trip_that_finishes_it_is_done()
+    {
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries candleSeries = Fixtures.MinuteBars(instrument);
+        StrategyDocument document = DocumentJson.Deserialize(Document(90m, 100m, levels: 3, size: 1m)) with
+        {
+            Repeat = new RepeatSettings { Enabled = false },
+        };
+        // The fourth bar trades down through the top level and closes above where that level takes its profit, so the exit
+        // is marketable as it is placed. The last bar comes back down to the level.
+        (decimal Open, decimal High, decimal Low, decimal Close)[] path =
+        [
+            (105m, 106m, 104m, 105m), (105m, 106m, 104m, 105m), (105m, 106m, 104m, 105m), (105m, 106m, 104m, 105m),
+            (105m, 106m, 104m, 105m), (105m, 105m, 99m, 102m), (102m, 103m, 101m, 102m), (102m, 102m, 99m, 99m),
+        ];
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "act-grid-finished" });
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig { Venue = Fixtures.Sim, AccountType = AccountType.Cash, StartingBalances = [new Money(1_000_000m, Currencies.USDT)] });
+        engine.AddData(path.Select((p, i) =>
+        {
+            UnixNanos ts = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, i + 1, 0, TimeSpan.Zero));
+            return (IData)new Bar(candleSeries, instrument.MakePrice(p.Open), instrument.MakePrice(p.High), instrument.MakePrice(p.Low), instrument.MakePrice(p.Close), instrument.MakeQuantity(1000m), ts, ts);
+        }));
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = Doc });
+        engine.AddStrategy(strategy);
+
+        engine.Run();
+
+        IReadOnlyList<Order> orders = engine.TradingRuntime.Cache.Orders(strategyId: Doc);
+        Assert.Contains(strategy.Decisions, d => d.Kind == "complete");
+        Assert.Single(orders, o => o.Tags.Contains("grid:exit"));
+        Assert.Equal(3, orders.Count(o => o.Tags.Contains("grid:entry")));
+        Assert.All(orders, o => Assert.True(o.IsClosed));
+        Assert.All(engine.TradingRuntime.Cache.Positions(), p => Assert.False(p.IsOpen));
+    }
+
     [Fact]
     public void The_level_that_entered_is_the_level_that_takes_the_profit()
     {
