@@ -1,0 +1,85 @@
+{
+  "run": {
+    "engine": {
+      "runId": "overdue-robustness-eth",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ]
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./data/overdue-trade/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Sireadell.OverdueTrade.OverdueTradeStrategy",
+        "payload": {
+          "strategyId": "OverdueTrade-001",
+          "marketKey": "bx-market:v2/BINANCE/ETHUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider",
+          "stopFraction": 0.08,
+          "targetFraction": 0.16,
+          "overdueFactor": 1.0,
+          "riskFraction": 0.02,
+          "maxExposure": 0.25,
+          "exitClock": "movement",
+          "maxBars": 240
+        }
+      }
+    ],
+    "outputDirectory": "./data/overdue-trade/reports"
+  },
+  "instruments": [
+    "bx-market:v2/BINANCE/ETHUSDT"
+  ],
+  "instrumentPaths": [
+    "marketKey"
+  ],
+  "candleSeriesPaths": [
+    "candleSeries"
+  ],
+  "parameterSets": [
+    {
+      "values": {
+        "overdueFactor": "0.5"
+      }
+    },
+    {
+      "values": {
+        "overdueFactor": "1.5"
+      }
+    },
+    {
+      "values": {
+        "overdueFactor": "2"
+      }
+    },
+    {
+      "values": {
+        "stopFraction": "0.06",
+        "targetFraction": "0.12"
+      }
+    },
+    {
+      "values": {
+        "stopFraction": "0.10",
+        "targetFraction": "0.20"
+      }
+    }
+  ],
+  "maxParallel": 2,
+  "reportName": "robustness-eth"
+}

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Sireadell.OverdueTrade</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The host already has the engine loaded; the plugin directory holds this assembly only. -->
+    <ProjectReference Include="../../../../src/Bytex.Core/Bytex.Core.csproj" Private="false" />
+  </ItemGroup>
+
+</Project>

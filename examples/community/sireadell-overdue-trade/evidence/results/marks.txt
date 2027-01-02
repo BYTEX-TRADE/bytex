@@ -1,0 +1,8 @@
+btc movement return     8.91 %  max drawdown  28.42 %  return / drawdown 0.314
+btc none     return    13.83 %  max drawdown  28.68 %  return / drawdown 0.482
+btc bars     return    19.56 %  max drawdown  22.63 %  return / drawdown 0.864
+eth movement return    10.25 %  max drawdown  38.38 %  return / drawdown 0.267
+eth none     return    11.19 %  max drawdown  39.42 %  return / drawdown 0.284
+eth bars     return    17.84 %  max drawdown  34.51 %  return / drawdown 0.517
+FAIL mark 2: return / drawdown above no clock on both coins
+FAIL mark 3: return / drawdown above the time stop on at least one coin, and drawdown not larger on either

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Sireadell.OverdueTrade.Tool</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- TestData.RandomWalkBars is the generator behind write-sample-catalog; this tool calls it, it does not copy it. -->
+    <ProjectReference Include="../../../Bytex.Examples/Bytex.Examples.csproj" />
+    <!-- The strategy leaves the engine out of its own output; this program needs it, and gets it from here. -->
+    <ProjectReference Include="../../../../src/Bytex.Core/Bytex.Core.csproj" />
+    <ProjectReference Include="../../../../src/Bytex.Data/Bytex.Data.csproj" />
+    <!-- The theory and overdue commands use the strategy's own window and clock, so they cannot drift apart. -->
+    <ProjectReference Include="../strategy/Sireadell.OverdueTrade.csproj" />
+  </ItemGroup>
+
+</Project>

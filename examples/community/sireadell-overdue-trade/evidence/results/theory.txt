@@ -1,0 +1,4 @@
+200 seeds x 20000 candles, stop 0.008, target 0.016: 4047 trades finished, 0 unfinished, 1359 reached the target
+mean movement used 1.081 budgets (95 % 1.050 to 1.111)
+mean squared distance from entry to exit 1.053 budgets (95 % 1.031 to 1.076); without a trend the two means are equal
+PASS mark 4: mean movement within 10 % of the budget
