@@ -178,6 +178,9 @@ public sealed class Cache : ICache
     private readonly HashSet<ClientOrderId> _ordersEmulated = new();
     private readonly HashSet<ClientOrderId> _ordersInflight = new();
     private readonly HashSet<ClientOrderId> _ordersPendingCancel = new();
+    // Orders and positions whose latest state the database does not hold, because writing it failed.
+    private readonly HashSet<ClientOrderId> _unsavedOrders = new();
+    private readonly HashSet<PositionId> _unsavedPositions = new();
     private readonly List<PositionSnapshot> _positionSnapshots = new();
     private readonly HashSet<PositionId> _positionsOpen = new();
     private readonly HashSet<PositionId> _positionsClosed = new();
@@ -297,6 +300,8 @@ public sealed class Cache : ICache
         _ordersEmulated.Clear();
         _ordersInflight.Clear();
         _ordersPendingCancel.Clear();
+        _unsavedOrders.Clear();
+        _unsavedPositions.Clear();
         _positionsOpen.Clear();
         _positionsClosed.Clear();
         _positionSnapshots.Clear();
@@ -788,7 +793,8 @@ public sealed class Cache : ICache
 
         if (order.PositionId is null && positionId is { } pid)
         {
-            BindPosition(order, pid);
+            RememberIntent(order, pid);
+            IndexOrderPosition(order.ClientOrderId, pid);
         }
 
         AddOrderInternal(order, persist: _config.Persist);
@@ -821,6 +827,12 @@ public sealed class Cache : ICache
             RememberIntent(order, intended);
         }
 
+        // Written before anything here moves: an order that cannot be recorded leaves the held one where it was.
+        if (_config.Persist)
+        {
+            _database?.AddOrder(order);
+        }
+
         if (existing.OrderScheduleId is { } schedule)
         {
             _orderScheduleOrders.GetValueOrDefault(schedule)?.Remove(id);
@@ -845,8 +857,9 @@ public sealed class Cache : ICache
         }
 
         OwnOrders.Left(id);
-        AddOrderInternal(order, persist: _config.Persist);
+        AddOrderInternal(order, persist: false);
         UpdateOrderIndexes(order);
+        _unsavedOrders.Remove(id);
     }
 
     // An intention belongs to this submission even if a later order reuses the client id.
@@ -855,7 +868,7 @@ public sealed class Cache : ICache
 
     internal void BindPosition(Order order, PositionId positionId)
     {
-        RememberIntent(order, positionId);
+        WriteThrough(_ => RememberIntent(order, positionId), "position of order", order.ClientOrderId.Value);
         IndexOrderPosition(order.ClientOrderId, positionId);
     }
 
@@ -864,6 +877,65 @@ public sealed class Cache : ICache
         if (_config.Persist)
         {
             _database?.Add(IntentKey(order), Encoding.UTF8.GetBytes(intended.Value));
+        }
+    }
+
+    // For what has already happened at the venue, and for an exit that is being released. A lost connection to the
+    // store must not stop the position, the notifications and the held exits that follow. The failure is logged and
+    // the stored copy is behind until a later write catches it up. A new order, or a held one about to be sent, is not
+    // written this way: an order that cannot be recorded is not sent.
+    private bool WriteThrough(Action<ICacheDatabase> write, string kind, string id)
+    {
+        if (!_config.Persist || _database is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            write(_database);
+            return true;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            _log.LogError(error, "Failed to write {Kind} {Id} to the cache database; the in-memory state stands", kind, id);
+            return false;
+        }
+    }
+
+    // A stored position must not get ahead of the stored orders that filled it. After a restart the venue's fill would
+    // be applied to an order that never recorded it, and would act on the position a second time.
+    private void WritePosition(Position position, Action<ICacheDatabase> write)
+    {
+        bool written = WriteThrough(database =>
+        {
+            foreach (ClientOrderId id in position.ClientOrderIds)
+            {
+                if (_unsavedOrders.Contains(id) && _orders.TryGetValue(id, out Order? order))
+                {
+                    database.UpdateOrder(order);
+                    _unsavedOrders.Remove(id);
+                }
+            }
+
+            // A position that missed a write is stored whole: what is there may belong to an earlier cycle of the id.
+            if (_unsavedPositions.Contains(position.Id))
+            {
+                database.AddPosition(position);
+            }
+            else
+            {
+                write(database);
+            }
+        }, "position", position.Id.Value);
+
+        if (written)
+        {
+            _unsavedPositions.Remove(position.Id);
+        }
+        else
+        {
+            _unsavedPositions.Add(position.Id);
         }
     }
 
@@ -937,9 +1009,21 @@ public sealed class Cache : ICache
         }
 
         UpdateOrderIndexes(order);
-        if (_config.Persist)
+        if (WriteThrough(database => database.UpdateOrder(order), "order", order.ClientOrderId.Value))
         {
-            _database?.UpdateOrder(order);
+            _unsavedOrders.Remove(order.ClientOrderId);
+            // A position held back for this order may get no other event to carry it to the database.
+            foreach (PositionId id in _unsavedPositions.ToArray())
+            {
+                if (_positions.TryGetValue(id, out Position? behind) && behind.ClientOrderIds.Contains(order.ClientOrderId))
+                {
+                    WritePosition(behind, database => database.UpdatePosition(behind));
+                }
+            }
+        }
+        else
+        {
+            _unsavedOrders.Add(order.ClientOrderId);
         }
     }
 
@@ -1184,8 +1268,9 @@ public sealed class Cache : ICache
             throw new InvalidOperationException($"Position {position.Id} already exists in the cache.");
         }
 
-        AddPositionInternal(position, persist: _config.Persist);
+        AddPositionInternal(position, persist: false);
         UpdatePositionIndexes(position);
+        WritePosition(position, database => database.AddPosition(position));
     }
 
     private void AddPositionInternal(Position position, bool persist)
@@ -1217,10 +1302,7 @@ public sealed class Cache : ICache
         }
 
         UpdatePositionIndexes(position);
-        if (_config.Persist)
-        {
-            _database?.UpdatePosition(position);
-        }
+        WritePosition(position, database => database.UpdatePosition(position));
     }
 
     private void UpdatePositionIndexes(Position position)
@@ -1311,11 +1393,11 @@ public sealed class Cache : ICache
     {
         ArgumentNullException.ThrowIfNull(account);
         AddAccountInternal(account);
-        if (_config.Persist)
+        WriteThrough(database =>
         {
             PersistCurrencies(account);
-            _database?.AddAccount(account);
-        }
+            database.AddAccount(account);
+        }, "account", account.Id.Value);
     }
 
     private void AddAccountInternal(Account account)
@@ -1329,13 +1411,13 @@ public sealed class Cache : ICache
         ArgumentNullException.ThrowIfNull(account);
         _accounts[account.Id] = account;
         _venueAccounts.TryAdd(account.Id.Venue, account.Id);
-        if (_config.Persist)
+        WriteThrough(database =>
         {
             // A balance can arrive in a currency the account did not hold before, so the currencies are written on
             // every update and not only on the first.
             PersistCurrencies(account);
-            _database?.UpdateAccount(account);
-        }
+            database.UpdateAccount(account);
+        }, "account", account.Id.Value);
     }
 
     public Account? Account(AccountId id) => _accounts.GetValueOrDefault(id);
