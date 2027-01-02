@@ -158,6 +158,32 @@ public class OrderEmulationTests
     }
 
     [Fact]
+    public void A_bid_ask_stop_is_reached_by_a_bar_of_the_side_it_would_cross()
+    {
+        // With bid and ask bars and no quote ticks, the side the order would cross is still priced: a sell stop is
+        // reached when the bid trades through its trigger, as it is with quotes, and an ask bar does not stand in.
+        ExecHarness h = new();
+        h.Submit(StopMarketOrder.Create(Emulated("O-1", OrderSide.Sell, trigger: TriggerType.BidAsk), Price.Parse("49000.00")));
+
+        void Bar(PriceType basis)
+        {
+            CandleSeries series = new(TestIds.BtcUsdt, new SamplingRule(1, SamplingMethod.Minute, basis));
+            h.Clock.SetTime(h.Clock.Timestamp + TimeSpan.FromMinutes(1));
+            Bar bar = new(series, Price.Parse("50000.00"), Price.Parse("50000.00"), Price.Parse("48800.00"), Price.Parse("49500.00"),
+                Quantity.Parse("7"), h.Clock.Timestamp, h.Clock.Timestamp);
+            h.Cache.AddBar(bar);
+            h.Bus.Publish(Topics.Bars(series), bar);
+        }
+
+        Bar(PriceType.Ask);
+        Assert.Empty(h.Client.Commands);
+
+        Bar(PriceType.Bid);
+        Assert.Equal(OrderType.Market, Routed(h).Type);
+        Assert.Equal(Price.Parse("48800.00"), Assert.Single(h.OrderEvents.Messages.OfType<OrderReleased>()).ReleasedPrice);
+    }
+
+    [Fact]
     public void A_mark_price_can_be_what_a_trigger_watches()
     {
         ExecHarness h = new();

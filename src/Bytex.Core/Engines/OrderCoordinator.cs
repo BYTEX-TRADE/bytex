@@ -873,6 +873,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             TriggerType.LastPrice => _cache.TradeTick(id)?.Price ?? _cache.CandleSeriesDefinitions(id)
                 .Where(s => s.Spec.PriceType == PriceType.Last).Select(s => _cache.Bar(s))
                 .OfType<Bar>().OrderByDescending(b => b.EventTime).Select(b => (Price?)b.Close).FirstOrDefault(),
+            TriggerType.BidAsk when update is Bar bar => bar.CandleSeries.Spec.PriceType == (order.IsBuy ? PriceType.Ask : PriceType.Bid) &&
+                !bar.IsRevision && bar.EventTime >= order.CreatedTime ? rising ? bar.High : bar.Low : null,
             TriggerType.BidAsk when _cache.OrderBook(id) is { } book &&
                 (_cache.QuoteTick(id) is not { } latest || book.TsLast > latest.EventTime ||
                 (book.TsLast == latest.EventTime && update is OrderBook or OrderBookDeltas)) =>
