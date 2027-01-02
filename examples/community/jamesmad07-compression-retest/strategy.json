@@ -1,0 +1,398 @@
+{
+  "schemaVersion": "2.0",
+  "id": "jamesmad07-compression-retest",
+  "name": "Compression Breakout, Retest Hold",
+  "description": "Long only. Arms only after Bollinger bandwidth compresses (z-score of width over 50 bars below -0.5), then a close breaks the prior 20-bar Donchian high with ADX(14) above 20. Entry is NOT on the breakout bar: it waits for a later bar whose low retests the breakout level (within 0.2%) while the close holds above it. Risk 0.75% per trade, stop 1.2 ATR below the breakout level, target 2.5R, breakeven trail after 1.5R, 90-bar time stop, 12-bar cooldown after a loss, 2% daily loss limit.",
+  "metadata": {
+    "tags": [
+      "breakout",
+      "retest",
+      "compression",
+      "community"
+    ],
+    "createdWith": "bytex/1.0.3"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "donchian",
+      "type": "int",
+      "label": "Donchian lookback (bars)",
+      "value": "20",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "adxMin",
+      "type": "decimal",
+      "label": "Minimum ADX",
+      "value": "20",
+      "min": "10",
+      "max": "40",
+      "step": "1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.75",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.05"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "bb",
+      "type": "ind.bbands",
+      "params": {
+        "period": 20,
+        "k": 2
+      }
+    },
+    {
+      "id": "widthZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": 50
+      }
+    },
+    {
+      "id": "compressed",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": -0.5
+      }
+    },
+    {
+      "id": "donchian",
+      "type": "ind.donchian",
+      "params": {
+        "period": {
+          "$param": "donchian"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "adxOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxMin"
+        }
+      }
+    },
+    {
+      "id": "breakout",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "compressionLatch",
+      "type": "flow.latch"
+    },
+    {
+      "id": "armedSignal",
+      "type": "cond.all"
+    },
+    {
+      "id": "armed",
+      "type": "flow.latch"
+    },
+    {
+      "id": "levelBand",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": 1.002
+      }
+    },
+    {
+      "id": "retestTouch",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte"
+      }
+    },
+    {
+      "id": "closeHolds",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "notBreakoutBar",
+      "type": "cond.not"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 12
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": 2,
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "1.2"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2.5"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1.5",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 90
+      }
+    },
+    {
+      "id": "entryGated",
+      "type": "cond.all"
+    },
+    {
+      "id": "armedExpiry",
+      "type": "flow.delay",
+      "params": {
+        "bars": 6
+      }
+    },
+    {
+      "id": "compressionExpiry",
+      "type": "flow.delay",
+      "params": {
+        "bars": 50
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bb:width",
+      "to": "widthZ:value"
+    },
+    {
+      "from": "widthZ:value",
+      "to": "compressed:a"
+    },
+    {
+      "from": "compressed:out",
+      "to": "compressionLatch:set"
+    },
+    {
+      "from": "bars:bars",
+      "to": "donchian:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxOk:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "donchian:upper",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "breakout:out",
+      "to": "armedSignal:a"
+    },
+    {
+      "from": "compressionLatch:out",
+      "to": "armedSignal:b"
+    },
+    {
+      "from": "adxOk:out",
+      "to": "armedSignal:c"
+    },
+    {
+      "from": "armedSignal:out",
+      "to": "armed:set"
+    },
+    {
+      "from": "donchian:upper",
+      "to": "levelBand:a"
+    },
+    {
+      "from": "bars:low",
+      "to": "retestTouch:a"
+    },
+    {
+      "from": "levelBand:value",
+      "to": "retestTouch:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "closeHolds:a"
+    },
+    {
+      "from": "donchian:upper",
+      "to": "closeHolds:b"
+    },
+    {
+      "from": "breakout:out",
+      "to": "notBreakoutBar:in"
+    },
+    {
+      "from": "armed:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "retestTouch:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "closeHolds:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "notBreakoutBar:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "donchian:upper",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "donchian:upper",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "entry:out",
+      "to": "entryGated:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryGated:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entryGated:c"
+    },
+    {
+      "from": "entryGated:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "armedSignal:out",
+      "to": "armedExpiry:in"
+    },
+    {
+      "from": "armedExpiry:out",
+      "to": "armed:reset"
+    },
+    {
+      "from": "compressed:out",
+      "to": "compressionExpiry:in"
+    },
+    {
+      "from": "compressionExpiry:out",
+      "to": "compressionLatch:reset"
+    }
+  ]
+}

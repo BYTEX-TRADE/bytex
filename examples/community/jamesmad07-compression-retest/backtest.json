@@ -1,0 +1,7 @@
+{
+  "engine": { "runId": "jamesmad07-compression-retest", "tradingRuntime": { "moduleHostId": "BACKTESTER-001", "environment": "backtest", "loadState": false, "saveState": false } },
+  "venues": [ { "venue": "SIM", "omsType": "netting", "accountType": "cash", "startingBalances": ["100000 USDT"], "barExecution": "ohlcPath" } ],
+  "data": [ { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider" } ],
+  "strategies": [ { "providerId": "bytex.document", "name": "Compression Breakout, Retest Hold", "payload": { "documentPath": "./examples/community/jamesmad07-compression-retest/strategy.json", "strategyId": "CompressionRetest-001" } } ],
+  "outputDirectory": "./reports"
+}
