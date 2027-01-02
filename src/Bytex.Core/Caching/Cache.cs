@@ -839,13 +839,23 @@ public sealed class Cache : ICache
             }
         }
 
+        List<OrderList> reboundLists = [];
         foreach (OrderList list in _orderLists.Values.Where(l => l.Orders.Any(o => o.ClientOrderId == id)).ToList())
         {
-            _orderLists[list.Id] = new OrderList(list.Id, [.. list.Orders.Select(o => o.ClientOrderId == id ? order : o)]);
+            OrderList rebound = new(list.Id, [.. list.Orders.Select(o => o.ClientOrderId == id ? order : o)]);
+            _orderLists[list.Id] = rebound;
+            reboundLists.Add(rebound);
         }
 
         OwnOrders.Left(id);
         AddOrderInternal(order, persist: _config.Persist);
+        if (_config.Persist)
+        {
+            foreach (OrderList list in reboundLists)
+            {
+                _database?.AddOrderList(list);
+            }
+        }
         UpdateOrderIndexes(order);
     }
 
