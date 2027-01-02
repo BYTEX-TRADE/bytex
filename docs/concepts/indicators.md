@@ -61,7 +61,7 @@ strategy waiting on the flag would otherwise be answered from zeroes.
 
 ### Indicators that refuse what they cannot measure
 
-Most indicators take a price from anything. Four of these do not, and say so
+Most indicators take a price from anything. Five of these do not, and say so
 rather than measuring nothing:
 
 - **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
