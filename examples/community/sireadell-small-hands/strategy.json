@@ -1,0 +1,77 @@
+{
+  "schemaVersion": "2.0",
+  "id": "small-hands",
+  "name": "Small hands",
+  "description": "Buys a sharp hourly fall when the average trade in that hour was unusually small, and leaves it alone otherwise.",
+  "metadata": {"tags": ["mean-reversion", "trade-size", "community"], "runMode": "constant", "marketRegime": "ranging"},
+  "instruments": [
+    {"ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT"},
+    {"ref": "tradecount", "marketKey": "bx-market:v2/BINANCE/BTCUSDT-TRADES"}
+  ],
+  "candleSeriesDefinitions": [
+    {"ref": "main", "instrument": "primary", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider"},
+    {"ref": "counts", "instrument": "tradecount", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider"}
+  ],
+  "parameters": [
+    {"name": "normBars", "type": "int", "label": "Bars that define normal", "value": "168", "min": "24", "max": "1000", "step": "1"},
+    {"name": "dropZ", "type": "decimal", "label": "Fall needed (z-score)", "value": "-2", "min": "-6", "max": "0", "step": "0.25"},
+    {"name": "ticketLo", "type": "decimal", "label": "Trade size z-score, lower bound", "value": "-20", "min": "-20", "max": "20", "step": "0.25"},
+    {"name": "ticketHi", "type": "decimal", "label": "Trade size z-score, upper bound", "value": "-1", "min": "-20", "max": "20", "step": "0.25"},
+    {"name": "stopAtr", "type": "decimal", "label": "Stop below the low (ATR)", "value": "0.5", "min": "0", "max": "5", "step": "0.25"},
+    {"name": "cooldown", "type": "int", "label": "Bars to wait after any close", "value": "6", "min": "1", "max": "500", "step": "1"},
+    {"name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1", "min": "0.1", "max": "2", "step": "0.1"},
+    {"name": "maxPct", "type": "decimal", "label": "Largest position (% of balance)", "value": "50", "min": "5", "max": "95", "step": "5"},
+    {"name": "timeStop", "type": "int", "label": "Time stop (bars)", "value": "24", "min": "1", "max": "500", "step": "1"}
+  ],
+  "nodes": [
+    {"id": "bars", "type": "data.bars", "params": {"candleSeries": "main"}},
+    {"id": "counts", "type": "data.bars", "params": {"candleSeries": "counts"}},
+    {"id": "atr", "type": "ind.atr", "params": {"period": 14}},
+    {"id": "ticket", "type": "ind.math", "params": {"op": "divide"}},
+    {"id": "ticketZ", "type": "ind.zscore", "params": {"period": {"$param": "normBars"}}},
+    {"id": "move", "type": "ind.roc", "params": {"period": 1}},
+    {"id": "moveZ", "type": "ind.zscore", "params": {"period": {"$param": "normBars"}}},
+    {"id": "recent", "type": "level.range", "params": {"lookback": 12, "excludeCurrent": false}},
+    {"id": "pad", "type": "ind.math", "params": {"op": "multiply", "value": {"$param": "stopAtr"}}},
+    {"id": "stopPrice", "type": "ind.math", "params": {"op": "subtract"}},
+    {"id": "fell", "type": "cond.compare", "params": {"op": "lte", "value": {"$param": "dropZ"}}},
+    {"id": "aboveLo", "type": "cond.compare", "params": {"op": "gte", "value": {"$param": "ticketLo"}}},
+    {"id": "belowHi", "type": "cond.compare", "params": {"op": "lte", "value": {"$param": "ticketHi"}}},
+    {"id": "wait", "type": "risk.cooldown", "params": {"bars": {"$param": "cooldown"}, "afterAnyClose": true}},
+    {"id": "setup", "type": "cond.all"},
+    {"id": "buy", "type": "act.order", "params": {"side": "buy", "orderType": "market", "sizing": {"mode": "riskPercent", "value": {"$param": "riskPct"}, "maxPercentOfBalance": {"$param": "maxPct"}}, "onlyWhenFlat": true}},
+    {"id": "protect", "type": "risk.exit", "params": {"stop": {"anchor": "level", "offset": {"unit": "price", "value": "0"}}, "target": {"unit": "r", "value": "1.5"}, "trail": {"enabled": false}, "timeStopBars": {"$param": "timeStop"}}}
+  ],
+  "edges": [
+    {"from": "bars:bars", "to": "atr:bars"},
+    {"from": "bars:bars", "to": "move:bars"},
+    {"from": "bars:bars", "to": "recent:bars"},
+    {"from": "bars:volume", "to": "ticket:a"},
+    {"from": "counts:volume", "to": "ticket:b"},
+    {"from": "ticket:value", "to": "ticketZ:value"},
+    {"from": "move:value", "to": "moveZ:value"},
+    {"from": "atr:value", "to": "pad:a"},
+    {"from": "recent:low", "to": "stopPrice:a"},
+    {"from": "pad:value", "to": "stopPrice:b"},
+    {"from": "moveZ:value", "to": "fell:a"},
+    {"from": "ticketZ:value", "to": "aboveLo:a"},
+    {"from": "ticketZ:value", "to": "belowHi:a"},
+    {"from": "fell:out", "to": "setup:a"},
+    {"from": "aboveLo:out", "to": "setup:b"},
+    {"from": "belowHi:out", "to": "setup:c"},
+    {"from": "wait:ok", "to": "setup:d"},
+    {"from": "setup:out", "to": "buy:trigger"},
+    {"from": "buy:position", "to": "protect:position"},
+    {"from": "stopPrice:value", "to": "buy:stop"},
+    {"from": "stopPrice:value", "to": "protect:stopLevel"}
+  ],
+  "phases": [
+    {"id": "entry", "name": "Entry", "nodes": ["fell", "aboveLo", "belowHi", "setup"], "initial": true},
+    {"id": "manage", "name": "In position", "nodes": []}
+  ],
+  "transitions": [
+    {"from": "entry", "to": "manage", "on": "buy:filled"},
+    {"from": "manage", "to": "entry", "on": "protect:closed"}
+  ],
+  "repeat": {"enabled": true}
+}
