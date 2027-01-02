@@ -1,4 +1,5 @@
 using System.Text;
+using Bytex.Core.Caching;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Events;
@@ -309,6 +310,84 @@ public sealed partial class RedisCacheDatabaseTests
 
         Assert.Equal([entry.ClientOrderId, takeProfit.ClientOrderId, stop.ClientOrderId], back.Orders.Select(o => o.ClientOrderId));
         Assert.Same(entry, back.First);
+    }
+
+    [Fact]
+    public void A_reused_client_order_id_cannot_attach_a_later_order_to_a_saved_list()
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        Instrument instrument = Instrument();
+        Order first = Submitted(instrument, "BATCH-1");
+        Order second = Submitted(instrument, "BATCH-2");
+        db.AddOrder(first);
+        db.AddOrder(second);
+        db.AddOrderList(new OrderList(new OrderListId("DAY-1"), [first, second]));
+
+        second.Apply(new OrderAccepted(_moduleHost, _strategy, instrument.Id, second.ClientOrderId,
+            _venueOrderId, _account, Guid.Parse("06000000-0000-0000-0000-000000000001"), _ts, _ts));
+        second.Apply(new OrderCanceled(_moduleHost, _strategy, instrument.Id, second.ClientOrderId,
+            _venueOrderId, _account, Guid.Parse("06000000-0000-0000-0000-000000000002"), _ts, _ts));
+        db.UpdateOrder(second);
+        var initial = db.LoadOrders().ToDictionary(o => o.ClientOrderId);
+        Assert.Equal(OrderStatus.Canceled, Assert.Single(db.LoadOrderLists(initial)).Orders[1].Status);
+
+        // A later session starts its client numbers over after yesterday's order closed.
+        OrderFactory factory = new(_moduleHost, _strategy, new TestClock(_ts.Add(TimeSpan.FromDays(1))));
+        Order replacement = factory.Market(instrument.Id, OrderSide.Sell, instrument.MakeQuantity(.25m),
+            clientOrderId: second.ClientOrderId);
+        db.AddOrder(replacement);
+        db.AddOrderList(new OrderList(new OrderListId("DAY-2"), [replacement]));
+
+        var restarted = new RedisCacheDatabase(_config, store);
+        var orders = restarted.LoadOrders().ToDictionary(o => o.ClientOrderId);
+        OrderList current = Assert.Single(restarted.LoadOrderLists(orders));
+        Assert.Equal(new OrderListId("DAY-2"), current.Id);
+        Assert.Same(orders[replacement.ClientOrderId], current.First);
+        Assert.Equal(OrderSide.Sell, current.First.Side);
+    }
+
+    [Fact]
+    public void Replacing_a_list_leg_through_the_cache_updates_saved_membership_for_reload()
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        Cache cache = new(new CacheConfig { Persist = true }, db);
+        Instrument instrument = Instrument();
+        cache.AddInstrument(instrument);
+
+        Order entry = Submitted(instrument, "BRK-1");
+        Order stop = Submitted(instrument, "BRK-2");
+        cache.AddOrder(entry);
+        cache.AddOrder(stop);
+        cache.AddOrderList(new OrderList(new OrderListId("BRACKET-1"), [entry, stop]));
+
+        // Releasing an emulated leg replaces the order under the same ClientOrderId with a new InitId.
+        OrderFactory factory = new(_moduleHost, _strategy, new TestClock(_ts.AddNanos(50)));
+        Order released = factory.Market(instrument.Id, OrderSide.Sell, instrument.MakeQuantity(.25m),
+            clientOrderId: stop.ClientOrderId);
+        cache.ReplaceOrder(released);
+
+        Cache reloaded = new(new CacheConfig { Persist = true }, new RedisCacheDatabase(_config, store));
+        reloaded.LoadFromDatabase();
+        OrderList list = Assert.Single(reloaded.OrderLists());
+        Assert.Equal(new OrderListId("BRACKET-1"), list.Id);
+        Assert.Equal(2, list.Orders.Count);
+        Assert.Equal(entry.InitId, list.Orders[0].InitId);
+        Assert.Equal(released.InitId, list.Orders[1].InitId);
+        Assert.Equal(OrderSide.Sell, list.Orders[1].Side);
+        Assert.Same(reloaded.Order(stop.ClientOrderId), list.Orders[1]);
+    }
+
+    [Fact]
+    public void Legacy_lists_can_still_load_by_client_order_id()
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        Order order = Submitted(Instrument(), "O-LEGACY");
+        store.StringSet("bytex:TESTER-001:orderlists:OLD", Encoding.UTF8.GetBytes("""{"id":"OLD","orderIds":["O-LEGACY"]}"""));
+        store.SetAdd("bytex:TESTER-001:index:orderlists", "OLD");
+
+        OrderList list = Assert.Single(db.LoadOrderLists(new Dictionary<ClientOrderId, Order> { [order.ClientOrderId] = order }));
+
+        Assert.Same(order, list.First);
     }
 
     [Fact]

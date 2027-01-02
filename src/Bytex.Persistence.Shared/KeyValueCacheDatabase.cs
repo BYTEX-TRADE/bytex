@@ -316,11 +316,19 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
             }
 
             List<Order> members = new(dto.OrderIds.Count);
-            foreach (string orderId in dto.OrderIds)
+            for (int i = 0; i < dto.OrderIds.Count; i++)
             {
+                string orderId = dto.OrderIds[i];
                 if (!orders.TryGetValue(new ClientOrderId(orderId), out Order? order))
                 {
                     throw new InvalidDataException($"Cannot rebuild order list {id}: order {orderId} is not loaded.");
+                }
+
+                // Client numbers can be reused across sessions. A later lifecycle under the same
+                // number cannot replace a missing leg. Older lists carry only client numbers.
+                if (dto.InitialEventIds is { } events && (events.Count != dto.OrderIds.Count || events[i] != order.Events[0].EventId))
+                {
+                    throw new InvalidDataException($"Cannot rebuild order list {id}: the original order {orderId} is no longer loaded.");
                 }
 
                 members.Add(order);
@@ -338,7 +346,8 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         // of them would hand back orders that stopped agreeing with the cache's the first time one was filled.
         Write(
             Key("orderlists", list.Id.Value),
-            JsonSerializer.Serialize(new OrderListDto(list.Id.Value, [.. list.Orders.Select(o => o.ClientOrderId.Value)]), BytexJson.Options));
+            JsonSerializer.Serialize(new OrderListDto(list.Id.Value, [.. list.Orders.Select(o => o.ClientOrderId.Value)],
+                [.. list.Orders.Select(o => o.Events[0].EventId)]), BytexJson.Options));
         _db.SetAdd(IndexKey("orderlists"), list.Id.Value);
     }
 
@@ -395,5 +404,5 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
 
     private sealed record CurrencyDto(string Code, byte Precision, ushort IsoCode, string Name, CurrencyType Type);
 
-    private sealed record OrderListDto(string Id, IReadOnlyList<string> OrderIds);
+    private sealed record OrderListDto(string Id, IReadOnlyList<string> OrderIds, IReadOnlyList<Guid>? InitialEventIds = null);
 }
