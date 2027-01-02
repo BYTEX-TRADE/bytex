@@ -1,5 +1,6 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
@@ -181,5 +182,53 @@ public sealed class VenueLiquidationTests
         Assert.Equal(OrderStatus.Accepted, otherCurrency!.Status);
         Assert.Equal(breach ? OrderStatus.Canceled : OrderStatus.Filled, bid!.Status);
         Assert.Equal(breach ? 1 : 0, sim.Exchange.Liquidations.Count);
+    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_fill_triggered_by_a_mark_price_is_followed_by_a_margin_check(bool markCandle)
+    {
+        // 5 000 USDT. One BTC at 50 000 posts 2 500; a buy stop for 20 ETH at a 2 010 mark trigger holds 2 010.
+        // BTC at 47 000: equity 2 000 against 1 175 maintenance. The ETH mark reaches 2 010 and the stop fills at
+        // the 2 000 ask: maintenance becomes 1 175 + 0.025 x 2 000 x 20 = 2 175, above the 2 000 of equity, so the
+        // venue has to step in then - not at a later price that may have recovered.
+        using SimHarness sim = SimHarness.Perp(Thin with { StartingBalances = [new Money(5000m, Currencies.USDT)] });
+        var other = new CryptoPerpetual(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("ETHUSDT-PERP"), sim.Id.Venue),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.ETH,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 1,
+            SizePrecision = 3,
+            PriceIncrement = new Price(.1m, 1),
+            SizeIncrement = new Quantity(.001m, 3),
+            MarginInit = .05m,
+            MarginMaint = .025m,
+        });
+        sim.Engine.AddInstrument(other);
+        sim.Engine.AddData([
+            Scripted.Quote(other, 1100, 2000m, 2000m, 1_000m),
+            new MarkPriceUpdate(other.Id, other.MakePrice(2000m), Scripted.Ms(1150), Scripted.Ms(1150)),
+            markCandle
+                ? Scripted.Bar(other, 2500, 2005m, 2010m, 2005m, 2010m) with
+                {
+                    CandleSeries = new CandleSeries(other.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Mark)),
+                }
+                : new MarkPriceUpdate(other.Id, other.MakePrice(2010m), Scripted.Ms(2500), Scripted.Ms(2500)),
+        ]);
+        Order? entry = null;
+        sim.Quote(1000, 50000m, 50000m)
+            .At(1300, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1400, s => entry = s.Submit(s.Orders.StopMarket(other.Id, OrderSide.Buy, other.MakeQuantity(20m),
+                other.MakePrice(2010m), TriggerType.MarkPrice)))
+            .Quote(2000, 47000m, 47000m)
+            .Quote(3000, 49000m, 49000m).Run();
+
+        Assert.Equal(Scripted.Ms(2500), sim.SingleFill(entry!).EventTime);
+        Assert.NotEmpty(sim.Exchange.Liquidations);
+        Assert.All(sim.Exchange.Liquidations, liquidation => Assert.Equal(Scripted.Ms(2500), liquidation.EventTime));
     }
 }
