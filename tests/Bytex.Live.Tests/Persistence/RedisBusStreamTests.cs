@@ -2,7 +2,11 @@ using Bytex.Live.Tests.Support;
 using System.Text;
 using System.Text.Json;
 using Bytex.Core.Messaging;
+using Bytex.Core.Model;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
+using Bytex.Core.Model.Primitives;
+using Bytex.Data;
 using Bytex.Persistence.Redis;
 
 namespace Bytex.Live.Tests.Persistence;
@@ -74,6 +78,108 @@ public sealed class RedisBusStreamTests
         Priced? read = JsonSerializer.Deserialize<Priced>(entry["payload"], Core.Serialization.BytexJson.Options);
 
         Assert.Equal(new Priced("BTCUSDT", 50_000m), read);
+    }
+
+    [Fact]
+    public async Task A_streamed_instrument_can_seed_a_new_catalog_without_the_publishers_cache()
+    {
+        const string topic = "data.instrument.SIM.BTCUSDT";
+        MemoryRedisStore store = new();
+        MessageBus bus = new(new ModuleHostId("TESTER-001"));
+        CurrencyPair instrument = TestInstruments.BtcUsdt("SIM");
+        await using (RedisBusStream publisher = new(Config([topic]), bus, store))
+        {
+            bus.Publish(topic, instrument);
+        }
+
+        var record = Assert.Single(store.Streams[$"bytex:TESTER-001:stream:{topic}"]);
+        Assert.Equal(typeof(CurrencyPair).FullName, Encoding.UTF8.GetString(record["type"]));
+        Assert.Equal("instrument-json", Encoding.UTF8.GetString(record["encoding"]));
+        string payload = Encoding.UTF8.GetString(record["payload"]);
+        var restored = Assert.IsType<CurrencyPair>(InstrumentJson.Deserialize(payload));
+        Assert.Equal(instrument.Id, restored.Id);
+        Assert.Equal(instrument.PriceIncrement, restored.PriceIncrement);
+        Assert.Equal(instrument.SizeIncrement, restored.SizeIncrement);
+        Assert.Equal(instrument.BaseCurrency, restored.BaseCurrency);
+        Assert.Equal(instrument.QuoteCurrency, restored.QuoteCurrency);
+        Assert.Equal(instrument.TakerFee, restored.TakerFee);
+    }
+
+    private sealed class CustomDeskInstrument(InstrumentSpec spec, string deskCode) : Instrument(spec)
+    {
+        public string DeskCode { get; } = deskCode;
+    }
+
+    [Fact]
+    public async Task Custom_instrument_subclasses_keep_json_encoding_and_custom_fields()
+    {
+        const string topic = "data.instrument.SIM.CUSTOM";
+        MemoryRedisStore store = new();
+        MessageBus bus = new(new ModuleHostId("TESTER-001"));
+        CurrencyPair basis = TestInstruments.BtcUsdt("SIM");
+        CustomDeskInstrument custom = new(new InstrumentSpec
+        {
+            Id = basis.Id,
+            RawSymbol = basis.RawSymbol,
+            AssetClass = basis.AssetClass,
+            InstrumentClass = basis.InstrumentClass,
+            BaseCurrency = basis.BaseCurrency,
+            QuoteCurrency = basis.QuoteCurrency,
+            SettlementCurrency = basis.SettlementCurrency,
+            PricePrecision = basis.PricePrecision,
+            SizePrecision = basis.SizePrecision,
+            PriceIncrement = basis.PriceIncrement,
+            SizeIncrement = basis.SizeIncrement,
+            EventTime = basis.EventTime,
+            CreatedTime = basis.CreatedTime,
+        }, "PROP-ALPHA");
+
+        await using (RedisBusStream publisher = new(Config([topic]), bus, store))
+        {
+            bus.Publish(topic, custom);
+        }
+
+        var record = Assert.Single(store.Streams[$"bytex:TESTER-001:stream:{topic}"]);
+        Assert.Equal(typeof(CustomDeskInstrument).FullName, Encoding.UTF8.GetString(record["type"]));
+        Assert.Equal(RedisBusStream.JsonEncoding, Encoding.UTF8.GetString(record["encoding"]));
+        using JsonDocument doc = JsonDocument.Parse(record["payload"]);
+        Assert.Equal("PROP-ALPHA", doc.RootElement.GetProperty("deskCode").GetString());
+    }
+
+    [Fact]
+    public async Task Conflicting_instrument_currency_definitions_are_counted_as_dropped_without_stopping_the_stream()
+    {
+        const string topic = "data.instrument.SIM.CONFLICT";
+        MemoryRedisStore store = new();
+        MessageBus bus = new(new ModuleHostId("TESTER-001"));
+        CurrencyPair basis = TestInstruments.BtcUsdt("SIM");
+        CryptoPerpetual conflicting = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSDT-PERP"), new Venue("SIM")),
+            RawSymbol = new Symbol("BTCUSDT"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            BaseCurrency = basis.BaseCurrency,
+            QuoteCurrency = new Currency("USDT", 2, 0, "USDT-2", CurrencyType.Crypto),
+            SettlementCurrency = new Currency("USDT", 6, 0, "USDT-6", CurrencyType.Crypto),
+            PricePrecision = basis.PricePrecision,
+            SizePrecision = basis.SizePrecision,
+            PriceIncrement = basis.PriceIncrement,
+            SizeIncrement = basis.SizeIncrement,
+            EventTime = basis.EventTime,
+            CreatedTime = basis.CreatedTime,
+        });
+
+        await using RedisBusStream publisher = new(Config([topic]), bus, store);
+        bus.Publish(topic, conflicting);
+        bus.Publish(topic, basis);
+        await EventuallyAsync(() => publisher.Published, published => published == 1);
+
+        Assert.Equal(1, publisher.Dropped);
+        Assert.Equal(1, publisher.Published);
+        var record = Assert.Single(store.Streams[$"bytex:TESTER-001:stream:{topic}"]);
+        Assert.Equal("instrument-json", Encoding.UTF8.GetString(record["encoding"]));
+        Assert.Equal(basis.Id, InstrumentJson.Deserialize(Encoding.UTF8.GetString(record["payload"])).Id);
     }
 
     [Fact]
