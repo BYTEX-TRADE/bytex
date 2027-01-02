@@ -74,10 +74,16 @@ public sealed record Currency
 
     /// <summary>
     /// Registers a currency so it can be resolved by code.
+    /// <para>
+    /// The built-in table is put in first. It fills the registry lazily, the first time anything reads it, so a
+    /// definition registered before that - a stored USDC at six places restored by a fresh process - was replaced by
+    /// the built-in one at the first lookup.
+    /// </para>
     /// </summary>
     public static Currency Register(Currency currency)
     {
         ArgumentNullException.ThrowIfNull(currency);
+        EnsureBuiltins();
         Registry[currency.Code] = currency;
         return currency;
     }
