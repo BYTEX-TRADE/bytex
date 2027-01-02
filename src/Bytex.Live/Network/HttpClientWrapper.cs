@@ -219,6 +219,7 @@ public sealed class HttpClientWrapper : IDisposable
             try
             {
                 VenueClock.RecordDispatch();
+                KeepBasePath(request);
                 using HttpResponseMessage response = await _http.SendAsync(request, ct).ConfigureAwait(false);
                 if (response.IsSuccessStatusCode)
                 {
@@ -311,6 +312,7 @@ public sealed class HttpClientWrapper : IDisposable
             try
             {
                 VenueClock.RecordDispatch();
+                KeepBasePath(request);
                 using HttpResponseMessage response = await _http.SendAsync(request, ct).ConfigureAwait(false);
                 string text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
                 if (response.IsSuccessStatusCode)
@@ -346,6 +348,24 @@ public sealed class HttpClientWrapper : IDisposable
     /// not the file it asked for. Null when nothing said.
     /// </summary>
     public string? ContentTypeOf => _lastContentType;
+
+    // Adapters name their endpoints from the root ("/api/..."), which on its own would replace any path the base address
+    // carries, such as the prefix a proxy is mounted under. A path that already starts with that prefix is left as it is.
+    private void KeepBasePath(HttpRequestMessage request)
+    {
+        // Every leading slash is trimmed: a path starting "//" would be read as naming another host.
+        string trimmed = _http.BaseAddress!.AbsolutePath.Trim('/');
+        string prefix = "/" + trimmed;
+        if (trimmed.Length == 0 || request.RequestUri is not { IsAbsoluteUri: false, OriginalString: ['/', ..] path })
+        {
+            return;
+        }
+
+        if (!path.StartsWith(prefix, StringComparison.Ordinal) || (path.Length > prefix.Length && path[prefix.Length] is not ('/' or '?')))
+        {
+            request.RequestUri = new Uri(prefix + path, UriKind.Relative);
+        }
+    }
 
     private void CheckCooldown(CancellationToken ct)
     {

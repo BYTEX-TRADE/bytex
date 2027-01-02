@@ -46,6 +46,28 @@ public sealed class HttpClientWrapperTests
         Assert.StartsWith("bytex/", request.Header("User-Agent"));
     }
 
+    // A base address may carry a path of its own, as a proxy mounted under a prefix does, and every adapter asks for
+    // its endpoints as "/...". A path that already starts with the prefix is the venue's own and is not doubled.
+    [Theory]
+    [InlineData("/gateway", "/api/v3/ping", "/gateway/api/v3/ping")]
+    [InlineData("/gateway/", "/api/v3/ping", "/gateway/api/v3/ping")]
+    [InlineData("/edge/venue", "/info", "/edge/venue/info")]
+    [InlineData("//gateway", "/api/v3/ping", "/gateway/api/v3/ping")]
+    [InlineData("/api/v4", "/api/v4/spot/time", "/api/v4/spot/time")]
+    [InlineData("/api/v4", "/api/v4", "/api/v4")]
+    [InlineData("/api", "/apiv2/time", "/api/apiv2/time")]
+    public async Task A_path_in_the_base_address_is_kept_in_front_of_every_request(string basePath, string path, string expected)
+    {
+        await using LoopbackServer server = new(_ => StubResponse.Json("{}"));
+        using HttpClientWrapper http = new(new Uri(server.HttpBase.TrimEnd('/') + basePath), retry: RetryPolicy.None);
+
+        await http.GetAsync(path, new Dictionary<string, string> { ["a"] = "1" });
+        await http.GetBytesAsync(path);
+
+        Assert.Equal([expected, expected], server.Requests.Select(r => r.Path));
+        Assert.Equal("a=1", server.Requests.First().RawQuery);
+    }
+
     [Fact]
     public async Task Query_is_appended_with_an_ampersand_when_the_path_already_has_one()
     {

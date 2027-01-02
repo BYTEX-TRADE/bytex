@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep the path of a REST base address, such as a proxy prefix in `baseUrlHttp` or `verify-keys --base-url`, in front of every request. It was silently replaced by the venue's own path, while websocket addresses already kept it.
+
 ## [1.0.3]
 
 ### Node control on macOS
