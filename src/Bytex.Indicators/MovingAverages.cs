@@ -155,6 +155,44 @@ public sealed class DoubleExponentialMovingAverage : MovingAverage
     }
 }
 
+public sealed class TripleExponentialMovingAverage : MovingAverage
+{
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+
+    public TripleExponentialMovingAverage(int period, PriceType priceType = PriceType.Last)
+        : base("TEMA", period, priceType)
+    {
+        _ema1 = new ExponentialMovingAverage(period);
+        _ema2 = new ExponentialMovingAverage(period);
+        _ema3 = new ExponentialMovingAverage(period);
+    }
+
+    public override void UpdateRaw(decimal value)
+    {
+        decimal first = _ema1.Preview(value);
+        decimal second = _ema2.Preview(first);
+        decimal third = _ema3.Preview(second);
+        decimal next = first + 2m * (first - second) + (third - second);
+        _ema1.Commit(first);
+        _ema2.Commit(second);
+        _ema3.Commit(third);
+        Value = next;
+        HasInputs = true;
+        Count++;
+        IsInitialized = _ema3.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset();
+        _ema2.Reset();
+        _ema3.Reset();
+    }
+}
+
 public sealed class HullMovingAverage : MovingAverage
 {
     private readonly WeightedMovingAverage _half;
