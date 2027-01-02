@@ -341,6 +341,9 @@ public static class BinanceVenue
     /// <summary>The most trades the venue returns for one trades or aggTrades request.</summary>
     public const int TradePage = 1000;
 
+    /// <summary>A futures aggTrades request with both a start and an end must span less than this.</summary>
+    public const long FuturesTradeWindowMs = 60 * 60 * 1000;
+
     /// <summary>
     /// How many funding rates one page of the venue's <c>fundingRate</c> read holds. Measured on 2026-09-23 on the
     /// USD-margined host and on 2026-09-25 on the coin-margined one: both accept a limit of 1,000, both refuse
