@@ -344,6 +344,7 @@ internal sealed class OrderMatchingEngine
 
         bool closeOnly = _barMode == BarExecutionMode.CloseOnly;
         decimal[] path = closeOnly ? [bar.Close.Value] : Path(bar);
+        PriceType side = bar.CandleSeries.Spec.PriceType;
         try
         {
             for (int i = 0; i < path.Length; i++)
@@ -359,6 +360,9 @@ internal sealed class OrderMatchingEngine
 
                 _closingBar = i == path.Length - 1 ? bar : null;
                 SetPrice(path[i]);
+                // A bid or ask bar is a record of that side of the quote, so it is what a BidAsk trigger on that side reads.
+                if (side == PriceType.Bid) { _quotedBid = path[i]; }
+                else if (side == PriceType.Ask) { _quotedAsk = path[i]; }
                 Iterate(isBarOpen: opening, isBarClose: i == path.Length - 1);
                 marginCheck?.Invoke(_now);
             }
