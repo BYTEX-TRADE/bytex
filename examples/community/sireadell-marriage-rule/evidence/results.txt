@@ -1,0 +1,22 @@
+rule: watch 37 %, then leap        return     -38.5 %  deepest fall  71.9 %  Sharpe +0.06  fills   601  fees     7,581
+control: first day                 return     +29.3 %  deepest fall  71.3 %  Sharpe +0.36  fills   576  fees    14,271
+control: last day                  return     +19.6 %  deepest fall  60.5 %  Sharpe +0.30  fills   564  fees     9,208
+control: all twelve                return    +146.8 %  deepest fall  75.1 %  Sharpe +0.57  fills   215  fees     3,282
+rule at double cost                return     -43.2 %  deepest fall  72.5 %  Sharpe +0.03  fills   600  fees    14,601
+BTC bought and held                return    +102.9 %  deepest fall  76.6 %  Sharpe +0.49
+rule: watch 37 %, then leap        first half    +24.9 %   second half    -50.8 %
+control: first day                 first half    +43.2 %   second half     -9.7 %
+control: last day                  first half    +69.8 %   second half    -29.5 %
+control: all twelve                first half   +273.9 %   second half    -34.0 %
+rule at double cost                first half    +19.6 %   second half    -52.5 %
+accounts rebuilt from the fills alone: largest gap 0.0000 %
+faulted: []
+
+FAIL  1 ends ahead after costs: -38.5 %
+FAIL  2 earns more than the first day: -38.5 % vs +29.3 %
+FAIL  3 earns more than the last day: -38.5 % vs +19.6 %
+FAIL  4 earns more than the first day in both halves: +24.9 % vs +43.2 %; -50.8 % vs -9.7 %
+FAIL  5 better Sharpe than all twelve coins: +0.06 vs +0.57
+PASS  6 smaller deepest fall than all twelve coins: 71.9 % vs 75.1 %
+FAIL  7 still ahead at double cost: -43.2 %
+THE ENTRY FAILS: 6 of 7 marks not met
