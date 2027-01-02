@@ -1,0 +1,9 @@
+{
+  "strategyDocument": "examples/community/gynius-84-cmo-divergence-scaleout/strategy.json",
+  "candleProvider": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+  "market": "bx-market:v2/SIM/BTCUSDT",
+  "accountType": "cash",
+  "startingBalance": "100000 USDT",
+  "barExecution": "ohlcPath",
+  "feeMode": "venueDefault"
+}
