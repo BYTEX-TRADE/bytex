@@ -995,6 +995,26 @@ public sealed partial class KrakenExecutionClientTests
         Assert.Equal(64, Convert.FromBase64String(first).Length);
     }
 
+    // Why: a trailing stop set in the venue's own app is what a node finds when it reconciles. Reported as a limit
+    // order, and with no limit price to carry, it was adopted as a limit order resting at zero.
+    [Fact]
+    public async Task A_trailing_stop_resting_at_the_venue_is_reported_as_one_and_not_as_a_limit_order()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        rig.Routes.On("GET", "/derivatives/api/v3/openorders", _ => StubResponse.Json("""
+            {"result":"success","openOrders":[{"order_id":"a7f1","symbol":"PF_XBTUSD","side":"sell","orderType":"trailing_stop",
+             "stopPrice":48000,"unfilledSize":0.1,"filledSize":0,"status":"untouched","reduceOnly":true,"triggerSignal":"mark",
+             "receivedTime":"2027-01-01T00:00:00.000Z","lastUpdateTime":"2027-01-01T00:00:00.000Z"}]}
+            """));
+
+        OrderStatusReport report = Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None).WaitAsync(Wait.Timeout));
+
+        Assert.Equal(OrderType.TrailingStopMarket, report.OrderType);
+        Assert.Equal(48_000m, report.TriggerPrice!.Value.Value);
+        Assert.Null(report.Price);
+        Assert.True(report.ReduceOnly);
+    }
+
     [Fact]
     public async Task A_refused_private_subscription_is_reported_rather_than_retried_blindly()
     {
