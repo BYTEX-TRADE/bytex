@@ -1,0 +1,81 @@
+{
+  "schemaVersion": "2.0",
+  "id": "near-miss-low",
+  "name": "Near miss low",
+  "description": "Buys when price comes back to an old low, turns just above it without touching it, and closes in the upper half of its bar.",
+  "metadata": {"tags": ["support", "order-behaviour", "community"], "runMode": "constant", "marketRegime": "ranging"},
+  "instruments": [
+    {"ref": "primary", "marketKey": "bx-market:v2/BINANCE/ETHUSDT"}
+  ],
+  "candleSeriesDefinitions": [
+    {"ref": "main", "instrument": "primary", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider"}
+  ],
+  "parameters": [
+    {"name": "oldBars", "type": "int", "label": "Bars searched for the old low", "value": "120", "min": "48", "max": "1000", "step": "1"},
+    {"name": "freshBars", "type": "int", "label": "Bars the low must be older than", "value": "24", "min": "2", "max": "200", "step": "1"},
+    {"name": "gapLo", "type": "decimal", "label": "Gap above the old low must exceed (ATR)", "value": "0", "min": "-3", "max": "3", "step": "0.05"},
+    {"name": "gapHi", "type": "decimal", "label": "Gap above the old low, at most (ATR)", "value": "0.25", "min": "-3", "max": "3", "step": "0.05"},
+    {"name": "stopAtr", "type": "decimal", "label": "Stop below the old low (ATR)", "value": "0.5", "min": "0", "max": "5", "step": "0.25"},
+    {"name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1", "min": "0.1", "max": "2", "step": "0.1"},
+    {"name": "maxPct", "type": "decimal", "label": "Largest position (% of balance)", "value": "50", "min": "5", "max": "95", "step": "5"},
+    {"name": "timeStop", "type": "int", "label": "Time stop (bars)", "value": "24", "min": "1", "max": "500", "step": "1"}
+  ],
+  "nodes": [
+    {"id": "bars", "type": "data.bars", "params": {"candleSeries": "main"}},
+    {"id": "atr", "type": "ind.atr", "params": {"period": 14}},
+    {"id": "old", "type": "level.range", "params": {"lookback": {"$param": "oldBars"}, "excludeCurrent": true}},
+    {"id": "fresh", "type": "level.range", "params": {"lookback": {"$param": "freshBars"}, "excludeCurrent": true}},
+    {"id": "gapPrice", "type": "ind.math", "params": {"op": "subtract"}},
+    {"id": "gap", "type": "ind.math", "params": {"op": "divide"}},
+    {"id": "pad", "type": "ind.math", "params": {"op": "multiply", "value": {"$param": "stopAtr"}}},
+    {"id": "stopPrice", "type": "ind.math", "params": {"op": "subtract"}},
+    {"id": "lowIsOld", "type": "cond.compare", "params": {"op": "gt"}},
+    {"id": "newApproach", "type": "cond.compare", "params": {"op": "lt"}},
+    {"id": "notReached", "type": "cond.compare", "params": {"op": "gt", "value": {"$param": "gapLo"}}},
+    {"id": "nearEnough", "type": "cond.compare", "params": {"op": "lte", "value": {"$param": "gapHi"}}},
+    {"id": "turned", "type": "cond.compare", "params": {"op": "gt"}},
+    {"id": "place", "type": "cond.all"},
+    {"id": "setup", "type": "cond.all"},
+    {"id": "buy", "type": "act.order", "params": {"side": "buy", "orderType": "market", "sizing": {"mode": "riskPercent", "value": {"$param": "riskPct"}, "maxPercentOfBalance": {"$param": "maxPct"}}, "onlyWhenFlat": true}},
+    {"id": "protect", "type": "risk.exit", "params": {"stop": {"anchor": "level", "offset": {"unit": "price", "value": "0"}}, "target": {"unit": "r", "value": "2"}, "trail": {"enabled": false}, "timeStopBars": {"$param": "timeStop"}}}
+  ],
+  "edges": [
+    {"from": "bars:bars", "to": "atr:bars"},
+    {"from": "bars:bars", "to": "old:bars"},
+    {"from": "bars:bars", "to": "fresh:bars"},
+    {"from": "bars:low", "to": "gapPrice:a"},
+    {"from": "old:low", "to": "gapPrice:b"},
+    {"from": "gapPrice:value", "to": "gap:a"},
+    {"from": "atr:value", "to": "gap:b"},
+    {"from": "atr:value", "to": "pad:a"},
+    {"from": "old:low", "to": "stopPrice:a"},
+    {"from": "pad:value", "to": "stopPrice:b"},
+    {"from": "fresh:low", "to": "lowIsOld:a"},
+    {"from": "old:low", "to": "lowIsOld:b"},
+    {"from": "bars:low", "to": "newApproach:a"},
+    {"from": "fresh:low", "to": "newApproach:b"},
+    {"from": "gap:value", "to": "notReached:a"},
+    {"from": "gap:value", "to": "nearEnough:a"},
+    {"from": "bars:close", "to": "turned:a"},
+    {"from": "bars:typical", "to": "turned:b"},
+    {"from": "lowIsOld:out", "to": "place:a"},
+    {"from": "newApproach:out", "to": "place:b"},
+    {"from": "notReached:out", "to": "place:c"},
+    {"from": "nearEnough:out", "to": "place:d"},
+    {"from": "place:out", "to": "setup:a"},
+    {"from": "turned:out", "to": "setup:b"},
+    {"from": "setup:out", "to": "buy:trigger"},
+    {"from": "buy:position", "to": "protect:position"},
+    {"from": "stopPrice:value", "to": "buy:stop"},
+    {"from": "stopPrice:value", "to": "protect:stopLevel"}
+  ],
+  "phases": [
+    {"id": "entry", "name": "Entry", "nodes": ["lowIsOld", "newApproach", "notReached", "nearEnough", "turned", "place", "setup"], "initial": true},
+    {"id": "manage", "name": "In position", "nodes": []}
+  ],
+  "transitions": [
+    {"from": "entry", "to": "manage", "on": "buy:filled"},
+    {"from": "manage", "to": "entry", "on": "protect:closed"}
+  ],
+  "repeat": {"enabled": true}
+}

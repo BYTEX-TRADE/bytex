@@ -1,0 +1,22 @@
+BTC base                     trades   32  avg net -0.114%  avg R -0.010  return +1.79%  maxdd 5.59%
+                             24-bar change -0.664%  R 2020-22 -0.030  R 2023-25 +0.003  fees 2940  faulted []
+BTC touched                  trades   23  avg net +0.421%  avg R +0.109  return +4.57%  maxdd 2.79%
+                             24-bar change +1.755%  R 2020-22 +0.427  R 2023-25 -0.183  fees 2215  faulted []
+BTC further                  trades   41  avg net -0.321%  avg R -0.184  return -4.89%  maxdd 10.15%
+                             24-bar change -0.514%  R 2020-22 +0.040  R 2023-25 -0.443  fees 3781  faulted []
+BTC buy and hold: return +1114.5%  maxdd 77.2%
+ETH base                     trades   29  avg net -0.537%  avg R -0.134  return -3.59%  maxdd 7.63%
+                             24-bar change +1.069%  R 2020-22 -0.361  R 2023-25 +0.188  fees 2531  faulted []
+ETH touched                  trades   14  avg net -1.595%  avg R -0.734  return -7.68%  maxdd 7.68%
+                             24-bar change +1.024%  R 2020-22 -0.798  R 2023-25 -0.649  fees 1278  faulted []
+ETH further                  trades   34  avg net -0.544%  avg R -0.207  return -2.89%  maxdd 8.27%
+                             24-bar change +1.078%  R 2020-22 -0.289  R 2023-25 -0.135  fees 2777  faulted []
+ETH buy and hold: return +2193.8%  maxdd 81.3%
+
+FAIL  1 at least 40 trades in each arm (BTC): 32/23/41
+FAIL  2 base average trade above zero in R: -0.010
+FAIL  3 base beats both neighbours on R and 24-bar change: R -0.010 vs +0.109, -0.184; change -0.664% vs +1.755%, -0.514%
+FAIL  4 marks 2 and 3 in both halves: R -0.030 and +0.003
+PASS  5 largest fall in equity under 15%: 5.59%
+PASS  6 sign of mark 3 the same on ETH: same
+THE ENTRY FAILS: 4 of 6 marks not met
