@@ -1,0 +1,22 @@
+rule: the most similar             return    +204.3 %  deepest fall  64.9 %  Sharpe +0.62  fills   652  fees    59,632
+control: the least similar         return    +259.5 %  deepest fall  59.2 %  Sharpe +0.69  fills   613  fees    69,268
+control: the whole past            return    +483.7 %  deepest fall  72.6 %  Sharpe +0.78  fills   248  fees     5,032
+control: all four                  return    +483.7 %  deepest fall  72.6 %  Sharpe +0.78  fills   248  fees     5,032
+rule at double cost                return    +150.8 %  deepest fall  66.3 %  Sharpe +0.56  fills   652  fees   107,330
+BTC bought and held                return    +102.9 %  deepest fall  76.6 %  Sharpe +0.49
+rule: the most similar             first half   +131.6 %   second half    +31.4 %
+control: the least similar         first half   +262.6 %   second half     -0.9 %
+control: the whole past            first half   +277.1 %   second half    +54.8 %
+control: all four                  first half   +277.1 %   second half    +54.8 %
+rule at double cost                first half   +112.0 %   second half    +18.3 %
+accounts rebuilt from the fills alone: largest gap 0.0000 %
+faulted: []
+
+PASS  1 ends ahead after costs: +204.3 %
+FAIL  2 earns more than the least similar: +204.3 % vs +259.5 %
+FAIL  3 earns more than the least similar in both halves: +131.6 % vs +262.6 %; +31.4 % vs -0.9 %
+FAIL  4 earns more than the whole past: +204.3 % vs +483.7 %
+FAIL  5 better Sharpe than all four coins: +0.62 vs +0.78
+PASS  6 smaller deepest fall than all four coins: 64.9 % vs 72.6 %
+PASS  7 still ahead at double cost: +150.8 %
+THE ENTRY FAILS: 4 of 7 marks not met

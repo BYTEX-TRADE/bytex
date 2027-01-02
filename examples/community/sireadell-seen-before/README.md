@@ -1,6 +1,7 @@
 # Seen before
 
-**Not run yet.** This version holds the rule, the controls and the pass marks.
+**Result: the entry FAILS, with 3 of 7 pass marks met. From 2021 to November 2026 it made +204.3 % after costs, while holding the four coins made
++483.7 %. Asking the 20 least similar cases of the past did better than asking the 20 most similar, +259.5 %. Likeness told it nothing useful.**
 
 "This chart looks just like last spring." People who trade say it every week, and they usually remember the one case that suits them. A computer
 can look at all of them. Weather forecasters did this before they had models: find the days in the archive most like today, and see what the weather
@@ -21,11 +22,17 @@ At the start of the test there are about 190 earlier cases to choose from, and a
 
 ## Test, fixed before the first run
 
-Binance spot, daily candles, for BTC, ETH, BNB and XRP. They had the most USDT volume in the 92 days before 1 January 2020\n(the first four rows of `evidence/ranking-2020-01-01.csv`, made with the tool of our entry #7582), so no later winner was picked.\n2020 only fills the history.
+Binance spot, daily candles, for BTC, ETH, BNB and XRP. They had the most USDT volume in the 92 days before 1 January 2020
+(the first four rows of `evidence/ranking-2020-01-01.csv`, made with the tool of our entry #7582), so no later winner was picked.
+2020 only fills the history.
 
 The test runs from 1 January 2021 to 30 November 2026: 100,000 USDT, no loan, 0.15 % per fill (0.1 % fee and 0.05 % slippage). The rule
-sees finished days only and its orders fill at the next daily open. Sales go first, and purchases that need their money follow one
-day later. Changes below 2 % of the account are left out.
+sees finished days only and its orders fill at the next daily open. `result.json` stamps such a fill with the end of that day. Sales go
+first, and purchases that need their money follow one day later. Changes below 2 % of the account are left out, unless a coin is sold
+entirely, and so are orders below 10 USDT.
+
+The weekly decision is taken at the close of Tuesday, UTC. The part a coin gets is a part of 98 % of the account, and purchases use at most 98 % of the dollars at
+hand. The rest stays in dollars, so that a higher opening price can't leave an order unpaid.
 
 These coins and years are not new to me. I have run other ideas on them (see my other entries), so a pass here could partly be luck.
 
@@ -51,7 +58,39 @@ The control that asks the whole past uses the same cases without looking at shap
 
 ## Results
 
-Not run yet. The rules, the controls and the pass marks above were committed first.
+| Run | Return | First half | Second half | Deepest fall | Sharpe | Fills | Fees, USDT |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| rule: the most similar | +204.3 % | +131.6 % | +31.4 % | 64.9 % | +0.62 | 652 | 59,632 |
+| control: the least similar | +259.5 % | +262.6 % | -0.9 % | 59.2 % | +0.69 | 613 | 69,268 |
+| control: the whole past | +483.7 % | +277.1 % | +54.8 % | 72.6 % | +0.78 | 248 | 5,032 |
+| control: all four | +483.7 % | +277.1 % | +54.8 % | 72.6 % | +0.78 | 248 | 5,032 |
+| rule at double cost | +150.8 % | +112.0 % | +18.3 % | 66.3 % | +0.56 | 652 | 107,330 |
+| BTC bought and held | +102.9 % |  |  | 76.6 % | +0.49 |  |  |
+
+The first half is 2021 to 2023. Sharpe is daily, times the square root of 365, with no interest on idle dollars.
+
+The entry fails: 4 of 7 marks not met:
+
+- PASS 1 ends ahead after costs: +204.3 %
+- FAIL 2 earns more than the least similar: +204.3 % vs +259.5 %
+- FAIL 3 earns more than the least similar in both halves: +131.6 % vs +262.6 %; +31.4 % vs -0.9 %
+- FAIL 4 earns more than the whole past: +204.3 % vs +483.7 %
+- FAIL 5 better Sharpe than all four coins: +0.62 vs +0.78
+- PASS 6 smaller deepest fall than all four coins: 64.9 % vs 72.6 %
+- PASS 7 still ahead at double cost: +150.8 %
+
+What I take from it:
+
+- If the past repeated itself in these shapes, the most similar cases had to beat the least similar ones. They did not.
+- The control that asks the whole past has the same figures as holding all four coins. Over every week of the test the average of all earlier cases was above
+  zero, so it never sold. In coins that rose this much, "what usually comes next" is simply "up".
+- Anything that steps aside had to be right often to make up for the time out, and for 59,632 USDT in fees.
+- Four weekly changes are a rough picture of a chart. A finer one would have more ways to look alike by accident, so I wouldn't expect it to do better.
+
+`result.json` is the engine's own export of the rule's run. It starts with 100,000 USDT on 1 January 2020 and waits until the test begins.
+It shows `endingBalance` 228,608.57, which counts dollars only and leaves out the coins still held, `totalCommissions`
+59,632.45 and `maxDrawdownPercent` 64.93. The returns above come from the engine's daily account curve, coins
+at their last price. `score.py` also rebuilds each account from the fills alone, and the two agree.
 
 ## Nearest entries
 
