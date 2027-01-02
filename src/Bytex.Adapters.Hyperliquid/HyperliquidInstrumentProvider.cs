@@ -272,6 +272,10 @@ public sealed class HyperliquidInstrumentProvider : InstrumentProviderBase
             SizeIncrement = new Quantity(asset.SizeIncrement, sizePrecision),
             MinQuantity = new Quantity(asset.SizeIncrement, sizePrecision),
 
+            // The venue's order-value floor, the same on every perpetual, so a policy check and a paper venue refuse
+            // what the venue would refuse rather than passing it through to be rejected there.
+            MinNotional = new Money(HyperliquidVenue.MinOrderValue, quote),
+
             // A size is already in base units on this venue - there is no contract to convert through - so notional
             // is quantity times price exactly as the engine assumes.
             Multiplier = new Quantity(1m, 0),
