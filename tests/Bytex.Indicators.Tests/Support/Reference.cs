@@ -330,6 +330,31 @@ internal static class Reference
         return (plusDi, minusDi, adx);
     }
 
+    /// <summary>Recompute both Vortex ratios from the adjacent bar pairs in each complete window.</summary>
+    public static (decimal?[] Positive, decimal?[] Negative) Vortex(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] positive = new decimal?[bars.Count];
+        decimal?[] negative = new decimal?[bars.Count];
+        decimal[] tr = TrueRange(bars);
+        for (int i = period; i < bars.Count; i++)
+        {
+            decimal plus = 0m;
+            decimal minus = 0m;
+            decimal range = 0m;
+            for (int j = i - period; j < i; j++)
+            {
+                plus += Math.Abs(bars[j + 1].High - bars[j].Low);
+                minus += Math.Abs(bars[j + 1].Low - bars[j].High);
+                range += tr[j + 1];
+            }
+
+            positive[i] = range == 0m ? 0m : plus / range;
+            negative[i] = range == 0m ? 0m : minus / range;
+        }
+
+        return (positive, negative);
+    }
+
     /// <summary>
     /// Chande's Aroon over the last period + 1 bars: 100 * (period - bars since the extreme) / period.
     /// When the extreme occurs more than once the most recent occurrence counts (the TA-Lib rule).

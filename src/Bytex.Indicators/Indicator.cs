@@ -90,6 +90,23 @@ internal readonly struct WindowTotal
             return divisor == 1 ? _value : _value / divisor;
         }
 
+        return DivideExact(exact, divisor);
+    }
+
+    // Divide two nonnegative totals without first narrowing either sum to decimal.
+    internal decimal RatioTo(WindowTotal total)
+    {
+        if (_exact is null && total._exact is null)
+        {
+            return total._value == 0m ? 0m : _value / total._value;
+        }
+
+        BigInteger denominator = total._exact ?? Units(total._value);
+        return denominator.IsZero ? 0m : DivideExact((_exact ?? Units(_value)) * (BigInteger)1e28m, denominator);
+    }
+
+    private static decimal DivideExact(BigInteger exact, BigInteger divisor)
+    {
         // Divide just once at the finest representable scale, rounding ties to even.
         BigInteger amount = BigInteger.Abs(exact);
         BigInteger denominator = divisor;

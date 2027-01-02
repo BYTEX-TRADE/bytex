@@ -15,7 +15,7 @@ public class BuiltinIndicatorFactoryTests
     {
         string[] documented =
         [
-            "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
+            "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "VORTEX", "AROON",
             "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "BOOKIMB",
         ];
 
@@ -51,6 +51,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("KC", typeof(KeltnerChannel), "KC(20,2,10)")]
     [InlineData("DC", typeof(DonchianChannel), "DC(20)")]
     [InlineData("ADX", typeof(AverageDirectionalIndex), "ADX(14)")]
+    [InlineData("VORTEX", typeof(VortexIndicator), "VORTEX(14)")]
     [InlineData("AROON", typeof(AroonOscillator), "AROON(25)")]
     public void Without_parameters_it_builds_the_conventional_defaults(string name, Type expectedType, string expectedName)
     {
@@ -78,6 +79,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("KC", "period=10;k=1.5;atr=7", "KC(10,1.5,7)")]
     [InlineData("DC", "period=55", "DC(55)")]
     [InlineData("ADX", "period=8", "ADX(8)")]
+    [InlineData("VORTEX", "period=2", "VORTEX(2)")]
     [InlineData("AROON", "period=14", "AROON(14)")]
     public void String_parameters_reach_the_constructor(string name, string parameters, string expectedName)
     {
