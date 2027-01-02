@@ -486,7 +486,9 @@ public sealed class OrderPolicy : Component
             return false;
         }
 
-        if (!emergencyClose && !CheckRate(_submitTimes, _config.MaxOrderSubmitRate))
+        // A release works an order whose own submission already took its place in the window. Counting it again
+        // refused a triggered emulated stop or a bracket's exits after the entry filled.
+        if (!emergencyClose && !release && !CheckRate(_submitTimes, _config.MaxOrderSubmitRate))
         {
             Deny(order, $"Exceeded max order submit rate of {_config.MaxOrderSubmitRate} per {_config.OrderRateInterval}");
             return false;
