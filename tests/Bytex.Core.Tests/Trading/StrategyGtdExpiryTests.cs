@@ -1,5 +1,6 @@
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
+using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Tests.Support;
@@ -173,5 +174,52 @@ public class StrategyGtdExpiryTests
         h.Clock.AdvanceAndRun(Expiry);
         strategy.Start();
         Assert.Empty(h.Client.Commands);
+    }
+
+    // Why: a new process starts with a new strategy object, which holds no alerts. The order itself comes back from the
+    // cache database, rebuilt from its events, and is still this strategy's to expire.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Order_reloaded_by_a_new_process_is_still_expired(bool expiredWhileDown)
+    {
+        using TradingRuntimeHarness before = new();
+        LimitOrder order = SubmitGtd(before, before.StartWithStrategy(Config()));
+
+        using TradingRuntimeHarness after = new();
+        after.Cache.AddOrder(OrderUnpacker.FromEvents(order.Events));
+        after.Clock.AdvanceAndRun(expiredWhileDown ? Expiry + TimeSpan.FromMinutes(1) : TestOrders.T0 + TimeSpan.FromMinutes(1));
+        after.StartWithStrategy(Config());
+
+        Assert.Equal(expiredWhileDown ? 1 : 0, after.Client.Received<CancelOrder>().Count());
+        after.Clock.AdvanceAndRun(Expiry + TimeSpan.FromMinutes(2));
+        Assert.Equal(order.ClientOrderId, Assert.Single(after.Client.Received<CancelOrder>()).ClientOrderId);
+    }
+
+    [Fact]
+    public void Reloaded_orders_that_are_not_this_strategys_to_expire_are_left_alone()
+    {
+        using TradingRuntimeHarness before = new();
+        ProbeStrategy strategy = before.StartWithStrategy(Config());
+        LimitOrder gtd = SubmitGtd(before, strategy);
+        LimitOrder gtc = strategy.Factory.Limit(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"), Price.Parse("50000.00"));
+        strategy.DoSubmit(gtc);
+        before.Accept(gtc);
+
+        using TradingRuntimeHarness unmanaged = new();
+        unmanaged.Cache.AddOrder(OrderUnpacker.FromEvents(gtd.Events));
+        unmanaged.StartWithStrategy(Config(manage: false));
+        using TradingRuntimeHarness other = new();
+        other.Cache.AddOrder(OrderUnpacker.FromEvents(gtd.Events));
+        other.StartWithStrategy(Config() with { StrategyId = new StrategyId("S-002") });
+        using TradingRuntimeHarness notGtd = new();
+        notGtd.Cache.AddOrder(OrderUnpacker.FromEvents(gtc.Events));
+        notGtd.StartWithStrategy(Config());
+
+        foreach (TradingRuntimeHarness h in new[] { unmanaged, other, notGtd })
+        {
+            h.Clock.AdvanceAndRun(Expiry + TimeSpan.FromMinutes(1));
+            Assert.Empty(h.Client.Received<CancelOrder>());
+        }
     }
 }
