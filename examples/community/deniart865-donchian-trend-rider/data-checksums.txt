@@ -1,0 +1,4 @@
+2f3ab280be23baeeba5b2cea3023bbda490bd8c3a9a8e6c6fd7e8d3f401e5113  btcusdt-4h-gate.csv
+# Gate.io public spot BTC_USDT 4h candles, 2023-01-01T00:00Z..2026-12-18T20:00Z, 8688 bars
+# source: GET https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair=BTC_USDT&interval=4h&from=<unix>&limit=1000
+# columns: timestamp(unix_ms),open,high,low,close,volume ; fetched 2026-12-19, no API key

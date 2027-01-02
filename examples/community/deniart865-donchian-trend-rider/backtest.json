@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "donchian-trend-rider", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "GATE", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/GATE/BTCUSDT/hour/4/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Donchian trend rider",
+      "payload": { "documentPath": "./examples/community/deniart865-donchian-trend-rider/strategy.json", "strategyId": "donchian-trend-rider-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
