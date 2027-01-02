@@ -1242,7 +1242,7 @@ public sealed class OrderPolicy : Component
             foreach (Venue venue in WatchedVenues()) { MarkFor(venue); }
         }
 
-        if (_config.Bypass || TradingState != TradingState.Active || (_limits.MaxLossPerPeriod is null && _limits.MaxDrawdown is null))
+        if (_config.Bypass || !CanBreach || (_limits.MaxLossPerPeriod is null && _limits.MaxDrawdown is null))
         {
             return;
         }
@@ -1267,7 +1267,7 @@ public sealed class OrderPolicy : Component
     public void WatchOpenLoss()
     {
         LossWatchCount++;
-        if (_config.Bypass || TradingState != TradingState.Active || (_limits.MaxLossPerPeriod is null && _limits.MaxDrawdown is null))
+        if (_config.Bypass || !CanBreach || (_limits.MaxLossPerPeriod is null && _limits.MaxDrawdown is null))
         {
             return;
         }
@@ -1294,6 +1294,13 @@ public sealed class OrderPolicy : Component
             }
         }
     }
+
+    /// <summary>
+    /// Whether reaching a loss limit has anything left to do. A node a host already set to reducing cannot be stopped
+    /// again, but one told to flatten still holds the position it was told to close.
+    /// </summary>
+    private bool CanBreach => TradingState == TradingState.Active
+        || (TradingState == TradingState.Reducing && _limits.OnLossLimit == LossLimitBreach.Flatten);
 
     /// <summary>The currencies a venue has anything to lose in: what it has realised, and what its open positions are in.</summary>
     private IEnumerable<Venue> WatchedVenues() => _cache.Accounts().Select(a => a.Id.Venue)
@@ -1324,16 +1331,19 @@ public sealed class OrderPolicy : Component
     private void StopTrading(string reason)
     {
         long period = PeriodOf(Clock.Timestamp);
-        if (_limits.OnLossLimit == LossLimitBreach.DenyAdds || TradingState != TradingState.Active || _stoppedPeriod == period)
+        if (_limits.OnLossLimit == LossLimitBreach.DenyAdds || !CanBreach || _stoppedPeriod == period)
         {
             return;
         }
 
         _stoppedPeriod = period;
-        LossLimitStoppedCount++;
         LastLossStopReason = reason;
-        Log.LogWarning("Trading stopped: {Reason}. Nothing that adds will be sent until a host resumes the node", reason);
-        SetTradingState(TradingState.Reducing);
+        if (TradingState == TradingState.Active)
+        {
+            LossLimitStoppedCount++;
+            Log.LogWarning("Trading stopped: {Reason}. Nothing that adds will be sent until a host resumes the node", reason);
+            SetTradingState(TradingState.Reducing);
+        }
 
         if (_limits.OnLossLimit == LossLimitBreach.Flatten)
         {

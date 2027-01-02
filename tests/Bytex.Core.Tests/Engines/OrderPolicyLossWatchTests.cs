@@ -376,6 +376,39 @@ public class OrderPolicyLossWatchTests
         Assert.Equal(resting.StrategyId, closing.StrategyId);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Flatten_closes_the_position_of_a_node_a_host_already_set_to_reducing(bool drawdown)
+    {
+        RiskHarness h = Harness(new RiskLimits
+        {
+            MaxLossPerPeriod = drawdown ? null : RiskLimit.Of(Thousand),
+            MaxDrawdown = drawdown ? RiskLimit.Of(Thousand) : null,
+            OnLossLimit = LossLimitBreach.Flatten,
+        });
+        OpenLong(h);
+        PriceIs(h, "50000.00");
+        h.Engine.SetTradingState(TradingState.Reducing);
+
+        h.Clock.SetTime(h.Clock.Timestamp + TimeSpan.FromMinutes(1));
+        PriceIs(h, "49500.00"); // 500 down: inside the limit
+        Assert.Empty(h.Forwarded);
+
+        h.Clock.SetTime(h.Clock.Timestamp + TimeSpan.FromMinutes(1));
+        PriceIs(h, "48500.00"); // 1,500 down
+        h.Clock.SetTime(h.Clock.Timestamp + TimeSpan.FromMinutes(1));
+        PriceIs(h, "48000.00"); // and it is closed once
+
+        SubmitOrder closing = Assert.Single(h.Forwarded.OfType<SubmitOrder>());
+        Assert.Equal(OrderSide.Sell, closing.Order.Side);
+        Assert.Equal(Quantity.Parse("1.000"), closing.Order.Quantity);
+        Assert.True(closing.Order.IsReduceOnly);
+        Assert.Equal(1, h.Engine.LossLimitFlattenedCount);
+        Assert.Equal(0, h.Engine.LossLimitStoppedCount); // the host stopped it, not the limit
+        Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
+    }
+
     [Fact]
     public void Flatten_is_not_what_happens_unless_it_was_asked_for()
     {
