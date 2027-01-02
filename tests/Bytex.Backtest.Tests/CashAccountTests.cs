@@ -288,6 +288,48 @@ public sealed class CashAccountTests
         Assert.Equal(new Money(3m, Currencies.BTC), locked[Currencies.BTC]);
     }
 
+    [Theory]
+    [InlineData(ContingencyType.Oco)]
+    [InlineData(ContingencyType.Ouo)]
+    public void Portfolio_and_venue_agree_on_what_a_linked_pair_of_sells_locks(ContingencyType contingency)
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BypassRisk = true, StartingBalances = [new Money(4m, Currencies.BTC)] });
+        OrderList? pair = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s =>
+            {
+                ClientOrderId target = s.Orders.GenerateClientOrderId();
+                ClientOrderId stop = s.Orders.GenerateClientOrderId();
+                OrderListId list = s.Orders.GenerateOrderListId();
+                OrderParams Leg(ClientOrderId id, ClientOrderId sibling) => new()
+                {
+                    ModuleHostId = s.ModuleHostId,
+                    StrategyId = s.StrategyId,
+                    MarketKey = sim.Id,
+                    ClientOrderId = id,
+                    Side = OrderSide.Sell,
+                    Quantity = sim.Qty(3m),
+                    Contingency = contingency,
+                    OrderListId = list,
+                    LinkedOrderIds = [sibling],
+                    InitId = Guid.NewGuid(),
+                    CreatedTime = s.Now,
+                };
+                pair = s.SubmitList(new OrderList(list,
+                [
+                    LimitOrder.Create(Leg(target, stop), sim.Px(110.00m)),
+                    StopMarketOrder.Create(Leg(stop, target), sim.Px(90.00m)),
+                ]));
+            })
+            .Quote(2000, 100.00m, 100.10m)
+            .Run();
+
+        Assert.All(pair!.Orders, o => Assert.Equal(OrderStatus.Accepted, o.Status));
+        Assert.Equal(new Money(3m, Currencies.BTC), sim.Account.BalanceLocked(Currencies.BTC));
+        // Only one leg can fill, so the portfolio has to report the same 3 BTC and not 6 out of the 4 that exist.
+        Assert.Equal(new Money(3m, Currencies.BTC), sim.Engine.TradingRuntime.Portfolio.BalancesLocked(TestInstruments.Sim)[Currencies.BTC]);
+    }
+
     [Fact]
     public void Resting_buy_order_locks_its_notional_in_the_account()
     {
