@@ -1222,7 +1222,23 @@ public sealed class TradingNode : IAsyncDisposable
             await _loop.InvokeAsync(() => SaveStatesAsync(CollectState())).Unwrap().ConfigureAwait(false);
         }
 
-        await _loop.InvokeAsync(_tradingRuntime.Stop).ConfigureAwait(false);
+        bool sentOnStop = await _loop.InvokeAsync(() =>
+        {
+            long commands = _tradingRuntime.OrderCoordinator.CommandCount;
+            _tradingRuntime.Stop();
+            return _tradingRuntime.OrderCoordinator.CommandCount != commands;
+        }).ConfigureAwait(false);
+        if (sentOnStop)
+        {
+            // A strategy cancels and flattens in OnStop: give the venue time to answer before hanging up on it.
+            // A cancelled token ends the wait, not the stop.
+            long deadline = Environment.TickCount64 + 2000;
+            while (!ct.IsCancellationRequested && Environment.TickCount64 < deadline &&
+                await _loop.InvokeAsync(() => _tradingRuntime.Cache.Orders().Any(o => !o.IsClosed)).ConfigureAwait(false))
+            {
+                await Task.Delay(50, CancellationToken.None).ConfigureAwait(false);
+            }
+        }
 
         foreach (IExecutionClient client in _executionClients)
         {

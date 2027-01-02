@@ -570,6 +570,39 @@ public sealed partial class TradingNodeTests
         Assert.True(journal.FindLastIndex(e => e.StartsWith("exec.submit Market Sell", StringComparison.Ordinal)) < journal.IndexOf("strategy.stop"));
     }
 
+    private sealed class CloseOnStopStrategy(Instrument instrument)
+        : Core.Trading.Strategy(new Core.Trading.StrategyConfig { StrategyId = new StrategyId("CloseOnStop-001") })
+    {
+        protected override void OnStart() => SubmitOrder(OrderFactory.Market(instrument.Id, OrderSide.Buy, instrument.MakeQuantity(0.1m)));
+
+        protected override void OnStop() => CloseAllPositions(instrument.Id);
+    }
+
+    [Fact]
+    public async Task Stop_waits_for_the_venue_to_answer_the_close_a_strategy_sends_from_OnStop()
+    {
+        Rig rig = new(exec =>
+        {
+            exec.MarketFillPrice = 30_000m;
+            exec.AnswerAfter = TimeSpan.FromMilliseconds(200);
+        });
+        await using TradingNode node = rig.Node();
+        node.AddStrategy(new CloseOnStopStrategy(rig.Instrument));
+        await node.StartAsync().WaitAsync(_timeout);
+        using CancellationTokenSource deadline = new(_timeout);
+        while (await node.Loop.InvokeAsync(() => node.TradingRuntime.Cache.PositionsOpenCount()) == 0)
+        {
+            await Task.Delay(20, deadline.Token);
+        }
+
+        await node.StopAsync().WaitAsync(_timeout);
+
+        Order close = rig.Exec.Submitted[^1].Order;
+        Assert.Equal(OrderSide.Sell, close.Side);
+        Assert.Equal(OrderStatus.Filled, close.Status);
+        Assert.Equal(0, node.TradingRuntime.Cache.PositionsOpenCount());
+    }
+
     [Fact]
     public async Task RunAsync_runs_until_cancelled_and_then_shuts_the_node_down()
     {
