@@ -112,6 +112,23 @@ public static class HyperliquidHistory
             return [];
         }
 
+        IReadOnlyList<Bar> window = BarWindow.Closed(
+            await ReadAsync(http, instrument, candleSeries, interval, fromMs, toMs, ct).ConfigureAwait(false), candleSeries, start, end, now);
+
+        // The venue leaves out an interval nothing traded in, so the newest N bars of a quiet market can begin long
+        // before N intervals ago. It answers with everything it keeps in one request, so one more is enough.
+        if (start is null && window.Count < take && fromMs > earliestMs)
+        {
+            window = BarWindow.Closed(
+                await ReadAsync(http, instrument, candleSeries, interval, earliestMs, toMs, ct).ConfigureAwait(false), candleSeries, start, end, now);
+        }
+
+        return BarWindow.Capped(window, start, take);
+    }
+
+    private static async Task<List<Bar>> ReadAsync(
+        HyperliquidHttp http, Instrument instrument, CandleSeries candleSeries, long interval, long fromMs, long toMs, CancellationToken ct)
+    {
         JsonElement data = await CandlesAsync(http, candleSeries, fromMs, toMs, ct).ConfigureAwait(false);
         List<Bar> bars = new();
         if (data.ValueKind != JsonValueKind.Array)
@@ -141,8 +158,7 @@ public static class HyperliquidHistory
                 close));
         }
 
-        IReadOnlyList<Bar> window = BarWindow.Closed(bars, candleSeries, start, end, now);
-        return BarWindow.Capped(window, start, take);
+        return bars;
     }
 
     /// <summary>
