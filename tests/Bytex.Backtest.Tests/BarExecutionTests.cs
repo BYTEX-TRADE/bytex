@@ -1,5 +1,6 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
@@ -205,6 +206,30 @@ public sealed class BarExecutionTests
             .Run();
 
         Assert.Equal(sim.Px(99.50m), sim.SingleFill(order!).LastPx);
+    }
+
+    [Fact]
+    public void A_mark_price_bar_neither_fills_a_resting_limit_nor_triggers_a_bid_ask_stop()
+    {
+        // Mark-price candles (no volume, as venues publish them) carried for a signal: the mark is a valuation, not a
+        // price anyone traded at, so its dip to 94 is not a market the venue could have filled orders in.
+        using SimHarness sim = SimHarness.Perp();
+        CandleSeries markMinutes = new(sim.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Mark));
+        LimitOrder? limit = null;
+        StopMarketOrder? stop = null;
+        sim.Quote(1_000, 100.00m, 100.10m)
+            .At(1_500, s =>
+            {
+                limit = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m)));
+                stop = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(97.00m)));
+            });
+        sim.Engine.AddData([new Bar(markMinutes, sim.Px(100.00m), sim.Px(100.00m), sim.Px(94.00m), sim.Px(96.00m), sim.Qty(0m), Scripted.Ms(60_000), Scripted.Ms(60_000))]);
+        sim.Quote(61_000, 100.00m, 100.10m).Run();
+
+        Assert.Equal(OrderStatus.Accepted, stop!.Status);
+        Assert.Empty(sim.Fills(stop));
+        Assert.Equal(OrderStatus.Accepted, limit!.Status);
+        Assert.Empty(sim.Fills(limit));
     }
 
     /// <summary>
