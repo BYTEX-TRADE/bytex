@@ -261,16 +261,20 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
             return;
         }
 
+        MarketKey entryMarket = list.OrderList.Orders.FirstOrDefault(o => o.ClientOrderId == parent)?.MarketKey ?? list.MarketKey;
         foreach (Order order in list.OrderList.Orders)
         {
-            if (order.ParentOrderId != parent || order.Status != OrderStatus.Initialized ||
-                order.StrategyId != list.StrategyId || order.MarketKey != list.MarketKey)
+            if (order.ParentOrderId != parent || order.Status != OrderStatus.Initialized || order.StrategyId != list.StrategyId)
             {
                 continue;
             }
 
+            // The entry's position, or the one the list named, belongs to the entry's instrument. A child on another
+            // instrument opens or finds its own.
+            PositionId? childPosition = order.MarketKey == entryMarket ? position ?? list.PositionId : null;
+
             Log.LogInformation("Releasing {ClientOrderId} at {Venue}: {Parent} has filled", order.ClientOrderId, Venue, parent);
-            SubmitOrder submit = new(list.ModuleHostId, list.StrategyId, order, position ?? list.PositionId,
+            SubmitOrder submit = new(list.ModuleHostId, list.StrategyId, order, childPosition,
                 order.OrderScheduleId, ClientId, Guid.NewGuid(), ts);
             if (Services.MessageBus.IsRegistered(Endpoints.OrderPolicyExecute))
             {
